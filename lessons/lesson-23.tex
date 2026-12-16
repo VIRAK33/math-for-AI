@@ -1,0 +1,156 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{23}
+
+\begin{document}
+
+\concept{23}{Numerical Stability}{Techniques for finite, reliable computation}
+
+\section{Motivating example}
+
+\textbf{Problem.} A softmax receives logits $z=(1000,1001,999)$. Compute the weights in floating point,
+and fix the code so it does not overflow.
+
+\subsection{Step 1: Failure of the naive implementation}
+
+\[
+e^{1000}=\infty\quad\text{in float32 (max } \approx3.4\times10^{38}\text{)},
+\]
+so the sum is $\infty$ and every weight becomes $\infty/\infty=\mathrm{NaN}$. Nothing is wrong with the
+mathematics; the intermediate values simply do not fit.
+
+\subsection{Step 2: Subtract the maximum first}
+
+Let $m=\max z=1001$ and compute $z-m=(-1,0,-2)$:
+\[
+e^{-1}=0.368,\qquad e^{0}=1,\qquad e^{-2}=0.135,\qquad \sum=1.503 .
+\]
+The weights are $(0.245,\,0.665,\,0.090)$ --- the same distribution, computed inside the exponent range.
+
+\subsection{Step 3: Why the result is unchanged}
+
+\[
+\frac{e^{z_i-m}}{\sum_je^{z_j-m}}
+=\frac{e^{-m}e^{z_i}}{e^{-m}\sum_je^{z_j}}
+=\frac{e^{z_i}}{\sum_je^{z_j}} .
+\]
+The factor cancels. This is the shift-invariance of softmax from Lesson 6, used as a numerical device
+rather than a curiosity.
+
+\subsection{Step 4: The log-sum-exp formulation}
+
+For a loss you need $\log\sum_je^{z_j}$, which is computed as
+\[
+m+\log\sum_je^{z_j-m},
+\]
+again finite for any logits. Every library's cross-entropy does this; writing it by hand without the
+shift is the classic first NaN.
+
+\section{Second example: gradient clipping}
+
+\textbf{Problem.} A gradient has norm $50$ and the clip value is $1$. What happens, and when does it
+matter?
+
+\textbf{The operation.} If $\|g\|>c$, replace $g$ by $g\cdot c/\|g\|$. Here the gradient is scaled by
+$1/50$, so the step direction is preserved and its length is capped.
+
+\textbf{When it matters.} A single bad batch can produce a gradient two orders of magnitude larger than
+usual; with Adam the update is normalised anyway, but with SGD or a large learning rate it is enough to
+destroy the weights.
+
+\textbf{The diagnostic.} Log the gradient norm before clipping. A run that clips every step is not
+stabilised, it is slowed down --- the underlying problem is upstream.
+
+\section{Third example: finite-difference gradient check}
+
+\textbf{Problem.} Verify the gradient of $f(w)=w^3$ at $w=2$ by finite differences.
+
+\textbf{Analytic.} $f'(2)=3\cdot4=12$.
+
+\textbf{Numeric.} With $\epsilon=10^{-5}$,
+\[
+\frac{(2+\epsilon)^3-(2-\epsilon)^3}{2\epsilon}
+=\frac{8.000120\ldots-7.999880\ldots}{0.00002}=12.0000 .
+\]
+With $\epsilon=10^{-9}$ in float32 the difference of two nearly equal numbers loses all precision and the
+estimate becomes noise. The step should be about the square root of machine epsilon: $10^{-4}$ for
+float32, $10^{-8}$ for float64.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Before training anything long, and immediately when you see NaN or inf. Most
+such failures are one of four causes, all fixable in a line.
+
+\textbf{The idea.} Floating point has a finite exponent range and about seven decimal digits of
+precision. Stable code keeps intermediate values near $1$, avoids subtracting nearly equal numbers, and
+divides only by quantities known to be bounded away from zero.
+
+\begin{keybox}
+\textbf{The four habits.} Subtract the max before exponentiating. Clip gradients by norm. Scale
+initialisation to $1/\sqrt{\text{fan\_in}}$. Check one gradient numerically with $\epsilon\approx
+10^{-4}$.
+\end{keybox}
+
+\textbf{Why it works.} Each habit keeps a quantity inside the representable range: the first caps the
+exponent, the second caps the step, the third caps the activation variance, and the fourth catches the
+mistake before it is buried under a training curve.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Problem} & \textbf{Symptom} & \textbf{Fix}\\
+\midrule
+Overflow in softmax & NaN loss & subtract max (log-sum-exp)\\
+Exploding gradient & loss jumps to inf & clip by global norm\\
+Vanishing activation & loss flat at $\log K$ & $1/\sqrt{\text{fan\_in}}$ init\\
+Cancellation & variance negative & use $\mathbb{E}[X^2]-\mu^2$ carefully, prefer float64\\
+Wrong gradient & loss decreases then stalls & finite-difference check\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The five failures that account for almost all NaNs.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Compute softmax of $(2,2,2)$ and of $(0,0,0)$. Why are they equal?}{easy}
+  \exercise{Compute log-sum-exp of $(0,0)$ without and with the max shift.}{easy}
+  \exercise{A gradient is $(30,40)$ with clip $5$. What is the clipped gradient?}{medium}
+  \exercise{Why does $\epsilon=10^{-12}$ fail as a finite-difference step in float32?}{medium}
+  \exercise{A loss is NaN from step one. List the four places you would check, in order.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item Both give $(1/3,1/3,1/3)$: softmax depends on differences only, and a constant shift leaves
+  differences unchanged.
+  \item $\log(1+1)=0.693$ either way; the shift matters only when the values are large.
+  \item Norm $50$, scale $5/50=0.1$, so $(3,4)$.
+  \item Subtracting two numbers that agree to twelve digits in a format with seven leaves only rounding
+  error; the difference is dominated by noise.
+  \item Check the loss computation (log of zero), the input (a zero-variance batch), the division by a
+  normalisation constant, then the learning rate and initialisation scale.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist before a long training run}
+
+\begin{keybox}
+\textbf{Four pre-flight checks.} Overfit one batch of eight examples to near-zero loss. Print the
+gradient norm for the first ten steps. Assert that no tensor contains NaN. Confirm the learning rate
+against the batch size.
+
+If all four pass, most remaining failures are data problems, not numerical ones.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{stable.py} --- softmax on $[1000,1001]$, naive then stabilised; same for \texttt{logsumexp}.\\[0.15em]
+\textbf{Verification:} naive gives \texttt{nan}; stabilised gives $[0.269,0.731]$.\\[0.15em]
+\textbf{Failure symptom:} still \texttt{nan}: the max is subtracted after exponentiating rather than before.
+\end{buildbox}
+
+\end{document}

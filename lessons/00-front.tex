@@ -1,0 +1,82 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{00}
+\pagestyle{empty}
+
+\begin{document}
+
+\vspace*{0.8cm}
+\begin{center}
+  {\color{navy}\bfseries\fontsize{34}{40}\selectfont Math for AI}\\[0.5em]
+  {\color{steel}\Large Orientation 00 + Lesson Sheets, 1--31}\\[0.8em]
+  {\color{notegray} Each sheet presents a worked motivating example, a conceptual overview,\\
+  a formula summary, practice exercises and solutions, and a checklist.}\\[1.2em]
+\end{center}
+
+{\color{linegray}\hrule height 0.5pt}
+\vspace{0.6em}
+
+\begin{multicols}{2}\raggedright\footnotesize
+\noindent\textbf{\color{navy}Preliminary material}\\[0.2em]
+00 \ A Guide to the Lesson Sheets\\
+\phantom{00}\ Notation Reference\\[0.35em]
+\noindent\textbf{\color{navy}I. Linear Algebra}\\[0.2em]
+1 \ Tensors and Shapes\\
+2 \ Matrices as Linear Transformations\\
+3 \ Linear Algebra Objects and Shape Rules\\
+4 \ Eigenvalues and Eigenvectors\\
+5 \ SVD and Low-Rank Matrix Approximation\\
+6 \ Embeddings and Scaled Dot-Product Attention\\[0.35em]
+\noindent\textbf{\color{navy}II. Calculus}\\[0.2em]
+7 \ The Chain Rule\\
+8 \ Elementary Differentiation Rules\\
+9 \ Backpropagation with a Single Parameter\\
+10 \ Backpropagation in a Two-Layer Network\\
+11 \ Gradients of Common Neural Network Layers\\[0.35em]
+\noindent\textbf{\color{navy}III. Probability}\\[0.2em]
+12 \ Random Variables and Summary Statistics\\
+13 \ Probability Distributions and Loss Functions\\
+14 \ Joint Distributions on a Discrete Grid\\
+15 \ Conditioning, Independence, and Bayes' Theorem\\
+16 \ Expectation, Variance, and Sampling Distributions\\
+17 \ Maximum Likelihood and Cross-Entropy\\
+18 \ Entropy and Kullback--Leibler Divergence\\[0.35em]
+\columnbreak
+\noindent\textbf{\color{navy}IV. Optimisation}\\[0.2em]
+19 \ Gradient Descent\\
+20 \ Gradient Methods: SGD, Momentum, Adam, AdamW\\
+21 \ Convexity, Curvature, and Saddle Points\\
+22 \ Regularisation and Generalisation\\[0.35em]
+\noindent\textbf{\color{navy}V. Supporting Topics}\\[0.2em]
+23 \ Numerical Stability\\
+24 \ Evaluation Metrics\\[0.35em]
+\noindent\textbf{\color{navy}VI. Integration and Practice}\\[0.2em]
+25 \ The Training Loop: Computation and Memory\\
+26 \ An Eight-Week Study Plan\\[0.35em]
+\noindent\textbf{\color{navy}VII. Applied Machine Learning}\\[0.2em]
+27 \ From Text to Tensors\\
+28 \ The Causal Transformer Block\\
+29 \ Training a Language Model\\
+30 \ Generation and Inference\\
+31 \ Evaluating a Generative Model
+\end{multicols}
+
+\vspace{0.8em}
+\noindent\begin{minipage}{0.95\linewidth}
+\textbf{\color{navy}Reading guide}\\[0.3em]
+{\small
+Begin with \textbf{Orientation 00}. It identifies each component of a lesson sheet, explains how
+to interpret a formula, and states the completion criteria. The \textbf{Notation Reference}
+lists every sign in Lessons 01--31 with its reading, meaning, and source page. Each lesson follows
+a consistent sequence: worked example, conceptual overview, formula summary, practice exercises,
+and implementation task.}
+\end{minipage}
+
+\vfill
+{\color{linegray}\hrule height 0.5pt}
+\vspace{0.4em}
+{\footnotesize\color{notegray} Companion to the deck \emph{Math for AI --- The Visual Path}. Each lesson is self-contained:
+read the text, complete the exercises, and write the implementation file. Every lesson concludes
+with a 30-minute implementation task, and \texttt{make check} in \texttt{build/} verifies comprehension.}
+
+\end{document}

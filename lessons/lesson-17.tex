@@ -1,0 +1,158 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{17}
+
+\begin{document}
+
+\concept{17}{Maximum Likelihood and Cross-Entropy}{Deriving the training objective from likelihood}
+
+\section{Motivating example}
+
+\textbf{Problem.} A classifier gives the true class probabilities $0.9$, $0.6$ and $0.2$ on three
+examples. Derive the training loss from maximum likelihood and evaluate it.
+
+\subsection{Step 1: The likelihood of the data}
+
+Independence makes the joint probability a product:
+\[
+\mathcal{L}=0.9\times0.6\times0.2=0.108 .
+\]
+This is the probability the model assigned to the labels that actually occurred. Maximising it is the
+whole objective.
+
+\subsection{Step 2: Apply the logarithm}
+
+\[
+\ell=\log0.9+\log0.6+\log0.2=-0.105-0.511-1.609=-2.226 .
+\]
+The product became a sum, so one bad example now costs an additive penalty instead of dragging the
+whole product to zero. The maximiser is unchanged because $\log$ is increasing.
+
+\subsection{Step 3: Negate and average to obtain cross-entropy}
+
+\[
+L=-\frac{\ell}{3}=\frac{2.226}{3}=0.742 .
+\]
+That number is cross-entropy. Written per example it is $-\log p_y$, and for one-hot labels it equals
+$-\sum_ky_k\log p_k$.
+
+\subsection{Step 4: Derive the gradient}
+
+Since $p=\operatorname{softmax}(z)$, Lesson 11 gives
+\[
+\frac{\partial L}{\partial z}=p-y .
+\]
+Everything --- the loss, its gradient, and the fact that it never saturates --- comes from steps 1 to 3.
+Nothing was chosen for convenience.
+
+\section{Second example: cross-entropy as entropy plus KL divergence}
+
+\textbf{Problem.} On a dataset whose labels are $50/50$, a model outputs $p=(0.9,0.1)$. Decompose its
+cross-entropy.
+
+\textbf{The label entropy.} $H(y)=-\tfrac12\log\tfrac12-\tfrac12\log\tfrac12=0.693$.
+
+\textbf{The cross-entropy.} $H(y,p)=-\tfrac12\log0.9-\tfrac12\log0.1=0.5(0.105)+0.5(2.303)=1.204$.
+
+\textbf{The gap.} $1.204-0.693=0.511$, which is exactly $\mathrm{KL}(y\Vert p)$: the price of the model
+disagreeing with the labels.
+
+\textbf{Why this matters.} The entropy term is a constant of the data, so minimising cross-entropy is
+minimising the KL divergence. It also gives a lower bound: no model can score below $0.693$ on this
+dataset, and a loss below it means a bug or a leak.
+
+\section{Third example: practical choices in cross-entropy}
+
+\textbf{Sum or mean.} Summing makes the loss grow with batch size, so the effective learning rate
+changes when the batch changes. Averaging keeps it comparable; almost everyone averages.
+
+\textbf{Class weights.} Multiplying each example's loss by $w_y$ is equivalent to changing the prior
+over classes --- not a neutral reweighting. It trades precision for recall in a predictable direction.
+
+\textbf{Label smoothing.} Replacing the one-hot target by $(1-\epsilon)$ on the true class and
+$\epsilon/(K-1)$ elsewhere caps the confidence the model can reach, which limits overfitting at the
+cost of calibration. With $\epsilon=0.1$ and $K=10$, the minimum achievable loss rises above zero by
+construction --- do not read it as a failure.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When asked "why cross-entropy?" --- and when you need to invent a loss for a new
+output type. The recipe generalises: write the likelihood of the data under the model, take logs,
+negate, average.
+
+\textbf{The idea.} A model defines a distribution over outcomes; the data is a sample. The loss is the
+negative log-probability the model assigned to what happened, so minimising it is exactly maximising
+the probability of the observed data.
+
+\begin{keybox}
+\textbf{The recipe.} $\mathcal{L}(\theta)=\prod_ip_\theta(y_i\mid x_i)$;
+$\ell=\sum_i\log p_\theta(y_i\mid x_i)$; $L=-\ell/n$. The negative sign turns a maximisation into the
+minimisation your optimiser expects.
+\end{keybox}
+
+\textbf{Why it works.} Logs convert products to sums, which are numerically stable and differentiable
+term by term; averaging makes the loss independent of dataset size; and the gradient of the resulting
+expression is bounded, which keeps steps well scaled.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Expression}\\
+\midrule
+Binary cross-entropy & $-[y\log p+(1-y)\log(1-p)]$\\
+Categorical cross-entropy & $-\sum_ky_k\log p_k$\\
+Decomposition & $H(y,p)=H(y)+\mathrm{KL}(y\Vert p)$\\
+Gradient (logits) & $p-y$\\
+Nats to bits & divide by $\log2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Five lines; the first three are the same statement at different levels of generality.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Probabilities $(0.5,0.5,0.5)$: compute the average negative log-likelihood.}{easy}
+  \exercise{Probabilities $(0.99,0.99,0.99)$: compute it again and compare.}{easy}
+  \exercise{Show that cross-entropy is minimised at $p=y$.}{medium}
+  \exercise{With label smoothing $\epsilon=0.1$ and $K=5$, what loss does a perfect model achieve?}{medium}
+  \exercise{Why is the sum-of-losses version sensitive to batch size, and how does averaging interact
+  with the learning rate?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $-\log0.5=0.693$.
+  \item $-\log0.99=0.010$: near-zero loss, and near-zero gradient, which is why confident correct
+  predictions stop teaching the model.
+  \item Differentiate $-\sum_ky_k\log p_k$ with respect to $p$ under $\sum p_k=1$; the stationary point
+  is $p_k=y_k$, and the Hessian is positive definite there.
+  \item The target becomes $(0.92,0.02,\dots)$; the minimum loss is
+  $-[0.92\log0.92+4\times0.02\log0.02]=0.077+0.313=0.390$.
+  \item A sum scales linearly with $B$, so the gradient does too; to keep the step size fixed you must
+  divide the learning rate by $B$, which is the origin of the "scale the learning rate with batch size"
+  rule.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for deriving a loss}
+
+\begin{keybox}
+\textbf{Four steps.} What is the output type? What distribution matches it? What is the likelihood of
+one example? Does the negative log simplify to something with a bounded gradient?
+
+If the result does not simplify, you have probably paired a distribution with the wrong link function
+--- sigmoid with squared error, for instance.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{ce.py} --- cross-entropy by counting, then by gradient descent on logits.\\[0.15em]
+\textbf{Verification:} the two agree to 4 decimals; a uniform distribution over 65 tokens gives $\ln 65=4.174$.\\[0.15em]
+\textbf{Failure symptom:} loss sits at $4.17$ and never moves: logits are uniform, so either the learning rate is zero or the gradient is not flowing.
+\end{buildbox}
+
+\end{document}

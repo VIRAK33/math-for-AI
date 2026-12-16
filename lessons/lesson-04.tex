@@ -1,0 +1,194 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{04}
+
+\begin{document}
+
+\concept{4}{Eigenvalues and Eigenvectors}{Invariant directions and scalar scaling under a linear map}
+
+\section{Motivating example}
+
+\textbf{Problem.} For
+\[
+A=\begin{pmatrix}2&1\\1&2\end{pmatrix}
+\]
+find all directions $v\neq0$ with $Av=\lambda v$, then compute $A^{10}\binom{1}{0}$ without
+multiplying ten matrices.
+
+\subsection{Step 1: Formulate the eigenvalue condition as a determinant equation}
+
+We need $(A-\lambda I)v=0$ with a nonzero $v$, which is possible only if $A-\lambda I$ is singular:
+\[
+\det(A-\lambda I)=\det\begin{pmatrix}2-\lambda&1\\1&2-\lambda\end{pmatrix}
+=(2-\lambda)^2-1=0 .
+\]
+Hence $(2-\lambda)^2=1$, so $2-\lambda=\pm1$ and
+\[
+\lambda_1=3,\qquad \lambda_2=1 .
+\]
+
+\subsection{Step 2: Determine the eigenvectors}
+
+For $\lambda_1=3$: $(A-3I)v=0$ gives $-v_1+v_2=0$, so $v_1=(1,1)$.
+For $\lambda_2=1$: $(A-I)v=0$ gives $v_1+v_2=0$, so $v_2=(1,-1)$.
+Check: $A(1,1)=(3,3)=3(1,1)$ and $A(1,-1)=(1,-1)=1\cdot(1,-1)$. Both hold.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9,font=\small]
+  \draw[gray!30,step=0.5,very thin] (-2.4,-2.4) grid (2.4,2.4);
+  \draw[->,gray!60] (-2.5,0)--(2.6,0);
+  \draw[->,gray!60] (0,-2.5)--(0,2.6);
+  \fill[cellblue,opacity=0.6] (0,0) circle (0.8);
+  \draw[steel,line width=0.8pt] (0,0) circle (0.8);
+  \draw[steel,line width=0.8pt,rotate=45] (0,0) ellipse (2.4 and 0.8);
+  \draw[->,line width=1.1pt,red!65!black] (0,0)--(1.7,1.7) node[above right,text=red!65!black]{$(1,1)$};
+  \draw[->,line width=1.1pt,red!65!black] (0,0)--(0.57,-0.57) node[below right,text=red!65!black]{$(1,-1)$};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{The unit circle is carried to an ellipse whose axes are the two eigen-directions, stretched by $3$ and $1$.}
+
+\subsection{Step 3: Use the eigenbasis instead of iterating}
+
+Write the starting vector in the eigenbasis. Since
+$\binom{1}{0}=\tfrac12\binom{1}{1}+\tfrac12\binom{1}{-1}$,
+\[
+A^{10}\binom{1}{0}
+=\tfrac12\,3^{10}\binom{1}{1}+\tfrac12\,1^{10}\binom{1}{-1}
+=\tfrac12\begin{pmatrix}59049+1\\ 59049-1\end{pmatrix}
+=\begin{pmatrix}29525\\ 29524\end{pmatrix}.
+\]
+One eigen-direction grows by $3^{10}\approx 59049$, the other does not grow at all: after ten
+applications the vector is essentially the dominant eigenvector, scaled.
+
+\subsection{Step 4: Two consistency checks}
+
+The trace is the sum of eigenvalues, $2+2=4=3+1$. The determinant is the product,
+$4-1=3=3\cdot1$. If either check fails, an eigenvalue is wrong --- this catches most hand-calculation
+mistakes in seconds.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When a matrix is applied repeatedly (recurrences, RNNs, diffusion steps), or
+when you want to know which directions a layer amplifies. Exploding and vanishing gradients are an
+eigenvalue statement.
+
+\textbf{The idea.} Most vectors get both rotated and stretched by $A$. Eigenvectors are the special
+directions that are only stretched; the stretch factor is the eigenvalue. In that basis the matrix
+becomes diagonal, and powers become powers of scalars.
+
+\begin{keybox}
+\textbf{The definition and its consequence.} $Av=\lambda v$ with $v\neq0$ means $A$ acts on $v$ as
+multiplication by a number. If $A$ has $n$ independent eigenvectors, then $A=P\Lambda P^{-1}$ and
+$A^k=P\Lambda^kP^{-1}$: iterate scalars, not matrices.
+\end{keybox}
+
+\textbf{Why it works.} $\det(A-\lambda I)=0$ is exactly the statement that $A-\lambda I$ collapses
+some direction to zero, i.e. that some nonzero $v$ is mapped to $0$ by $A-\lambda I$, i.e.
+$Av=\lambda v$. For symmetric $A$ the eigenvectors are orthogonal, which is why the ellipse in
+Figure 1 has perpendicular axes.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Fact} & \textbf{Statement}\\
+\midrule
+Characteristic polynomial & $\det(A-\lambda I)=0$\\
+Trace check & $\sum_i\lambda_i=\operatorname{tr}A$\\
+Determinant check & $\prod_i\lambda_i=\det A$\\
+Symmetric matrices & real $\lambda$, orthogonal eigenvectors\\
+Rotation by $\theta$ & eigenvalues $e^{\pm i\theta}$, no real eigenvector unless $\theta\in\{0,\pi\}$\\
+Stability of iteration & converges iff all $|\lambda_i|<1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{What to compute, and what to check afterwards.}
+
+
+\section{Where eigenvalues appear in training}
+
+\textbf{Problem.} A recurrent layer applies the same matrix $A$ at every step, $h_t=Ah_{t-1}$. What
+does the spectrum of $A$ say about learning?
+
+\textbf{Signal growth.} After $t$ steps the hidden state is $A^th_0$. Writing $h_0$ in the eigenbasis,
+each component is multiplied by $\lambda_i^t$. If $|\lambda_{\max}|>1$ the state explodes; if
+$|\lambda_{\max}|<1$ it decays to zero and the network cannot remember anything long.
+
+\textbf{The gradient side.} The gradient of the loss with respect to early steps contains the product
+of $t$ Jacobians, hence a factor $\lambda_i^t$ again. Vanishing and exploding gradients are the same
+eigenvalue statement applied to the backward direction.
+
+\textbf{The fix, in one line.} Keep the spectrum near the unit circle. Gating (LSTM) does this by
+making the recurrent matrix close to identity plus a learned correction; residual connections do the
+same in feed-forward networks.
+
+\textbf{A cheap diagnostic.} Compute the largest singular value of a weight matrix after training. A
+value far above $1$ in a deep stack predicts instability before you see it in the loss.
+
+
+\section{Power iteration for the dominant eigenvalue}
+
+\textbf{Problem.} For $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$, start from $u_0=(1,0)$ and apply $A$
+five times, renormalising each time. What do you get?
+
+\textbf{The iteration.} $u_{k+1}=Au_k/\|Au_k\|$:
+\[
+(1,0)\to(0.894,0.447)\to(0.949,0.316)\to(0.981,0.196)\to(0.993,0.120)\to(0.997,0.075).
+\]
+The direction converges to $(1,1)/\sqrt2$, the dominant eigenvector, and the normalising factors
+approach $3=\lambda_1$.
+
+\textbf{Why it works.} Expand $u_0=c_1v_1+c_2v_2$. After $k$ steps the ratio of components is
+$(c_2/c_1)(\lambda_2/\lambda_1)^k$, which decays whenever $|\lambda_2|<|\lambda_1|$. Convergence rate
+is the ratio $1/3$ here, so each step gains roughly a digit every two iterations.
+
+\textbf{Where it matters.} This is the mechanism behind PageRank, spectral clustering, and the
+"largest singular value" estimates used to monitor training stability. It is also the cheapest
+diagnostic when you suspect a matrix is nearly rank one.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Find the eigenvalues of $\operatorname{diag}(3,5)$ and its eigenvectors.}{easy}
+  \exercise{Find the eigenvalues of $\begin{pmatrix}0&1\\1&0\end{pmatrix}$. What does the matrix do
+  geometrically?}{easy}
+  \exercise{Compute $A^5\binom{1}{1}$ for the $A$ above.}{easy}
+  \exercise{Why does a $2\times2$ rotation by $30^\circ$ have no real eigenvector?}{medium}
+  \exercise{A layer has eigenvalues $0.9$ and $1.1$. What happens to a vector after $100$
+  applications, and what does this say about vanishing gradients?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $\lambda=3,5$ with eigenvectors $e_1,e_2$.
+  \item $\lambda=\pm1$; the matrix swaps the axes, i.e. reflects across the line $y=x$.
+  \item $3^5(1,1)=(243,243)$.
+  \item A rotation moves every direction, so no direction is merely scaled; algebraically
+  $\det(A-\lambda I)=\lambda^2-2\lambda\cos30^\circ+1$ has negative discriminant.
+  \item The component along the $1.1$ direction grows by $1.1^{100}\approx 13{,}780$ while the
+  $0.9$ component decays to $0.9^{100}\approx 2.7\times10^{-5}$: the signal becomes one direction
+  (exploding) or vanishes (if both are below $1$).
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for eigenvalue calculations}
+
+\begin{keybox}
+\textbf{Three checks.} Trace equals the sum of eigenvalues. Determinant equals their product. Each
+eigenvector satisfies $Av=\lambda v$ when substituted back.
+
+If a computation gives complex eigenvalues for a symmetric matrix, an arithmetic slip has occurred:
+symmetry guarantees real ones.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{power.py} --- power iteration on $A=\begin{bsmallmatrix}2&1\\1&2\end{bsmallmatrix}$.\\[0.15em]
+\textbf{Verification:} $\lambda\to3$ and $v\to(1,1)/\sqrt2$ within $10^{-3}$ in 20 iterations.\\[0.15em]
+\textbf{Failure symptom:} it converges to $\lambda=1$: your start vector is orthogonal to $(1,1)$, or you forgot to renormalise each step.
+\end{buildbox}
+
+\end{document}

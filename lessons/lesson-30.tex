@@ -1,0 +1,181 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{30}
+
+\begin{document}
+
+\concept{30}{Generation and Inference}{Autoregressive decoding, sampling, and key-value caching}
+
+\section{Motivating example}
+
+\textbf{Problem.} A model's next-token distribution over four ids is
+$p=[0.5,0.25,0.125,0.125]$. Which token does each decoding rule pick, and what does feeding a sampled
+token back entail?
+
+\subsection{Step 1: Greedy decoding and temperature scaling}
+
+Greedy decoding picks the largest probability: token $1$ (probability $0.5$). It is deterministic and
+always takes the local maximum. Temperature $T$ divides the logits before the softmax, which is
+equivalent to redistributing the probabilities as
+\begin{formbox}
+\[
+  p_i^{(T)}=\frac{p_i^{1/T}}{\sum_j p_j^{1/T}} .
+\]
+\end{formbox}
+At $T=2$ the distribution flattens:
+\[
+  [0.3694,\ 0.2612,\ 0.1847,\ 0.1847].
+\]
+At $T=0.5$ it sharpens:
+\[
+  [0.7273,\ 0.1818,\ 0.0455,\ 0.0455].
+\]
+The support does not change here; only the probabilities move. As $T\to0$, sampling approaches
+greedy; as $T\to\infty$, it approaches the uniform distribution over the vocabulary. Temperature
+does not make a wrong high-probability token correct.
+
+\subsection{Step 2: Truncation with top-$k$ or top-$p$}
+
+Top-$k$ keeps the $k$ highest-probability tokens and renormalises them. With $k=2$,
+$[0.5,0.25]$ becomes $[2/3,1/3]$; the remaining two ids get probability $0$.
+
+Top-$p$ (nucleus sampling) sorts probabilities, forms a cumulative sum, keeps the smallest prefix
+whose total mass reaches a threshold $p$, and renormalises. For threshold $0.7$, the cumulative
+sums are $0.5,0.75,0.875,1.0$, so the first two tokens are kept and again become $[2/3,1/3]$.
+Top-$k$ caps the candidate count; top-$p$ caps the candidate mass. Their boundary details live in
+the implementation, so test what your sampler actually does at a threshold.
+
+\subsection{Step 3: The autoregressive decoding loop}
+
+Sample one id $x_{t+1}\sim p_\theta(\cdot\mid x_1,\ldots,x_t)$, append it to the prefix, and run the
+model again on the new prefix. The chain rule makes the probability of a whole continuation a
+\emph{product} of these conditional probabilities:
+\[
+  p(x_1,\ldots,x_L)=\prod_{t=1}^{L}p(x_t\mid x_{<t}).
+\]
+Two generated continuations with the same prefix can have very different products. A locally greedy
+choice may leave the model with no high-probability continuation; greedily taking the best next token
+is not the same as finding the most probable whole sequence.
+
+\subsection{Step 4: Key-value caching}
+
+Without a cache, generating token $t+1$ recomputes keys and values for all $t$ earlier positions.
+With a cache, the first pass (the \emph{prefill}) stores $K$ and $V$ for every layer and head. The
+next token computes $Q,K,V$ only for itself, appends its $K,V$ to the cached tensors, and attends its
+query to all cached keys and values:
+\[
+  q_{t+1}K_{1:t+1}^{\top}/\sqrt{d_h}\longrightarrow
+  \mathrm{softmax}\longrightarrow A V_{1:t+1}.
+\]
+The new token's position is the number of tokens already cached, not $0$. Position offset, mask and
+concatenation must all agree with a full forward pass; then the cached logits equal the uncached
+logits within numerical tolerance. The cache is an optimisation, not a different model.
+
+\section{Second example: greedy decoding and sequence probability}
+
+\textbf{Problem.} At step 1, token $A$ has probability $0.6$ and token $B$ has $0.4$. After $A$, the
+best next token has probability $0.1$; after $B$, the best next token has probability $0.8$.
+\textbf{Greedy.} It picks $A$ first, then $0.1$, giving a two-token sequence probability
+$0.6\cdot0.1=0.06$.
+\textbf{Alternative.} Choosing the initially less likely $B$ and then $0.8$ gives
+$0.4\cdot0.8=0.32$. The second sequence is more than five times as likely under the model, even
+though greedy's first choice was locally best.
+\textbf{Why this matters.} A decoder returns one path through a conditional distribution; it does not
+promise the globally most probable path unless you run exact search. Sampling explores other paths,
+which is useful for variety but adds variance. Compare decoding rules at the sequence level, not by
+staring at one token's probability.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} After a model is trained: choosing greedy or sampled decoding, tuning
+temperature, top-$k$ or top-$p$, enforcing a context budget, or speeding up generation without
+changing its outputs.
+
+\textbf{The idea.} A language model is a function from a prefix to a distribution over the next token.
+Generation is a loop: score, choose, append, repeat. The score changes with the prefix. Temperature
+and truncation choose which part of that score to sample from; a KV cache changes only how quickly
+the score is recomputed.
+
+\begin{keybox}
+\textbf{The one thing to remember.} Generation is repeated next-token prediction. Decoding controls
+\emph{which} token is chosen; the KV cache reuses \emph{exactly} the previous keys and values. Test
+cached against uncached logits and always use the cache length as the position offset.
+\end{keybox}
+
+\textbf{Why it works.} Causality means an earlier token's key and value never depend on later tokens,
+so they can be stored once and read again. A new query still sees the whole prefix, and the chain rule
+still holds because each sampled token is fed back as part of the next context. Nothing about
+training or the model's conditional distribution changes when the computation is cached.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}l p{0.66\linewidth}@{}}
+\toprule
+\textbf{Object} & \textbf{Formula or shape}\\
+\midrule
+Sequence probability & $p(x_{1:L})=\prod_{t=1}^{L}p(x_t\mid x_{<t})$\\
+Log probability & $\ln p(x_{1:L})=\sum_{t=1}^{L}\ln p(x_t\mid x_{<t})$\\
+Temperature & $p_i^{(T)}=p_i^{1/T}/\sum_j p_j^{1/T}$; $T\to0$ greedy, $\infty$ uniform\\
+Top-$k$ / top-$p$ & keep and renormalise the $k$ largest ids / the shortest prefix reaching mass $p$\\
+Cache per layer & $K,V:(B,H,T,d_h)$; memory $2BHTd_h$ numbers per layer\\
+Next position & position of the new query is the cache length before appending\\
+Exactness test & cached logits $\approx$ full-forward logits (tolerance $10^{-5}$ in the project)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The cache does not store queries; it stores keys and values for every layer and head.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{What do temperature $T=0$ and $T\to\infty$ do to the next-token distribution?}{easy}
+  \exercise{Sharpen $p=[0.5,0.25,0.125,0.125]$ with $T=0.5$.}{easy}
+  \exercise{Apply top-$k=2$ and top-$p=0.6$ to that same $p$. What distribution remains in each case?}{medium}
+  \exercise{Why must cached and uncached forward passes give the same logits? Name the two most likely bugs if they differ.}{medium}
+  \exercise{For $B=1$, $H=4$, $T=64$, $d_h=16$ in float32, how many bytes do $K$ and $V$ together occupy per layer?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.45em, itemsep=0.25em]
+  \item $T=0$ puts all mass on the argmax (greedy). $T\to\infty$ sends every logit to the same value,
+  so probabilities approach $1/V$ (uniform over the vocabulary).
+  \item Square the probabilities to get $[0.25,0.0625,0.015625,0.015625]$ with sum $0.34375$; normalise
+  to $[0.7273,0.1818,0.0455,0.0455]$.
+  \item Top-$k=2$ keeps $[0.5,0.25]$, so $[2/3,1/3]$. Top-$p=0.6$ reaches the threshold after the
+  second token, so it also yields $[2/3,1/3]$ on this vector.
+  \item Because the cache stores exactly the prior $K,V$ and recomputes nothing that depends on them.
+  A mismatch usually comes from using position $0$ (or the chunk index) instead of the cache length,
+  or from a causal mask that is misaligned when queries are only the new tokens.
+  \item $2\cdot1\cdot4\cdot64\cdot16=8{,}192$ numbers; at $4$ bytes each that is
+  $32{,}768$ bytes $=32$ KiB per layer. With two layers, $64$ KiB.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist before generation}
+
+\begin{keybox}
+\textbf{Five checks.} (1) Call \texttt{model.eval()} so dropout is off. (2) The prompt is non-empty
+and fits the context limit including the planned new tokens. (3) For cached decoding, the query
+position starts at the number of cached tokens. (4) Cached and uncached logits agree on a test prefix,
+and greedy generations match token for token. (5) Sampling has a seed, and you know its temperature,
+top-$k$ and top-$p$.
+
+Examine generated text with \texttt{errors="replace"} at the display edge: byte-level sampling can
+produce an incomplete UTF-8 character even when the logits and cache are correct.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{tiny\_transformer/generate.py} --- write \texttt{sample\_next},
+then \texttt{generate} with an uncached and a KV-cached path.\\[0.15em]
+\textbf{Verification:} after appending one token, the cached next logits match a full forward pass to
+$10^{-5}$; greedy cached and uncached generations are identical token for token; top-$k=1$ and a
+tiny top-$p$ pick the argmax; replaying the same sampling seed reproduces the sample.\\[0.15em]
+\textbf{Failure symptom:} if the first generated token is right and later ones drift, the position offset
+or cached mask is wrong. If top-$k=1$ differs from greedy, check truncation and renormalisation. If
+the same seed differs, reset the generator before each run.
+\end{buildbox}
+
+\end{document}

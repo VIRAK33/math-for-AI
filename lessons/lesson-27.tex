@@ -1,0 +1,168 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{27}
+
+\begin{document}
+
+\concept{27}{From Text to Tensors}{Byte tokenisation, sequence batching, and next-token targets}
+
+\section{Motivating example}
+
+\textbf{Problem.} Turn the token stream $4,1,7,2,9,0$ into two training examples of length three.
+Say exactly which id each position must predict.
+
+\subsection{Step 1: Represent text as integers}
+
+A byte tokenizer maps every UTF-8 byte to its value from $0$ to $255$. The word
+\texttt{cat} has bytes $99,97,116$, so it becomes the ids $[99,97,116]$. The model sees integers,
+never letters. The integer is a \emph{token id}; the tokenizer is the fixed bridge between text and ids.
+
+\subsection{Step 2: Next-token prediction as a shifted window}
+
+Choose a start $s$ and a context length $T=3$. The input is three consecutive ids; the target is the next
+id at every position. The figure below uses $s=0$.
+
+\begin{center}
+\begin{tikzpicture}[x=1.1cm,y=0.62cm,font=\small]
+  \foreach \i/\v in {0/4,1/1,2/7,3/2,4/9,5/0}
+    \node[font=\small\color{notegray}] at (\i,2.3) {\i};
+  \foreach \i/\v in {0/4,1/1,2/7,3/2,4/9,5/0}
+    \node[font=\large\bfseries] at (\i,1.8) {\v};
+  \node[anchor=east] at (-0.5,1.8) {stream};
+  \node[anchor=east] at (-0.5,0.9) {input $x$};
+  \node[anchor=east] at (-0.5,0.0) {target $y$};
+  \foreach \i/\v in {0/4,1/1,2/7}
+    \fill[cellblue,rounded corners=2pt] (\i-0.38,0.9-0.34) rectangle ++(0.76,0.68);
+  \foreach \i/\v in {0/4,1/1,2/7}
+    \node[font=\large] at (\i,0.9) {\v};
+  \foreach \i/\v in {1/1,2/7,3/2}
+    \fill[cellgold,rounded corners=2pt] (\i-0.38,0.0-0.34) rectangle ++(0.76,0.68);
+  \foreach \i/\v in {1/1,2/7,3/2}
+    \node[font=\large] at (\i,0.0) {\v};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{The input is positions $s$ through $s+T-1$; the target is positions $s+1$ through $s+T$.}
+
+\begin{formbox}
+\[
+  x_t=\mathrm{id}_{s+t},\qquad y_t=\mathrm{id}_{s+t+1},\qquad t=0,\ldots,T-1.
+\]
+\end{formbox}
+
+\subsection{Step 3: Construct a batch from two starting positions}
+
+With $s=0$ and $s=2$, stack the two windows into row vectors:
+\[
+X=\begin{pmatrix}4&1&7\\7&2&9\end{pmatrix},\qquad
+Y=\begin{pmatrix}1&7&2\\2&9&0\end{pmatrix}.
+\]
+Both have shape $(B,T)=(2,3)$. The model returns logits of shape $(B,T,V)=(2,3,256)$. Row 0,
+position 2 predicts the target $2$ from the prefix $4,1,7$. The target $2$ is glued on after the input;
+it is never one of the three inputs the model uses to make that prediction.
+
+\subsection{Step 4: Verify the target shift before training}
+
+For every sampled row, $y_t$ must be the token immediately after the prefix ending at $x_t$. Within a
+single stream this gives the cheap invariant $Y_{:,\,:-1}=X_{:,\,1:}$, plus a final target beyond the
+input. Also split the stream \emph{before} drawing windows: use an early prefix for training and a later
+suffix for validation, as in the helper \texttt{split\_ids}. Windows that overlap across the boundary
+leak evaluation tokens into training.
+
+\section{Second example: characters and tokens}
+
+\textbf{Problem.} How many tokens does the word \texttt{caf\'e} use? It has four characters. Its
+UTF-8 bytes are
+\[
+\underbrace{99}_{\text{c}}\quad
+\underbrace{97}_{\text{a}}\quad
+\underbrace{102}_{\text{f}}\quad
+\underbrace{195,169}_{\text{\'e}} ,
+\]
+so a byte tokenizer sees five tokens. The accented letter is two bytes, not one id.
+\textbf{Why this matters.} The context limit counts tokens, not characters. A fixed byte vocabulary
+has $V=256$ and no unknown token: it can encode any string. The price is that a context of $T$
+tokens contains fewer characters than a word- or subword-level model would fit in the same $T$.
+That trade-off drives sequence length, cost and truncation.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Before every language-model run: when turning raw text into ids, when sizing a
+batch, and when a loss looks suspiciously good or stuck at the uniform baseline.
+
+\textbf{The idea.} A tokenizer is part of the experiment. It fixes the vocabulary, the sequence length
+and what one unit of prediction means. A training example is a context plus the next id at every
+position. Batching only stacks such examples; it does not change the prediction rule.
+
+\begin{keybox}
+\textbf{The one thing to remember.} Each logit row predicts the \emph{next} token. Shift the target
+by one, count tokens rather than characters, and keep validation text out of training before windows
+are cut.
+\end{keybox}
+
+\textbf{Why it works.} The chain rule lets us factor a sequence probability into one conditional per
+position, so many predictions can be trained from one window. A held-out suffix estimates performance
+on unseen text only if no window containing its tokens was used for training.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Rule or shape}\\
+\midrule
+ASCII letter & one UTF-8 byte, so one byte-model token\\
+UTF-8 codepoint & 1--4 bytes; count tokens with \texttt{len(encode(text))}\\
+One example & $x_t=\mathrm{id}_{s+t}$, $y_t=\mathrm{id}_{s+t+1}$\\
+Batch shapes & $X,Y:(B,T)$; logits: $(B,T,V)$\\
+Token budget & $B\cdot T$ predicted tokens per step\\
+Byte baseline & loss $=\ln 256\approx5.545$ nats at uniform init\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Shapes assume no padding. With padding, mask target positions the model is not asked to predict.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{How many byte-model tokens are in \texttt{AI}, and what are their ids?}{easy}
+  \exercise{For the stream $5,2,8,1$, $T=2$, start $s=1$, write $x$ and $y$.}{easy}
+  \exercise{Same sentence and same $T$: which sees more characters, a byte tokenizer or a subword tokenizer? What does the byte one pay for its fixed vocabulary?}{medium}
+  \exercise{You split overlapping windows randomly and get validation loss $0.02$. Why might this be too optimistic?}{medium}
+  \exercise{A dataset has 20M tokens. With $B=8$ and $T=32$, how many predicted tokens are in one step, and how many steps make one epoch?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item Two bytes: $[65,73]$.
+  \item $x=[2,8]$, $y=[8,1]$.
+  \item The subword tokenizer packs more characters into $T$ tokens. The byte tokenizer pays with longer
+  sequences, more compute and more autoregressive steps, but needs no unknown-token escape and has only 256 ids.
+  \item Neighbouring windows share most of their tokens. A held-out window is partly seen in training,
+  so the validation loss measures memorisation. Split by document or contiguous block first.
+  \item $B T=8\cdot32=256$ predicted tokens per step; $20{,}000{,}000/256=78{,}125$ steps per epoch.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist before batching}
+
+\begin{keybox}
+\textbf{Four checks.} (1) \texttt{decode(encode(text)) == text}. (2) $Y$ is the one-step shift of $X$,
+not a copy. (3) The train and validation id sets came from a split made before windowing. (4) You know
+$B\cdot T$ and the vocabulary size $V$.
+
+If the initial loss is far from $\ln V$, suspect a target-shift bug before blaming the model.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{tiny\_transformer/data.py} --- write \texttt{ByteTokenizer.encode/decode},
+\texttt{split\_ids} and \texttt{next\_token\_batch}.\\[0.15em]
+\textbf{Verification:} \texttt{cat} round-trips to $[99,97,116]$; \texttt{caf\'e} is five bytes; on
+$4,1,7,2,9,0$ a $(2,3)$ batch has $y_{:,\,:-1}=x_{:,\,1:}$, and train/validation concatenate back to
+the original stream.\\[0.15em]
+\textbf{Failure symptom:} $x$ and $y$ are identical: forget the shift. A character count fails on \texttt{caf\'e}.
+An over-optimistic validation run usually split after cutting overlapping windows.
+\end{buildbox}
+
+\end{document}

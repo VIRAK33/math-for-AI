@@ -1,0 +1,179 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{31}
+
+\begin{document}
+
+\concept{31}{Evaluating a Generative Model}{Likelihood metrics, baselines, and evaluation limits}
+
+\section{Motivating example}
+
+\textbf{Problem.} On four held-out targets, a model assigns the true next token the probabilities
+$[0.5,0.25,0.8,0.4]$. Compute its mean negative log-likelihood and perplexity, and compare it with a
+uniform byte baseline.
+
+\subsection{Step 1: Score each target}
+
+The loss at each position is the negative log probability the model gave the actual target:
+\[
+  [-\ln0.5,\ -\ln0.25,\ -\ln0.8,\ -\ln0.4]
+  \approx[0.6931,\ 1.3863,\ 0.2231,\ 0.9163].
+\]
+Average over the four positions:
+\begin{formbox}
+\[
+  \mathrm{NLL}=\frac{0.6931+1.3863+0.2231+0.9163}{4}
+  =0.8047\ \text{nats per token}.
+\]
+\end{formbox}
+
+\subsection{Step 2: Convert NLL to perplexity}
+
+Perplexity is the exponential of mean negative log-likelihood:
+\[
+  \mathrm{PPL}=\exp(\mathrm{NLL})=e^{0.8047}=2.236.
+\]
+Equivalently it is the geometric mean of the inverse probabilities:
+\[
+  \left(\frac{1}{0.5}\cdot\frac{1}{0.25}\cdot\frac{1}{0.8}\cdot\frac{1}{0.4}\right)^{1/4}
+  =(2\cdot4\cdot1.25\cdot2.5)^{1/4}=25^{1/4}=\sqrt5.
+\]
+It is not the arithmetic mean of the four perplexities. Exponentiating the mean NLL and averaging
+per-token perplexities answer different questions. Keep the loss in nats while averaging, then
+exponentiate once.
+
+\subsection{Step 3: Comparison with a baseline}
+
+For $V=256$ equally likely byte tokens, every target probability is $1/256$. Its NLL is
+\[
+  \ln256=5.545\ \text{nats},\qquad \mathrm{PPL}=256.
+\]
+The model's $0.8047$ is far below $5.545$ on these four tokens, so it is much better than uniform
+here. But compare against the strongest cheap baseline you have (untrained model, unigram or
+trigram counts, or a prompt-only system) and on the \emph{same} held-out text. Perplexities from
+different tokenizers are not comparable: one BPE token and one byte token are different prediction
+units, so a smaller number on one tokeniser does not prove a better model.
+
+\subsection{Step 4: Critical interpretation of the score}
+
+These four numbers could come from an average that hides a disaster. Always report what was averaged:
+the number of targets, the data split, any masking rule, and per-slice results. A resampling interval
+quantifies sampling noise: for example, the project computes a 95\% percentile bootstrap interval
+from per-token NLLs. That interval treats tokens as independent, which is optimistic for correlated
+text; for a serious claim, resample whole documents or contiguous blocks. Finally, look at completions
+and the highest-loss examples. A lower average NLL does not by itself prove that samples are correct,
+useful, safe or preferred by readers.
+
+\section{Second example: aggregate scores and subgroup performance}
+
+\textbf{Problem.} A model has NLL $0.5$ on 90\% of validation tokens and NLL $3.5$ on the remaining
+10\%. Its overall mean is
+\[
+  0.9(0.5)+0.1(3.5)=0.8,\qquad \mathrm{PPL}=e^{0.8}\approx2.225.
+\]
+\textbf{But the slices disagree.} On the common slice the perplexity is $e^{0.5}\approx1.65$; on the
+rare slice it is $e^{3.5}\approx33.1$. The aggregate looks healthy while one in ten targets is being
+predicted poorly. Report both rows, show what the rare slice contains, and decide before looking
+which slices matter (for example, long inputs, rare words, another language, or a particular
+template).
+
+\textbf{Why it matters.} An average is a weighted sum. A small and difficult subset can be exactly the
+part that matters for your use case, and it can disappear inside a good headline number. Slicing is
+not pessimism; it is how a single metric becomes evidence about where the model can be trusted.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} After any training run, when comparing two models or decoding settings, when
+reporting a validation number, and before turning a demo into a claim. It applies to classification
+metrics (accuracy, precision, recall) as well as generative losses.
+
+\textbf{The idea.} A held-out score estimates how well the model predicts targets it did not train on.
+Negative log-likelihood rewards confident correct predictions and punishes confident mistakes. It is
+a proper scoring rule for the probabilities the model actually outputs. Perplexity is only a
+monotone re-expression of mean NLL; it does not add new information, and it says nothing about
+usefulness, factual accuracy, safety or fairness.
+
+\begin{keybox}
+\textbf{The one thing to remember.} A credible evaluation names the split, the tokenizer, the
+baseline and the sample size; reports NLL in nats before exponentiating; and includes uncertainty,
+slices and examples. A single perplexity number is a measurement, not a conclusion.
+\end{keybox}
+
+\textbf{Why it works.} The log of a product is a sum of logs, so a sequence's log probability is the
+sum of its per-token log probabilities. Averaging those logs gives an estimate of expected log
+score. The exponential turns it back into a positive scale that is easy to compare to vocabulary
+size, but monotonicity is also why it is dangerous to treat the scale as self-explanatory: many
+different error distributions can share the same average.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Formula or rule}\\
+\midrule
+Mean NLL & $\mathrm{NLL}=-\dfrac{1}{N}\displaystyle\sum_{t=1}^{N}\ln p_t[y_t]$ (nats/token)\\
+Perplexity & $\mathrm{PPL}=\exp(\mathrm{NLL})$; geometric mean inverse probability\\
+Uniform baseline & $\mathrm{NLL}=\ln V$, $\mathrm{PPL}=V$ (for a uniform distribution over $V$)\\
+Weighted mixture & $\mathrm{NLL}=w_1\mathrm{NLL}_1+(1-w_1)\mathrm{NLL}_2$\\
+Slice perplexity & $\exp(\mathrm{NLL}_{\text{slice}})$; report the slice size too\\
+Bits per token & $\mathrm{NLL}/\ln2$; use only when the comparison shares the same unit\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{NLL is averaged over valid, unmasked targets. Perplexity is computed after the average, never before it.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A model gives two targets probability $[0.5,0.5]$ each. What are its NLL and perplexity?}{easy}
+  \exercise{It gives four targets probability $0.25$ each. What are its NLL and perplexity?}{easy}
+  \exercise{For the 90\%/10\% example, find the overall NLL, overall perplexity, and both slice perplexities.}{medium}
+  \exercise{Model A has perplexity $12$ on a BPE-token validation set; model B has perplexity $18$ on a byte-token set. Is A better? What would you compare instead?}{medium}
+  \exercise{Your validation NLL beats the baseline, but samples from the model are unusable. List three checks or additional evaluations that come before changing the architecture.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item NLL $=-\ln0.5=\ln2\approx0.693$; PPL $=e^{\ln2}=2$.
+  \item NLL $=-\ln0.25=\ln4\approx1.386$; PPL $=4$.
+  \item Overall NLL $0.8$, PPL $e^{0.8}\approx2.225$. Common-slice PPL $e^{0.5}\approx1.65$;
+  rare-slice PPL $e^{3.5}\approx33.1$.
+  \item Not necessarily. BPE and byte tokens are different units; a per-token average is not the same
+  scale of difficulty even when both are called nats. Compare on the same tokenizer and held-out text,
+  and report bits per byte or a common task-level metric if the units must be aligned.
+  \item Check (i) the held-out split and contamination, (ii) the decoding rule and sampling settings
+  at inference, and (iii) what the training loss actually rewards versus what the task needs. Add
+  examples, per-slice NLL and a task metric or blinded human rubric. If all look consistent, the
+  average NLL is simply not aligned with usefulness.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for reporting a score}
+
+\begin{keybox}
+\textbf{Seven checks.} (1) The evaluation text was held out and any overlap with training was checked.
+(2) The tokenizer, preprocessing and masking are identical across compared models. (3) A baseline and
+an untrained-model check are reported. (4) NLL is averaged before exponentiating, with the number of
+targets shown. (5) Holdout loss, slices and examples are reported together, with a justified
+confidence interval. (6) Decoding settings and compute cost are stated. (7) For subjective or
+user-facing claims, a rubric, blinding and inter-rater agreement are part of the evidence.
+
+If an evaluation set was ever used to choose hyperparameters, it is no longer a clean test set. Say
+which set selected the model and which set reports its final score.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{tiny\_transformer/evaluate.py} --- write mean NLL, perplexity,
+the uniform baseline and a percentile bootstrap interval; call them on held-out token chunks.\\[0.15em]
+\textbf{Verification:} probabilities $[0.5,0.25,0.8,0.4]$ give NLL $0.8047$ and PPL $\sqrt5\approx2.236$;
+uniform $V=256$ gives NLL $\ln256\approx5.545$ and PPL $256$; a zero-logit four-class model gives
+$\ln4\approx1.386$ and PPL $4$; a constant NLL vector gives a zero-width interval.\\[0.15em]
+\textbf{Failure symptom:} check whether you exponentiated mean NLL, rather than averaging per-token
+perplexities (or exponentiating before averaging). For the interval, resample the NLLs and transform
+the endpoints; report the resampling unit and the interval rather than a single point estimate.
+\end{buildbox}
+
+\end{document}

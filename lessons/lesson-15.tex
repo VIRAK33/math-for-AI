@@ -1,0 +1,175 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{15}
+
+\begin{document}
+
+\concept{15}{Conditioning, Independence, and Bayes' Theorem}{Reasoning with joint and conditional distributions}
+
+\section{Motivating example}
+
+\textbf{Problem.} Of $100$ e-mails, $30$ are spam. The word "free" appears in $25$ e-mails, and $21$ of
+those are spam. If an e-mail contains "free", what is the probability that it is spam?
+
+\subsection{Step 1: Construct the joint probability table}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{spam} & \textbf{not spam} & \textbf{total}\\
+\midrule
+contains "free" & 21 & 4 & 25\\
+does not & 9 & 66 & 75\\
+total & 30 & 70 & 100\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Every conditional probability question is a lookup in a table like this one.}
+
+\subsection{Step 2: Condition on an event by restricting the table}
+
+Conditioning on "contains free" means discarding everything outside that row and renormalising:
+\[
+P(\text{spam}\mid\text{free})=\frac{21}{25}=0.84 .
+\]
+No formula was needed beyond dividing a cell by its row total.
+
+\subsection{Step 3: The reverse conditional probability}
+
+The reverse conditional is a different number:
+\[
+P(\text{free}\mid\text{spam})=\frac{21}{30}=0.70 .
+\]
+Confusing the two is the most common error in applied probability, and it is not a small one: $0.84$
+versus $0.70$ here, and far worse in medical examples.
+
+\subsection{Step 4: Bayes' theorem from known probabilities}
+
+\[
+P(\text{spam}\mid\text{free})
+=\frac{P(\text{free}\mid\text{spam})P(\text{spam})}{P(\text{free})}
+=\frac{0.70\times0.30}{0.25}=0.84 .
+\]
+The denominator is the total probability of the evidence,
+$P(\text{free})=0.70\cdot0.30+0.05\cdot0.70=0.21+0.035=0.245$ if $5\%$ of ordinary mail contains the
+word. Rounding explains the small difference from $0.25$; the structure is what matters.
+
+\section{Second example: a high-specificity test with false positives}
+
+\textbf{Problem.} A disease affects $1\%$ of people. A test detects it in $99\%$ of cases and gives a
+false positive in $5\%$. You test positive. What is the probability you have it?
+
+\textbf{Total probability of a positive.}
+\[
+P(+)=0.99\times0.01+0.05\times0.99=0.0099+0.0495=0.0594 .
+\]
+
+\textbf{Bayes.}
+\[
+P(D\mid+)=\frac{0.0099}{0.0594}=0.167 .
+\]
+Only one in six positives is a true positive, because the healthy group is ninety-nine times larger.
+
+\textbf{The lesson for models.} A classifier with $95\%$ specificity on a rare class behaves exactly
+like this test. Reporting precision without prevalence is meaningless, which is why Lesson 24 insists
+on the confusion matrix rather than accuracy.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Whenever a question says "given that" --- a conditional probability, a
+posterior, a filter, a likelihood ratio. Also whenever a model must combine a prior with evidence.
+
+\textbf{The idea.} Conditioning restricts the sample space and renormalises. Independence says the
+restriction changes nothing. Bayes' rule is the statement that the joint can be sliced along either
+axis, so one conditional determines the other once the marginals are known.
+
+\begin{keybox}
+\textbf{The three formulas.} $p(y\mid x)=p(x,y)/p_X(x)$.
+$p(x)=\sum_yp(x,y)$. Bayes: $p(y\mid x)=p(x\mid y)p(y)/p(x)$. Independence:
+$p(x,y)=p_X(x)p_Y(y)$ for every pair of values.
+\end{keybox}
+
+\textbf{Why it works.} All three are the same identity rearranged. Conditioning is a division, the
+marginal is a sum, and Bayes is the observation that $p(x,y)$ can be written as $p(x\mid y)p(y)$ or as
+$p(y\mid x)p(x)$ --- two expressions for one table.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Rule} & \textbf{Formula}\\
+\midrule
+Conditional & $p(y\mid x)=p(x,y)/p_X(x)$\\
+Total probability & $p(x)=\sum_yp(x\mid y)p(y)$\\
+Bayes & $p(y\mid x)\propto p(x\mid y)p(y)$\\
+Independence & $p(x,y)=p_X(x)p_Y(y)$\\
+Odds form & posterior odds $=$ likelihood ratio $\times$ prior odds\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{The odds form is the one used in practice: $0.167$ probability is odds of $1:5$.}
+
+
+\section{Third example: conditional probabilities in a classifier}
+
+\textbf{Problem.} A naive Bayes spam filter has prior $P(\text{spam})=0.3$ and, for the word "free",
+likelihoods $P(\text{free}\mid\text{spam})=0.7$, $P(\text{free}\mid\text{ham})=0.05$. Score an e-mail
+containing only that word.
+
+\textbf{The posterior.} Bayes gives
+\[
+P(\text{spam}\mid\text{free})=\frac{0.7\times0.3}{0.7\times0.3+0.05\times0.7}=\frac{0.21}{0.245}=0.857 .
+\]
+
+\textbf{Why the log form is used in code.} Multiplying hundreds of small likelihoods underflows; summing
+their logs does not. The decision only needs the sign of
+\[
+\log0.21-\log0.035=1.79,
+\]
+so the classifier compares two sums rather than two products.
+
+\textbf{The tie to neural models.} A logistic regression on the same feature computes $\sigma(w\cdot x+b)$;
+the weight $w$ is, up to a constant, the log-likelihood ratio above. The naive Bayes table and the learned
+classifier are the same object seen from two directions.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{In the spam table, compute $P(\text{not spam}\mid\text{free})$.}{easy}
+  \exercise{Compute $P(\text{free})$ if $2\%$ rather than $5\%$ of ordinary mail contains the word.}{easy}
+  \exercise{Are "spam" and "free" independent in this table? Show the check.}{medium}
+  \exercise{A test has sensitivity $0.9$, specificity $0.9$, prevalence $0.1$. Compute
+  $P(D\mid+)$.}{medium}
+  \exercise{Explain why precision falls when prevalence falls, even with a fixed test.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $4/25=0.16$.
+  \item $0.70\cdot0.30+0.02\cdot0.70=0.21+0.014=0.224$.
+  \item No: $P(\text{spam})P(\text{free})=0.30\times0.25=0.075$, while the joint is $0.21$.
+  \item $P(+)=0.9\cdot0.1+0.1\cdot0.9=0.09+0.09=0.18$; $P(D\mid+)=0.09/0.18=0.5$.
+  \item The false-positive count is proportional to the healthy population, so as prevalence falls the
+  denominator is dominated by false positives while the numerator shrinks.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for conditional probability problems}
+
+\begin{keybox}
+\textbf{Four steps.} Identify the conditioning event. Restrict to its row or column. Divide by that
+row's total, not the grand total. Check that the answer lies between $0$ and $1$ and that the two
+directions of conditioning are not confused.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{bayes.py} --- naive Bayes over word counts, predict on held-out listings.\\[0.15em]
+\textbf{Verification:} posteriors sum to $1$; one hand-computed example reproduces exactly.\\[0.15em]
+\textbf{Failure symptom:} the log-prior is added twice, so classes with more training rows win regardless of the words.
+\end{buildbox}
+
+\end{document}

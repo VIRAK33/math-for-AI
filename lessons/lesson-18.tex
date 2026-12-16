@@ -1,0 +1,171 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{18}
+
+\begin{document}
+
+\concept{18}{Entropy and Kullback--Leibler Divergence}{Information content and distributional discrepancy}
+
+\section{Motivating example}
+
+\textbf{Problem.} Let $p=(0.5,0.5)$ be the true label distribution and $q=(0.9,0.1)$ the model's
+output. Compute the entropy of $p$, the cross-entropy $H(p,q)$, and the KL divergence between them.
+
+\subsection{Step 1: Entropy of the true distribution}
+
+\[
+H(p)=-\sum_kp_k\log p_k=-\tfrac12\log\tfrac12-\tfrac12\log\tfrac12=\log2=0.693 .
+\]
+This is the irreducible uncertainty of a fair coin: no model can do better than $0.693$ nats
+($1$ bit) on such labels.
+
+\subsection{Step 2: Cross-entropy of the model distribution}
+
+\[
+H(p,q)=-\sum_kp_k\log q_k
+=-\tfrac12\log0.9-\tfrac12\log0.1=0.053+1.151=1.204 .
+\]
+
+\subsection{Step 3: KL divergence as the difference}
+
+\[
+\mathrm{KL}(p\Vert q)=H(p,q)-H(p)=1.204-0.693=0.511 .
+\]
+Directly, $\mathrm{KL}=\sum_kp_k\log(p_k/q_k)=\tfrac12\log\tfrac{0.5}{0.9}+\tfrac12\log\tfrac{0.5}{0.1}
+=-0.294+0.805=0.511$. Both routes agree.
+
+\subsection{Step 4: Asymmetry of KL divergence}
+
+Reverse the arguments:
+\[
+\mathrm{KL}(q\Vert p)=0.9\log\frac{0.9}{0.5}+0.1\log\frac{0.1}{0.5}=0.529-0.161=0.368 .
+\]
+Different number. KL is not a distance; it measures the cost of encoding samples from $p$ using a code
+built for $q$, and that cost depends on which distribution is the truth.
+
+\section{Second example: KL divergence in a variational objective}
+
+\textbf{Problem.} A model's posterior is $q=\mathcal{N}(0,1)$ and the prior is $p=\mathcal{N}(0,1)$.
+What does the KL term contribute?
+
+\textbf{Answer.} Zero, since the distributions coincide. Move the posterior mean to $\mu$ with unit
+variance and
+\[
+\mathrm{KL}\bigl(\mathcal{N}(\mu,1)\Vert\mathcal{N}(0,1)\bigr)=\tfrac12\mu^2 .
+\]
+The term pulls the mean towards zero with a quadratic penalty, exactly like weight decay --- which is why
+VAEs and L2-regularised models behave similarly in practice.
+
+\textbf{The scale.} With $\mu=2$ the penalty is $2$ nats; with $\mu=0.5$ it is $0.125$. The gradient
+with respect to $\mu$ is $\mu$, so the pull is proportional to the displacement.
+
+\section{Third example: mutual information from a joint table}
+
+\textbf{Problem.} Using the spam table of Lesson 15, is the word "free" informative about spam?
+
+\textbf{The quantity.} Mutual information is $\mathrm{KL}$ between the joint and the product of
+marginals:
+\[
+I(X;Y)=\sum_{x,y}p(x,y)\log\frac{p(x,y)}{p(x)p(y)} .
+\]
+It is zero exactly when the variables are independent, and it is symmetric --- unlike KL between two
+distributions of the same variable.
+
+\textbf{The reading.} The table showed dependence, so $I>0$; the value is bounded by the entropy of
+either variable, so it is at most $0.673$ nats for a variable with $P(\text{spam})=0.3$. Feature
+selection by mutual information is exactly this computation, run once per feature.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} To reason about loss floors ("can this go below $0.7$?"), to compare two
+distributions, to build a regulariser, or to check whether a feature carries information at all.
+
+\textbf{The idea.} Entropy is the average surprise of a distribution. Cross-entropy is the surprise you
+pay when you believe $q$ but the world is $p$. KL is the excess over the best possible code, and it is
+always nonnegative.
+
+\begin{keybox}
+\textbf{Three identities.} $H(p,q)=H(p)+\mathrm{KL}(p\Vert q)$; $\mathrm{KL}\ge0$ with equality iff
+$p=q$; $\mathrm{KL}$ is not symmetric and does not satisfy the triangle inequality. Uses: loss floors,
+VAE objectives, distillation ($\mathrm{KL}(p_{\text{teacher}}\Vert p_{\text{student}})$).
+\end{keybox}
+
+\textbf{Why it works.} Gibbs' inequality says the expected log-ratio of two distributions is
+nonnegative, which is the statement $\mathrm{KL}\ge0$ and equivalently $H(p,q)\ge H(p)$. The gap is the
+number of extra nats needed to encode samples of $p$ with a code optimised for $q$.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula} & \textbf{For a fair coin}\\
+\midrule
+Entropy & $-\sum p_k\log p_k$ & $0.693$ nats\\
+Cross-entropy & $-\sum p_k\log q_k$ & $1.204$ for $q=(0.9,0.1)$\\
+KL & $\sum p_k\log(p_k/q_k)$ & $0.511$\\
+Mutual information & $\sum p(x,y)\log\frac{p(x,y)}{p(x)p(y)}$ & $\ge0$\\
+Binary entropy (bits) & $-p\log_2p-(1-p)\log_2(1-p)$ & $1$ bit\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Nats use $\log_e$; bits use $\log_2$. Divide nats by $0.693$ to convert.}
+
+
+\section{Perplexity as exponentiated cross-entropy}
+
+\textbf{Problem.} A model reports a validation loss of $2.30$ nats per token. What is its perplexity, and
+how should the number be read?
+
+\textbf{The conversion.} $\mathrm{PPL}=e^{2.30}=10.0$. The model is, on average, as uncertain as a uniform
+choice among ten equally likely tokens.
+
+\textbf{The bounds.} A uniform model over $V=50{,}000$ tokens has loss $\log50{,}000=10.82$ and perplexity
+$50{,}000$. A perfect model has perplexity $1$. Everything real sits between, and most of the improvement
+in practice comes from the first few nats.
+
+\textbf{The caution.} Perplexity is comparable only across models sharing a tokeniser, because it is a
+per-token average. A model with a 32k vocabulary and one with a 50k vocabulary can have identical quality
+and different perplexities; compare bits per character instead when the tokenisers differ.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Compute the entropy of $(1,0,0)$.}{easy}
+  \exercise{Compute the entropy of $(0.25,0.25,0.25,0.25)$ in nats and in bits.}{easy}
+  \exercise{For $p=(0.5,0.5)$ and $q=(0.6,0.4)$, compute $\mathrm{KL}(p\Vert q)$.}{medium}
+  \exercise{Show that $\mathrm{KL}(p\Vert q)\ge0$ for the two distributions above by direct
+  computation.}{medium}
+  \exercise{Why can a model's training loss never fall below the label entropy, and what does a loss
+  below it indicate?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $0$: no uncertainty.
+  \item $4\times0.25\times\log4=\log4=1.386$ nats, $2$ bits.
+  \item $0.5\log(0.5/0.6)+0.5\log(0.5/0.4)=0.5(-0.182)+0.5(0.223)=0.020$.
+  \item Each term contributes a small positive amount and the two sum to $0.020>0$; Gibbs' inequality
+  guarantees this for any pair.
+  \item Because $H(y,p)=H(y)+\mathrm{KL}(y\Vert p)\ge H(y)$; a loss below it means the labels leaked
+  into the input, or the metric is computed on the wrong split.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for information quantities}
+
+\begin{keybox}
+\textbf{Three checks.} Are you using nats or bits consistently? Is the KL in the direction you meant
+($p\Vert q$ penalises $q$ for missing mass where $p$ has it)? Is the quantity bounded by the entropy of
+the reference distribution, as it must be?
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{kl.py} --- entropy, cross-entropy, KL, perplexity on one distribution pair.\\[0.15em]
+\textbf{Verification:} $\mathrm{KL}(p\|p)=0$, $\mathrm{KL}\ge0$, perplexity $=\exp(\text{cross-entropy})$, and swapping $p,q$ changes the value.\\[0.15em]
+\textbf{Failure symptom:} KL comes out negative: $p$ and $q$ are swapped inside the sum, or you are summing $q\log q$.
+\end{buildbox}
+
+\end{document}

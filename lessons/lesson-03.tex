@@ -1,0 +1,180 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{03}
+
+\begin{document}
+
+\concept{3}{Linear Algebra Objects and Shape Rules}{Vectors, matrices, dot products, rank, and shape compatibility}
+
+\section{Motivating example}
+
+\textbf{Problem.} One attention head receives $T=4$ tokens with $d=8$ features. It computes
+$Q=XW_Q$, $K=XW_K$, $V=XW_V$, then $\operatorname{softmax}(QK^\top/\sqrt{d})\,V$. Find every shape,
+the parameter count, and explain what the dot product is measuring.
+
+\subsection{Step 1: Identify the objects and their shapes}
+
+$X$ has shape $(4,\,8)$: four rows, one per token, eight numbers per row. $W_Q,W_K,W_V$ each have
+shape $(8,\,8)$, because they map a feature vector to a feature vector. Then
+\[
+Q=XW_Q:\ (4,8)\cdot(8,8)\to(4,8),
+\]
+and the same for $K$ and $V$. Parameters per head: $3\times(8\cdot8+8)=216$.
+
+\subsection{Step 2: Attention scores as dot products}
+
+\[
+S=\frac{QK^\top}{\sqrt 8}:\ (4,8)\cdot(8,4)\to(4,4).
+\]
+Entry $S_{ij}$ is the dot product of token $i$'s query with token $j$'s key:
+\[
+q_i\cdot k_j=\sum_{r=1}^{8}q_{ir}k_{jr}.
+\]
+The dot product is large when the two vectors point the same way, zero when they are perpendicular,
+and negative when they oppose. The division by $\sqrt d$ keeps the entries near unit scale so the
+softmax does not saturate.
+
+\subsection{Step 3: Normalisation of attention scores with softmax}
+
+For one row of $S$, say $(2,0,-1,1)$, the weights are
+\[
+\frac{e^{s_i}}{\sum_j e^{s_j}}
+=\frac{(7.39,\,1.00,\,0.37,\,2.72)}{11.48}
+\approx(0.644,\,0.087,\,0.032,\,0.237).
+\]
+They are positive and sum to one: a distribution over the four tokens, exactly the object Lesson 13
+formalises.
+
+\subsection{Step 4: Weighted aggregation of values and a rank bound}
+
+Multiplying by $V$ gives $(4,4)\cdot(4,8)\to(4,8)$: each output row is a weighted average of the
+value rows. Note that $QK^\top$ is a sum of four outer products, so
+\[
+\operatorname{rank}(QK^\top)\le \min(4,\,8)=4,
+\]
+and if a head had $d=2$ features the score matrix could have rank at most $2$ no matter how many
+tokens you feed it --- a useful sanity check when a head seems to ignore the input.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When reading architecture code: every line is one of four objects and one of
+three rules. Naming the object tells you the shape; the shape tells you what the code may legally do.
+
+\textbf{The idea.} A \emph{vector} is a point or a direction. A \emph{matrix} is a linear map, and
+also a stack of columns. The \emph{dot product} is a scalar summary of agreement. The \emph{rank} is
+how many independent directions a matrix actually carries.
+
+\begin{keybox}
+\textbf{The three rules.} (1) Shapes chain: $(m,n)(n,k)\to(m,k)$. (2) Order matters: $AB\neq BA$ in
+general, though both may be defined. (3) Transposing swaps the shape: $(m,n)^\top=(n,m)$.
+\end{keybox}
+
+\textbf{Why it works.} All three follow from the definition of multiplication as a sum of products
+along one axis. The inner numbers must agree because they are the axis being summed over; the outer
+numbers survive as the new shape; and swapping the order swaps which axis is summed.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula} & \textbf{Shape}\\
+\midrule
+Euclidean norm & $\|v\|_2=\sqrt{v\cdot v}$ & scalar\\
+Dot product & $u\cdot v=\sum_i u_iv_i$ & scalar\\
+Cosine similarity & $\dfrac{u\cdot v}{\|u\|\,\|v\|}$ & in $[-1,1]$\\
+Outer product & $(uv^\top)_{ij}=u_iv_j$ & $(m,n)$\\
+Rank bound & $\operatorname{rank}(AB)\le\min(\operatorname{rank}A,\operatorname{rank}B)$ & integer\\
+Frobenius norm & $\|A\|_F=\sqrt{\sum_{ij}A_{ij}^2}$ & scalar\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The six expressions that cover most of a transformer's arithmetic.}
+
+
+\section{Rank in a transformer model}
+
+\textbf{Problem.} A weight matrix $W$ of shape $(512,512)$ is used in a fine-tuning update
+$W+\Delta W$ where $\Delta W=UV^\top$ with $U,V$ of shape $(512,8)$. How much of the matrix can the
+update change, and how many parameters does it cost?
+
+\textbf{The rank bound.} Since $\Delta W$ is a sum of eight outer products, its rank is at most
+eight. It can move the output only inside an eight-dimensional subspace of $\mathbb{R}^{512}$: the
+other $504$ directions are untouched.
+
+\textbf{The parameter count.} $2\times512\times8=8192$ numbers against $512^2=262{,}144$ in the full
+matrix, i.e. $3.1\%$.
+
+\textbf{Why this is enough.} Empirically the gradient of a fine-tuning loss is dominated by a few
+directions; the SVD of accumulated updates shows a rapidly decaying spectrum. LoRA is the bet that
+those few directions carry the task, and the bet holds well enough that most fine-tuning is done this
+way.
+
+\textbf{The check.} If a low-rank update fails to learn, the usual cause is not rank but scale: the
+product $UV^\top$ starts near zero and needs a larger learning rate than the rest of the model.
+
+
+\section{Locating model parameters}
+
+\textbf{Problem.} A 12-layer transformer with $d=512$, vocabulary $50{,}257$, and MLP width $2048$:
+where do the parameters sit?
+
+\textbf{Per layer.} Attention projections $4d^2\approx1.05$M; MLP $2\times d\times4d=8d^2\approx2.10$M.
+Total per layer $\approx3.15$M, so twelve layers give $\approx37.8$M.
+
+\textbf{Embeddings.} $50{,}257\times512\approx25.7$M, if not tied to the output layer. Tying the two
+matrices halves this and is standard.
+
+\textbf{The lesson.} Roughly $40\%$ of a small model is the embedding table, and roughly two-thirds of
+the rest is MLP. This is why pruning MLP width hurts accuracy more than pruning heads, and why
+vocabulary size dominates "small" models.
+
+\textbf{One number worth memorising.} A parameter costs about four bytes in float32 and two in
+bfloat16, so $37.8$M parameters is roughly $150$ MB of weights before optimiser state.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Compute $\|(3,4)\|_2$ and the unit vector in that direction.}{easy}
+  \exercise{Find the cosine similarity of $(1,0)$ and $(1,1)$.}{easy}
+  \exercise{What is the rank of $\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix}$, and why?}{medium}
+  \exercise{A model has $d=512$, $h=8$ heads, and $T=128$. How many parameters in all $Q,K,V$
+  projections together, and what is the shape of one head's score matrix?}{medium}
+  \exercise{Show that $\operatorname{rank}(A+B)\le \operatorname{rank}A+\operatorname{rank}B$ using
+  the column-space picture.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $5$; the unit vector is $(0.6,\,0.8)$.
+  \item $\cos\theta=\dfrac{1}{1\cdot\sqrt2}\approx0.707$, i.e. $45^\circ$.
+  \item Rank $1$: the second row is twice the first, so there is only one independent direction.
+  \item Per head $d/h=64$, so each of $Q,K,V$ is $(512,64)$ with $512\cdot64+64=32{,}832$
+  parameters; times $3$ heads-projection matrices times $8$ heads gives $787{,}968$. One head's
+  scores are $(128,128)$.
+  \item Every column of $A+B$ is a sum of a column of $A$ and a column of $B$, so it lies in the
+  span of the two column spaces, whose dimension is at most the sum of their dimensions.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for shape consistency}
+
+\begin{keybox}
+\textbf{One line of defence.} Print or assert the shape of every tensor at the boundary of every
+layer, once, at the start of a project. Most shape bugs then become impossible rather than
+mysterious.
+
+A product that succeeds is not a product that is correct --- it only means the inner numbers happened
+to agree.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{rules.py} --- \texttt{add}, \texttt{matmul}, \texttt{broadcast}, each with its own assertion.\\[0.15em]
+\textbf{Verification:} all 20 assertions pass, including $(3,1)\odot(3,4)\to(3,4)$.\\[0.15em]
+\textbf{Failure symptom:} a wrong broadcast slips through: your check tests \texttt{ndim} only, not that the size-1 axis is the one being stretched.
+\end{buildbox}
+
+\end{document}

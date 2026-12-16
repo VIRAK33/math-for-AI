@@ -1,0 +1,206 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{05}
+
+\begin{document}
+
+\concept{5}{SVD and Low-Rank Matrix Approximation}{Matrix geometry, approximation, and compression}
+
+\section{Motivating example}
+
+\textbf{Problem.} Factor
+\[
+A=\begin{pmatrix}3&0\\[2pt]4&5\end{pmatrix}
+\]
+into singular values and singular vectors, then show that keeping only the largest one already
+captures $90\%$ of the matrix.
+
+\subsection{Step 1: Build the symmetric matrix $A^\top A$}
+
+\[
+A^\top A=\begin{pmatrix}3&4\\0&5\end{pmatrix}\begin{pmatrix}3&0\\4&5\end{pmatrix}
+=\begin{pmatrix}25&20\\20&25\end{pmatrix}.
+\]
+This matrix is symmetric, so it has real eigenvalues and perpendicular eigenvectors --- the easy case
+of Lesson 4.
+
+\subsection{Step 2: Diagonalise the symmetric matrix}
+
+\[
+\det\begin{pmatrix}25-\lambda&20\\20&25-\lambda\end{pmatrix}
+=(25-\lambda)^2-400=0
+\;\Longrightarrow\;\lambda=45,\;5 .
+\]
+The eigenvectors are $(1,1)/\sqrt2$ for $\lambda=45$ and $(1,-1)/\sqrt2$ for $\lambda=5$. Singular
+values are the square roots:
+\[
+\sigma_1=\sqrt{45}\approx6.708,\qquad \sigma_2=\sqrt5\approx2.236 .
+\]
+
+\subsection{Step 3: Recover the left singular vectors from $u=Av/\sigma$}
+
+\[
+u_1=\frac{Av_1}{\sigma_1}
+=\frac{1}{6.708}\cdot\frac{1}{\sqrt2}\begin{pmatrix}3\\9\end{pmatrix}
+\approx\begin{pmatrix}0.316\\0.949\end{pmatrix},
+\qquad
+u_2=\frac{Av_2}{\sigma_2}
+\approx\begin{pmatrix}0.949\\-0.316\end{pmatrix}.
+\]
+Both have unit length and are perpendicular, as they must be.
+
+\subsection{Step 4: Represent the matrix as a sum of rank-one terms}
+
+\[
+A=\sigma_1u_1v_1^\top+\sigma_2u_2v_2^\top .
+\]
+Each term is an outer product: a rank-1 matrix that says "stretch by $\sigma_i$ along $u_i$, fed by
+the direction $v_i$". The energy carried by a term is $\sigma_i^2$, so the first term alone holds
+\[
+\frac{\sigma_1^2}{\sigma_1^2+\sigma_2^2}=\frac{45}{50}=90\%
+\]
+of the squared entries. Keeping $\sigma_1u_1v_1^\top$ is the best possible rank-1 approximation of
+$A$, and this is a theorem, not a heuristic.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,node distance=6mm]
+  \node[draw=steel,rounded corners=2pt,fill=cellblue,minimum height=8mm,minimum width=14mm] (v) {$v^\top$};
+  \node[draw=steel,rounded corners=2pt,fill=white,minimum height=8mm,minimum width=14mm,right=8mm of v] (s) {$\sigma$};
+  \node[draw=steel,rounded corners=2pt,fill=cellteal,minimum height=8mm,minimum width=14mm,right=8mm of s] (u) {$u$};
+  \node[anchor=west,text=notegray] at (3.4,0) {a rank-1 building block};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{Every matrix is a weighted sum of such blocks. The weights are the singular values.}
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When a matrix is too big to store or too noisy to trust: compression, PCA,
+denoising, and every parameter-efficient fine-tuning method. Also whenever you need to know how much
+"real" structure a weight matrix contains.
+
+\textbf{The idea.} Eigenvectors need a square matrix. The SVD works for any shape: it finds
+orthonormal input directions $v_i$, orthogonal output directions $u_i$, and stretch factors
+$\sigma_1\ge\sigma_2\ge\cdots\ge0$ so that $Av_i=\sigma_iu_i$. Sorted by size, the first few terms
+carry nearly all the action.
+
+\begin{keybox}
+\textbf{Eckart--Young.} Among all matrices of rank $k$, the one closest to $A$ in Frobenius norm is
+the sum of the first $k$ SVD terms. The error is $\sqrt{\sigma_{k+1}^2+\cdots}$, so the singular
+value spectrum tells you exactly what truncation costs.
+\end{keybox}
+
+\textbf{Why it works.} $A^\top A$ is symmetric and positive semidefinite, so it has an orthonormal
+eigenbasis with $\lambda_i\ge0$. Setting $\sigma_i=\sqrt{\lambda_i}$ and $u_i=Av_i/\sigma_i$ gives
+$Av_i=\sigma_iu_i$ and $A^\top u_i=\sigma_iv_i$. Then $A=\sum_i\sigma_iu_iv_i^\top$ follows because
+the $v_i$ form a basis: expand any $x=\sum_i(x\cdot v_i)v_i$ and apply $A$.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula}\\
+\midrule
+Right vectors & eigenvectors of $A^\top A$\\
+Left vectors & $u_i=Av_i/\sigma_i$\\
+Reconstruction & $A=\sum_i\sigma_iu_iv_i^\top$\\
+Rank & number of nonzero $\sigma_i$\\
+Frobenius norm & $\|A\|_F^2=\sum_i\sigma_i^2$\\
+Condition number & $\sigma_{\max}/\sigma_{\min}$\\
+Rank-$k$ error & $\|A-A_k\|_F^2=\sum_{i>k}\sigma_i^2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Everything follows from the two lines above.}
+
+
+\section{Low-rank approximation as data compression}
+
+\textbf{Problem.} A $768\times768$ matrix is stored in float32. How much memory does a rank-32
+approximation save, and what error should you expect?
+
+\textbf{Storage.} The full matrix is $768^2=589{,}824$ numbers, about $2.36$ MB at four bytes each.
+The factors are $768\times32$ twice, i.e. $49{,}152$ numbers, about $197$ kB: a factor of twelve.
+
+\textbf{Error.} The discarded energy is $\sum_{i>32}\sigma_i^2$. In trained transformers the spectrum
+typically decays fast for the first tens of components and then flattens, so a rank-32 truncation
+often loses a few percent of the Frobenius norm while changing predictions very little.
+
+\textbf{Where the analogy breaks.} Truncation is not the same as fine-tuning a low-rank adapter. The
+SVD approximation minimises reconstruction error of the \emph{weights}, while LoRA minimises the
+\emph{task} loss --- which is why a rank-8 adapter can outperform a rank-64 truncation.
+
+\textbf{Practical check.} Before compressing, plot the cumulative energy
+$\sum_{i\le k}\sigma_i^2/\sum_i\sigma_i^2$. If it does not reach $0.95$ by rank $32$, do not expect a
+free lunch.
+
+
+\section{Principal component analysis: a worked example}
+
+\textbf{Problem.} Four points $(0,0),(1,1),(2,2),(3,3)$ are stretched along the diagonal, plus a
+little noise. What does PCA return?
+
+\textbf{Centring.} The mean is $(1.5,1.5)$; the centred points are
+$(-1.5,-1.5),(-0.5,-0.5)$ and their reflections $(0.5,0.5),(1.5,1.5)$.
+Every point lies exactly on the line $y=x$.
+
+\textbf{Covariance.} With $n=4$,
+\[
+\Sigma=\frac1n\sum_ix_ix_i^\top=\begin{pmatrix}1.25&1.25\\1.25&1.25\end{pmatrix},
+\]
+whose eigenvalues are $2.5$ and $0$. The first principal direction is $(1,1)/\sqrt2$ and explains
+$100\%$ of the variance; the second explains none.
+
+\textbf{Projection.} The coordinates on the first component are $(-2.12,-0.71,0.71,2.12)$: four
+numbers instead of eight. That is the whole of dimensionality reduction --- keep the few directions
+with large eigenvalues, discard the rest.
+
+\textbf{The caveat.} PCA is a linear method on centred data. If the structure is a curve, the first
+component will cut across it, which is why autoencoders and UMAP exist.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Give the singular values of $\operatorname{diag}(2,3)$.}{easy}
+  \exercise{For $\operatorname{diag}(3,1)$, what fraction of the energy does the best rank-1
+  approximation keep?}{easy}
+  \exercise{A $4096\times4096$ weight matrix is approximated by $A+UV^\top$ with $U,V$ of shape
+  $(4096,8)$. How many parameters does the update add, and what fraction of the original is that?}{medium}
+  \exercise{Why is $\operatorname{rank}(A)=\operatorname{rank}(A^\top A)$?}{medium}
+  \exercise{A matrix has singular values $(100,1,0.5,0.1)$. Which rank do you keep, and what is the
+  relative error?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $2$ and $3$.
+  \item $9/10=90\%$.
+  \item $2\times4096\times8=65{,}536$ new numbers, against $16{,}777{,}216$ in the full matrix ---
+  about $0.39\%$.
+  \item Both have the same column space, and $A^\top A$ has the same rank as $A$ because its
+  eigenvalues are the squared singular values.
+  \item Keep rank $1$ or $2$: rank $2$ has error $\sqrt{0.25+0.01}\approx0.51$, i.e. $0.5\%$
+  relative; rank $1$ already costs only $\sqrt{1+0.25+0.01}\approx1.12$, about $1.1\%$.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for low-rank approximation}
+
+\begin{keybox}
+\textbf{Before truncating, ask.} Is the matrix approximately low rank, or only low rank in the
+task-relevant directions? Energy curves answer the first; evaluation answers the second.
+
+Never compare a low-rank model to a full one at a different learning rate --- the comparison will be
+about optimisation, not about rank.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{lora.py} --- $\Delta W=BA$ with $r=4$ on a $64\times64$ weight, initialised $B=0$.\\[0.15em]
+\textbf{Verification:} $\operatorname{rank}(\Delta W)=4$, $512$ parameters instead of $4096$ ($12.5\%$), and output identical to the base model at step 0.\\[0.15em]
+\textbf{Failure symptom:} the output changes at initialisation: $B$ is not zeroed, so the model starts already perturbed.
+\end{buildbox}
+
+\end{document}

@@ -1,0 +1,67 @@
+{
+  "references": [
+    {
+      "id": 1,
+      "fact": "Mathematics for Machine Learning 提供免费 PDF，官方站点为 mml-book.github.io / mml-book.com",
+      "sources": [
+        {
+          "source": "http://mml-book.com/",
+          "locator": "Companion webpage 正文与 Downloads/Links",
+          "evidence": "We will keep PDFs of this book freely available. ... Downloads/Links - PDF of the book."
+        }
+      ],
+      "kind": "direct",
+      "status": "已确认，官方免费提供"
+    },
+    {
+      "id": 2,
+      "fact": "Harvard Stat 110 的教材 Introduction to Probability 有免费在线版本，并配有课程讲座视频与习题解答",
+      "sources": [
+        {
+          "source": "https://stat110.hsites.harvard.edu/",
+          "locator": "页面正文",
+          "evidence": "A free online version of the second edition of the book ... is now available at http://probabilitybook.net ... complementary to the Stat 110 lecture videos on YouTube"
+        }
+      ],
+      "kind": "direct",
+      "status": "已确认，官方免费提供"
+    },
+    {
+      "id": 3,
+      "fact": "Boyd 与 Vandenberghe 的 Convex Optimization 有官方免费电子版，位于 web.stanford.edu/~boyd/cvxbook/",
+      "sources": [
+        {
+          "source": "https://www.colorado.edu/amath/sites/default/files/attached-files/appm4720_spring2017.pdf",
+          "locator": "Texts and references 第 2 条",
+          "evidence": "S. Boyd and L. Vandenberghe, \"Convex Optimization\" (Cambridge U. Press, 2004). Free electronic version at www.stanford.edu/~boyd/cvxbook/."
+        },
+        {
+          "source": "https://stanford.edu/%7Eboyd/cvxbook/bv_cvxbook.pdf",
+          "locator": "PDF 封面与前言",
+          "evidence": "Convex Optimization, Stephen Boyd, Lieven Vandenberghe, Cambridge University Press"
+        }
+      ],
+      "kind": "direct",
+      "status": "已确认，官方免费提供"
+    },
+    {
+      "id": 4,
+      "fact": "Probabilistic Machine Learning（Murphy）与 Dive into Deep Learning 均可免费在线阅读",
+      "sources": [
+        {
+          "source": "https://probml.github.io/pml-book/toc1.pdf",
+          "locator": "版权页",
+          "evidence": "Author: Kevin P. Murphy. (C) MIT Press. CC-BY-NC-ND license."
+        },
+        {
+          "source": "http://courses.cs.washington.edu/courses/cse446/24wi/textbooks/",
+          "locator": "Textbooks and reference materials",
+          "evidence": "[ZLLS] Dive into Deep Learning, Aston Zhang, Zach Lipton, Mu Li, Alex Smola."
+        }
+      ],
+      "kind": "direct",
+      "status": "已确认，可免费获取"
+    }
+  ],
+  "gaps": []
+}

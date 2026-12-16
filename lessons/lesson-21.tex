@@ -1,0 +1,153 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{21}
+
+\begin{document}
+
+\concept{21}{Convexity, Curvature, and Saddle Points}{Local geometry and optimisation diagnostics}
+
+\section{Motivating example}
+
+\textbf{Problem.} Classify the two functions
+\[
+f(w_1,w_2)=w_1^2+3w_2^2,\qquad g(w_1,w_2)=w_1^2-w_2^2
+\]
+at the origin, and say what gradient descent does on each.
+
+\subsection{Step 1: The Hessian}
+
+\[
+H_f=\begin{pmatrix}2&0\\0&6\end{pmatrix},
+\qquad
+H_g=\begin{pmatrix}2&0\\0&-2\end{pmatrix}.
+\]
+Both are diagonal, so the eigenvalues are the diagonal entries: $(2,6)$ for $f$ and $(2,-2)$ for $g$.
+
+\subsection{Step 2: Classify stationary points by eigenvalue signs}
+
+All eigenvalues positive means the surface curves upward in every direction: a minimum.
+Mixed signs mean it curves up in one direction and down in another: a saddle. All negative would be a
+maximum.
+
+\subsection{Step 3: Local behaviour of gradient descent}
+
+On $f$, every move towards the origin lowers the value, and the iteration converges with rate governed
+by the condition number $6/2=3$.
+
+On $g$, the $w_1$ coordinate is pulled to zero while the $w_2$ coordinate is pushed away: the origin is
+a stationary point that is not a minimum, and gradient descent escapes it along the negative-curvature
+direction.
+
+\subsection{Step 4: Relevance to high-dimensional optimisation}
+
+A random symmetric matrix with $n$ entries has roughly equal numbers of positive and negative
+eigenvalues. The chance that all $n$ are positive --- a true local minimum --- is about $2^{-n}$. In a model
+with millions of parameters, almost every stationary point is a saddle, and the practical question is
+never "is this a minimum?" but "is the gradient small enough to stop?".
+
+\section{Second example: curvature and convergence rate}
+
+\textbf{Problem.} Two directions have curvatures $1$ and $100$. With the largest stable step, how many
+iterations to reduce the error along the flat direction by a factor of $1000$?
+
+\textbf{The step.} $\eta=2/(1+100)\approx0.0198$.
+
+\textbf{The rates.} Along the steep direction the factor is $|1-0.0198\cdot100|=0.98$; along the flat one,
+$|1-0.0198|=0.98$ as well --- both crawl, for opposite reasons: the step is too small for the flat
+direction and nearly too large for the steep one.
+
+\textbf{The count.} $0.98^k=10^{-3}$ gives $k\approx341$ iterations for what one well-scaled step would
+do. This is the quantitative reason feature standardisation and normalisation layers matter so much.
+
+\section{Third example: trainability of non-convex objectives}
+
+\textbf{Overparameterisation.} With more parameters than data, most local minima are connected and have
+similar loss; the optimisation landscape has few bad basins, so where you land matters less than whether
+you descend far enough.
+
+\textbf{Escape routes.} Saddles have negative-curvature directions, and any noise in the gradient pushes
+the iterate along them. Momentum and stochasticity help precisely because they do not follow the
+gradient exactly.
+
+\textbf{The honest statement.} Deep learning works empirically; the theory explains stability and rates
+well, and explains global optimality poorly. Do not expect a proof that your run will find the best
+solution --- expect a diagnostic that tells you whether it is descending.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When choosing a learning rate, when a run stalls at a plateau, and when reading
+claims about "global minima" that the optimisation cannot possibly guarantee.
+
+\textbf{The idea.} Second derivatives describe the shape of the surface near a point. Positive curvature
+in all directions means the gradient is a reliable guide; mixed curvature means some directions mislead
+it, and the ratio of curvatures sets how much the step size must compromise.
+
+\begin{keybox}
+\textbf{Three tests.} Convex near $w$ iff $H\succeq0$. Minimum, maximum, saddle according to the signs of
+the eigenvalues of $H$. Convergence of gradient descent needs $\eta<2/\lambda_{\max}$, while speed along
+a direction scales with $\eta\lambda_i$.
+\end{keybox}
+
+\textbf{Why it works.} Taylor's theorem: $f(w+\delta)\approx f(w)+\nabla f^\top\delta+
+\tfrac12\delta^\top H\delta$. The linear term chooses the direction; the quadratic term decides whether
+the step overshoots. The eigenvalues of $H$ are exactly the curvatures along its eigenvectors.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula}\\
+\midrule
+Hessian & $H_{ij}=\partial^2f/\partial w_i\partial w_j$\\
+Convexity test & all eigenvalues of $H$ $\ge0$\\
+Stationary type & signs of $\lambda_i$: $+,+$ min; $+,-$ saddle; $-,-$ max\\
+Newton step & $w\leftarrow w-H^{-1}\nabla f$\\
+Condition number & $\kappa=\lambda_{\max}/\lambda_{\min}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Newton's method uses the curvature directly, which is why it converges in few steps but costs a matrix inverse.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Classify $f(w)=w^2-4w+7$ at its stationary point.}{easy}
+  \exercise{Classify the origin for $f=w_1^2+w_2^2-w_3^2$.}{easy}
+  \exercise{Compute the Hessian of $f(w)=w_1^2w_2$ at $(1,1)$ and classify it.}{medium}
+  \exercise{Why does a saddle not stop gradient descent in practice?}{medium}
+  \exercise{For curvatures $1$ and $1000$, how many iterations does gradient descent need to reduce the
+  slow error by $10^6$, and what does that imply about normalisation?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $f''=2>0$: a minimum at $w=2$.
+  \item Eigenvalues $(2,2,-2)$: a saddle with a two-dimensional flat bowl and one downhill direction.
+  \item $H=\begin{pmatrix}2w_2&2w_1\\2w_1&0\end{pmatrix}=\begin{pmatrix}2&2\\2&0\end{pmatrix}$,
+  eigenvalues $1\pm\sqrt5$, so one positive and one negative: a saddle.
+  \item The gradient is not exactly zero anywhere except on a measure-zero set, and stochastic noise
+  pushes the iterate off the stable manifold.
+  \item $\eta\approx2/1000$, slow factor $1-0.002$, so about $6.9\times10^3$ iterations; normalising the
+  inputs so both curvatures are comparable reduces this by three orders of magnitude.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for interpreting training curves}
+
+\begin{keybox}
+\textbf{Three shapes.} Loss falls then plateaus: learning rate or capacity. Loss oscillates: step too
+large relative to curvature. Loss falls, then rises: overfitting or an unstable schedule.
+
+Each has a different fix; changing the optimiser blindly addresses only the second.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{landscape.py} --- slice the loss along two random directions through a trained point.\\[0.15em]
+\textbf{Verification:} a saddle shows up as mixed curvature: smallest Hessian eigenvalue $<0<$ largest.\\[0.15em]
+\textbf{Failure symptom:} all eigenvalues are positive at a point you expected to be a saddle: the slice is too short to leave the basin, or you are at a minimum.
+\end{buildbox}
+
+\end{document}

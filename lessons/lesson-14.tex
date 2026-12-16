@@ -1,0 +1,174 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{14}
+
+\begin{document}
+
+\concept{14}{Joint Distributions on a Discrete Grid}{Discrete probability tables and event enumeration}
+
+\section{Motivating example}
+
+\textbf{Problem.} Two discrete variables have the joint distribution
+\[
+p(x,y)=c(x+y),\qquad x,y\in\{0,1,2,3\},
+\]
+and zero otherwise. Find the constant $c$, then $P(X+Y=3)$ and $P(X+Y\le2)$.
+
+\subsection{Step 1: Colour the grid by $s=x+y$}
+
+There are $4\times4=16$ cells. The weight depends only on $s=x+y$, so cells with the same sum line up
+along a diagonal running from lower left to upper right.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \x in {0,1,2,3}{
+    \foreach \y in {0,1,2,3}{
+      \pgfmathtruncatemacro{\s}{\x+\y}
+      \ifcase\s
+        \def\col{cellpink}\or\def\col{cellorange}\or\def\col{cellgold}\or\def\col{celllime}%
+        \or\def\col{cellgreen}\or\def\col{cellteal}\or\def\col{cellblue}%
+      \fi
+      \gcell{\x}{\y}{\col}{$s=\s$}
+    }
+  }
+  \foreach \x in {0,1,2,3}{\node at ({1.62*\x+0.75},{-0.4}) {$x=\x$};}
+  \foreach \y in {0,1,2,3}{\node at ({-0.55},{1.02*\y+0.46}) {$y=\y$};}
+\end{tikzpicture}
+\end{center}
+\figcap{1}{Each colour is one value of $s=x+y$. Equal weights lie on equal diagonals.}
+
+\subsection{Step 2: Count the cells on each diagonal}
+
+Reading from $s=0$ to $s=6$, the counts rise by one, peak at $4$, then fall:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tikzpicture}[x=1cm,y=0.62cm,font=\small]
+  \node[anchor=west] at (0.55,0) {$s$};
+  \node[anchor=west] at (0.55,-1) {$n(s)$};
+  \node[anchor=west] at (0.55,-2) {$s\cdot n(s)$};
+  \foreach \k/\a/\b/\c in {1/0/1/0, 2/1/2/2, 3/2/3/6, 4/3/4/12, 5/4/3/12, 6/5/2/10, 7/6/1/6}{
+    \node at (1.9+0.85*\k,0) {$\a$};
+    \node at (1.9+0.85*\k,-1) {$\b$};
+    \node at (1.9+0.85*\k,-2) {$\c$};
+  }
+  \draw[line width=0.7pt] (0.55,0.45)--(8.6,0.45);
+  \draw[line width=0.4pt] (0.55,-0.45)--(8.6,-0.45);
+  \draw[line width=0.7pt] (0.55,-2.5)--(8.6,-2.5);
+\end{tikzpicture}
+\end{center}
+\tabcap{1}{Cell counts and weighted sums. Both columns must total correctly: $16$ cells, weight $48$.}
+
+\subsection{Step 3: Normalise the counts into probabilities}
+
+The total weight is $\sum_s s\,n(s)=48$, so $48c=1$ and $c=1/48$. Equivalently, every cell has
+probability $(x+y)/48$.
+
+\subsection{Step 4: Compute the probabilities of the two events}
+
+$X+Y=3$ is exactly one diagonal, with four cells of equal weight:
+\[
+P(X+Y=3)=4\cdot\frac{3}{48}=\frac{12}{48}=\frac14 .
+\]
+$X+Y\le2$ is the triangular corner containing diagonals $0,1,2$:
+\[
+P(X+Y\le2)=\frac{0\cdot1+1\cdot2+2\cdot3}{48}=\frac{8}{48}=\frac16 .
+\]
+
+\section{Second example: marginals from the same table}
+
+\textbf{Problem.} Find the marginal distribution of $X$.
+
+\textbf{Summing along rows.} For fixed $x$, sum over $y$:
+\[
+p_X(x)=\sum_{y=0}^{3}\frac{x+y}{48}=\frac{4x+6}{48},
+\]
+giving $(6,10,14,18)/48$ for $x=0,1,2,3$. These sum to $48/48=1$, as they must.
+
+\textbf{Are $X$ and $Y$ independent?} If they were, $p(x,y)=p_X(x)p_Y(y)$. At $(0,0)$ the joint is $0$
+while both marginals are positive, so they are dependent --- the sum structure forces it.
+
+\textbf{The lesson.} Marginalising is summing over the variable you do not care about; the joint keeps
+everything and is exponentially larger, which is why models factorise it.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Whenever two quantities are observed together: pairs of words, image and
+caption, prediction and label. The joint distribution is the object; marginals and conditionals are
+what you compute from it.
+
+\textbf{The idea.} A joint distribution assigns a probability to every combination. Structure such as
+"depends only on the sum" collapses many cells onto one number, and counting cells per diagonal is the
+discrete version of a change of variables.
+
+\begin{keybox}
+\textbf{Three operations.} Normalise: divide by the total weight. Marginalise: sum out one variable.
+Condition: restrict to a slice and renormalise. Every probability question is one of these three, in
+some order.
+\end{keybox}
+
+\textbf{Why it works.} Probabilities add over disjoint events, so a diagonal is just the union of its
+cells. When the weight depends on $s$ alone, all cells on a diagonal share one value, and the sum
+becomes a product: value times the number of cells.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Formula}\\
+\midrule
+Joint & $p(x,y)$ with $\sum_{x,y}p=1$\\
+Marginal & $p_X(x)=\sum_yp(x,y)$\\
+Conditional & $p(y\mid x)=p(x,y)/p_X(x)$\\
+Independence & $p(x,y)=p_X(x)p_Y(y)$\\
+Square grid counts & $n(s)=k+1-|s-k|$ for $0\le s\le2k$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{The counting formula matches the $1,2,3,4,3,2,1$ pattern seen above.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Using the table above, compute $P(X=0)$ and $P(Y=3)$.}{easy}
+  \exercise{Compute $\mathbb{E}[X+Y]$ from the diagonal table.}{easy}
+  \exercise{Compute $P(X=0\mid X+Y=1)$ and explain why it is $1/2$.}{medium}
+  \exercise{Repeat the whole problem for $3\times3$ cells with weight $c(x+y)$. Find the new $c$ and
+  $P(X+Y=2)$.}{medium}
+  \exercise{Why can a joint distribution over two variables with ten values each never be stored
+  exactly in a model, and what do models do instead?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $P(X=0)=6/48=1/8$; $P(Y=3)=18/48=3/8$.
+  \item $\mathbb{E}[X+Y]=\sum_s s\cdot s\,n(s)/48=(0+2+12+36+48+50+36)/48=184/48\approx3.83$.
+  \item The diagonal $X+Y=1$ has cells $(0,1)$ and $(1,0)$, each with weight $1/48$, so by symmetry
+  each has conditional probability $1/2$.
+  \item For $3\times3$: counts $1,2,3,2,1$ over $s=0..4$, total weight
+  $0+2+6+6+4=18$, so $c=1/18$ and $P(X+Y=2)=3\cdot2/18=1/3$.
+  \item It has $10\times10-1=99$ free parameters and grows as $K^2$ (or $K^n$ for $n$ variables);
+  models factorise it into low-dimensional conditionals, which is exactly what a neural network's
+  output layer does.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for joint distributions}
+
+\begin{keybox}
+\textbf{Three checks.} Do the cells sum to one? Do the marginals sum to one? Is the independence test
+$p(x,y)=p_X(x)p_Y(y)$ satisfied, or clearly violated by a structural zero?
+
+Structural zeros (a cell that cannot happen) are the fastest way to see dependence.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{joint.py} --- the $4\times4$ grid with $p(x,y)=c(x+y)$, then the two events.\\[0.15em]
+\textbf{Verification:} $c=1/48$, $P(X+Y=3)=0.25$, $P(X+Y\le2)=1/6\approx0.1667$, diagonal counts $1,2,3,4,3,2,1$.\\[0.15em]
+\textbf{Failure symptom:} $c=1/16$: you normalised over cells instead of over the weight sum $48$.
+\end{buildbox}
+
+\end{document}

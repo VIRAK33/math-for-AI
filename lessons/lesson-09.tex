@@ -1,0 +1,195 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{09}
+
+\begin{document}
+
+\concept{9}{Backpropagation with a Single Parameter}{A complete gradient computation by hand}
+
+\section{Motivating example}
+
+\textbf{Problem.} A single weight computes $\hat y=wx$ with $x=2$ and $w=3$. The target is $y=7$ and
+the loss is $L=\tfrac12(\hat y-y)^2$. Compute $\partial L/\partial w$, take one gradient step with
+learning rate $\eta=0.1$, and verify that the loss went down.
+
+\subsection{Step 1: Forward pass and loss function}
+
+\[
+\hat y=wx=3\cdot2=6,\qquad L=\tfrac12(6-7)^2=\tfrac12 .
+\]
+The error is $\hat y-y=-1$: the model predicted one unit too little, and the loss is half its square.
+
+\subsection{Step 2: Differentiate the loss}
+
+\[
+\frac{\partial L}{\partial \hat y}=\hat y-y=-1,
+\qquad
+\frac{\partial \hat y}{\partial w}=x=2 .
+\]
+The first factor says "the loss falls when the prediction rises". The second says "the prediction rises
+twice as fast as the weight".
+
+\subsection{Step 3: Multiply local derivatives and update against the gradient}
+
+\[
+\frac{\partial L}{\partial w}=(-1)\cdot2=-2,
+\qquad
+w\leftarrow w-\eta\frac{\partial L}{\partial w}=3-0.1\cdot(-2)=3.2 .
+\]
+The negative sign of the gradient says increasing $w$ lowers the loss, and the update does exactly
+that.
+
+\subsection{Step 4: Verify the loss after the update}
+
+\[
+\hat y=3.2\cdot2=6.4,\qquad L=\tfrac12(6.4-7)^2=0.18 .
+\]
+Down from $0.5$. Had we chosen $\eta=1$ the new weight would be $5$, the prediction $10$, and the loss
+$4.5$ --- bigger than before. Step size is not a detail.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,node distance=14mm,
+  nd/.style={draw=steel,rounded corners=3pt,fill=cellblue,minimum height=9mm,minimum width=13mm}]
+  \node[nd] (x) {$x=2$};
+  \node[nd,right=of x] (w) {$w=3$};
+  \node[nd,right=of w] (y) {$\hat y=6$};
+  \node[nd,right=of y] (l) {$L=0.5$};
+  \draw[->] (x)--(w); \draw[->] (w)--(y); \draw[->] (y)--(l) node[midway,above,text=notegray] {$y=7$};
+  \draw[->,red!65!black,line width=1pt,dashed] (l.south) -- ++(0,-0.5) -| (w.south)
+    node[pos=0.25,below,text=red!65!black] {$\partial L/\partial w=-2$};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{Forward left to right, one gradient back. Every layer of a real network adds one box.}
+
+\section{Second example: two weights and an exact update}
+
+\textbf{Problem.} Now $w=(1,2)$, $x=(3,1)$, target $y=8$. Compute the gradient and one step.
+
+\textbf{Forward.} $\hat y=1\cdot3+2\cdot1=5$, so $L=\tfrac12(5-8)^2=4.5$.
+
+\textbf{Backward.} The error is $-3$, and each weight receives the error times its input:
+\[
+\frac{\partial L}{\partial w}=(\hat y-y)\,x=-3\,(3,1)=(-9,-3).
+\]
+
+\textbf{Step.} With $\eta=0.1$: $w=(1,2)-0.1(-9,-3)=(1.9,2.3)$.
+
+\textbf{Check.} $\hat y=1.9\cdot3+2.3\cdot1=8.0$ exactly. A linear model with squared loss reaches the
+target in a single step when the step size is $1/\|x\|^2=1/10$ --- which is precisely what $\eta=0.1$
+is. This is why normalising the inputs matters: $\eta$ that is perfect for $\|x\|=1$ explodes for
+$\|x\|=100$.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When a gradient looks wrong and you cannot tell where. Reduce the model to
+one weight, do the four steps above, and compare with the library's answer for the same scalar. If
+they disagree, the bug is in your understanding; if they agree, it is in the wiring.
+
+\textbf{The idea.} Backpropagation is the chain rule applied in reverse order over a computation graph.
+Each node stores its forward value, receives the gradient of the loss with respect to its output, and
+returns the gradient with respect to its inputs: multiply by the local derivative, then hand it back.
+
+\begin{keybox}
+\textbf{The universal step.} For any node $v$ with output $o_v$,
+\[
+\overline{v}=\sum_{u\in\text{children}(v)}\overline{u}\,\frac{\partial o_u}{\partial o_v},
+\qquad
+\frac{\partial L}{\partial \theta}=\overline{v}\,\frac{\partial o_v}{\partial\theta}.
+\]
+The bar means "gradient of the loss with respect to". A sum appears because a node can feed several
+children.
+\end{keybox}
+
+\textbf{Why it works.} The forward pass is a composition $L=f_k\circ\cdots\circ f_1$. The chain rule
+says the derivative of a composition is the product of local derivatives; computing that product from
+the right is cheap because each factor is used once, which is the entire computational advantage of
+backpropagation over numerical differentiation.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Node} & \textbf{Forward} & \textbf{Backward}\\
+\midrule
+Multiply by weight & $\hat y=wx$ & $\partial L/\partial w=\delta x$, $\partial L/\partial x=\delta w$\\
+Add bias & $\hat y=z+b$ & $\partial L/\partial b=\delta$\\
+Squared loss & $L=\frac12(\hat y-y)^2$ & $\delta=\hat y-y$\\
+ReLU & $a=\max(0,z)$ & $\delta\leftarrow\delta\cdot\mathbf{1}[z>0]$\\
+Sigmoid & $a=\sigma(z)$ & $\delta\leftarrow\delta\,a(1-a)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Five nodes are enough to build a network; the backward column is all you implement.}
+
+
+\section{The same procedure in a three-layer chain}
+
+\textbf{Problem.} A stack computes $z_1=W_1x$, $a_1=\operatorname{ReLU}(z_1)$, $z_2=W_2a_1$,
+$\hat y=z_2$, with $W_1$ of shape $(64,32)$ and $W_2$ of shape $(10,64)$. Where does each gradient
+live, and in what order are they computed?
+
+\textbf{Backward order.} Start from $\delta_2=\hat y-y$ of shape $(10)$. Then
+\[
+\nabla W_2=\delta_2a_1^\top\ (10,64),\qquad
+\delta_{a_1}=W_2^\top\delta_2\ (64),\qquad
+\delta_{z_1}=\delta_{a_1}\odot\mathbf{1}[z_1>0]\ (64),
+\]
+\[
+\nabla W_1=\delta_{z_1}x^\top\ (64,32).
+\]
+Each gradient has the shape of the parameter it belongs to. That is not a coincidence; it is the only
+way the update $W\leftarrow W-\eta\nabla W$ can be written.
+
+\textbf{Cost.} The backward pass costs about twice the forward pass: one matrix product for each
+gradient and one for each propagated sensitivity. Any claim of a cheaper exact backward pass is
+wrong; the constant factor is what people optimise.
+
+\textbf{The one thing to memorise.} Gradients flow backwards along the same edges, transposed, and are
+multiplied by the local slope at each node.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{With $x=4$, $w=0.5$, $y=3$, compute $\partial L/\partial w$ for squared loss.}{easy}
+  \exercise{Same setting, $\eta=0.05$: what is $w$ after one step, and what is the new loss?}{easy}
+  \exercise{Add a bias: $\hat y=wx+b$ with $x=2,w=1,b=3,y=9$. Compute both gradients and one step
+  with $\eta=0.1$.}{medium}
+  \exercise{For $L=\frac12(\hat y-y)^2$ with $\hat y=\sigma(wx)$, write $\partial L/\partial w$
+  fully.}{medium}
+  \exercise{Why does the batch gradient equal the average of per-example gradients, and why is that
+  the same as scaling the learning rate?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $\hat y=2$, error $-1$, so $\partial L/\partial w=-4$.
+  \item $w=0.5+0.2=0.7$; $\hat y=2.8$; $L=0.02$ (from $0.5$).
+  \item $\hat y=5$, error $-4$; $\partial L/\partial w=-8$, $\partial L/\partial b=-4$; new
+  $w=1.8$, $b=3.4$.
+  \item $\partial L/\partial w=(\sigma(wx)-y)\,\sigma(wx)(1-\sigma(wx))\,x$.
+  \item The loss of a batch is the mean of per-example losses, and differentiation is linear, so the
+  gradient is the mean of the individual gradients; multiplying the learning rate by $B$ reproduces
+  the sum, which is why "batch size times learning rate" is the quantity people tune together.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for hand-computed gradients}
+
+\begin{keybox}
+\textbf{Five questions.} Did you write every intermediate value? Does the gradient have the same shape
+as the parameter? Does the sign make sense (loss should fall after the step)? Does one finite
+difference agree? Did the loss actually decrease?
+
+If the loss increased, the sign or the scale is wrong far more often than the formula.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{one\_weight.py} --- $L=\tfrac12(wx-y)^2$ with $x=2$, $w=3$, $y=7$, one step at $\eta=0.1$.\\[0.15em]
+\textbf{Verification:} gradient $-2$, new $w=3.2$, loss $0.5\to0.18$.\\[0.15em]
+\textbf{Failure symptom:} gradient comes out $+2$: the sign is flipped, and the loss will climb while the code looks correct.
+\end{buildbox}
+
+\end{document}

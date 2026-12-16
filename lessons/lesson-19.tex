@@ -1,0 +1,166 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{19}
+
+\begin{document}
+
+\concept{19}{Gradient Descent}{Gradient-based updates and learning-rate stability}
+
+\section{Motivating example}
+
+\textbf{Problem.} Minimise $f(w)=(w-3)^2$ starting from $w_0=0$, with learning rates $0.1$, $1$ and
+$1.1$. What happens in each case?
+
+\subsection{Step 1: The update rule}
+
+\[
+w_{k+1}=w_k-\eta f'(w_k)=w_k-2\eta\,(w_k-3).
+\]
+The gradient points uphill, so the step goes against it. The bracket $(w_k-3)$ is the signed distance
+to the optimum, and every iteration shrinks it by the factor $|1-2\eta|$.
+
+\subsection{Step 2: Convergence with $\eta=0.1$}
+
+\[
+0\to0.6\to1.08\to1.464\to1.771\to\cdots\to3 .
+\]
+The shrinking factor is $0.8$ per step, so the error after $k$ steps is $3\cdot0.8^k$: nine steps get
+within $0.4$, twenty within $0.03$. Convergence is geometric, never exact.
+
+\subsection{Step 3: Persistent oscillation with $\eta=1$}
+
+\[
+0\to6\to0\to6\to\cdots
+\]
+The factor is $1-2=-1$: same distance from the optimum, opposite side, every step. The loss never
+decreases, and nothing in the code raises an error.
+
+\subsection{Step 4: Divergence with $\eta=1.1$}
+
+The factor is $|1-2.2|=1.2$, so the distance grows by $20\%$ per step: $0,6.6,7.9,9.5,\dots$ and
+within fifty steps the numbers overflow.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm,y=0.75cm,font=\small]
+  \draw[->,gray!60] (-0.3,0)--(6.6,0) node[right,text=notegray]{$w$};
+  \draw[->,gray!60] (0,-0.3)--(0,7.6) node[above,text=notegray]{$f$};
+  \draw[steel,line width=1pt,domain=0:6,samples=60] plot (\x,{0.55*(\x-3)*(\x-3)});
+  \foreach \w/\l in {0/0, 1/1, 2/2, 3/3, 4/4, 5/5}{
+    \fill[red!65!black] (\w,{0.55*(\w-3)*(\w-3)}) circle (2pt);
+  }
+  \draw[red!65!black,dashed] (1,2.2)--(2,0.55)--(5,2.2);
+  \node[text=red!65!black] at (3,-0.8) {a convex bowl: one minimum, no traps};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{The loss is a parabola; the only question is how far each step travels along it.}
+
+\section{Second example: two directions with different curvature}
+
+\textbf{Problem.} Minimise $f(w_1,w_2)=\tfrac12(w_1^2+10w_2^2)$ from $(1,1)$ with $\eta=0.1$.
+
+\textbf{The per-direction factors.} The curvatures are $1$ and $10$, so
+\[
+w_1\leftarrow(1-0.1)w_1,\qquad w_2\leftarrow(1-1.0)w_2 .
+\]
+The first coordinate decays slowly; the second hits exactly zero on the first step and stays there.
+
+\textbf{The general rule.} Convergence needs $\eta<2/L$ with $L$ the largest curvature, while the speed
+along the flattest direction is governed by the smallest. The ratio $L/\mu$ is the condition number, and
+it sets how many steps are wasted zig-zagging --- the geometric reason badly scaled data trains slowly.
+
+\section{Third example: stochastic gradients and the noise floor}
+
+\textbf{Problem.} If each gradient is the true gradient plus noise of variance $\sigma^2$, where does
+the iteration settle?
+
+\textbf{The balance.} Near the optimum the deterministic pull is $\mu w$ and the noise pushes with
+standard deviation $\eta\sigma$. They balance at
+\[
+\|w\|_{\text{floor}}\approx\frac{\eta\sigma}{\mu},
+\]
+so the final loss cannot go below roughly $\tfrac12\mu(\eta\sigma/\mu)^2=\eta^2\sigma^2/(2\mu)$.
+
+\textbf{The consequence.} Reducing the learning rate near the end lowers the floor; increasing the
+batch reduces $\sigma$ like $1/\sqrt B$. A learning-rate schedule is, in this reading, a schedule for
+the noise floor.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Always --- every optimiser in deep learning is this loop with a smarter step.
+Knowing the three regimes above diagnoses almost every training curve.
+
+\textbf{The idea.} The gradient gives a direction, not a distance. The learning rate converts one into
+the other, and stability requires that the step be small compared with the curvature of the surface.
+
+\begin{keybox}
+\textbf{The stability condition.} For a quadratic with curvature $L$, convergence requires
+$\eta<2/L$, and the error decays like $|1-\eta L|^k$. Optimal for a single curvature is
+$\eta=1/L$; for a range $[\mu,L]$ the best fixed step is $2/(\mu+L)$, with rate
+$(L-\mu)/(L+\mu)$.
+\end{keybox}
+
+\textbf{Why it works.} Expand the loss around the current point: $f(w-\eta g)\approx
+f(w)-\eta\|g\|^2+\tfrac{\eta^2}{2}g^\top Hg$. The first term is the gain, the second the overshoot; the
+step is useful while the gain dominates, which is exactly $\eta<2\|g\|^2/(g^\top Hg)$.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula}\\
+\midrule
+Update & $w\leftarrow w-\eta\nabla f$\\
+Quadratic convergence & error $\propto|1-\eta L|^k$\\
+Stability & $0<\eta<2/L$\\
+Optimal fixed step & $\eta=2/(\mu+L)$\\
+Condition number & $\kappa=L/\mu$\\
+Noise floor & $\approx\eta\sigma/\mu$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The first three lines explain almost every diverging run you will see.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For $f(w)=(w-5)^2$ with $\eta=0.1$ and $w_0=0$, compute the first three iterates.}{easy}
+  \exercise{What is the largest stable learning rate for that $f$?}{easy}
+  \exercise{For $f(w)=w^4$, is $\eta=0.1$ stable near $w=1$? What about near $w=3$?}{medium}
+  \exercise{A model diverges after $200$ steps of healthy training. Give two explanations consistent
+  with the formulas above.}{medium}
+  \exercise{Why does the optimal fixed step use $\mu+L$ rather than $L$ alone?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $1.0,\,1.8,\,2.44$.
+  \item $\eta<1$, since $L=2$.
+  \item At $w=1$, $f''=12$, so $\eta<0.167$: $0.1$ is stable. At $w=3$, $f''=108$, so $\eta<0.019$:
+  $0.1$ diverges. Curvature grows with $w$, which is why quartic losses need clipping or a schedule.
+  \item Either the curvature grew (activations saturating, weights large) or the effective step grew
+  (learning-rate warmup ended, batch statistics shifted).
+  \item Because the slow direction needs a large step to make progress while the fast direction
+  constrains stability; $2/(\mu+L)$ is the compromise that balances the two error factors.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for diagnosing divergence}
+
+\begin{keybox}
+\textbf{Five checks.} Lower the learning rate by ten. Look at the gradient norm per step. Check for a
+loss that is a sum rather than a mean. Check for missing normalisation. Check for an exploding
+activation before the loss.
+
+Divergence is almost never a bug in the optimiser; it is a scale mismatch somewhere upstream.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{gd.py} --- gradient descent on a quadratic at $\eta=0.1$, $1.0$, $1.1$.\\[0.15em]
+\textbf{Verification:} loss $<10^{-3}$ after 50 steps at $0.1$; oscillates at $1.0$; overflows at $1.1$.\\[0.15em]
+\textbf{Failure symptom:} it diverges at $\eta=0.1$: the update adds the gradient instead of subtracting it, or $\eta$ is applied twice.
+\end{buildbox}
+
+\end{document}

@@ -1,0 +1,179 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{08}
+
+\begin{document}
+
+\concept{8}{Elementary Differentiation Rules}{Power, sum, product, chain, and exponential-logarithmic rules}
+
+\section{Motivating example}
+
+\textbf{Problem.} Differentiate
+\[
+f(x)=x^3e^{2x},\qquad g(x)=\log\!\left(\frac{1}{1+e^{-x}}\right),
+\]
+and find the slope of the sigmoid at $x=0$ without differentiating from the definition.
+
+\subsection{Step 1: Power and sum rules}
+
+For a single term, bring the exponent down:
+\[
+\frac{d}{dx}x^5=5x^4,\qquad \frac{d}{dx}(3x^2-4x+7)=6x-4 .
+\]
+The sum rule lets you treat each term separately; constants contribute nothing. This handles every
+polynomial, which is all a lookup table or an interpolation layer ever needs.
+
+\subsection{Step 2: Product rule}
+
+For $f=x^3e^{2x}$, differentiate one factor at a time and add:
+\[
+f'(x)=3x^2e^{2x}+x^3\cdot2e^{2x}=x^2e^{2x}(3+2x).
+\]
+The pattern to remember: $f'g+fg'$. Forgetting the second term is the most common single mistake in
+hand-computed gradients.
+
+\subsection{Step 3: Chain rule with exponential and logarithmic functions}
+
+The sigmoid is a composition, $\sigma(x)=1/(1+e^{-x})$. Write it as $\sigma=(1+e^{-x})^{-1}$ and
+apply power, chain and exp together:
+\[
+\sigma'(x)=-1\cdot(1+e^{-x})^{-2}\cdot(-e^{-x})
+=\frac{e^{-x}}{(1+e^{-x})^2}=\sigma(x)\bigl(1-\sigma(x)\bigr).
+\]
+At $x=0$, $\sigma(0)=0.5$, so the slope is $0.25$ --- the maximum slope of the sigmoid, and the reason
+saturated units stop learning.
+
+\subsection{Step 4: The logarithm of a sigmoid is softplus}
+
+\[
+g(x)=\log\frac{1}{1+e^{-x}}=-\log(1+e^{-x}),
+\qquad
+g'(x)=\frac{e^{-x}}{1+e^{-x}}=1-\sigma(x).
+\]
+Two lines, no new rules: the log turns a quotient into a difference, the chain supplies the inner
+derivative. This is exactly the identity that makes binary cross-entropy differentiate so cleanly.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Whenever you need a derivative on paper: designing a custom loss, checking a
+library's gradient, reading a paper's derivation. Five rules, applied in order, cover essentially
+every expression that appears in practice.
+
+\textbf{The idea.} Differentiation is local and linear. Each rule tells you how one kind of
+combination behaves: sums add, products alternate, compositions multiply, and exp/log convert between
+multiplication and addition.
+
+\begin{keybox}
+\textbf{The five.} $(x^n)'=nx^{n-1}$;\; $(f+g)'=f'+g'$;\; $(fg)'=f'g+fg'$;\;
+$(f\circ g)'=f'(g)g'$;\; $(e^x)'=e^x$, $(\log x)'=1/x$.
+\end{keybox}
+
+\textbf{Why it works.} All five follow from the limit definition. The power rule comes from the
+binomial expansion; the product rule from adding and subtracting $f(x+h)g(x)$; the chain rule from
+composing two first-order approximations; the exp rule from the fact that $e^x$ is its own
+derivative by construction.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Function} & \textbf{Derivative} & \textbf{Value at $0$}\\
+\midrule
+$\sigma(x)$ & $\sigma(1-\sigma)$ & $0.25$\\
+$\tanh x$ & $1-\tanh^2x$ & $1$\\
+$\operatorname{ReLU}(x)$ & $\mathbf{1}[x>0]$ & undefined at $0$\\
+$\log(1+e^x)$ & $\sigma(x)$ & $0.5$\\
+$x^\top x$ (gradient) & $2x$ & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The activation derivatives that appear in every backward pass.}
+
+
+\section{Nonsmooth points, maxima, and one-sided derivatives}
+
+\textbf{Problem.} Three functions appear constantly and are not differentiable everywhere.
+They are $\operatorname{ReLU}(x)$, $|x|$, and $\max(x_1,\dots,x_n)$. What is the derivative of each?
+
+\textbf{ReLU.} $1$ for $x>0$, $0$ for $x<0$, and undefined at $0$. In code the convention is a
+subgradient: $0$ or $1$ at the kink, chosen by the implementation. This single choice explains the
+"dead ReLU" phenomenon: a unit whose pre-activation is negative for every example receives gradient
+zero forever.
+
+\textbf{Absolute value.} $\operatorname{sign}(x)$ away from zero, and any value in $[-1,1]$ at zero.
+The subgradient set is an interval, not a number.
+
+\textbf{Max of several.} The gradient is one-hot on the arg-max: only the winning input receives it.
+Softmax is the smooth replacement, and its Jacobian spreads gradient over all inputs in proportion to
+their weights.
+
+\textbf{The lesson.} Non-smoothness is not a defect in practice --- every optimiser used in deep
+learning is a subgradient method. It matters when you differentiate numerically near a kink, where a
+finite difference will disagree with the analytic value by a factor of two.
+
+
+\section{Derivatives of common loss functions}
+
+\textbf{Problem.} For a softmax classifier with logits $z$, true class $y$, and loss
+$L=-\log\alpha_y$, compute $\partial L/\partial z$ from the five rules alone.
+
+\textbf{Step 1, the log.} $L=-\log\alpha_y$ gives $\partial L/\partial\alpha_y=-1/\alpha_y$.
+
+\textbf{Step 2, the softmax Jacobian.}
+$\partial\alpha_y/\partial z_j=\alpha_y(\delta_{yj}-\alpha_j)$, from Lesson 6.
+
+\textbf{Step 3, multiply.}
+\[
+\frac{\partial L}{\partial z_j}
+=-\frac{1}{\alpha_y}\cdot\alpha_y(\delta_{yj}-\alpha_j)
+=\alpha_j-\delta_{yj}.
+\]
+So the gradient is the predicted distribution minus a one-hot vector: $\alpha-e_y$.
+
+\textbf{Why this is the most important formula in the deck.} It is bounded, it never saturates, and it
+costs one subtraction. Every classifier you train is running this line, and the fact that it is so
+clean is a consequence of using log-likelihood with softmax rather than an accident.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Differentiate $x^4-2x^2+1$.}{easy}
+  \exercise{Differentiate $x\log x$.}{easy}
+  \exercise{Differentiate $\tanh(3x)$.}{easy}
+  \exercise{Show that $\dfrac{d}{dx}\log\sigma(x)=1-\sigma(x)$, then use it to differentiate
+  $-\log\sigma(x)$ for a positive label.}{medium}
+  \exercise{The softmax of two logits $z_1,z_2$ has $\alpha_1=\sigma(z_1-z_2)$. Use this and the
+  chain rule to write $\partial\alpha_1/\partial z_1$.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $4x^3-4x$.
+  \item $\log x+1$.
+  \item $3(1-\tanh^2 3x)$.
+  \item $\frac{d}{dx}\log\sigma=\sigma'/\sigma=(1-\sigma)$; hence $-\frac{d}{dx}\log\sigma=\sigma-1$,
+  which is negative for a positive label, as expected.
+  \item $\partial\alpha_1/\partial z_1=\sigma'(z_1-z_2)=\alpha_1(1-\alpha_1)$.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for derivatives}
+
+\begin{keybox}
+\textbf{Order of operations.} Power, then product, then chain, then simplify. Simplify last: pulling
+factors out early hides mistakes.
+
+Always verify at a point where the function is smooth, and never at a kink.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{value.py} --- a \texttt{Value} with $+$, $\times$, $\exp$, $\log$, $\tanh$.\\[0.15em]
+\textbf{Verification:} $\frac{d}{dx}\log(2e^{x})=1$ at any $x$, to $10^{-6}$.\\[0.15em]
+\textbf{Failure symptom:} \texttt{exp} overflows at $x\approx800$: you need the max-subtraction trick before exponentiating.
+\end{buildbox}
+
+\end{document}

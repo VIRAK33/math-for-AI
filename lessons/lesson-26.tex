@@ -1,0 +1,155 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{26}
+
+\begin{document}
+
+\concept{26}{An Eight-Week Study Plan}{A structured curriculum with checkpoints and an initial assessment}
+
+\section{Motivating example}
+
+\textbf{Problem.} You have eight weeks and about ten hours a week. What exactly do you do, in what order,
+and how do you know a week is finished?
+
+\subsection{Step 1: One topic per two weeks and one build per week}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Week} & \textbf{Learn} & \textbf{Build}\\
+\midrule
+1 & 3B1B linear algebra, MML Ch. 2--4 & multiply matrices by hand, check shapes\\
+2 & eigen, SVD (MML Ch. 4--6) & PCA on data you already have\\
+3 & 3B1B calculus, MML Ch. 5 & derivatives of a two-layer net on paper\\
+4 & chain rule, backprop & NumPy MLP on MNIST, no framework\\
+5 & Stat 110 Ch. 1--4 & sample and fit a distribution\\
+6 & Stat 110 Ch. 5--8 & cross-entropy from scratch, match PyTorch\\
+7 & Boyd Ch. 1--5 & SGD, momentum, Adam, one diverging run\\
+8 & regularisation, metrics & fine-tune a small open model\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The build line is the checkpoint. If you cannot build it, the week is not done.}
+
+\subsection{Step 2: Adjusting the schedule}
+
+If a week slips, cut the reading, never the build. Reading can be skimmed later; the build is where the
+misunderstanding becomes visible. A week without a build produces the illusion of progress that
+disappears the moment you open a repository.
+
+\subsection{Step 3: Definition of completion}
+
+A week is done when you can, without notes, (a) write the relevant formula, (b) compute one small
+example by hand, and (c) say what breaks when the quantity is wrong. If any of the three fails, the
+reading was passive.
+
+\subsection{Step 4: Reference materials}
+
+These sheets are the index. Each one names the chapter that goes deeper: MML for linear algebra and
+calculus, Stat 110 for probability, Boyd for optimisation. Read the sheet first, then the chapter --- not
+the other way round.
+
+\section{Diagnostic assessment: ten questions in ten minutes}
+
+\textbf{Answer before reading further.} If you can do seven, you are ready to build.
+
+\begin{enumerate}[label=\arabic*., leftmargin=1.6em, itemsep=0.15em]
+  \item Shape of the output of a $(768,3072)$ layer applied to $(8,128,768)$?
+  \item Number of parameters in that layer, with bias?
+  \item Eigenvalues of $\begin{pmatrix}3&0\\0&-1\end{pmatrix}$, and is it a saddle?
+  \item $\partial/\partial w$ of $\tfrac12(wx-y)^2$ with $x=2$, $w=3$, $y=7$?
+  \item Gradient of softmax cross-entropy with respect to logits?
+  \item MLE of $p$ after $7$ successes in $10$ Bernoulli trials?
+  \item KL divergence between $(0.5,0.5)$ and $(0.9,0.1)$?
+  \item Largest stable learning rate for $f(w)=(w-3)^2$?
+  \item Why does Adam need bias correction?
+  \item A model with AUC $0.95$ and calibration error $0.2$: what is it good for?
+\end{enumerate}
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Now, and again at the end of week four. The plan is not a syllabus to admire;
+it is a calendar with checkpoints.
+
+\textbf{The idea.} Mathematics for AI is learned in the order the model uses it: shapes, then slopes, then
+distributions, then the descent. Each pillar exists to answer a question the previous one raised, which is
+why the order matters more than the depth.
+
+\begin{keybox}
+\textbf{The spine.} Linear algebra gives the objects. Calculus gives the response to change. Probability
+gives the objective. Optimisation spends the time minimising it. Information theory and numerical
+stability ride alongside, picked up while coding.
+\end{keybox}
+
+\textbf{Why it works.} Each of the 25 preceding sheets is one idea with one worked example and one
+checklist. Twenty-five ideas, each testable in ten minutes, is a tractable amount of mathematics for a
+working engineer --- and it is the set that appears in real code.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Question} & \textbf{Answer}\\
+\midrule
+1. Shape & $(8,128,3072)$\\
+2. Parameters & $768\cdot3072+3072=2{,}362{,}368$\\
+3. Eigenvalues & $3$ and $-1$: saddle, mixed signs\\
+4. Gradient & $(6-7)\cdot2=-2$\\
+5. Softmax + CE & $p-y$\\
+6. Bernoulli MLE & $0.7$\\
+7. KL & $0.511$ nats\\
+8. Stable step & $\eta<1$ since $L=2$\\
+9. Bias correction & the running averages start at zero, so the first steps are $1-\beta$ too large\\
+10. AUC vs ECE & good ranking, unsafe probabilities\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{If more than three of these were unfamiliar, revisit those sheets before week 1.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Which two sheets would you reread before implementing an attention layer, and why?}{easy}
+  \exercise{You have four weeks, not eight. Which pillars do you keep, and what do you defer?}{medium}
+  \exercise{Design a one-week diagnostic project that would expose gaps in all four pillars.}{medium}
+  \exercise{Why is "read the book, then build" a worse order than "build, then read what blocks you"?}{medium}
+  \exercise{What would convince you that you have learned the chain rule rather than memorised it?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item Lessons 1 and 6: shapes decide whether the code runs, and the scaled dot product decides what
+  it computes.
+  \item Keep linear algebra and calculus (the two that block everything), compress probability to
+  Lessons 13 and 17, defer optimisation detail to Lesson 19 alone.
+  \item Train a two-layer net on a real dataset, from raw features to a reported metric, with no
+  framework: shapes, gradients, loss, and evaluation all appear whether you want them or not.
+  \item Because the build tells you which piece you actually need, and reading without a pending question
+  produces recognition rather than recall.
+  \item When you can derive a three-layer backward pass from scratch, check one entry numerically, and
+  predict what happens to the gradient when a layer's slope is $0.1$ --- with no formula sheet in front of
+  you.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for the study plan}
+
+\begin{keybox}
+\textbf{Weekly ritual.} One build, one written derivation, one numeric check, one paragraph on what
+surprised you. Twenty minutes of writing per week is what turns reading into knowledge you can retrieve
+under pressure.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{capstone/} --- generate listing copy at two quality levels, score it, run a blind panel.\\[0.15em]
+\textbf{Verification:} scorer rank-correlates with human ratings at $\rho\ge0.7$; the panel agrees with the scorer on $\ge70\%$ of pairs.\\[0.15em]
+\textbf{Failure symptom:} the panel agrees at chance: your two levels differ in length or topic, not in quality, so you are measuring the wrong variable.
+\end{buildbox}
+
+\end{document}

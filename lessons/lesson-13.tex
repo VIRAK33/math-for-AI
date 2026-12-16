@@ -1,0 +1,166 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{13}
+
+\begin{document}
+
+\concept{13}{Probability Distributions and Loss Functions}{Distributional assumptions and the choice of loss function}
+
+\section{Motivating example}
+
+\textbf{Problem.} Five independent trials give the outcomes $1,0,1,1,0$. Estimate the success
+probability by maximum likelihood, then compute the log-likelihood at that estimate and at $p=0.5$.
+
+\subsection{Step 1: Write the likelihood}
+
+For independent Bernoulli trials the likelihood is a product of $p$ for each success and $(1-p)$ for
+each failure:
+\[
+\mathcal{L}(p)=p^{3}(1-p)^{2}.
+\]
+
+\subsection{Step 2: Maximise the likelihood}
+
+Take logs so the product becomes a sum, then differentiate:
+\[
+\ell(p)=3\log p+2\log(1-p),\qquad
+\ell'(p)=\frac3p-\frac{2}{1-p}=0 .
+\]
+Cross-multiplying gives $3(1-p)=2p$, so $p=3/5=0.6$: the maximum likelihood estimate is simply the
+observed frequency.
+
+\subsection{Step 3: Compare two candidate probabilities}
+
+\[
+\ell(0.6)=3\log0.6+2\log0.4=-3.366,\qquad
+\ell(0.5)=5\log0.5=-3.466 .
+\]
+The estimate is better by $0.1$ nat. Small here because five trials carry little information; with
+five hundred trials the same comparison would differ by an order of magnitude.
+
+\subsection{Step 4: The negative log-likelihood is a loss}
+
+Flip the sign and divide by the number of trials:
+\[
+-\tfrac15\ell(0.6)=0.673 .
+\]
+This is exactly binary cross-entropy per example. Nothing new has to be invented: the loss you import
+from a library is the average negative log-likelihood of the Bernoulli model.
+
+\section{Second example: a three-class categorical distribution}
+
+\textbf{Problem.} Out of $10$ observations, the classes $A,B,C$ occur $5,3,2$ times. Estimate the
+categorical probabilities and compute the loss.
+
+\textbf{Estimate.} The same argument gives $\hat p=(0.5,0.3,0.2)$: the empirical frequencies.
+
+\textbf{Loss.} With one-hot targets, only the true class contributes to each term:
+\[
+-\tfrac{1}{10}\bigl[5\log0.5+3\log0.3+2\log0.2\bigr]
+=-\bigl[0.5(-0.693)+0.3(-1.204)+0.2(-1.609)\bigr]=0.947 .
+\]
+The entropy of the empirical distribution, $0.947$ nats, is the smallest loss any model can reach on
+this data. It is also the number Lesson 18 calls the entropy of the label distribution.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} At the start of any modelling problem: decide what kind of number the target
+is, choose the distribution, and the loss follows without further choices.
+
+\textbf{The idea.} Each data type has a natural distribution, and each distribution has a
+log-likelihood whose negative is a familiar loss. This is why there are only about four losses in
+practice, and why choosing a different one is a modelling statement, not a preference.
+
+\begin{keybox}
+\textbf{The mapping.} Binary label $\to$ Bernoulli $\to$ binary cross-entropy. One of $K$ classes
+$\to$ categorical $\to$ cross-entropy. Real value with additive noise $\to$ Gaussian $\to$ squared
+error. Bounded interval with no preferred value $\to$ uniform $\to$ no loss shape at all (only a
+constraint).
+\end{keybox}
+
+\textbf{Why it works.} Maximum likelihood picks the parameters under which the observed data was most
+probable. For exponential-family models the estimate is a moment match: Bernoulli gives the mean,
+Gaussian gives the mean and variance, categorical gives the frequencies. This is why the estimates
+above look like obvious averages.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Distribution} & \textbf{Support} & \textbf{MLE} & \textbf{Loss}\\
+\midrule
+Bernoulli$(p)$ & $\{0,1\}$ & $\hat p=\bar x$ & $-[y\log p+(1-y)\log(1-p)]$\\
+Categorical$(p)$ & $\{1..K\}$ & $\hat p_k=n_k/n$ & $-\log p_y$\\
+Gaussian$(\mu,\sigma^2)$ & $\mathbb{R}$ & $\hat\mu=\bar x$, $\hat\sigma^2=\overline{x^2}-\bar x^2$ & $\frac{1}{2\sigma^2}(\hat y-y)^2$\\
+Uniform$[0,\theta]$ & $[0,\theta]$ & $\hat\theta=\max x_i$ & none\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Four distributions, four estimates, four consequences for training.}
+
+
+\section{Third example: what a language model predicts}
+
+\textbf{Problem.} A language model assigns probability $0.02$ to the token that actually came next. What
+distribution did it use, and what does that number become as a loss?
+
+\textbf{The distribution.} Categorical, over the vocabulary, one prediction per position. With
+$V=50{,}000$ classes the model outputs a vector of $50{,}000$ numbers, and only the entry of the true
+token enters the loss.
+
+\textbf{The loss.} $-\log0.02=3.912$ nats for this token. Averaged over a sequence, the same expression is
+the training objective; exponentiated, it becomes perplexity: $e^{3.912}=50$, meaning the model is as
+uncertain as a uniform choice among fifty tokens.
+
+\textbf{Why perplexity is useful.} It is unit-free with respect to sequence length and comparable across
+models with the same vocabulary. Across different tokenisers it is not comparable, because the number of
+predictions per sentence changes.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Ten trials give seven successes. What is the MLE of $p$, and the loss per trial at that
+  estimate?}{easy}
+  \exercise{Data $(2,4,4,6)$: compute the MLE of the Gaussian mean and variance.}{easy}
+  \exercise{A uniform model on $[0,\theta]$ observes $(0.3,0.9,0.5)$. What is $\hat\theta$, and why is
+  the estimate suspicious?}{medium}
+  \exercise{Why does the Gaussian loss carry a $1/(2\sigma^2)$ factor, and what happens to it if
+  $\sigma$ is learned?}{medium}
+  \exercise{Show that the categorical MLE is the empirical frequency by differentiating the
+  log-likelihood with the constraint $\sum_kp_k=1$.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $\hat p=0.7$; loss $=-[0.7\log0.7+0.3\log0.3]=0.611$.
+  \item $\hat\mu=4$; $\hat\sigma^2=\frac{(4+0+0+4)}{4}=2$ (MLE) or $8/3$ (unbiased).
+  \item $\hat\theta=0.9$, the largest observation; the estimate always sits exactly at a data point and
+  is biased upward --- with three points it is far too optimistic about the true bound.
+  \item It scales the loss so that the noise level sets the weight of the data term; if $\sigma$ is
+  learned too, the model can lower the loss by inflating $\sigma$, which is why the variance is
+  usually fixed or handled separately.
+  \item Form the Lagrangian $\sum_kn_k\log p_k-\lambda(\sum_kp_k-1)$; differentiating gives
+  $n_k/p_k=\lambda$, so $p_k\propto n_k$, and normalisation fixes $p_k=n_k/n$.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for choosing a loss}
+
+\begin{keybox}
+\textbf{Five questions.} What is the target's support? Is it a label, a count, or a real value? Are
+the examples independent? Is the noise roughly constant? Is the metric you will report the same one
+you are optimising?
+
+A mismatch between the last two is the most common reason a model "trains well but is useless".
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{dists.py} --- sample and summarise Bernoulli($0.3$), Poisson($4$), Gaussian.\\[0.15em]
+\textbf{Verification:} Bernoulli mean $0.3$, variance $0.21$; Poisson mean $=$ variance $\approx4$ within $2\%$ at $n=10^5$.\\[0.15em]
+\textbf{Failure symptom:} Poisson variance comes out $\approx4.0$ but the mean is off, or variance is $n$: you used the sample size where $\lambda$ belongs.
+\end{buildbox}
+
+\end{document}

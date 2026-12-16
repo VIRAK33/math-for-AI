@@ -1,0 +1,186 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{07}
+
+\begin{document}
+
+\concept{7}{The Chain Rule}{Differentiation of composed functions}
+
+\section{Motivating example}
+
+\textbf{Problem.} A two-step computation takes $x=2$, multiplies by $w=3$, adds $b=1$, squares the
+result, and halves it. Compute the derivative of the final number with respect to $w$, then check it
+numerically.
+
+\subsection{Step 1: Write the computation as a chain}
+
+\[
+z=wx+b,\qquad a=z^2,\qquad L=\tfrac12a .
+\]
+At $x=2,w=3,b=1$: $z=7$, $a=49$, $L=24.5$.
+
+\subsection{Step 2: Differentiate each component locally}
+
+Each link is simple on its own:
+\[
+\frac{\partial z}{\partial w}=x=2,\qquad
+\frac{\partial a}{\partial z}=2z=14,\qquad
+\frac{\partial L}{\partial a}=\tfrac12 .
+\]
+These are the only derivatives anyone computes by hand. The rest is bookkeeping.
+
+\subsection{Step 3: Multiply along the path}
+
+\[
+\frac{\partial L}{\partial w}
+=\frac{\partial L}{\partial a}\cdot\frac{\partial a}{\partial z}\cdot\frac{\partial z}{\partial w}
+=\tfrac12\cdot14\cdot2=14 .
+\]
+So a unit increase in $w$ raises the loss by about $14$.
+
+\subsection{Step 4: Verify the derivative with a finite difference}
+
+Nudge $w$ to $3.001$: then $z=7.002$, $a=49.028004$, $L=24.514002$. The change is
+\[
+\frac{24.514002-24.5}{0.001}=14.002,
+\]
+which matches $14$ to the accuracy of the step. This one-line test catches most wrong backward passes
+before they waste a day.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,node distance=16mm,
+  box/.style={draw=steel,rounded corners=3pt,fill=cellblue,minimum height=9mm,minimum width=15mm}]
+  \node[box] (w) {$w$};
+  \node[box,right=of w] (z) {$z=wx+b$};
+  \node[box,right=of z] (a) {$a=z^2$};
+  \node[box,right=of a] (L) {$L=\frac12a$};
+  \draw[->,line width=0.8pt] (w)--(z); \draw[->,line width=0.8pt] (z)--(a); \draw[->,line width=0.8pt] (a)--(L);
+  \node[below=3mm of z,text=notegray] {$\partial z/\partial w=x$};
+  \node[below=3mm of a,text=notegray] {$\partial a/\partial z=2z$};
+  \node[below=3mm of L,text=notegray] {$\partial L/\partial a=\frac12$};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{Forward values left to right, local derivatives underneath, product on the way back.}
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Every time a quantity depends on another through intermediate steps --- which
+in a neural network is always. The chain rule is the entire reason deep learning is possible.
+
+\textbf{The idea.} If a small change in $w$ produces a small change in $z$, and that produces a
+change in $L$, the effects multiply. In several dimensions each link is a matrix (the Jacobian), and
+"multiply" becomes matrix multiplication, with shapes chaining exactly as in Lesson 3.
+
+\begin{keybox}
+\textbf{One dimension:} $\dfrac{d}{dx}f(g(x))=f'(g(x))\,g'(x)$.
+\textbf{Several:} $\dfrac{\partial L}{\partial x}=\sum_j\dfrac{\partial L}{\partial y_j}
+\dfrac{\partial y_j}{\partial x}$ --- a sum because $x$ may influence several paths.
+\end{keybox}
+
+\textbf{Why it works.} Over a small step $h$, the first link changes by $g'(x)h+o(h)$; feeding that
+into $f$ changes the output by $f'(g(x))\cdot g'(x)h+o(h)$. Divide by $h$ and let $h\to0$. When a
+variable feeds several downstream nodes, the contributions add because the changes add.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Rule} & \textbf{Formula} & \textbf{Example}\\
+\midrule
+Chain & $(f\circ g)'=f'(g)\,g'$ & $(2x+1)^3\Rightarrow6(2x+1)^2$\\
+Product & $(fg)'=f'g+fg'$ & $x^2e^x\Rightarrow e^x(x^2+2x)$\\
+Quotient & $(f/g)'=(f'g-fg')/g^2$ & $\tan x\Rightarrow\sec^2x$\\
+Log trick & $(\log f)'=f'/f$ & $\log\sigma(x)\Rightarrow1-\sigma(x)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Four rules, and the example that usually appears on an exam.}
+
+
+\section{The chain rule in matrix form}
+
+\textbf{Problem.} A layer computes $y=Wx$ with $W$ of shape $(m,n)$ and $x$ of shape $(n)$. A loss
+$L$ arrives with $\partial L/\partial y$ of shape $(m)$. What is $\partial L/\partial W$?
+
+\textbf{The answer.} The gradient of a linear map with respect to its matrix is an outer product:
+\[
+\frac{\partial L}{\partial W}=\frac{\partial L}{\partial y}\,x^\top,
+\qquad (m)\cdot(1,n)\to(m,n),
+\]
+the same shape as $W$. For a batch, $X$ is $(B,n)$ and the gradient becomes
+$\delta^\top X$ with $\delta$ of shape $(B,m)$, giving $(m,n)$ again --- a sum over the batch, which is
+exactly why gradients average rather than accumulate per example.
+
+\textbf{Why the outer product.} Entry $W_{ij}$ multiplies $x_j$ and contributes to $y_i$, so its
+influence is (sensitivity at $y_i$) times (size of $x_j$). Every backpropagation formula is this
+sentence with different letters.
+
+\textbf{The bias.} $\partial L/\partial b=\sum_B\delta$, a sum over the batch axis, because the same
+bias is added to every example.
+
+
+\section{The Jacobian of an elementwise nonlinearity}
+
+\textbf{Problem.} A layer applies $\tanh$ elementwise to a vector of length $n$. What is the Jacobian,
+and how does it enter the chain?
+
+\textbf{The Jacobian.} Element $i$ of the output depends only on element $i$ of the input, so
+\[
+\frac{\partial a}{\partial z}=\operatorname{diag}\bigl(1-a_1^2,\dots,1-a_n^2\bigr),
+\]
+a diagonal matrix whose entries lie in $(0,1]$. Multiplying by it rescales each gradient component
+independently --- no mixing between coordinates.
+
+\textbf{The consequence.} Deep stacks of such layers multiply many factors below one, so
+$\prod_i(1-a_i^2)$ vanishes. With $n=512$ and typical values near $0.5$, the product after ten layers
+is of order $0.75^{10}\approx0.056$: a factor of twenty already lost before the loss is reached.
+
+\textbf{Where mixing happens.} Only the linear layers mix coordinates. This is why the Jacobian of a
+network is a product of diagonal and dense matrices, and why the dense ones deserve the most care when
+checking stability.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Differentiate $f(x)=(3x-1)^4$.}{easy}
+  \exercise{Differentiate $f(x)=e^{2x}\sin x$.}{easy}
+  \exercise{For $z=wx+b$, $a=\sigma(z)$, $L=(a-y)^2/2$, write $\partial L/\partial w$ in terms of
+  $x,\sigma(z),y$.}{medium}
+  \exercise{Use the chain rule to differentiate $\log(1+e^{x})$ (the softplus).}{medium}
+  \exercise{Explain in one sentence why the chain rule produces a product of many small numbers in a
+  deep network, and what that implies for learning.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $12(3x-1)^3$.
+  \item $e^{2x}(2\sin x+\cos x)$.
+  \item $\partial L/\partial w=(a-y)\,\sigma(z)(1-\sigma(z))\,x$.
+  \item $\dfrac{e^x}{1+e^x}=\sigma(x)$.
+  \item Each layer contributes a factor equal to its local slope; if those factors are mostly below
+  one the product shrinks geometrically (vanishing gradients), which is why residual connections and
+  normalisation exist.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for hand-derived gradients}
+
+\begin{keybox}
+\textbf{Four steps.} Write the forward pass as named intermediate quantities. Differentiate each
+locally. Multiply along the path, sum over branches. Check one entry numerically.
+
+If a gradient has the wrong shape, the bug is almost always a missing transpose rather than a wrong
+derivative.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{chain.py} --- differentiate $y=(3x+1)^2$ at $x=2$ by hand, then numerically.\\[0.15em]
+\textbf{Verification:} analytic $42$, numerical within $10^{-6}$ relative error.\\[0.15em]
+\textbf{Failure symptom:} you get $21$: the outer factor $2$ was dropped, so the chain rule lost its first link.
+\end{buildbox}
+
+\end{document}

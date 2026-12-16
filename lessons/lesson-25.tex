@@ -1,0 +1,162 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{25}
+
+\begin{document}
+
+\concept{25}{The Training Loop: Computation and Memory}{Parameter counts, throughput, memory, and diagnostics}
+
+\section{Motivating example}
+
+\textbf{Problem.} A decoder-only model has $d=768$, $12$ layers, $12$ heads, vocabulary $50{,}000$, and
+is trained with batch $B=8$ on sequences of length $T=512$. Count the parameters, the tokens per step,
+and the rough compute per step.
+
+\subsection{Step 1: Parameters per block}
+
+Per layer, with the usual transformer block:
+\[
+\underbrace{4d^2}_{Q,K,V,O}=2.36\text{M}
+\;+\;\underbrace{2\cdot4d^2}_{\text{MLP}}=4.72\text{M}
+\;\approx\;7.08\text{M}.
+\]
+Twelve layers give $84.9$M; the embedding and output matrices give $50{,}000\times768=38.4$M, or $19.2$M
+if the weights are tied. Total: about $104$M parameters.
+
+\subsection{Step 2: Tokens per step}
+
+\[
+B\times T=8\times512=4096\ \text{tokens per optimisation step}.
+\]
+At $104$M parameters the rule of thumb $20$ tokens per parameter suggests roughly $2$ billion tokens for
+a well-trained model --- about $500$ thousand steps at this batch size.
+
+\subsection{Step 3: Compute per step}
+
+The standard estimate is $6$ FLOPs per parameter per token (forward plus backward, two multiply-adds
+each):
+\[
+6\times104\times10^{6}\times4096\approx2.6\times10^{12}\ \text{FLOPs per step}.
+\]
+On a device doing $10^{14}$ FLOPs per second in practice, that is about $26$ ms per step before any
+memory stalls --- which is why real throughput is usually two to five times worse.
+
+\subsection{Step 4: Memory as the primary constraint}
+
+Weights: $104$M $\times2$ bytes (bfloat16) $\approx208$ MB. Adam state: twice that in float32,
+$\approx832$ MB. Activations for $12$ layers at $4096$ tokens with $d=768$: roughly
+$12\times4096\times768\times2$ bytes per stored tensor, tens of GB for a full backward pass --- the reason
+gradient checkpointing exists.
+
+\section{Second example: the training loop}
+
+\textbf{The five lines.} Every training script, however long, is this:
+
+\begin{center}
+\begin{tabular}{@{}p{0.92\linewidth}@{}}
+\ttfamily
+for x, y in loader:\\
+\quad z = model(x)\\
+\quad loss = criterion(z, y)\\
+\quad loss.backward()\\
+\quad optimizer.step(); optimizer.zero\_grad()
+\end{tabular}
+\end{center}
+\tabcap{1}{Everything else --- schedules, clipping, logging, checkpointing --- wraps these five lines.}
+
+\textbf{Where each lesson sits.} \texttt{model(x)} uses Lessons 1--6 (shapes, dot products); the loss
+uses 13--18; \texttt{backward()} uses 7--11; \texttt{step()} uses 19--21; the schedule and clipping use
+22--23.
+
+\section{Third example: interpreting a training log}
+
+\textbf{Problem.} A run shows: step loss $4.1\to3.4\to3.35$, gradient norm $8\to2\to0.4$, validation loss
+flat. What is happening?
+
+\textbf{The reading.} Training loss is falling and the gradient norm is shrinking: the model is fitting
+the training data and approaching a stationary region. Validation is flat, so the improvement is not
+transferring.
+
+\textbf{The candidates.} Too little data for the capacity, a leaking feature that exists only in the
+training split, or a validation set from a different distribution.
+
+\textbf{What not to do.} Lower the learning rate. It will slow the descent without changing the gap.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When sizing a model, estimating a training budget, or deciding whether a run is
+behind schedule rather than broken.
+
+\textbf{The idea.} Parameters set memory, tokens set compute, and the ratio between them sets quality.
+Almost every practical decision about a training run is one of these three numbers, and each is
+computable on paper before a GPU is touched.
+
+\begin{keybox}
+\textbf{Three rules of thumb.} Parameters per block $\approx12d^2$. Compute per step $\approx6NT$ FLOPs
+for $N$ parameters and $T$ tokens. Train on roughly $20$ tokens per parameter for a from-scratch model,
+far fewer when fine-tuning.
+\end{keybox}
+
+\textbf{Why it works.} The $12d^2$ counts four attention matrices and two MLP matrices of size $4d\times
+d$; the $6$ counts one forward multiply-add and two backward ones per parameter per token. Both are
+consequences of the shapes in Lesson 1, not empirical constants.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Estimate}\\
+\midrule
+Parameters per block & $12d^2$\\
+Total parameters & $12\,L\,d^2+Vd$\\
+Tokens per step & $B\cdot T$\\
+FLOPs per step & $6\,N\cdot B\cdot T$\\
+Training tokens & $\approx20N$\\
+Weights in bfloat16 & $2N$ bytes\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{Four lines that let you size a run before writing any code.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For $d=512$, $L=6$, how many parameters in the blocks alone?}{easy}
+  \exercise{With $N=10$M and $T=2048$ tokens per step, estimate FLOPs per step.}{easy}
+  \exercise{A device sustains $5\times10^{13}$ FLOPs per second. How long is $10^{5}$ steps of the run
+  above?}{medium}
+  \exercise{Why do activations, not weights, usually decide the maximum batch size?}{medium}
+  \exercise{Your loss falls, gradient norm falls, validation loss rises. Give the two most likely causes
+  and the check for each.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $6\times12\times512^2=18.9$M.
+  \item $6\times10^{7}\times2048=1.23\times10^{11}$ FLOPs.
+  \item $1.23\times10^{11}/5\times10^{13}=2.5$ ms per step, so $10^5$ steps take about $250$ s of pure
+  compute; real time will be several times that.
+  \item Activations scale with $B\times T\times d\times L$ and must be kept for the backward pass, while
+  weights are fixed; doubling the batch doubles activation memory, not weight memory.
+  \item Overfitting (check a larger validation set and whether the gap grows monotonically) or a
+  distribution shift (check whether the validation split is drawn from the same period).
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for planning a training run}
+
+\begin{keybox}
+\textbf{Six numbers on one line.} Parameters, tokens per step, steps planned, learning rate, peak memory,
+expected wall-clock. If any of the six is a guess, the run will surprise you --- usually at hour nine.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{train.py} --- count your model's parameters and FLOPs, print both before training.\\[0.15em]
+\textbf{Verification:} parameter count within $5\%$ of your hand count; tokens per step $=B\cdot T$.\\[0.15em]
+\textbf{Failure symptom:} the count is exactly double: the embedding matrix is counted twice, once as input and once as output when weights are tied.
+\end{buildbox}
+
+\end{document}

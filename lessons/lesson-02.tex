@@ -1,0 +1,198 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{02}
+
+\begin{document}
+
+\concept{2}{Matrices as Linear Transformations}{Basis-vector images and the geometric action of a matrix}
+
+\section{Motivating example}
+
+\textbf{Problem.} Take the matrix
+\[
+M=\begin{pmatrix}2&1\\[2pt]1&2\end{pmatrix}.
+\]
+Find where $M$ sends the two basis vectors, what it does to the unit square, and where it sends the
+point $(1,\,0.5)$. Then show that applying a rotation and a scaling in the other order gives a
+different result.
+
+\subsection{Step 1: Interpret columns as images of basis vectors}
+
+The first column says where $(1,0)$ lands, the second where $(0,1)$ lands:
+\[
+M\begin{pmatrix}1\\0\end{pmatrix}=\begin{pmatrix}2\\1\end{pmatrix},
+\qquad
+M\begin{pmatrix}0\\1\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix}.
+\]
+Nothing else in the matrix needs to be memorised: a $2\times2$ matrix \emph{is} the list of two
+landing points, and linearity fills in the rest.
+
+\subsection{Step 2: Image of the unit square under a linear map}
+
+The four corners $(0,0),(1,0),(1,1),(0,1)$ go to
+$(0,0),\,(2,1),\,(3,3),\,(1,2)$. The image is a parallelogram whose area equals $|\det M|$:
+\[
+\det M = 2\cdot 2-1\cdot 1 = 3 .
+\]
+So $M$ triples every area. A determinant of $0$ would flatten the square onto a line --- that is the
+geometric meaning of a matrix being singular.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85,font=\small]
+  \draw[step=1,gray!35,very thin] (-0.2,-0.2) grid (3.6,3.6);
+  \draw[->,gray!60] (-0.2,0)--(3.8,0) node[right,text=notegray]{$x$};
+  \draw[->,gray!60] (0,-0.2)--(0,3.8) node[above,text=notegray]{$y$};
+  \fill[cellblue,opacity=0.75] (0,0)--(2,1)--(3,3)--(1,2)--cycle;
+  \draw[steel,line width=0.8pt] (0,0)--(2,1)--(3,3)--(1,2)--cycle;
+  \draw[->,line width=1pt,navy] (0,0)--(1,0) node[below right,text=navy]{$e_1$};
+  \draw[->,line width=1pt,navy] (0,0)--(0,1) node[above left,text=navy]{$e_2$};
+  \draw[->,line width=1pt,red!65!black] (0,0)--(2,1) node[below right,text=red!65!black]{$Me_1$};
+  \draw[->,line width=1pt,red!65!black] (0,0)--(1,2) node[above left,text=red!65!black]{$Me_2$};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{The unit square is carried to a parallelogram of area $\det M=3$.}
+
+\subsection{Step 3: Two equivalent computations for one point}
+
+Directly,
+\[
+M\begin{pmatrix}1\\0.5\end{pmatrix}
+=\begin{pmatrix}2\cdot 1+1\cdot 0.5\\ 1\cdot 1+2\cdot 0.5\end{pmatrix}
+=\begin{pmatrix}2.5\\2\end{pmatrix}.
+\]
+Or by linearity, as a mixture of the two landing points:
+\[
+1\cdot\begin{pmatrix}2\\1\end{pmatrix}+0.5\cdot\begin{pmatrix}1\\2\end{pmatrix}
+=\begin{pmatrix}2.5\\2\end{pmatrix}.
+\]
+The second route is the one worth internalising: a matrix does not move points one at a time, it
+moves the whole space, and every point travels as a fixed recipe of two arrows.
+
+\subsection{Step 4: Non-commutativity of matrix multiplication}
+
+Let $R$ rotate by $90^\circ$ and $S$ stretch the $x$-axis by $2$:
+\[
+R=\begin{pmatrix}0&-1\\1&0\end{pmatrix},\qquad
+S=\begin{pmatrix}2&0\\0&1\end{pmatrix}.
+\]
+Then
+\[
+SR=\begin{pmatrix}0&-2\\1&0\end{pmatrix},
+\qquad
+RS=\begin{pmatrix}0&-1\\2&0\end{pmatrix},
+\]
+two different matrices. Apply them to $(1,0)$: $SR$ sends it to $(0,1)$, while $RS$ sends it to
+$(0,2)$. Same two actions, different order, different picture --- which is exactly why $AB\neq BA$.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Whenever a formula contains a matrix and you do not feel what it does.
+Rewrite it as: which directions are the columns? what happens to areas? what is the determinant?
+
+\textbf{The idea.} A matrix is a linear map: it fixes the origin, sends straight lines to straight
+lines, and commutes with addition and scaling,
+\[
+M(\alpha u+\beta v)=\alpha Mu+\beta Mv .
+\]
+Because of that single property, the images of the basis vectors determine the image of every point,
+and those images are precisely the columns.
+
+\begin{keybox}
+\textbf{Reading a matrix.} Column $j$ is the image of $e_j$. Composition is multiplication, applied
+right to left: $(AB)x=A(Bx)$. Area scaling is $|\det A|$, and $\det A=0$ means the map loses a
+dimension and cannot be undone.
+\end{keybox}
+
+\textbf{Why it works.} Any vector is a recipe $x=x_1e_1+\cdots+x_ne_n$. Linearity lets you push the
+matrix inside the sum, so $Mx=x_1(Me_1)+\cdots+x_n(Me_n)$ --- a weighted sum of the columns. The
+multiplication rule is just this statement written once for all $x$ at the same time.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Formula}\\
+\midrule
+$2\times2$ determinant & $\det\begin{pmatrix}a&b\\c&d\end{pmatrix}=ad-bc$\\
+$2\times2$ inverse & $A^{-1}=\dfrac{1}{\det A}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}$\\
+Rotation by $\theta$ & $\begin{pmatrix}\cos\theta&-\sin\theta\\ \sin\theta&\cos\theta\end{pmatrix}$\\
+Scaling & $\operatorname{diag}(s_1,\dots,s_n)$\\
+Area / volume scaling & $|\det A|$\\
+Composition & $(AB)x=A(Bx)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The five matrices worth knowing by heart.}
+
+
+\section{Second example: three dimensions and a singular matrix}
+
+\textbf{Problem.} Take $D=\operatorname{diag}(2,3,0.5)$ and
+$P=\begin{pmatrix}1&1&0\\0&1&0\\0&0&1\end{pmatrix}$. Describe both maps, and find which one is not
+invertible.
+
+\textbf{The diagonal one.} $D$ stretches each axis independently, so a unit cube becomes a box of
+volume $2\cdot3\cdot0.5=3$. Its determinant is $3$, equal to the volume ratio, and its inverse is
+$\operatorname{diag}(0.5,1/3,2)$.
+
+\textbf{The shear.} $P$ adds the first coordinate to the second and leaves the third alone. Its
+determinant is $1$: a shear slides layers past each other without changing volume, which is why it
+keeps areas but destroys right angles.
+
+\textbf{The flattening case.} Replace the last row of $D$ by zeros:
+$F=\operatorname{diag}(2,3,0)$. Then $\det F=0$: the whole $z$-axis collapses to a point and no inverse
+exists. Every projection matrix, every rank-deficient weight matrix, and every layer that drops a
+dimension has this shape of problem.
+
+\textbf{Why it matters.} A singular matrix in a model means information is destroyed irreversibly:
+two different inputs now produce the same output. That is fine when intended (pooling, projection)
+and fatal when accidental (a badly initialised layer with duplicated columns).
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Compute $M(2,-1)$ for the $M$ above, once directly and once as a combination of
+  columns.}{easy}
+  \exercise{Find $\det\begin{pmatrix}1&2\\3&4\end{pmatrix}$ and say what it means for the unit
+  square.}{easy}
+  \exercise{Write the matrix of a rotation by $180^\circ$, and one of a reflection across the
+  $x$-axis. Are they the same map?}{easy}
+  \exercise{Is $f(x)=x+1$ a linear map? Prove or disprove with the definition.}{medium}
+  \exercise{For $A=\begin{pmatrix}1&1\\0&1\end{pmatrix}$ compute $A^2$ and $A^3$, then guess $A^n$
+  and explain the result geometrically.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item Directly $(3,4)$; by columns $2(2,1)-1(1,2)=(3,4)$.
+  \item $\det=-2$, so areas double and the orientation flips.
+  \item $\begin{pmatrix}-1&0\\0&-1\end{pmatrix}$ and $\begin{pmatrix}1&0\\0&-1\end{pmatrix}$;
+  different maps, though both have determinant $+1$ in the first case and $-1$ in the second.
+  \item Not linear: $f(0)=1\neq0$, and $f(x+y)=x+y+1\neq f(x)+f(y)$. It is affine, linear plus a
+  shift.
+  \item $A^2=\begin{pmatrix}1&2\\0&1\end{pmatrix}$, $A^3=\begin{pmatrix}1&3\\0&1\end{pmatrix}$, so
+  $A^n=\begin{pmatrix}1&n\\0&1\end{pmatrix}$: a shear that slides the top edge further with every
+  application.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for reading a matrix}
+
+\begin{keybox}
+\textbf{Ask, in this order.} What do the columns look like? What is the determinant? Is the map
+invertible? What happens to a unit square or cube? Then compute one example point by hand.
+
+If the determinant is zero, stop and ask which direction was lost --- the answer is usually the bug.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{act.py} --- apply $W=\begin{bsmallmatrix}2&0\\0&0.5\end{bsmallmatrix}$ to the four corners of the unit square and print the area.\\[0.15em]
+\textbf{Verification:} area stays $1$ because $\det W=1$; with $\operatorname{diag}(2,3)$ it becomes $6=\det W$.\\[0.15em]
+\textbf{Failure symptom:} the area comes out negative or zero: you applied $W^{\top}$ or took corners in the wrong order, so orientation flipped.
+\end{buildbox}
+
+\end{document}

@@ -1,0 +1,187 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{01}
+
+\begin{document}
+
+\concept{1}{Tensors and Shapes}{A shape-based view of neural-network computation}
+
+\section{Motivating example}
+
+\textbf{Problem.} A small text classifier takes a batch of $B=32$ sentences, each padded to
+$T=16$ tokens. Each token is mapped to an embedding of size $d=64$. The model then applies one
+hidden layer of width $128$, a ReLU, and a final layer to $K=10$ classes. Find the shape of
+every intermediate array and the number of trainable parameters.
+
+\subsection{Step 1: Write the input as a tensor}
+
+The input is not a list of strings but one array of integers with shape $(32,\,16)$: the batch
+axis first, the token axis second. After the embedding lookup each integer becomes a vector of
+length $64$, so the array becomes rank-3:
+\[
+X \in \mathbb{R}^{32\times 16\times 64}.
+\]
+Read the three numbers as \emph{how many sentences} $\times$ \emph{how many tokens per sentence}
+$\times$ \emph{how many numbers per token}. Nothing else.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \i in {0,1,2}{
+    \fill[cellblue, rounded corners=2pt] ({0.55*\i},{0.35*\i}) rectangle ++(3.6,2.2);
+    \draw[steel, line width=0.5pt, rounded corners=2pt] ({0.55*\i},{0.35*\i}) rectangle ++(3.6,2.2);
+  }
+  \node[text=navy] at (5.9,2.35) {$(32,\,16,\,64)$};
+  \node[align=left, anchor=west, text=notegray] at (7.1,2.1)
+    {one plate $=$ one sentence\\[2pt] one row $=$ one token\\[2pt] one column $=$ one feature};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{The batch axis is only a stack of plates. Every layer acts on the last axis.}
+
+\subsection{Step 2: Apply the hidden layer across the batch axis}
+
+A linear layer of width $128$ is a matrix $W_1$ of shape $(128,\,64)$ plus a bias $b_1$ of shape
+$(128)$. It multiplies the \emph{last} axis only, so the first two axes pass through unchanged:
+\[
+(32,\,16,\,64)\;\xrightarrow{\;W_1\,(128\times 64)\;}\;(32,\,16,\,128).
+\]
+The rule is mechanical: replace the last number $64$ by the output width $128$, keep everything
+to its left.
+
+\subsection{Step 3: Count the parameters}
+
+Only $W_1$ and $b_1$ are learned. A matrix of shape $(m,\,k)$ has $mk$ entries, and the bias has
+one entry per output unit:
+\[
+\underbrace{128\times 64}_{W_1=8192}+\underbrace{128}_{b_1}=8320 .
+\]
+The final layer $W_2$ of shape $(10,\,128)$ adds $10\times 128+10=1290$. The whole model has
+$8320+1290=9610$ trainable numbers --- note that batch size $32$ and length $16$ appear nowhere.
+
+\subsection{Step 4: Two common implementation errors}
+
+\textbf{Wrong transpose.} If $W_1$ is stored as $(64,\,128)$ and you compute $XW_1$, the last axis
+$64$ meets $64$ and the multiplication \emph{succeeds}, producing $(32,\,16,\,128)$ as well --- but
+every feature is now a mixture of the wrong entries. The shapes agree; the model is wrong.
+
+\textbf{Silent broadcasting.} If the bias has shape $(16,\,128)$ instead of $(128)$, it still
+broadcasts against $(32,\,16,\,128)$ and trains. The model is now sharing one bias per token
+position across all sentences. It runs, it learns, and it generalises slightly worse for a reason
+that takes a week to find.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Before writing any layer, before debugging any loss that will not move:
+write the shapes of every array in the forward pass on paper. If the chain does not close, no
+amount of tuning will help.
+
+\textbf{The idea.} A tensor is an array together with an ordering of its axes. In learning code the
+convention is nearly always \emph{batch first}, \emph{features last}: $(B,\,T,\,d)$,
+$(B,\,d)$, and occasionally $(B,\,C,\,H,\,W)$. A layer is a map that consumes the last axis and
+produces a new last axis; all axes to the left are carried along unchanged.
+
+\begin{keybox}
+\textbf{The one rule.} A weight matrix of shape $(m,\,k)$ replaces a last axis of size $k$ by one of
+size $m$. Everything to the left of that axis is untouched, and the bias has shape $(m)$.
+\end{keybox}
+
+\textbf{Why it works.} Matrix multiplication contracts one axis: $(B,\,k)\cdot(k,\,m)\to(B,\,m)$.
+Applied to a rank-3 array, the same contraction happens independently for every one of the $32\times
+16$ positions. That is why the batch axis is invisible to the layer, and why batch size can change
+between training and inference without changing a single parameter.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Operation} & \textbf{Input $\to$ output shape} & \textbf{Parameters}\\
+\midrule
+Linear $(k\to m)$ & $(\ldots,\,k)\to(\ldots,\,m)$ & $mk+m$\\
+Embedding $(V\to d)$ & $(B,\,T)\to(B,\,T,\,d)$ & $Vd$\\
+ReLU, GELU, dropout & unchanged & $0$\\
+Attention scores & $(B,T,d)\to(B,T,T)$ & $0$ (uses $Q,K$)\\
+Softmax over classes & $(\ldots,\,K)\to(\ldots,\,K)$ & $0$\\
+Mean over tokens & $(B,\,T,\,d)\to(B,\,d)$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Shape arithmetic for the operations you will write most often.}
+
+Two identities cover almost all bookkeeping. Contracting: $(m,n)(n,k)\to(m,k)$, which requires the
+inner numbers to match. Broadcasting: a size-1 axis is copied, which requires one of the two numbers
+to be $1$ --- and is the usual source of silently wrong models.
+
+
+\section{Second example: a transformer block}
+
+\textbf{Problem.} A block receives $X$ of shape $(B,T,d)$ with $B=8$, $T=128$, $d=512$. It applies
+layer norm, a four-head self-attention with head width $64$, then a feed-forward layer of width
+$4d=2048$, each with a residual connection. Track every shape.
+
+\textbf{Layer norm.} Normalises the last axis only: $(8,128,512)\to(8,128,512)$, no parameters
+beyond $2d$ for the scale and shift.
+
+\textbf{Attention.} Each head projects to $(8,128,64)$; scores are $(8,128,128)$ per head; the
+concatenation of four heads is $(8,128,256)$\ldots{} which is why the output projection $W_O$ must have
+shape $(256,512)$ to bring the width back to $d$. Parameters in the block's attention:
+\[
+4\times(512\cdot64+64)=131{,}328 \quad\text{(per head, all four projections)}
+\]
+plus $256\cdot512+512=131{,}584$ for $W_O$.
+
+\textbf{Feed-forward.} $(8,128,512)\to(8,128,2048)\to(8,128,512)$ with
+$512\cdot2048+2048=1{,}050{,}624$ parameters in the first matrix and as many again in the second.
+
+\textbf{Residuals.} The two additions require the shapes on both sides to agree, $(8,128,512)$ each.
+This is the practical reason $d$ is kept constant through the block: a residual is only legal when
+the shapes match, so any width change needs a projection.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A linear layer maps $768\to 3072$. How many parameters, including the bias?}{easy}
+  \exercise{An array $(8,\,20,\,512)$ passes through a linear layer of width $64$. What is the new
+  shape, and how many parameters does the layer add?}{easy}
+  \exercise{You compute $XW$ with $X$ of shape $(32,\,16,\,64)$ and $W$ of shape $(64,\,128)$, and
+  get $(32,\,16,\,128)$. Explain why this may still be a bug, and how to detect it in one line of
+  code.}{medium}
+  \exercise{A model takes images $(B,\,3,\,32,\,32)$. Give the shape after flattening the image and
+  the parameter count of a linear layer to $10$ classes.}{medium}
+  \exercise{Why does changing the batch size from $32$ to $1$ at inference time not change the
+  parameter count, while changing the sequence length can change the compute by a factor of four?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $768\times 3072+3072=2{,}362{,}368$.
+  \item $(8,\,20,\,64)$; parameters $64\times 512+64=32{,}832$.
+  \item The product is defined because $64$ meets $64$, so no error is raised, yet the layer was
+  meant to consume features with a weight of shape $(128,\,64)$. Detect it by asserting the stored
+  shape: \texttt{assert W.shape == (out, in)} before the multiply.
+  \item Flattening gives $(B,\,3072)$; the layer has $3072\times 10+10=30{,}730$ parameters.
+  \item Parameters depend only on axis sizes that are contracted, never on how many rows you send
+  through. Compute in attention scales with $T^2$, so doubling the length quadruples it.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for model execution}
+
+\begin{keybox}
+\textbf{Four questions.} (1) What enters, and with which axes? (2) Which axis does each layer
+consume? (3) Do the inner numbers of every product agree? (4) Does the output shape match the target
+shape?
+
+If a loss will not move, the shapes are usually fine and the \emph{labels} are misaligned --- check
+that axis too.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{shape.py} --- \texttt{linear(x, W)} that asserts \texttt{x.shape[-1] == W.shape[0]} before multiplying.\\[0.15em]
+\textbf{Verification:} $(8,20,512)@(512,64)\to(8,20,64)$ and $512\cdot64+64=32{,}832$ parameters.\\[0.15em]
+\textbf{Failure symptom:} you get $(8,20,512)$ back: \texttt{W} was not applied, only broadcast. If you get a shape error on a $512\times64$ matrix, you transposed before asserting.
+\end{buildbox}
+
+\end{document}

@@ -1,0 +1,194 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{28}
+
+\begin{document}
+
+\concept{28}{The Causal Transformer Block}{Multi-head causal attention, residual blocks, and parameter counting}
+
+\section{Motivating example}
+
+\textbf{Problem.} Take $T=3$ tokens, one head with $d_h=1$, query and key rows both equal to $1$,
+and values $v_1=1,v_2=2,v_3=3$. What can the third position use, and what output does attention return?
+
+\subsection{Step 1: Compute pairwise attention scores}
+
+With $q_t=k_j=1$ and scale $\sqrt{d_h}=1$, the score of position $t$ for position $j$ is
+$s_{tj}=q_t k_j/\sqrt{d_h}=1$. The unmasked score matrix is all ones: every token can see every token.
+That is the wrong model during training, because token 1 would be allowed to read token 3's answer.
+
+\subsection{Step 2: Mask the future before the softmax}
+
+Replace entries with $j>t$ by $-\infty$:
+\[
+  \widetilde S=
+  \begin{pmatrix}
+    1&-\infty&-\infty\\
+    1&1&-\infty\\
+    1&1&1
+  \end{pmatrix}.
+\]
+Applying softmax to each row turns the allowed equal scores into equal weights:
+\[
+  A=\mathrm{softmax}(\widetilde S)=
+  \begin{pmatrix}
+    1&0&0\\
+    1/2&1/2&0\\
+    1/3&1/3&1/3
+  \end{pmatrix}.
+\]
+Row $t$ is a probability distribution over positions $j\le t$ only. The future has zero weight, not
+merely a small weight.
+
+\subsection{Step 3: Aggregate values using attention weights}
+
+\begin{formbox}
+\[
+  \mathrm{out}=Av=
+  \begin{pmatrix}
+    1&0&0\\
+    1/2&1/2&0\\
+    1/3&1/3&1/3
+  \end{pmatrix}
+  \begin{pmatrix}1\\2\\3\end{pmatrix}
+  =
+  \begin{pmatrix}1\\3/2\\2\end{pmatrix}.
+\]
+\end{formbox}
+Position 1 returns its own value $1$; position 2 averages positions 1 and 2; position 3 averages all
+three. No row needs a value from its future.
+
+\subsection{Step 4: Causal invariance test}
+
+Set $v_3=300$ and keep $v_1=1,v_2=2$. The first two outputs stay $1$ and $3/2$; only the third
+changes, to $(1+2+300)/3=101$. This is the causal-invariance test: editing a token after position
+$t$ must leave every logit at positions $\le t$ unchanged.
+
+\section{Second example: parameter count of a transformer block}
+
+\textbf{Problem.} The project's default model has vocabulary $V=256$, context $T=64$, embedding
+width $d=64$, four heads and two blocks. It uses pre-norm blocks, an MLP hidden width of $4d$, no
+linear biases, and untied input/output embeddings. How many trainable parameters is that?
+
+\textbf{One head to four heads.} Each token arrives with $d=64$ numbers. Split them into
+$H=4$ heads of width $d_h=d/H=16$. Each head computes its own $\mathrm{softmax}(QK^\top/\sqrt{d_h})V$,
+then the four head outputs are concatenated back to width 64 and mixed by an output projection
+$W_O$. Head splitting changes the geometry, not the block's input or output shape.
+
+\textbf{What is inside one block.}
+\[
+  u=\mathrm{LN}(x),\quad x=x+\mathrm{Attn}(u),\qquad
+  v=\mathrm{LN}(x),\quad x=x+\mathrm{MLP}(v).
+\]
+The MLP is $d\to4d\to d$ with a GELU in between. Attention has four $d\times d$ projections
+($Q,K,V,O$), so it holds $4d^2$ weights. The MLP holds two $d\times4d$ matrices, so $8d^2$.
+That is $12d^2$ per block before the two LayerNorms, each with a weight and bias of length $d$.
+
+\textbf{Add the pieces.}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Piece} & \textbf{Parameters}\\
+\midrule
+Token embedding + untied output head & $2Vd=2(256)(64)=32{,}768$\\
+Learned position embedding & $Td=64(64)=4{,}096$\\
+Two blocks, each $12d^2+4d$ & $2(49{,}152+256)=98{,}816$\\
+Final LayerNorm & $2d=128$\\
+\midrule
+\textbf{Total} & $\mathbf{135{,}808}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The check must agree with \texttt{count\_parameters} exactly, not approximately.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When moving from one attention operation to a trainable language model:
+stacking blocks, adding residual and normalisation paths, increasing heads, or diagnosing why a
+future token seems to affect an earlier prediction.
+
+\textbf{The idea.} Attention mixes information from other positions. A causal mask restricts each
+query to its own prefix. Residual connections keep the original signal, LayerNorm keeps its scale
+controlled, and an MLP transforms each position independently. Repeat this block $L$ times.
+
+\begin{keybox}
+\textbf{The one thing to remember.} The mask is applied to the scores \emph{before} the softmax.
+Every row then sums to one over past and present positions only, so the output at position $t$ is a
+function of tokens $1,\ldots,t$ and nothing later.
+\end{keybox}
+
+\textbf{Why it works.} Position $t$ writes a query, each position $j$ offers a key and value, and the
+masked score controls how much value $t$ copies. Because token embeddings enter each block through
+residual paths, the block learns a refinement of the current sequence representation rather than
+discarding it. Stacking expands the computation while preserving the same shape $(B,T,d)$.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Object} & \textbf{Formula or shape}\\
+\midrule
+Head width & $d_h=d/H$\\
+Scores per head & $S=QK^\top/\sqrt{d_h}\in\mathbb{R}^{T\times T}$\\
+Causal weights & $A=\mathrm{softmax}(S+M)$ with $M_{tj}=0$ if $j\le t$, $-\infty$ otherwise\\
+Head output & $AV\in\mathbb{R}^{T\times d_h}$; concatenate $H$ heads $\to T\times d$\\
+Block & $x\leftarrow x+\mathrm{Attn}(\mathrm{LN}(x))$;\quad $x\leftarrow x+\mathrm{MLP}(\mathrm{LN}(x))$\\
+Default parameter count & $2Vd+Td+L(12d^2+4d)+2d$\\
+Logits & shape $(B,T,V)$; row $t$ predicts token $t+1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The count assumes no linear biases and untied input and output embeddings, as in the project.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{If $d=64$ and there are four heads, what is $d_h$?}{easy}
+  \exercise{Using the $T=3$, $q=k=1$ example, what is row 2 of the causal attention matrix?}{easy}
+  \exercise{Why set future scores to $-\infty$ before softmax rather than replace their weights with zero afterward?}{medium}
+  \exercise{With $d=64$, how many parameters are in the MLP compared with the four attention projections?}{medium}
+  \exercise{Repeat the block count for $V=256$, $T=32$, $d=32$, $L=1$, no linear biases, untied embeddings.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $d_h=64/4=16$.
+  \item $[1/2,1/2,0]$: the second query sees positions 1 and 2 equally and not position 3.
+  \item Softmax normalises over the entries it is given. Zeroing future weights after softmax leaves
+  the denominator including the future, so rows sum to less than one and still depend on future
+  scores. Mask with $-\infty$ first so future entries vanish from the denominator too.
+  \item The MLP holds $8d^2=32{,}768$ weights; the four attention projections hold $4d^2=16{,}384$.
+  The MLP has twice as many.
+  \item $2(256)(32)=16{,}384$, $Td=1{,}024$, block $12(1{,}024)+4(32)=12{,}416$, final LN $=64$:
+  total $\mathbf{29{,}888}$.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for transformer-block implementation}
+
+\begin{keybox}
+\textbf{Four checks.} (1) $A$ is lower triangular, every row sums to one, and every entry above the
+diagonal is zero. (2) Changing a future token leaves the earlier logits equal within tolerance.
+(3) The output shape is still $(B,T,d)$ after every residual add. (4) Your parameter count matches the
+initialised model, including or excluding biases exactly as stated.
+
+A future token that changes an earlier logit usually means the mask was applied after softmax or the
+causal triangle was transposed. A parameter count that is off by $Vd$ often means tied embeddings were
+counted twice or not at all.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{tiny\_transformer/model.py} --- write causal multi-head attention,
+the pre-norm block and the stack with a shared residual width $d$.\\[0.15em]
+\textbf{Verification:} the default model has exactly $135{,}808$ trainable parameters; changing token 4 of a
+6-token input changes logits at positions 4--6 but leaves positions 1--3 within $10^{-6}$.\\[0.15em]
+\textbf{Failure symptom:} if future tokens leak, mask after softmax or flip the causal triangle. If the
+count differs, check whether your linear layers carry biases or whether input and output embeddings
+are tied.
+\end{buildbox}
+
+\end{document}

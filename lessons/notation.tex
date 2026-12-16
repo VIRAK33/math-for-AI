@@ -1,0 +1,220 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\usepackage{longtable}
+\renewcommand{\thelesson}{NR}
+\fancyfoot[L]{\footnotesize\color{notegray}Math for AI \textperiodcentered\ Notation Reference}
+
+\newcolumntype{A}{>{\raggedright\arraybackslash}p{0.17\linewidth}}
+\newcolumntype{B}{>{\raggedright\arraybackslash}p{0.21\linewidth}}
+\newcolumntype{C}{>{\raggedright\arraybackslash}p{0.41\linewidth}}
+\newcolumntype{D}{>{\raggedright\arraybackslash}p{0.13\linewidth}}
+\newcommand{\notationheader}{%
+  \toprule
+  \textbf{Sign} & \textbf{Say it} & \textbf{What it means here} & \textbf{Where}\\
+  \midrule}
+
+\begin{document}
+
+\begin{center}
+  {\color{navy}\bfseries\Large Notation Reference}\\[0.35em]
+  {\color{notegray}\large Notation in Lessons 01--31: reading, meaning, and source location}
+\end{center}
+\vspace{0.2em}
+{\color{linegray}\hrule height 0.5pt}
+\vspace{0.6em}
+
+\textbf{Using the Where column.} An entry such as \texttt{L06 p2} means
+\emph{Lesson 06, page 2}---the page number printed in that lesson's own footer, not the page of
+the full book. \texttt{O00 p2} means Orientation 00, page 2. The references name where a form is
+introduced or used distinctively; a form marked ``throughout'' appears across most of the course.
+Notation is local: the same sign can do two jobs, so check the lesson named in its row.
+
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.03}
+
+\section{Signs, Arrows, and Accents}
+
+{\footnotesize
+\begin{longtable}{@{}ABCD@{}}
+\notationheader
+\endfirsthead
+\notationheader
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+$=$ & equals & Both sides have the same value; in a definition the right side is the recipe for the left. & throughout, first L01 p1\\
+$\neq$ & is not equal to & Different values; never use it for ``approximately''. & L02 p2, L03 p2, L04 p1\\
+$\approx$ & is approximately equal to & A rounded value or numerical approximation, not an exact identity. & throughout, first L03 p1\\
+$<$, $>$ & is less than / is greater than & Strict inequality. & L04 p3, L08 p2, L11 p2\\
+$\le$, $\ge$ & is at most / is at least & Weak inequality; equality is allowed. & L03 p1, L05 p2--3, L14 p1, L21 p3\\
+$\pm$ & plus or minus & Two signs at once: two roots, a tolerance, or an interval half-width. & L04 p1, L16 p1, L21 p3\\
+$\%$ & percent & Divide by 100; $20\%=0.20$. & L03 p3, L05 p1, L24 p2\\
+$\frac{a}{b}$ & a over b & Division. \texttt{tfrac} and \texttt{dfrac} only change the typeset size. & throughout, first L02 p3\\
+$\sqrt{x}$ & square root of x & Nonnegative root; read $\sqrt{d_h}$ as ``square root of d sub h''. & L03 p1, L05 p1, L28 p1\\
+$x_i$, $x^2$ & x sub i / x squared & Subscript = label or index; superscript = power. Summation indices are dummy labels. & throughout, e.g. L05 p1, L09 p1\\
+$f'$, $f''$, $\frac{d}{dx}$ & f prime, f double prime, d by d x & First and second derivative; a prime at a point can also mean the derivative function. & L07 p1--2, L19 p4, L21 p3\\
+$\dots$, $\cdots$ & and so on & Continue the displayed pattern. & L01 p3, L02 p2, L05 p2, L28 p3\\
+$\infty$, $-\infty$ & infinity, minus infinity & An unbounded limit; in softmax, $-\infty$ masks an entry so its weight becomes zero. & L22 p1, L23 p1, L28 p1, L30 p1\\
+$\to$ & tends to / becomes / maps to & A limit, a shape transition, or the next step in a derivation. & L01 p2, L03 p1, L07 p2, L30 p1\\
+$\longrightarrow$, $\Longrightarrow$, $\Rightarrow$ & leads to / implies & A consequence or forward computation; the long arrow shows the direction of the argument. & L05 p1, L07 p2, L22 p1, L30 p2\\
+$\leftarrow$ & is set to / updated from & Assignment or update, not a limit: $w\leftarrow w-\eta\nabla f$. & L09 p1, L10 p1, L19 p2, L20 p1, L28 p3, L29 p3\\
+$\propto$ & is proportional to & Equals a constant times the right side; the constant is suppressed. & L13 p3, L15 p3, L19 p3, L22 p3\\
+$\sim$ & is distributed as / sampled from & The left side is a random draw from the distribution on the right. & L30 p1\\
+$\mid$ & given & Conditional bar: $p(y\mid x)$ is ``p of y given x.'' It also separates a set from its rule. & L14 p3, L15 p1, L17 p2, L30 p1\\
+$\in$ & is in / is an element of & Membership in a set, a number space, or a range of indices. & L01 p1, L04 p2, L09 p2, L28 p3, L29 p3\\
+$\{\ \}$ & the set of & Unordered collection, such as $\{0,1\}$ or the values an index can take. & L04 p2, L12 p1, L13 p2, L14 p1\\
+$[a,b]$, $(a,b]$ & closed interval; half-open interval & Square bracket includes the endpoint; round bracket excludes it. & L03 p2, L07 p3, L12 p1--2\\
+$|x|$, $|\det A|$ & absolute value of x / absolute determinant & Nonnegative magnitude; for a matrix determinant it is the area or volume factor. & L02 p1, L04 p3, L22 p3\\
+$\hat{x}$ & x hat & Predicted, estimated or normalised version: $\hat y$ prediction, $\hat p$ estimate, $\hat x$ normalised, $\hat m$ corrected moment. & L09 p1, L11 p2, L13 p2, L20 p1\\
+$\bar{x}$, $\bar X$ & x bar, X bar & Sample mean, or average over observations; $\bar L$ is an average loss. & L13 p2, L16 p1, L16 p3\\
+$\overline{v}$, $\overline{x^2}$ & v bar, overline x squared & In L09, the adjoint/error passed back to node $v$; in L13, the mean of the squared values. & L09 p2, L13 p2\\
+$\widetilde{S}$ & S tilde & A modified version of $S$; here the score matrix after the causal mask. & L28 p1\\
+$\underbrace{\cdots}_{\text{label}}$ & underbrace with label & Groups terms and names their total or role without changing the value. & L01 p1, L25 p1, L27 p2\\
+$\binom{a}{b}$ & column vector a over b & In Lesson 04 this is a stacked column vector. It is \emph{not} ``a choose b.'' & L04 p1, L04 p3\\
+$f\circ g$ & f composed with g / f after g & Apply $g$ first, then $f$: $(f\circ g)'=f'(g)g'$. & L07 p2, L08 p2, L09 p2\\
+$^\circ$ & degrees & Angle unit: $90^\circ=\pi/2$ radians. & L02 p2, L03 p4, L04 p3\\
+$\mathbf{1}[\text{condition}]$ & indicator of the condition & Equals 1 when the condition is true and 0 otherwise; a gate or mask. & L08 p2, L09 p3, L10 p3, L11 p2\\
+$X_{:,\,1:}$, $X_{:,\,:-1}$ & X colon comma one colon; X colon comma colon minus one & Array slicing: `:` keeps every index on an axis; `1:` starts at position 1; `:-1` stops before the last. & L27 p2\\
+\end{longtable}}
+
+\section{Sets, Shapes, and Linear Algebra}
+
+{\footnotesize
+\begin{longtable}{@{}ABCD@{}}
+\notationheader
+\endfirsthead
+\notationheader
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+$\mathbb{R}$, $\mathbb{R}^{m\times n}$ & R, R to the m by n & Real numbers; real matrices with $m$ rows and $n$ columns. A tensor may add more axes. & L01 p1, L03 p2, L06 p1, L28 p3\\
+$(B,T,V)$ & B by T by V & Shape tuple: batch size, sequence length, vocabulary size; hidden states use $(B,T,d)$. & L27 p1, L28 p3, L30 p3\\
+$\mathrm{id}_t$ & id sub t / token id & Integer index of the token at position $t$ in a fixed vocabulary. & L27 p1\\
+$d_h=d/H$ & d sub h equals d over H & Per-head width when width $d$ is split across $H$ attention heads. & L28 p2--3, L30 p3\\
+$I$ & identity matrix & Square matrix with 1 on the diagonal and 0 elsewhere; $\lambda I$ shifts every eigenvalue. & L04 p1, L22 p1\\
+$A^\top$ & A transpose & Flip rows and columns. It is read ``A transpose,'' never ``A to the T.'' & L03 p2, L05 p1, L10 p3, L22 p1\\
+$A^{-1}$ & A inverse & The matrix undoing $A$ when it exists: $A^{-1}A=I$. & L02 p3, L21 p3, L22 p1\\
+$A^k$ & A to the k & $k$-fold matrix product; $A^{10}$ applies $A$ ten times. & L04 p1--2\\
+$\cdot$ & dot / times & Dot product for vectors; ordinary multiplication for scalars. & L03 p2, L06 p1, L08 p1, L09 p1\\
+$\times$ & times / by & Scalar multiplication or dimensions: $128\times64$. & L01 p1, L02 p1, L03 p1\\
+$\odot$ & circle-dot / elementwise & Multiply entry by entry after broadcasting; not matrix multiplication. & L03 p4, L09 p3, L10 p3, L11 p2\\
+$\det$ & determinant & Scalar area/volume factor; zero means at least one direction is collapsed. & L02 p1, L04 p1, L05 p1\\
+$\operatorname{diag}(a,b,\ldots)$ & diag of a, b, and so on & Diagonal matrix with the listed diagonal entries and zeros elsewhere. & L02 p3, L04 p3, L05 p3\\
+$\operatorname{tr}A$ & trace of A & Sum of diagonal entries; also the sum of the eigenvalues. & L04 p2\\
+$\operatorname{rank}A$ & rank of A & Number of independent directions; for a matrix, the number of nonzero singular values. & L03 p1, L05 p3\\
+$\|v\|_2$, $\|g\|_2$ & L-two norm of v; L-two norm of g & Euclidean length $\sqrt{v\cdot v}$; the subscript 2 names the norm. For a gradient $g$, $\|g\|_2$ is its length. & L03 p2, L29 p3\\
+$\|A\|_F$ & Frobenius norm of A & Square root of the sum of squared entries; equals $\sqrt{\sum_i\sigma_i^2}$. & L03 p2, L05 p2\\
+$\succeq$ & succeeds-or-equals / is positive semidefinite & For a symmetric matrix, $A\succeq0$ means every eigenvalue is $\ge0$; it is not an entrywise comparison. & L21 p2, L22 p1\\
+$\operatorname{softmax}(z)$ & softmax of z & Normalise exponentials into positive weights that sum to 1. & L03 p1, L06 p2, L28 p1, L29 p1\\
+$\operatorname{sign}(x)$ & sign of x & $+1$ if $x>0$, $-1$ if $x<0$; the value at 0 needs a stated convention. & L08 p2, L20 p2, L22 p3\\
+$\operatorname{ReLU}(x)$ & re-L-U of x / rectified linear unit & $\max(0,x)$; also written $x^+$ or $(z)^+$ (see L11 p2). & L08 p2, L09 p3, L10 p1\\
+$\mathrm{Attn}$, $\mathrm{LN}$, $\mathrm{MLP}$ & attention, layer norm, multilayer perceptron & The three named operations in the transformer block; $\mathrm{LN}$ is LayerNorm, not a loss. & L28 p2--3\\
+$\sin,\cos,\tan,\sec$ & sine, cosine, tangent, secant & Trigonometric functions of an angle; $\sec\theta=1/\cos\theta$. & L02 p3, L03 p4, L07 p2--3\\
+$\pi$ & pi & $3.14159\ldots$; in radians $\pi=180^\circ$. & L04 p2\\
+$\Delta W$ & delta W & A finite change or perturbation in $W$: update, low-rank correction, or edit. & L03 p2, L05 p4\\
+\end{longtable}}
+
+\section{Calculus, Summations, and Named Functions}
+
+{\footnotesize
+\begin{longtable}{@{}ABCD@{}}
+\notationheader
+\endfirsthead
+\notationheader
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+$\partial$, $\frac{\partial L}{\partial w}$ & partial L with respect to w & Partial derivative: vary $w$, hold the other variables fixed. & L06 p2, L07 p1, L08 p3, L09 p1, L17 p1, L21 p3, L29 p3\\
+$\nabla_w L$, $\nabla_\theta L$ & grad L with respect to w / theta & Gradient: all partial derivatives packed into an object with the same shape as the variable. & L09 p3, L10 p1, L11 p2, L19 p3, L21 p3\\
+$\dfrac{\partial^2 f}{\partial w_i\partial w_j}$ & second partial derivative of f & Hessian entry: how the slope in direction $i$ changes as direction $j$ moves. & L21 p3\\
+$\sum$ & sum over & Add the terms over the stated indices or range; bottom is the start, top the end. & throughout, e.g. L03 p2, L07 p3, L17 p2, L30 p1\\
+$\prod$ & product over & Multiply the terms over the stated indices or range. & L04 p2, L07 p3, L17 p2, L30 p1\\
+$\int f(x)\,dx$ & integral of f of x, d x & Continuous sum or area; limits give the interval. & L12 p1\\
+$\ln x$ & natural log of x / log base e & Inverse of $e^x$; negative log-probabilities are measured in nats. & L17 p4, L27 p3, L29 p1, L31 p1\\
+$\log x$, $\log_2 x$ & log of x; log base two of x & In this course ``log'' is natural log unless a base is shown; $\log_2$ measures bits. & L07 p2, L18 p1, L18 p3--4\\
+$\exp(x)$, $e^x$ & exp of x, e to the x & The exponential function; $\exp(\mathrm{NLL})$ converts nats to perplexity. & L07 p2, L08 p4, L18 p4, L31 p1\\
+$\sigma(x)$ & sigma of x / sigmoid & Logistic sigmoid $1/(1+e^{-x})$, an output in $(0,1)$. & L07 p2, L08 p1, L09 p3\\
+$\tanh x$ & tanch of x / hyperbolic tangent & Squashing function with output in $(-1,1)$; derivative $1-\tanh^2x$. & L07 p3, L08 p2--4\\
+$\max$, $\min_w$ & max; minimum over w & Max picks the largest value; $\min_w$ asks for the best $w$. Argmax would return the input, not the value. & L04 p3, L08 p2, L22 p1, L29 p3; argmax in O00 p2\\
+$\mathrm{NaN}$ & not a number & Floating-point result of an undefined operation such as $\infty/\infty$ or $0/0$. & L23 p1\\
+\end{longtable}}
+
+\section{Probability, Statistics, and Information Theory}
+
+{\footnotesize
+\begin{longtable}{@{}ABCD@{}}
+\notationheader
+\endfirsthead
+\notationheader
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+$p(x)$, $p(x,y)$ & p of x; p of x and y & Probability at a value; the two-argument form is a joint probability. & L12 p1, L14 p1, L15 p1\\
+$p_X(x)$, $p(y\mid x)$ & p sub X of x; p of y given x & Marginal probability of $X=x$; conditional probability of $y$ once $x$ is known. & L14 p3, L15 p1--2\\
+$\mathbb{E}[X]$ & E of X / expected value of X & Long-run average or mean of the random variable $X$. & L12 p1--2, L14 p3, L16 p1, L23 p3\\
+$\operatorname{Var}(X)$ & var of X / variance & Spread: $\mathbb{E}[(X-\mathbb{E}X)^2]=\mathbb{E}[X^2]-\mathbb{E}[X]^2$. & L12 p1--3, L16 p1\\
+$\operatorname{Cov}(X,Y)$ & covariance of X and Y & Joint spread; positive when $X$ and $Y$ tend to move together. & L16 p3\\
+$\operatorname{SE}(\bar X)$ & standard error of X bar & Standard deviation of the sample mean: $\sigma/\sqrt n$. & L16 p2\\
+$H(p)$, $H(p,q)$ & H of p; H of p comma q & Shannon entropy in nats; cross-entropy when two arguments are shown. & L17 p2, L18 p1--2, L18 p4\\
+$\mathrm{KL}(p\Vert q)$ & K-L divergence from p to q & Extra expected cost of coding with $q$ when truth is $p$; nonnegative and asymmetric. & L17 p2--3, L18 p1--2\\
+$\Vert$ & parallel / double bar & Separates the two distributions inside KL, or the two sides of a norm. It is not the conditional bar. & L17 p2, L18 p1--2\\
+$\ell$, $\ell_t$ & script ell / little ell; ell sub t & Log-likelihood or per-position loss; the total loss sums or averages these terms. & L13 p1, L17 p1, L29 p1\\
+$\mathcal{L}$ & calligraphic L & Likelihood (L13, L17) or mean total loss (L29). Read the surrounding definition. & L13 p1, L17 p1, L29 p1\\
+$\mathrm{NLL}$ & N-L-L / negative log-likelihood & Average negative log probability per target token, in nats. & L31 p1, L31 p3\\
+$\mathrm{PPL}$ & P-P-L / perplexity & $\exp(\mathrm{NLL})$, the geometric mean inverse probability; lower is better on the same data. & L18 p3, L31 p1--3\\
+$\mathcal{N}(\mu,1)$ & script N of mu comma one & Normal distribution with mean $\mu$ and variance $1$. & L18 p1\\
+TP, FP, FN, TN & true/false positive, false/true negative & The four counts in a confusion matrix; positives and negatives refer to the prediction. & L24 p1--3\\
+AUC, F1, ECE & A-U-C, F-one, E-C-E & Area under the ROC curve; harmonic mean of precision and recall; expected calibration error. & L24 p2--3, L26 p4\\
+\end{longtable}}
+
+\section{Greek Letters and Overloaded Symbols}
+
+{\footnotesize
+\begin{longtable}{@{}ABCD@{}}
+\notationheader
+\endfirsthead
+\notationheader
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+$\alpha$ & alpha & Linearity scalar (L02 p2); attention weight (L06 p1--2); softmax probability vector (L08 p3--4). & L02 p2, L06 p1--2, L08 p3\\
+$\beta$ & beta & Linearity scalar (L02 p2); momentum or Adam decay rate, usually $\beta_1,\beta_2$ (L20 p1). & L02 p2, L20 p1, L26 p3\\
+$\delta$ & delta / error signal & Backpropagated error at a node (L09 p3, L10 p1, L11 p2); $\delta_{ij}$ is the Kronecker delta: 1 if $i=j$, else 0. & L09 p3, L10 p1, L11 p2; $\delta_{ij}$ L06 p2, L08 p3\\
+$\Delta$ & capital delta & A finite change or perturbation, as in $\Delta W$; compare lowercase $\delta$ for local error or an infinitesimal. & L03 p2, L05 p4\\
+$\epsilon$ & epsilon & Label-smoothing amount (L17 p2); Adam denominator guard (L20 p2); finite-difference step (L23 p2). & L17 p2, L20 p2, L23 p2\\
+$\eta$ & eta & Learning rate: the step size multiplying the gradient in an update. & L09 p1, L10 p1, L19 p1, L20 p1, L22 p1\\
+$\theta$ & theta & An angle (L02 p3, L03 p4, L04 p2); later a generic parameter or vector of model parameters (L09 p2, L13 p2, L17 p2, L30 p1). & L02 p3, L04 p2, L09 p2, L13 p2, L17 p2, L30 p1\\
+$\kappa$ & kappa & Condition number: ratio of largest to smallest curvature or stretch, such as $L/\mu$ or $\lambda_{\max}/\lambda_{\min}$. & L19 p3, L21 p3\\
+$\lambda$ & lambda & Eigenvalue (L04 p1); $L_2$ penalty or decoupled weight decay (L11 p2, L20 p2, L22 p1); Poisson rate in the Lesson 13 build note (L13 p4). & L04 p1, L11 p2, L13 p4, L20 p2, L21 p3, L22 p1\\
+$\Lambda$ & capital lambda & Diagonal matrix of eigenvalues in $A=P\Lambda P^{-1}$. & L04 p2\\
+$\mu$ & mu & Mean (L12 p2--3, L13 p2, L23 p3); strong-convexity modulus in optimisation bounds (L19 p2--3). & L12 p2, L13 p2, L19 p2, L23 p3\\
+$\rho$ & rho & Correlation coefficient (L16 p2--3); Spearman rank correlation in the diagnostic (L26 p4). & L16 p2--3, L26 p4\\
+$\sigma$ & sigma & Sigmoid function when written $\sigma(x)$ (L07 p2); standard deviation (L11 p2, L12 p3, L16 p1); singular value as $\sigma_i$ (L05 p1--2). & L05 p1, L07 p2, L11 p2, L12 p3, L16 p1\\
+$\Sigma$ & capital sigma & Covariance matrix $\Sigma=\frac1n\sum_i x_ix_i^\top$ in PCA. For a sum, the course writes $\sum$. & L05 p3\\
+$\tau$ & tau & Temperature dividing attention scores in contrastive training. The sampling temperature is plain $T$ (L30 p1). & L06 p3\\
+$H$ & aitch & Hessian matrix of second derivatives (L21 p2--3); entropy function $H(p)$ (L18 p1); number of attention heads (L28 p2--3, L30 p3). & L18 p1, L21 p2, L28 p2, L30 p3\\
+$L$ & ell & Loss or objective (L09 p1); number of layers in a model (L25 p3); sequence length in $x_{1:L}$ (L30 p1); smoothness constant alongside $\mu$ (L19 p2). & L09 p1, L19 p2, L25 p3, L30 p1\\
+$T$ & tee & Sequence length in shape tables (L27 p1, L28 p3); temperature in sampling (L30 p1). Transpose is always $\top$, not plain $T$. & L27 p1, L28 p3, L30 p1\\
+$V$ & vee & Vocabulary size (L27 p1, L28 p2, L31 p2); value matrix in attention (L28 p2). & L27 p1, L28 p2, L31 p2\\
+$m_t,\ v_t$ & m sub t, v sub t & Adam's running first moment (mean gradient) and second moment (mean squared gradient). & L20 p1--2\\
+$g$ & g / gradient & Gradient vector passed to an optimiser; $\|g\|_2$ is its Euclidean length. & L20 p1, L29 p3\\
+\end{longtable}}
+
+\vspace{0.2em}
+\begin{keybox}
+\textbf{Reading rule.} If a symbol is overloaded, the nearest definition wins. Say the sentence
+around the formula aloud; it always names the role. When two lessons use the same sign differently,
+they are separate local conventions, not a contradiction.
+\end{keybox}
+
+\end{document}

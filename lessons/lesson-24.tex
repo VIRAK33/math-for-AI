@@ -1,0 +1,165 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{24}
+
+\begin{document}
+
+\concept{24}{Evaluation Metrics}{Classification metrics, calibration, and decision criteria}
+
+\section{Motivating example}
+
+\textbf{Problem.} A detector is run on $1000$ examples: $60$ are positive. It flags $50$, of which $40$
+are correct. Build the confusion matrix and compute accuracy, precision, recall and F1.
+
+\subsection{Step 1: The confusion matrix}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{predicted +} & \textbf{predicted $-$} & \textbf{total}\\
+\midrule
+actually + & 40 (TP) & 20 (FN) & 60\\
+actually $-$ & 10 (FP) & 930 (TN) & 940\\
+total & 50 & 950 & 1000\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Every metric below is a ratio of entries in this table.}
+
+\subsection{Step 2: Accuracy and class imbalance}
+
+\[
+\text{accuracy}=\frac{TP+TN}{1000}=\frac{970}{1000}=0.97 .
+\]
+A model that always predicts negative scores $0.94$ here. The gap of three points is all the detector
+actually achieved.
+
+\subsection{Step 3: Precision, recall, and their trade-off}
+
+\[
+\text{precision}=\frac{TP}{TP+FP}=\frac{40}{50}=0.80,
+\qquad
+\text{recall}=\frac{TP}{TP+FN}=\frac{40}{60}=0.667 .
+\]
+Two thirds of the true positives are found; four of five flags are correct. Which one matters depends on
+what a false positive costs.
+
+\subsection{Step 4: F1 score: the harmonic mean}
+
+\[
+F_1=\frac{2PR}{P+R}=\frac{2\cdot0.8\cdot0.667}{1.467}=0.727 .
+\]
+The harmonic mean punishes imbalance: a model with precision $1$ and recall $0.01$ scores $0.02$, not
+$0.5$.
+
+\section{Second example: threshold selection}
+
+\textbf{Problem.} Lower the threshold so that recall rises to $0.95$. What happens to precision?
+
+\textbf{The trade-off.} Catching $57$ of $60$ positives means flagging many more examples; if the flag
+rate rises to $200$, precision falls to $57/200=0.285$.
+
+\textbf{The curve.} Sweeping the threshold traces the precision-recall curve, and its area --- or the area
+under the ROC curve --- summarises the model independently of one threshold. AUC $0.5$ is chance, $1.0$ is
+perfect ranking.
+
+\textbf{The choice.} The threshold is a business decision, not a property of the model. Pick it after
+you know the relative cost of the two errors.
+
+\section{Third example: calibration}
+
+\textbf{Problem.} Among predictions where the model says $0.8$, what fraction is actually positive?
+
+\textbf{The measurement.} Bin predictions by confidence, then compare the mean confidence with the
+observed frequency in each bin. Perfect calibration means the two coincide.
+
+\textbf{Expected calibration error.} With bins $B_m$,
+\[
+\mathrm{ECE}=\sum_m\frac{|B_m|}{n}\,\bigl|\text{acc}(B_m)-\text{conf}(B_m)\bigr| .
+\]
+
+\textbf{Why it matters.} A model can rank well (high AUC) and still be badly calibrated: usable for
+ordering, dangerous for decisions that use the probability itself, such as triage or pricing. Temperature
+scaling on a validation set fixes most of it.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Before training: decide which error is expensive. After training: report the
+metric that matches that decision, with the threshold stated.
+
+\textbf{The idea.} Accuracy compresses the whole confusion matrix into one number and therefore hides
+which kind of error you are making. Precision, recall and calibration separate the two error types and
+the confidence, at the cost of needing several numbers.
+
+\begin{keybox}
+\textbf{The six.} Accuracy: share correct. Precision: TP/(TP+FP). Recall: TP/(TP+FN). F1: harmonic mean.
+ROC-AUC: ranking quality over all thresholds. Calibration: does $0.8$ mean $80\%$?
+\end{keybox}
+
+\textbf{Why it works.} Each metric is a ratio of two cells or a sum over thresholds, so each answers a
+different question about the same table. Reporting one without the table is how a model that never
+predicts the positive class ends up in production.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Metric} & \textbf{Formula} & \textbf{Ignores}\\
+\midrule
+Accuracy & $(TP+TN)/n$ & which error\\
+Precision & $TP/(TP+FP)$ & missed positives\\
+Recall & $TP/(TP+FN)$ & false alarms\\
+F1 & $2PR/(P+R)$ & true negatives\\
+AUC & area under TPR vs FPR & the threshold\\
+ECE & weighted $|\text{acc}-\text{conf}|$ & ranking\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{The last column is the reason no single number is enough.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{With TP$=8$, FP$=2$, FN$=4$, TN$=86$, compute all four basic metrics.}{easy}
+  \exercise{A model predicts negative always, on data with $3\%$ positives and $1000$ examples. Give
+  accuracy, precision and recall.}{easy}
+  \exercise{Why is the harmonic mean used for F1 rather than the arithmetic mean?}{medium}
+  \exercise{A model has AUC $0.9$ and ECE $0.15$. What is it good for, and what is it not?}{medium}
+  \exercise{Explain why a lower threshold raises recall and lowers precision, using the confusion
+  matrix.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item Accuracy $94/100=0.94$; precision $8/10=0.8$; recall $8/12=0.667$; F1 $0.727$.
+  \item Accuracy $0.97$; precision undefined (no positive predictions, conventionally $0$); recall $0$.
+  \item The arithmetic mean of $1$ and $0.01$ is $0.505$, which hides that the model misses almost
+  everything; the harmonic mean gives $0.02$.
+  \item Good for ranking and triage ordering; not safe for decisions that read the probability directly,
+  such as setting a price or a dose.
+  \item Lowering the threshold moves examples from the "predicted negative" column to the positive one:
+  FN falls (recall rises) while FP rises (precision falls).
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for reporting evaluation results}
+
+\begin{keybox}
+\textbf{Five things.} The metric and its threshold. The confusion matrix or the class balance. The size
+of the test set and a standard error. The baseline (majority class, previous model). The split protocol,
+so nobody can leak the test set.
+
+A result without the last three is a number, not evidence.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{metrics.py} --- confusion matrix $40/10/20/930$, then accuracy, precision, recall, F1.\\[0.15em]
+\textbf{Verification:} $0.97$, $0.80$, $0.667$, $0.727$.\\[0.15em]
+\textbf{Failure symptom:} F1 comes out $0.88$: you averaged precision and recall instead of using the harmonic mean.
+\end{buildbox}
+
+\end{document}

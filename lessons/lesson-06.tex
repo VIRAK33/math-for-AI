@@ -1,0 +1,179 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{06}
+
+\begin{document}
+
+\concept{6}{Embeddings and Scaled Dot-Product Attention}{Similarity scores, normalisation, and weighted aggregation}
+
+\section{Motivating example}
+
+\textbf{Problem.} Three tokens have query and key vectors in $\mathbb{R}^2$:
+\[
+q=\begin{pmatrix}2\\1\end{pmatrix},\quad
+k_1=\begin{pmatrix}1\\0\end{pmatrix},\quad
+k_2=\begin{pmatrix}1\\1\end{pmatrix},\quad
+k_3=\begin{pmatrix}-1\\1\end{pmatrix}.
+\]
+Compute the attention weights with scaling $\sqrt2$, and interpret them.
+
+\subsection{Step 1: Score with the unscaled dot product}
+
+\[
+q\cdot k_1=2,\qquad q\cdot k_2=3,\qquad q\cdot k_3=-1 .
+\]
+The second token agrees most with the query, the third opposes it. Dot products are unbounded though,
+so a long vector would dominate purely by length, which is why the score is normalised.
+
+\subsection{Step 2: Scale the scores by $\sqrt d$}
+
+With $d=2$, $\sqrt d=1.414$:
+\[
+s=(1.414,\ 2.121,\ -0.707).
+\]
+This keeps the scale stable as the feature dimension grows: a random dot product of two unit vectors
+in dimension $d$ has standard deviation $1/\sqrt d$, so dividing by $\sqrt d$ makes scores roughly
+unit-scaled regardless of width.
+
+\subsection{Step 3: Normalise the scores with softmax}
+
+\[
+e^{s}=(4.113,\ 8.343,\ 0.493),\qquad \textstyle\sum=12.949,
+\]
+\[
+\alpha=\frac{e^{s}}{\sum e^{s}}\approx(0.318,\ 0.644,\ 0.038).
+\]
+The weights are positive and sum to one. Token 2 receives almost two-thirds of the attention, token
+3 nearly none.
+
+\subsection{Step 4: Compute the weighted average of values}
+
+With values $v_1=(1,0)$, $v_2=(0,1)$, $v_3=(1,1)$:
+\[
+o=0.318\,v_1+0.644\,v_2+0.038\,v_3\approx(0.356,\ 0.682).
+\]
+Nothing else happens in an attention head: score, normalise, average. Multi-head attention repeats
+this with different learned projections and concatenates the results.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When you need "how related are these two things" as a number you can
+differentiate: retrieval, recommendation, attention, contrastive training. The dot product is the
+cheapest such score.
+
+\textbf{The idea.} An embedding is a learned map from a discrete object to a vector, and the geometry
+of that space encodes meaning: similar objects land close. Attention uses that geometry twice --- once
+to score (query against keys) and once to combine (weights against values).
+
+\begin{keybox}
+\textbf{Two facts to keep.} Cosine similarity removes length, so it compares direction only:
+$\cos(u,v)=u\cdot v/(\|u\|\|v\|)$. Softmax is shift-invariant and sharpens with scale: multiplying
+all scores by $1/T$ (temperature) makes the distribution flatter for larger $T$.
+\end{keybox}
+
+\textbf{Why it works.} If we want weights that are positive and sum to one, and we want the largest
+score to dominate smoothly, exponentiating and normalising is the unique construction that is
+differentiable, order-preserving, and shift-invariant. The gradient of softmax has the clean form
+$\partial\alpha_i/\partial s_j=\alpha_i(\delta_{ij}-\alpha_j)$, which is what makes backpropagation
+through attention cheap.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Formula}\\
+\midrule
+Scaled score & $s_{ij}=q_i\cdot k_j/\sqrt{d_k}$\\
+Attention weights & $\alpha_i=\operatorname{softmax}(s)_i=e^{s_i}/\sum_je^{s_j}$\\
+Output & $o=\sum_i\alpha_iv_i$\\
+Softmax Jacobian & $\partial\alpha_i/\partial s_j=\alpha_i(\delta_{ij}-\alpha_j)$\\
+Temperature form & $\operatorname{softmax}(s/T)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The four lines that define a single attention head.}
+
+
+\section{Multi-head attention: a numerical example}
+
+\textbf{Problem.} With $d=512$, $h=8$ heads and $T=128$, how much does attention cost, and where do
+the parameters sit?
+
+\textbf{Per head.} Head width $d_h=64$. Scores: $(128,64)\cdot(64,128)\to(128,128)$, i.e.
+$128^2\cdot64\approx1.05$M multiply-adds. Values: another $1.05$M. Over eight heads: about $16.8$M
+multiply-adds for one layer, one batch element.
+
+\textbf{Scaling.} Time grows with $T^2d$; doubling the context quadruples the score cost. This is why
+long-context models need either sparse attention or a different formulation, not just more memory.
+
+\textbf{Parameters.} $4d^2+4d\approx1.05$M per layer for all projections, independent of $T$. The
+context length costs compute, not parameters.
+
+\textbf{One diagnostic.} If all heads produce nearly identical attention maps, the head dimension is
+usually too large relative to $d$, or the projections were initialised with too little diversity.
+
+
+\section{Contrastive training with a temperature-scaled dot product}
+
+\textbf{Problem.} An image is compared with one correct caption and two wrong ones, with similarities
+$(0.8,\,0.3,\,-0.2)$ and temperature $\tau=0.1$. What loss does it feel?
+
+\textbf{Scores.} Divide by $\tau$: $(8,\,3,\,-2)$.
+
+\textbf{Softmax.} $e^{8}=2981$, $e^{3}=20.1$, $e^{-2}=0.135$; the sum is $3001$, so the probability
+assigned to the correct caption is $0.993$.
+
+\textbf{The loss.} $-\log0.993=0.007$. Almost nothing: the model already separates this triple. Now
+change the correct similarity to $0.5$: the scores become $(5,3,-2)$, the probability $0.876$, and
+the loss $0.132$ --- a gradient eleven times larger, which is exactly the point.
+
+\textbf{Why temperature matters.} Small $\tau$ sharpens the distribution and makes the loss sensitive
+to small differences, at the cost of noisy gradients. CLIP-style models use $\tau\approx0.07$ and
+learn it as a parameter; too small a value and training stalls, too large and the model never bothers
+to separate hard negatives.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Compute the cosine similarity of $(1,0)$ and $(2,2)$.}{easy}
+  \exercise{With scores $(0,0,0)$ and three tokens, what are the attention weights?}{easy}
+  \exercise{Show that softmax is unchanged when you add the same constant to every score.}{medium}
+  \exercise{With scores $(2,1,0)$ and temperature $T=2$, compute the weights and compare with
+  $T=1$.}{medium}
+  \exercise{Why is dividing by $\sqrt{d}$ preferable to dividing by $d$?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $\dfrac{2}{1\cdot\sqrt8}\approx0.707$.
+  \item Uniform: $(1/3,\,1/3,\,1/3)$.
+  \item $e^{s_i+c}/\sum_je^{s_j+c}=e^{c}e^{s_i}/(e^{c}\sum_je^{s_j})$, and $e^c$ cancels.
+  \item $T=2$: scores halved to $(1,0.5,0)$, weights $\approx(0.506,0.307,0.186)$; at $T=1$ they are
+  $(0.665,0.245,0.090)$ --- higher temperature is flatter.
+  \item A dot product of independent unit vectors has variance $1/d$, so its standard deviation falls
+  like $1/\sqrt d$; dividing by $\sqrt d$ restores unit scale. Dividing by $d$ would over-shrink the
+  scores as width grows, pushing attention towards uniform weights.
+\end{enumerate}
+\end{answerbox}
+
+
+\section{Checklist for attention computations}
+
+\begin{keybox}
+\textbf{Three numbers.} $d_h=d/h$ (must divide). Score shape $(T,T)$ per head. Output shape back to
+$d$ after concatenation.
+
+If the weights are nearly uniform, the scores are too small; if they are one-hot, the scores are too
+large. Both are scale bugs, not architecture choices.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{attention.py} --- \texttt{scaled\_dot\_product(q, k, v)} on \texttt{(2,4,8,16)}.\\[0.15em]
+\textbf{Verification:} matches \texttt{F.scaled\_dot\_product\_attention} to $10^{-6}$.\\[0.15em]
+\textbf{Failure symptom:} you forgot $/\sqrt d$: logits have variance $\approx d$, the softmax saturates, one weight exceeds $0.99$.
+\end{buildbox}
+
+\end{document}

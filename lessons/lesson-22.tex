@@ -1,0 +1,155 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{22}
+
+\begin{document}
+
+\concept{22}{Regularisation and Generalisation}{Controlling model complexity and validation error}
+
+\section{Motivating example}
+
+\textbf{Problem.} A linear model has $100$ examples and $1000$ features, and fits the training set
+perfectly. What does ridge regression do, and by how much does it change the solution?
+
+\subsection{Step 1: The unregularised solution is not unique}
+
+With more features than examples, the normal equations $X^\top Xw=X^\top y$ have infinitely many
+solutions, because $X^\top X$ is singular. The pseudo-inverse picks the one with the smallest norm, but
+that is a convention, not a statistical choice.
+
+\subsection{Step 2: Add a penalty to obtain a strictly convex problem}
+
+\[
+\min_w\ \|Xw-y\|^2+\lambda\|w\|^2
+\quad\Longrightarrow\quad
+w=(X^\top X+\lambda I)^{-1}X^\top y .
+\]
+Since $X^\top X\succeq0$, adding $\lambda I$ makes every eigenvalue at least $\lambda$: the inverse
+exists, and the solution is unique for any $\lambda>0$.
+
+\subsection{Step 3: Effect of the penalty on the spectrum}
+
+In the eigenbasis of $X^\top X$, ridge shrinks each coefficient by
+\[
+\frac{\sigma_i^2}{\sigma_i^2+\lambda},
+\]
+where $\sigma_i^2$ are the eigenvalues. Directions with little data support (small $\sigma_i^2$) are
+shrunk hard; well-supported directions are barely touched.
+
+\subsection{Step 4: Select $\lambda$ by validation}
+
+$\lambda=0$ reproduces the overfit; $\lambda\to\infty$ gives $w=0$. The useful range is usually two or
+three orders of magnitude wide, and the curve of validation loss against $\lambda$ is flat at the bottom
+--- do not over-tune it.
+
+\section{Second example: weight decay in a neural network}
+
+\textbf{Problem.} A weight is $w=1$, the data gradient is $2$, and $\lambda=0.1$. What does the update
+look like with and without decoupled decay?
+
+\textbf{In the gradient.} $g=2+2\lambda w=2.2$, so the step is $10\%$ larger than the data term alone.
+
+\textbf{Decoupled.} $w\leftarrow w-\eta\cdot2-\eta\lambda w$: the shrinkage is applied to the weight
+regardless of the gradient's size.
+
+\textbf{Why the difference matters.} With adaptive optimisers the gradient is divided by its own scale,
+so an L2 term added to the gradient is effectively rescaled per coordinate and stops being a uniform
+shrinkage. AdamW fixes this by taking decay out of the gradient, which is why it generalises better for
+transformers.
+
+\section{Third example: dropout as an implicit ensemble}
+
+\textbf{Problem.} A layer with dropout $p=0.5$ is trained, then used at inference. Why multiply by
+$1-p$?
+
+\textbf{Training.} Each unit is kept with probability $1-p$ and otherwise set to zero, so its expected
+output is $(1-p)a$.
+
+\textbf{Inference.} All units are kept, giving expectation $a$ --- a factor $1/(1-p)$ too large. Scaling by
+$1-p$ (or scaling during training by $1/(1-p)$) restores the mean.
+
+\textbf{The interpretation.} Dropout trains an exponential number of subnetworks sharing weights and
+averages them at test time; the scaling is the cheapest approximation to that average. This is why it
+regularises: no single unit can rely on another being present.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} When training loss keeps falling while validation loss turns up, or when the
+model has more parameters than data and no strong prior.
+
+\textbf{The idea.} Regularisation adds a preference for simple hypotheses to the objective. Simplicity
+can mean small weights (L2), sparse weights (L1), fewer effective units (dropout), or fewer steps
+(early stopping) --- four spellings of the same bet.
+
+\begin{keybox}
+\textbf{Four regularisers.} L2: $+\lambda\|w\|^2$, shrinks everything smoothly. L1: $+\lambda\|w\|_1$,
+sets entries exactly to zero. Dropout: random masking with rescaling. Early stopping: stop when
+validation loss rises, equivalent to a constraint on distance from initialisation.
+\end{keybox}
+
+\textbf{Why it works.} Each one restricts the hypothesis class. A restricted class can fit the training
+data less well but has less room to fit noise, so the gap between training and test loss shrinks. The
+bias-variance trade-off is not a metaphor: it is the same decomposition, and $\lambda$ moves you along
+it.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Method} & \textbf{Effect}\\
+\midrule
+Ridge closed form & $w=(X^\top X+\lambda I)^{-1}X^\top y$\\
+Ridge shrinkage & $\sigma_i^2/(\sigma_i^2+\lambda)$ per direction\\
+L1 & soft-threshold: $\operatorname{sign}(w)\max(|w|-\lambda,0)$\\
+Dropout expectation & multiply by $(1-p)$ at inference\\
+Early stopping & $\approx$ L2 with $\lambda\propto1/t$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The last line is exact for a quadratic loss with gradient descent from zero.}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For one feature with $\sigma^2=9$ and $\lambda=3$, what fraction of the coefficient
+  survives?}{easy}
+  \exercise{Why does L2 never set a coefficient exactly to zero while L1 does?}{easy}
+  \exercise{With dropout $p=0.2$, by what factor are activations scaled at inference?}{easy}
+  \exercise{A model has training loss $0.01$ and validation loss $0.9$. Name three fixes and the
+  mechanism of each.}{medium}
+  \exercise{Why is early stopping equivalent to L2 for a quadratic loss?}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $9/(9+3)=0.75$.
+  \item The L2 penalty's gradient $2\lambda w$ vanishes as $w\to0$, so the optimum approaches zero but
+  never reaches it; the L1 subgradient is constant, so it can cancel the data gradient exactly.
+  \item Multiply by $1-p=0.8$.
+  \item More data (less noise to fit), weight decay (smaller hypothesis class), dropout (no co-adaptation)
+  --- all three reduce the effective capacity.
+  \item Gradient descent from $w=0$ after $t$ steps with step $\eta$ has $w_t$ confined to a ball whose
+  radius shrinks like $1/(\eta t)$, the same constraint ridge imposes with $\lambda\propto1/t$.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for diagnosing a generalisation gap}
+
+\begin{keybox}
+\textbf{Five questions.} Is the validation set drawn the same way as training? Is there leakage between
+them? Is the model size justified by the data size? Is augmentation available and unused? Is the metric
+the one the decision needs?
+
+Only after these five should you reach for a regulariser.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{reg.py} --- the same model with and without weight decay and dropout.\\[0.15em]
+\textbf{Verification:} train--validation gap shrinks and $\|W\|$ falls; validation loss improves while train loss rises slightly.\\[0.15em]
+\textbf{Failure symptom:} train loss keeps falling with dropout on: dropout is not switched off in evaluation mode, or not applied in training.
+\end{buildbox}
+
+\end{document}

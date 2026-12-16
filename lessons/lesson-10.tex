@@ -1,0 +1,206 @@
+\documentclass[11pt]{article}
+\usepackage{lesson}
+\renewcommand{\thelesson}{10}
+
+\begin{document}
+
+\concept{10}{Backpropagation in a Two-Layer Network}{Matrix gradients and activation masks}
+
+\section{Motivating example}
+
+\textbf{Problem.} A two-layer network takes $x=(1,1)$, computes $h=W_1x$ with
+$W_1=\begin{pmatrix}2&-1\\1&1\end{pmatrix}$, applies ReLU, then $\hat y=W_2h$ with $W_2=(1,1)$. The
+target is $y=5$ and the loss is $\tfrac12(\hat y-y)^2$. Compute both gradients and take one step with
+$\eta=0.01$.
+
+\subsection{Step 1: Forward pass}
+
+\[
+W_1x=\begin{pmatrix}2-1\\1+1\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix},
+\qquad a=\operatorname{ReLU}(h)=\begin{pmatrix}1\\2\end{pmatrix},
+\]
+\[
+\hat y=1\cdot1+1\cdot2=3,\qquad L=\tfrac12(3-5)^2=2 .
+\]
+
+\subsection{Step 2: Gradient at the output}
+
+\[
+\delta_2=\frac{\partial L}{\partial \hat y}=\hat y-y=-2 .
+\]
+
+\subsection{Step 3: Gradient for $W_2$ and backpropagation to the hidden layer}
+
+\[
+\frac{\partial L}{\partial W_2}=\delta_2\,a^\top=-2\,(1,2)=(-2,-4).
+\]
+To continue we need the gradient with respect to the hidden activations. It is the transpose of the
+weight times the incoming gradient:
+\[
+\delta_a=W_2^\top\delta_2=(1,1)\cdot(-2)=(-2,-2).
+\]
+
+\subsection{Step 4: Backpropagate through ReLU into $W_1$}
+
+ReLU's derivative is a mask: it passes the gradient where the pre-activation was positive. Here
+$h=(1,2)>0$, so the mask is $(1,1)$ and $\delta_h=(-2,-2)$. Then
+\[
+\frac{\partial L}{\partial W_1}=\delta_h\,x^\top
+=\begin{pmatrix}-2\\-2\end{pmatrix}(1,1)
+=\begin{pmatrix}-2&-2\\-2&-2\end{pmatrix}.
+\]
+
+\subsection{Step 5: Update and verify}
+
+\[
+W_1\leftarrow W_1-0.01\,\nabla W_1=\begin{pmatrix}2.02&0.98\\1.02&1.02\end{pmatrix},
+\qquad
+W_2\leftarrow(0.98,\,0.96).
+\]
+New forward: $h=(3.00,\,2.04)$, $\hat y=0.98\cdot3+0.96\cdot2.04=4.898$, $L=0.0052$ --- down from $2$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=1cm,y=1cm]
+  \foreach \i/\lab in {0/{$x$},2.6/{$h$},5.2/{$a$},7.4/{$\hat y$}}{
+    \node[draw=steel,rounded corners=3pt,fill=cellblue,minimum width=11mm,minimum height=9mm] at (\i,0) {\lab};
+  }
+  \draw[->] (0.55,0)--(2.05,0) node[midway,above,text=notegray] {$W_1$};
+  \draw[->] (3.15,0)--(4.65,0) node[midway,above,text=notegray] {ReLU};
+  \draw[->] (5.75,0)--(6.85,0) node[midway,above,text=notegray] {$W_2$};
+  \draw[->,red!65!black,dashed,line width=0.9pt] (6.9,-0.75)--(0.5,-0.75);
+  \node[below,text=red!65!black] at (3.7,-0.8) {$\delta_2\to\delta_a\to\delta_h$, one mask in between};
+\end{tikzpicture}
+\end{center}
+\figcap{1}{Backward is the same path, with a transpose on every weight and a mask on every ReLU.}
+
+\section{Second example: the same network with different gradient signs}
+
+\textbf{Problem.} Keep $W_2$ but send $x=(1,-1)$ through the same $W_1$.
+
+\textbf{Forward.} $h=(2+1,\,1-1)=(3,0)$. ReLU leaves $(3,0)$, so $\hat y=3$ and $L=2$ again.
+
+\textbf{Backward.} $\delta_2=-2$; $\delta_a=(-2,-2)$; the mask is now $(1,0)$ because the second
+pre-activation is exactly zero, so $\delta_h=(-2,0)$.
+
+\textbf{The gradient changes shape of support.}
+\[
+\frac{\partial L}{\partial W_1}
+=\begin{pmatrix}-2\\0\end{pmatrix}(1,-1)
+=\begin{pmatrix}-2&2\\0&0\end{pmatrix}.
+\]
+The second row receives nothing: that hidden unit is on the flat part of the ReLU for this input, and
+a unit that stays there for every input is permanently dead. This is the mechanism behind dead
+neurons, seen in one matrix.
+
+\section{Conceptual overview}
+
+\textbf{When to use it.} Whenever you implement a layer yourself, or debug a gradient that is zero for
+no visible reason. The mask is usually the culprit.
+
+\textbf{The idea.} For a linear layer followed by an elementwise nonlinearity, the backward pass is
+four operations: multiply the incoming gradient by the weight transpose, apply the elementwise
+derivative, take an outer product with the input, and accumulate over the batch.
+
+\begin{keybox}
+\textbf{The four lines.} $\delta_{\text{out}}$ arrives. Then
+$\partial L/\partial W=\delta_{\text{out}}a_{\text{in}}^\top$,
+$\delta_{\text{in}}=W^\top\delta_{\text{out}}$,
+$\delta_{\text{in}}\leftarrow\delta_{\text{in}}\odot f'(z)$.
+Every layer you will ever write is a variation on these.
+\end{keybox}
+
+\textbf{Why it works.} Each of the four lines is the chain rule for one local operation, and the
+transpose appears because the gradient of $y=Wx$ with respect to $x$ is $W^\top$: sensitivities flow
+back along the same connections, reversed.
+
+\section{Summary of formulas}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Layer} & \textbf{Forward} & \textbf{Backward}\\
+\midrule
+Linear & $y=Wx+b$ & $\nabla W=\delta x^\top$, $\nabla b=\delta$, $\delta_x=W^\top\delta$\\
+ReLU & $a=\max(0,z)$ & $\delta\odot\mathbf{1}[z>0]$\\
+Sigmoid & $a=\sigma(z)$ & $\delta\odot a(1-a)$\\
+Softmax & $p=\operatorname{softmax}(z)$ & $\delta\odot p$ then subtract its sum\\
+Batch mean & $L=\frac1B\sum L_i$ & gradients averaged over $B$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Everything else is composition of these five.}
+
+
+\section{Initialisation scale and gradient propagation}
+
+\textbf{Problem.} A layer of width $n=512$ multiplies an input whose entries have variance $1$ by
+weights drawn independently with variance $\sigma_w^2$. What is the variance of the output, and what
+$\sigma_w$ keeps it at $1$?
+
+\textbf{The computation.} Each output is a sum of $n$ independent products, so
+\[
+\operatorname{Var}(y_i)=\sum_{j=1}^{n}\operatorname{Var}(w_{ij}x_j)=n\,\sigma_w^2\cdot1 .
+\]
+Keeping the variance constant therefore needs $\sigma_w^2=1/n$, i.e. standard deviation
+$1/\sqrt n\approx0.044$ for $n=512$.
+
+\textbf{What goes wrong otherwise.} With $\sigma_w=0.1$ the factor is $n\sigma_w^2=5.12$ per layer, so
+after ten layers the activations are $5.12^{10}\approx1.2\times10^{7}$ times too large --- the forward
+pass overflows and the gradients follow. With $\sigma_w=0.01$ the factor is $0.051$ and after ten
+layers the signal is $10^{-13}$: nothing left to learn from.
+
+\textbf{The refinement used in practice.} ReLU zeroes half its inputs, halving the variance, so the
+Kaiming rule uses $2/n$ instead of $1/n$. Residual connections add an identity path, which is why
+transformers can use a slightly different constant and still train.
+
+\textbf{The diagnostic.} Print the standard deviation of activations at every layer on the first
+batch. A monotone trend across layers is an initialisation bug, not a data bug.
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{With $W_1=\begin{pmatrix}1&0\\0&2\end{pmatrix}$, $x=(3,1)$, $W_2=(1,1)$, $y=0$: compute
+  $\hat y$ and the two gradients.}{easy}
+  \exercise{In the main example, what happens to $\partial L/\partial W_1$ if the learning rate is
+  $1$ instead of $0.01$?}{easy}
+  \exercise{Why does the gradient of $W_1$ involve an outer product rather than a dot product?}{medium}
+  \exercise{Show that a ReLU unit whose pre-activation is negative for every example receives exactly
+  zero gradient forever, and propose one fix.}{medium}
+  \exercise{For a batch of two examples with $\delta_2=(-2,1)$ and hidden activations
+  $a_1=(1,2),a_2=(0,3)$, write $\partial L/\partial W_2$ for the mean loss.}{hard}
+\end{practice}
+
+\begin{answerbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
+  \item $h=(3,2)$, $\hat y=5$, $\delta_2=5$; $\nabla W_2=5(3,2)=(15,10)$; $\delta_h=(5,5)$;
+  $\nabla W_1=\begin{pmatrix}15&5\\5&5\end{pmatrix}$.
+  \item $W_1$ becomes $\begin{pmatrix}4&2\\3&3\end{pmatrix}$ and $W_2=(3,3)$; the new prediction is
+  $\hat y=3\cdot9+3\cdot6=45$, the loss explodes --- the step overshoots by two orders of magnitude.
+  \item $W_1$ is $(2,2)$ and its gradient must match, so each entry $W_{1,ij}$ pairs one output
+  sensitivity with one input value: all four combinations, i.e. an outer product.
+  \item Its activation is zero, its local derivative is zero, so the mask is zero and no gradient
+  reaches its weights; a leaky slope ($0.01z$ for $z<0$) or a different initialisation avoids it.
+  \item Mean over the batch: $\frac12\big[(-2)(1,2)+(1)(0,3)\big]=\frac12(-2,-4)+(0,1.5)=(-1,-0.5)$.
+\end{enumerate}
+\end{answerbox}
+
+\section{Checklist for implementing a layer}
+
+\begin{keybox}
+\textbf{Test with one example.} Compare your analytic gradient against a finite difference for a
+single input and a single weight. Then test a batch of two and confirm the gradient is averaged, not
+summed.
+
+Shape agreement is necessary but not sufficient: a transposed weight still produces a matrix of the
+right shape.
+\end{keybox}
+
+\vspace{0.2em}
+\begin{buildbox}
+\textbf{Implementation task (30 min).} \texttt{mlp\_bp.py} --- backward through two layers, every parameter gradient-checked.\\[0.15em]
+\textbf{Verification:} all gradients match finite differences to $10^{-5}$ relative error; with the sheet's numbers $\delta_2=-2$.\\[0.15em]
+\textbf{Failure symptom:} only the last layer's gradients are right: the upstream delta was not multiplied by $W^{\top}$ on the way back.
+\end{buildbox}
+
+\end{document}

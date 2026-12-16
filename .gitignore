@@ -1,0 +1,19 @@
+# macOS metadata
+.DS_Store
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/runs/
+
+# LaTeX and Tectonic intermediate files
+lessons/*.aux
+lessons/*.log
+lessons/*.out
+lessons/*.synctex.gz
+.tectonic-cache/
+
+# Local third-party reference copy; verify redistribution rights before publishing
+mml-book.pdf
