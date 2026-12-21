@@ -1,0 +1,682 @@
+% lesson-28-v2.tex -- expanded v2 lesson: The Causal Transformer Block
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\usetikzlibrary{matrix,decorations.pathreplacing}
+\renewcommand{\thelesson}{28}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\GELU}{GELU}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Tmax}{T_{\max}}
+
+\begin{document}
+
+\concept{28}{The Causal Transformer Block}{Multi-head causal attention, residual blocks, and parameter counting}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 06 (scaled dot-product attention); Lessons 01 and 03 (shapes and
+matrix products); Lessons 17 and 23 (softmax and its stable evaluation); Lesson 27 (tokens,
+embeddings, next-token targets).\\[0.3em]
+\textbf{Purpose.} Derive the causal transformer block used by \texttt{TinyGPT}---multi-head causal
+attention, the pre-norm residual block, causal invariance and its exact parameter count.\\[0.3em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.08em]
+  \item Explain why decoder-only models mask the future, and add the mask to the scores
+  \emph{before} softmax.
+  \item Derive multi-head causal attention with every tensor shape from $(B,T,d)$ to the output.
+  \item Prove that editing a token after position $t$ leaves logits at positions $\le t$
+  unchanged.
+  \item Assemble the pre-norm block and derive $P=2Vd+\Tmax d+L(12d^2+4d)+2d$.
+  \item Compute the default count $135{,}808$ and diagnose leaks or counting errors.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+A language model predicts the next token at position $t$ from $x_1,\ldots,x_t$ only. A causal
+transformer block makes this restriction structural rather than something a loss must learn.
+Figure~\ref{fig:lesson28-concept} shows the whole stack (a) and the interior of one pre-norm block
+(b).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  box/.style={draw=boxblue!70, fill=softblue, rounded corners=2.5pt, align=center,
+              minimum height=0.82cm, inner sep=4pt, line width=0.6pt, text=navy},
+  emb/.style={box, fill=cellblue, draw=boxblue!55},
+  attn/.style={box, fill=cellpurple, draw=purple!55},
+  mlp/.style={box, fill=cellteal, draw=teal!60},
+  norm/.style={box, fill=cellgold, draw=amberrule!70, minimum width=0.88cm},
+  add/.style={circle, draw=boxblue, fill=white, inner sep=1.4pt, line width=0.6pt, font=\small},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.65pt},
+  res/.style={-{Stealth[length=2.1mm]}, draw=amberrule, line width=0.65pt, dashed},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+]
+% (a) the full stack
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.2,4.10) {(a) The TinyGPT stack};
+\node[emb] (emb) at (-5.35,3.40) {token + position\\embedding};
+\node[box] (blk1) at (-2.35,3.40) {block 1};
+\node[box] (blk2) at (-0.35,3.40) {block 2};
+\node[norm] (lnf) at (1.35,3.40) {LN$_f$};
+\node[box] (head) at (3.05,3.40) {linear head};
+\node[emb] (logits) at (5.45,3.40) {logits\\$(B,T,V)$};
+\draw[arr] (emb) -- (blk1);
+\draw[arr] (blk1) -- (blk2);
+\draw[arr] (blk2) -- (lnf);
+\draw[arr] (lnf) -- (head);
+\draw[arr] (head) -- (logits);
+\node[lbl, below=0.07cm of blk1] {$L=2$ blocks; shape $(B,T,d)$};
+
+% (b) one block
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.2,1.75) {(b) Inside one pre-norm block};
+\node[box, minimum width=0.58cm] (x) at (-6.55,0.35) {$x$};
+\node[norm] (ln1) at (-5.35,0.35) {LN$_1$};
+\node[attn, minimum width=2.65cm] (mhsa) at (-3.00,0.35) {multi-head\\causal attention};
+\node[add] (add1) at (-1.00,0.35) {$+$};
+\node[norm] (ln2) at (0.15,0.35) {LN$_2$};
+\node[mlp, minimum width=2.0cm] (mlp) at (1.95,0.35) {MLP\\$d\to 4d\to d$};
+\node[add] (add2) at (3.60,0.35) {$+$};
+\node[box, minimum width=0.58cm] (y) at (4.70,0.35) {$y$};
+\draw[arr] (x) -- (ln1);
+\draw[arr] (ln1) -- (mhsa);
+\draw[arr] (mhsa) -- (add1);
+\draw[arr] (add1) -- (ln2);
+\draw[arr] (ln2) -- (mlp);
+\draw[arr] (mlp) -- (add2);
+\draw[arr] (add2) -- (y);
+\node[lbl, above=0.07cm of mhsa] {mask $j\le t$ inside};
+\node[lbl, above=0.07cm of mlp] {applied row by row};
+\coordinate (xs) at ($(x.east)!0.5!(ln1.west)$);
+\coordinate (as) at ($(add1.east)!0.5!(ln2.west)$);
+\draw[res, rounded corners=3pt] (xs) -- ++(0,-1.05) -| (add1.south);
+\draw[res, rounded corners=3pt] (as) -- ++(0,-1.68) -| (add2.south);
+\node[lbl, below=0.05cm] at (-3.55,-0.70) {residual shortcut: add $x$};
+\node[lbl, below=0.05cm] at (1.75,-1.33) {residual shortcut: add $x^{(1)}$};
+\node[lbl, anchor=west, text=notegray] at (-7.2,-1.95) {Every box returns width $d$; only attention moves information between positions.};
+\end{tikzpicture}
+\caption{A causal transformer block refines a sequence without changing its shape. (a)~Token and
+position embeddings enter $L$ width-$d$ blocks; a final LayerNorm and linear head give $V$ logits
+per position. (b)~Residual shortcuts carry $x$ around each branch; LayerNorm and the MLP act on
+each token separately. Only attention mixes positions, masking keys $j>t$.}
+\label{fig:lesson28-concept}
+\end{figure}
+
+Three observations carry the derivation: (i)~residual shortcuts add a correction to $x$, preserving
+shape $(B,T,d)$ so blocks can be stacked; (ii)~attention is the only cross-token operation, since
+LayerNorm and the MLP act row-wise, so causality lives entirely in its mask; (iii)~attention splits
+each token into $H$ heads of width $d_h=d/H$, computes one $T\times T$ matrix per head,
+concatenates back to width $d$ and mixes with an output projection.
+Figure~\ref{fig:lesson28-masks} contrasts correct and late masking;
+Figure~\ref{fig:lesson28-procedure} traces the $T=3$ example through the attention box.
+
+\section{Concept and derivation}
+
+\subsection{Sequences, shapes and the residual stream}
+
+Let a batch contain $B$ sequences of length $T$. The embedding layer sums a learned token vector
+and a learned position vector, giving
+\[
+  X^{(0)} = \mathrm{Emb}_{\mathrm{tok}}(\text{ids}) + \mathrm{Emb}_{\mathrm{pos}}(1,\ldots,T)
+    \in \R^{B\times T\times d}.
+\]
+Each block preserves this shape; after $L$ blocks, a final LayerNorm and an untied linear head
+give
+\[
+  Z = \LN_f\bigl(X^{(L)}\bigr)W_{\mathrm{head}}\in\R^{B\times T\times V},
+\]
+where row $z_t$ scores the next token after position $t$. Causality requires $z_t$ to depend only
+on $x_1,\ldots,x_t$; dropout is inactive at inference.
+
+\subsection{A single head: projections and scaled scores}
+
+Fix a head $h$ of width $d_h=d/H$, with learned matrices
+$W_Q^h,W_K^h,W_V^h\in\R^{d\times d_h}$. Let $U\in\R^{B\times T\times d}$ be the attention input
+(inside a block, $U=\LN_1(X)$). Then
+\[
+  Q^h = UW_Q^h,\qquad K^h = UW_K^h,\qquad V^h = UW_V^h
+  \qquad\in\R^{B\times T\times d_h},
+\]
+and $q_t^h$ is row $t$ of $Q^h$, with $k_j^h$ and $v_j^h$ defined similarly. The scaled score of
+query position $t$ against key position $j$ and the score matrix are
+\[
+  s^h_{tj} = \frac{q_t^h\cdot k_j^h}{\sqrt{d_h}},
+  \qquad
+  S^h = \frac{Q^h(K^h)^\top}{\sqrt{d_h}}\in\R^{B\times T\times T}.
+\]
+Rows index queries and columns index keys; $S^h$ is not symmetric in general.
+
+\paragraph{Why $\sqrt{d_h}$.} If the entries of $q$ and $k$ are independent with mean $0$ and
+variance $1$, then $q\cdot k$ has variance $d_h$ and standard deviation $\sqrt{d_h}$; dividing by
+$\sqrt{d_h}$ gives unit standard deviation. Unscaled, wide heads give large logits that saturate
+softmax and shrink gradients; dividing by $d_h$ gives standard deviation $1/\sqrt{d_h}$ and
+near-uniform weights. This is a heuristic, not a claim about trained projections.
+
+\subsection{The causal mask goes on the scores, before softmax}
+
+Define the causal mask $M\in\{0,-\infty\}^{T\times T}$ by $M_{tj}=0$ for $j\le t$ and
+$M_{tj}=-\infty$ for $j>t$. For each head,
+\[
+  \widetilde S^h = S^h + M,
+  \qquad
+  A^h = \softmax_{\mathrm{row}}\bigl(\widetilde S^h\bigr),
+  \qquad
+  a^h_{tj}=\frac{\exp(\widetilde s^h_{tj})}{\sum_{k=1}^{T}\exp(\widetilde s^h_{tk})}.
+\]
+The mask is broadcast over batch and head axes. Since $e^{-\infty}=0$, row $t$ only sums over
+$k\le t$: every entry of $A^h$ is nonnegative, each row sums to $1$, and entries with $j>t$ are
+exactly zero. Thus $A^h$ is lower triangular including the diagonal, and its first row is
+$(1,0,\ldots,0)$, so position $1$ always returns $v_1^h$. In code one uses \texttt{masked\_fill}
+with $-\infty$ before softmax; a large finite negative constant leaves tiny nonzero future
+weights.
+
+\paragraph{Why the order matters.} Zeroing future weights \emph{after} an unmasked softmax would
+leave future exponentials in each denominator: rows would sum to less than one and change with
+future keys. Figure~\ref{fig:lesson28-masks} shows this for $T=3$, where only the masked matrix
+has unit row sums.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/lesson28-mask-heatmaps.pdf}
+\caption{Three ways to treat the future in the $T=3$, $d_h=1$ equal-score example. (a)~Unmasked
+softmax lets every query read every key. (b)~Adding the mask to the scores before softmax removes
+future entries from each row's denominator as well as its numerator, giving probability rows.
+(c)~Zeroing future weights after softmax leaves the original denominators: the rows sum to
+$1/3,2/3,1$, so early outputs are shrunk and, for non-equal scores, depend on the future.}
+\label{fig:lesson28-masks}
+\end{figure}
+
+\subsection{Value aggregation, multiple heads and the output projection}
+
+Each head forms $O^h=A^hV^h\in\R^{B\times T\times d_h}$, whose row $t$ is
+\[
+  o^h_t = \sum_{j=1}^{t} a^h_{tj}\,v^h_j .
+\]
+Row $t$ of $A^h$ is a probability distribution over $j\le t$, so $o^h_t$ is a convex combination of
+the value rows $v_1^h,\ldots,v_t^h$ and never reads a future value.
+
+For $H$ heads of width $d_h=d/H$ (requiring $H\mid d$), concatenate the outputs along the feature
+axis and mix them:
+\[
+  O_{\mathrm{cat}}=[\,O^1\;\cdots\;O^H\,]\in\R^{B\times T\times d},
+  \qquad
+  O_{\mathrm{MHA}}=O_{\mathrm{cat}}W_O\in\R^{B\times T\times d},
+  \qquad W_O\in\R^{d\times d}.
+\]
+In code, a $d\times d$ projection $W_Q$ (similarly $W_K,W_V$) is reshaped
+$(B,T,d)\to(B,T,H,d_h)$ and transposed to $(B,H,T,d_h)$ per head; concatenating back restores width
+$d$ before $W_O$. Heads can specialise and $W_O$ mixes their views. The projection budget is
+$3H(d\cdot d_h)+d^2=4d^2$: changing $H$ at fixed $d$ changes the geometry of the $T\times T$ maps,
+not the parameter count. If $H\nmid d$, \texttt{TinyGPT} raises \texttt{ValueError}.
+
+\subsection{The pre-norm residual block and the MLP}
+
+One block applies two pre-norm residual updates:
+\[
+  U=\LN_1(X),\quad A_{\mathrm{mha}}=\mathrm{MHSA}(U),\quad X^{(1)}=X+A_{\mathrm{mha}},
+\]
+\[
+  V=\LN_2\bigl(X^{(1)}\bigr),\quad M_{\mathrm{mlp}}=\mathrm{MLP}(V),\quad
+  Y=X^{(1)}+M_{\mathrm{mlp}}.
+\]
+Every tensor has shape $(B,T,d)$, so each residual addition is elementwise. Pre-norm means each
+LayerNorm sits inside the branch before attention or the MLP; $\LN_f$ is applied once after the
+last block.
+
+For a row $z\in\R^d$, LayerNorm is
+\[
+  \LN(z)=\gamma\odot\frac{z-\mu}{\sqrt{\sigma^2+\varepsilon}}+\beta,
+  \qquad
+  \mu=\frac1d\sum_{i=1}^{d}z_i,\qquad
+  \sigma^2=\frac1d\sum_{i=1}^{d}(z_i-\mu)^2,
+\]
+with $\gamma,\beta\in\R^d$ and small $\varepsilon$; each LayerNorm holds $2d$ parameters and never
+mixes positions. The MLP
+\[
+  \mathrm{MLP}(Z)=\GELU(ZW_1)W_2,
+  \qquad W_1\in\R^{d\times4d},\quad W_2\in\R^{4d\times d},
+\]
+holds $8d^2$ weights, applies the same map to every row and needs no mask. Hence a block holds
+$4d^2+4d+8d^2=12d^2+4d$ parameters.
+
+\subsection{Why a future edit cannot change earlier outputs}
+
+\textbf{Causal invariance.} If two input sequences agree at positions $1,\ldots,t$, their logits
+agree at positions $1,\ldots,t$, for any number of causal blocks, the final LayerNorm and the head.
+\emph{Proof sketch.} Embeddings act row-wise. If a block's inputs agree on rows $1,\ldots,t$, so do
+the outputs of LayerNorm and the MLP. Attention query $s\le t$ reads only keys and values
+$j\le s\le t$, which lie in the agreed prefix, so $A^h$, $O^h$, the concatenation, $W_O$ and the
+residual addition preserve agreement on those rows. Induction over the $L$ blocks, $\LN_f$ and the
+head proves the claim for any weights. In real arithmetic the agreement is exact; in floating
+point a correct implementation agrees to rounding (check tolerance $10^{-6}$).
+
+\subsection{Parameter count: why each term appears}
+
+The count is for \texttt{TinyGPT}: every linear map is bias-free, input and output embeddings are
+untied, positions are learned absolute tables of length $\Tmax$, every LayerNorm has weight and
+bias, and the MLP hidden width is $4d$. Softmax, GELU and dropout have no trainable parameters.
+\begin{align*}
+  \text{embeddings:}\quad & Vd \ \text{(tokens)} \;+\; \Tmax d \ \text{(positions)},\\
+  \text{one block:}\quad &
+   \underbrace{3H(d\,d_h)+d^2}_{Q,K,V,W_O=4d^2}
+   \;+\; \underbrace{2\cdot 2d}_{\LN_1,\LN_2=4d}
+   \;+\; \underbrace{2(d\cdot 4d)}_{\mathrm{MLP}=8d^2}
+   = 12d^2+4d,\\
+  \text{stack:}\quad & L(12d^2+4d) \;+\; \underbrace{2d}_{\LN_f} \;+\; \underbrace{Vd}_{\text{untied head}}.
+\end{align*}
+Adding the token embedding and the untied head gives $2Vd$, hence
+\[
+  \boxed{\;P(V,\Tmax,d,L,H)=2Vd+\Tmax d+L\bigl(12d^2+4d\bigr)+2d.\;}
+\]
+$H$ is absent because $H(d\,d_h)=d^2$. For $(V,\Tmax,d,H,L)=(256,64,64,4,2)$ this gives
+$32{,}768+4{,}096+98{,}816+128=135{,}808$, evaluated in Section~3. Adding linear biases, tying the
+head or dropping LayerNorm biases changes the count as quantified in Section~5.
+
+\begin{keybox}
+\textbf{Key statement.} Mask the scores before the softmax: every row of $A$ is then a probability
+distribution over $j\le t$, so the output at position $t$ depends only on tokens $1,\ldots,t$.
+A pre-norm block preserves $(B,T,d)$ and causality. With no linear biases and untied embeddings,
+$P=2Vd+\Tmax d+L(12d^2+4d)+2d$; the head count $H$ changes the geometry, not this count.
+\end{keybox}
+
+\section{Worked example}
+
+\subsection*{Part A: a complete $T=3$ causal attention calculation}
+
+\textbf{Problem.} Take $T=3$, one head with $d_h=1$, query and key rows all equal to $1$, and
+values $v_1=1$, $v_2=2$, $v_3=3$. Compute the scores, mask, weights and output. Then replace $v_3$
+by $300$ and verify that earlier outputs do not change.
+
+\textbf{Step 1: objects and scores.} Here $Q=K=(1,1,1)^\top\in\R^{3\times1}$,
+$V=(1,2,3)^\top\in\R^{3\times1}$ and $\sqrt{d_h}=1$, so
+\[
+  S=\frac{QK^\top}{\sqrt{d_h}}=
+  \begin{pmatrix}1&1&1\\1&1&1\\1&1&1\end{pmatrix}.
+\]
+Every query scores every key at $1$; without a mask, position $1$ could read $v_3$.
+
+\textbf{Step 2: add the mask to the scores.} With the mask of Section~2.3,
+\[
+  M=\begin{pmatrix}0&-\infty&-\infty\\0&0&-\infty\\0&0&0\end{pmatrix},
+  \qquad
+  \widetilde S=S+M=
+  \begin{pmatrix}1&-\infty&-\infty\\1&1&-\infty\\1&1&1\end{pmatrix}.
+\]
+\textbf{Step 3: row-wise softmax.} Every finite entry is $1$, so $e^1$ cancels within each row:
+\[
+  A=\softmax_{\mathrm{row}}(\widetilde S)=
+  \begin{pmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{pmatrix}.
+\]
+The rows sum to $1$, $1$, $1$, and all entries above the diagonal are exactly zero.
+
+\textbf{Step 4: aggregate the values.}
+\[
+  y=AV=
+  \begin{pmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{pmatrix}
+  \begin{pmatrix}1\\2\\3\end{pmatrix}
+  =\begin{pmatrix}1\\[1pt]\tfrac12(1)+\tfrac12(2)\\[1pt]
+  \tfrac13(1)+\tfrac13(2)+\tfrac13(3)\end{pmatrix}
+  =\begin{pmatrix}1\\[1pt]\tfrac32\\[1pt]2\end{pmatrix}.
+\]
+Position $1$ returns $v_1=1$, position $2$ averages $v_1,v_2$, and position $3$ averages all three:
+the output is the cumulative mean of the prefix values. Table~\ref{tab:lesson28-t3} lists every
+state, and Figure~\ref{fig:lesson28-procedure} shows the same steps as a pipeline.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$t$ & allowed $j$ & row $t$ of $\widetilde S$ & row $t$ of $A$ & $y_t$ & $y_t$ after $v_3=300$\\
+\midrule
+1 & $\{1\}$ & $(1,-\infty,-\infty)$ & $(1,0,0)$ & $1$ & $1$\\
+2 & $\{1,2\}$ & $(1,1,-\infty)$ & $(\tfrac12,\tfrac12,0)$ & $\tfrac32$ & $\tfrac32$\\
+3 & $\{1,2,3\}$ & $(1,1,1)$ & $(\tfrac13,\tfrac13,\tfrac13)$ & $2$ & $\tfrac{1+2+300}{3}=101$\\
+\bottomrule
+\end{tabular}
+\caption{Every intermediate state of the $T=3$ example; changing $v_3$ affects only row $3$.}
+\label{tab:lesson28-t3}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.7pt},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+  mat/.style={matrix of math nodes, left delimiter=(, right delimiter=),
+              row sep=2.6pt, column sep=4.4pt,
+              nodes={font=\small, text=navy, anchor=center}},
+]
+\matrix[mat] (S) at (0,0.05) {
+  1 & 1 & 1\\
+  1 & 1 & 1\\
+  1 & 1 & 1\\
+};
+\matrix[mat] (T) at (4.25,0.05) {
+  1 & \textcolor{misred}{-\infty} & \textcolor{misred}{-\infty}\\
+  1 & 1 & \textcolor{misred}{-\infty}\\
+  1 & 1 & 1\\
+};
+\matrix[mat] (A) at (8.45,0.05) {
+  1 & \textcolor{notegray}{0} & \textcolor{notegray}{0}\\
+  \tfrac12 & \tfrac12 & \textcolor{notegray}{0}\\
+  \tfrac13 & \tfrac13 & \tfrac13\\
+};
+\matrix[mat] (O) at (12.35,0.05) {
+  1\\
+  \tfrac32\\
+  2\\
+};
+\draw[arr] (S.east) -- (T.west)
+  node[midway, above=1pt, lbl, anchor=south] {add mask $M$};
+\draw[arr] (T.east) -- (A.west)
+  node[midway, above=1pt, lbl, anchor=south] {row-wise softmax};
+\draw[arr] (A.east) -- (O.west)
+  node[midway, above=1pt, lbl, anchor=south] {$\times\,V$};
+\node[lbl, anchor=north] at (0,-0.62) {(i) scaled scores\\$S=QK^\top/\sqrt{d_h}$};
+\node[lbl, anchor=north] at (4.25,-0.62) {(ii) masked scores\\$\widetilde S=S+M$};
+\node[lbl, anchor=north] at (8.45,-0.62) {(iii) causal weights\\$A=\softmax_{\mathrm{row}}(\widetilde S)$};
+\node[lbl, anchor=north] at (12.35,-0.62) {(iv) output\\$y=AV$};
+\node[lbl, anchor=west, text=navy] at (-0.95,1.22)
+  {$T=3$, one head, $d_h=1$, $q_t=k_j=1$, $v=(1,2,3)^\top$};
+\end{tikzpicture}
+\caption{The causal attention procedure for the $T=3$ example. Adding the mask before row-wise
+softmax removes future entries from numerator and denominator; multiplying the resulting prefix
+distributions by $V$ gives the averages $(1,\tfrac32,2)$.}
+\label{fig:lesson28-procedure}
+\end{figure}
+
+\textbf{Step 5: independent checks.} The rows of $A$ are nonnegative, sum to $1$, and have zero
+upper triangle. Row $1$ returns $v_1=1$ and row $2$ returns $(1+2)/2=3/2$. Replacing $v_3$ by
+$300$ gives
+\[
+  y'=A\begin{pmatrix}1\\2\\300\end{pmatrix}
+   =\begin{pmatrix}1\\[1pt]\tfrac12(1+2)\\[1pt]\tfrac13(1+2+300)\end{pmatrix}
+   =\begin{pmatrix}1\\[1pt]\tfrac32\\[1pt]101\end{pmatrix},
+\]
+so rows $1$ and $2$ are unchanged while row $3$ changes.
+
+\subsection*{Part B: parameter count of the default TinyGPT}
+
+\textbf{Problem.} Count the trainable parameters of the default model: $V=256$, $\Tmax=64$,
+$d=64$, $H=4$, $L=2$, MLP hidden width $4d$, pre-norm blocks, no linear biases, untied embeddings.
+
+\textbf{Step 1: head width.} $d_h=d/H=64/4=16$, an integer, so $H\mid d$.
+
+\textbf{Step 2: embedding tables.} Token embedding $Vd=256\cdot64=16{,}384$; position embedding
+$\Tmax d=64\cdot64=4{,}096$; subtotal $20{,}480$.
+
+\textbf{Step 3: one block.} Attention: per head, $W_Q^h,W_K^h,W_V^h$ each hold $64\cdot16=1{,}024$
+weights, so four heads hold $4\cdot3\cdot1{,}024=12{,}288$; $W_O$ holds $64^2=4{,}096$; total
+$16{,}384=4d^2$. LayerNorms: $2\cdot2\cdot64=256=4d$. MLP: $64\cdot256+256\cdot64=32{,}768=8d^2$.
+Block total: $16{,}384+256+32{,}768=49{,}408=12\cdot64^2+4\cdot64$.
+
+\textbf{Step 4: stack.} Two blocks contribute $2\cdot49{,}408=98{,}816$.
+
+\textbf{Step 5: final LayerNorm and head.} $\LN_f$ contributes $2d=128$; the untied output head is
+a separate $256\times64$ matrix contributing $16{,}384=Vd$. Hence
+\[
+  P=20{,}480+98{,}816+128+16{,}384=135{,}808.
+\]
+Figure~\ref{fig:lesson28-budget}(a) shows the same budget by component.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/lesson28-parameter-budget.pdf}
+\caption{Parameter budgets. (a)~Default \texttt{TinyGPT}: MLP matrices hold $65{,}536$ weights and
+attention projections $32{,}768$, while all five LayerNorms hold $640$. (b)~The compact
+configuration ($V=256$, $\Tmax=32$, $d=32$, $H=4$, $L=1$) holds $29{,}888$: quartering the $d^2$
+terms dominates halving the embedding terms.}
+\label{fig:lesson28-budget}
+\end{figure}
+
+\textbf{Independent checks.} Summing the named tensors gives a second route:
+\[
+  16{,}384+4{,}096+8\cdot4{,}096+4\cdot128+4\cdot16{,}384+128+16{,}384
+  =135{,}808.
+\]
+The project check \texttt{build/checks/s28.py} asserts
+\texttt{count\_parameters(model) == 135,808} for \texttt{TinyGPT(TinyGPTConfig())}, verifies logits
+of shape $(1,6,256)$ for a six-token input, and confirms that replacing token $4$ changes positions
+$4$--$6$ while positions $1$--$3$ stay within $10^{-6}$.
+
+\section{Second example and limiting case}
+
+\subsection{\texorpdfstring{A non-uniform head with $T=4$ and $d_h=2$}{A non-uniform head with T=4 and d_h=2}}
+
+Take one head with $d_h=2$, scale $\sqrt{d_h}=\sqrt2$, and
+\[
+  Q=\begin{pmatrix}1&0\\0&1\\1&1\\1&0\end{pmatrix},\quad
+  K=\begin{pmatrix}1&0\\0&1\\1&1\\2&0\end{pmatrix},\quad
+  V=\begin{pmatrix}1&0\\0&1\\1&1\\3&-1\end{pmatrix}.
+\]
+The scaled scores are $S=QK^\top/\sqrt2$. Masking and softmax then give the weights and outputs
+below (entries of $A$ and $O$ rounded to four decimals):
+\[
+  A=\softmax_{\mathrm{row}}(S+M)=
+  \begin{pmatrix}1&0&0&0\\0.3302&0.6698&0&0\\
+  0.2483&0.2483&0.5035&0\\0.2212&0.1091&0.2212&0.4486\end{pmatrix},
+\]
+\[
+  O=AV=\begin{pmatrix}1&0\\0.3302&0.6698\\0.7517&0.7517\\1.7881&-0.1183\end{pmatrix}.
+\]
+Rows sum to $1$; row $1$ returns $v_1=(1,0)$. Row $4$ places weight $0.4486$ on $v_4=(3,-1)$, so
+its second coordinate is negative: convex combinations of value rows need not be nonnegative.
+
+\textbf{Editing one token.} Suppose editing token $4$ replaces only its rows of $Q,K,V$ by
+$q'_4=(0,1)$, $k'_4=(3,1)$, $v'_4=(0,2)$. Only row $4$ and column $4$ of $S$ change; masked rows
+$1$--$3$ of $A$ read only unchanged columns $j\le t\le3$, so they and $o_1,o_2,o_3$ are unchanged.
+The new fourth weight row $(0.1412,0.2863,0.2863,0.2863)$ gives $o'_4=(0.4274,1.1451)$, hence
+\[
+  \bigl(\max|\Delta o_1|,\max|\Delta o_2|,\max|\Delta o_3|,\max|\Delta o_4|\bigr)
+  =(0,\ 0,\ 0,\ 1.3607).
+\]
+The zeros through position $3$ are the causal-invariance test in miniature.
+
+\textbf{The same edit under a late mask.} If future weights are zeroed after an unmasked softmax,
+the rows are
+\[
+  W_{\mathrm{late}}=
+  \begin{pmatrix}0.2212&0&0&0\\0.1651&0.3349&0&0\\
+  0.1651&0.1651&0.3349&0\\0.2212&0.1091&0.2212&0.4486\end{pmatrix},
+  \quad\text{row sums }(0.2212,\ 0.5,\ 0.6651,\ 1).
+\]
+After the edit they sum to $(0.1514,0.4274,0.3256,1)$, and outputs $1,2,3$ move by up to $0.0698$,
+$0.0486$ and $0.2552$. A late mask is both unnormalised and leaky
+(Figure~\ref{fig:lesson28-invariance}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/lesson28-causal-invariance.pdf}
+\caption{Editing token $4$ must not move earlier outputs. (a)~In the $T=4$, $d_h=2$ head the
+correct layer leaves positions $1$--$3$ at exactly $0$ and moves position $4$ by $1.361$; a late
+mask leaks into positions $1$--$3$. (b)~Late-mask rows sum to less than one and change with the
+future token.}
+\label{fig:lesson28-invariance}
+\end{figure}
+
+\subsection{Limiting cases and a compact parameter budget}
+
+\paragraph{One token.} For $T=1$ the mask is $M_{11}=0$, so $A=[1]$ and the output is $v_1$. For
+any $T$, row $1$ is $(1,0,\ldots,0)$, because query $1$ may read only key $1$.
+
+\paragraph{Head extremes.} $H=1$ gives one head of width $d$; $H=d$ gives $d$ scalar heads
+($d_h=1$). Both, like every divisor $H$ of $d$, concatenate back to width $d$ and hold $4d^2$
+projection weights; for $d=64$, $H\in\{1,2,4,8,16,32,64\}$ all fit.
+
+\paragraph{A compact configuration.} For $V=256$, $\Tmax=32$, $d=32$, $H=4$, $L=1$, the head width
+is $d_h=8$ and
+\[
+  P=2(256)(32)+32(32)+1\bigl(12\cdot32^2+4\cdot32\bigr)+2(32)
+   =16{,}384+1{,}024+12{,}416+64=29{,}888.
+\]
+The reference \texttt{TinyGPT} returns $29{,}888$ from \texttt{count\_parameters}, about $4.54$
+times fewer parameters than the default; Figure~\ref{fig:lesson28-budget}(b) compares the budgets.
+A non-divisor $H$ raises \texttt{ValueError} rather than truncating features.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.28em]
+  \item \textbf{``Masking after softmax is the same as masking before it.''}
+  \emph{Why tempting:} both produce zeros above the diagonal. \emph{Why wrong:} softmax over all
+  $T$ entries puts future exponentials in the denominator; deleting their weights afterwards
+  leaves rows summing to less than one and dependent on future scores
+  (Figure~\ref{fig:lesson28-masks}(c), Figure~\ref{fig:lesson28-invariance}). \emph{Detection:}
+  require every row sum to be $1$ to $10^{-5}$, and run the future-token perturbation test.
+  \item \textbf{``The causal mask removes the lower triangle.''}
+  \emph{Why tempting:} ``mask the future'' is easily confused with \texttt{triu}/\texttt{tril}
+  conventions. \emph{Why wrong:} row $t$ is the query and column $j$ the key; keys are allowed when
+  $j\le t$, the lower triangle including the diagonal. Masking $j<t$ would let row $1$ see every
+  future key and leave the last row attending only to itself. \emph{Detection:} row $1$ of $A$ must
+  be $(1,0,\ldots,0)$ and entries with $j>t$ must be zero; verify $M_{tj}=0$ for $j\le t$.
+  \item \textbf{``Scores are $KQ^\top$, and values are multiplied as $VA$.''}
+  \emph{Why tempting:} $KQ^\top$ and $QK^\top$ are both $T\times T$. \emph{Why wrong:} $S_{tj}$
+  compares query $t$ with key $j$, so $S=QK^\top/\sqrt{d_h}$; $KQ^\top$ computes $k_t\cdot q_j$ and
+  swaps query/key roles. Values are weighted on the left, $O=AV$, with row $t$ equal to
+  $\sum_{j\le t}a_{tj}v_j$; $VA$ is a different operation even when $T=d_h$. \emph{Detection:}
+  check one entry by hand, e.g.\ $S_{12}=q_1\cdot k_2/\sqrt{d_h}$, and confirm rows of $O$ are
+  convex combinations of rows of $V$.
+  \item \textbf{``The output head is tied, and the linear layers have biases.''}
+  \emph{Why tempting:} many transformers tie embeddings and \texttt{nn.Linear} defaults to
+  \texttt{bias=True}. \emph{Why wrong:} \texttt{TinyGPT} sets \texttt{bias=False} on every
+  attention projection, MLP matrix and the head; \texttt{head.weight} is separate from
+  \texttt{token\_embedding.weight}, so the count is $135{,}808$. Tying subtracts $Vd=16{,}384$
+  ($119{,}424$); adding biases to all six linear maps per block and the head adds $9d$ per block
+  plus $V$, i.e.\ $1{,}152+256$ ($137{,}216$); omitting the five LayerNorm biases subtracts $320$.
+  \emph{Detection:} inspect \texttt{named\_parameters()} and \texttt{bias}, test whether
+  \texttt{head.weight} is \texttt{token\_embedding.weight}, and compare \texttt{count\_parameters}.
+  \item \textbf{``Each head is a full $d\times d$ attention and multiplies the parameter count.''}
+  \emph{Why tempting:} ``multi-head'' suggests $H$ independent copies of attention.
+  \emph{Why wrong:} each head projects $d$ features to $d_h=d/H$, so its $Q,K,V$ matrices are
+  $d\times d_h$. Across $H$ heads they hold $3H(d\,d_h)=3d^2$ weights and $W_O$ adds $d^2$:
+  $4d^2$ for every admissible $H$. \emph{Detection:} check each head's shape $(d,d_h)$; changing
+  $H$ at fixed $d$ leaves the formula unchanged.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{In the default model $d=64$, $H=4$. State $d_h$, the shape of one head's score and
+  weight matrices for $B$ sequences of length $T$, and the shape of the concatenated output before
+  $W_O$. Why must $H$ divide $d$?}{easy}
+  \exercise{Take $T=4$, one head, $d_h=1$, $q_t=k_j=1$, and $v=(2,0,4,6)$. Compute $A$ and $y$,
+  check the row sums, and express $y_t$ as a prefix average.}{easy}
+  \exercise{With all scores $0$, $T=3$, a student computes $W=\softmax(S)$, then sets
+  $W_{tj}=0$ for $j>t$. Compute $W$, the row sums and $Wv$ for $v=(1,2,3)^\top$. Explain why this
+  is not causal attention and give the correct output.}{medium}
+  \exercise{Why scale by $1/\sqrt{d_h}$ rather than $1/d_h$ or not at all? For independent $q,k$
+  entries of mean $0$ and variance $1$, compute $\operatorname{Var}(q\cdot k)$ and the standard
+  deviation of the scaled score when $d_h=16$. What qualitative failure does each wrong choice
+  risk?}{medium}
+  \exercise{Repeat the parameter count for $V=128$, $\Tmax=48$, $d=48$, $H=4$, $L=2$, with an MLP
+  hidden width $4d$, pre-norm blocks, no linear biases and untied embeddings. Show every term and
+  check $H\mid d$.}{medium}
+  \exercise{A student counts the default model as: token embedding $16{,}384$; position embedding
+  $4{,}096$; each block has four attention projections $16{,}384$, two LayerNorms $256$ and an MLP
+  $32{,}768$, so two blocks cost $98{,}816$; final LayerNorm $128$; output head tied to the token
+  embedding, so $0$; total $16{,}384+4{,}096+98{,}816+128=119{,}424$. Identify the first incorrect
+  step, give the corrected untied total, and state the total if the head really were tied.}{hard}
+  \exercise{You must accept a new causal block with $V=512$, $\Tmax=128$, $d=96$, $H=8$, $L=3$,
+  MLP width $4d$, no linear biases and untied embeddings. (a) Check $H\mid d$ and compute the
+  parameter count. (b) Propose a three-part verification protocol (structure, perturbation,
+  parameter count) that would catch a future-token leak, a transposed mask, and a counting error
+  such as an omitted output head or a falsely tied head; state the expected outcome of each
+  test.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.36em]
+  \item $d_h=64/4=16$. One head's scores and weights are $(B,T,T)$; four heads give $(B,4,T,T)$.
+  Each head output is $(B,T,16)$; concatenation gives $(B,T,64)$ before $W_O$. $H\mid d$ because
+  $d$ features are partitioned into $H$ slices of integer width $d_h=d/H$; otherwise
+  \texttt{TinyGPT} raises \texttt{ValueError}.
+  \item With constant scores, row $t$ has $t$ equal allowed entries, so
+  \[
+    A=\begin{pmatrix}1&0&0&0\\ \tfrac12&\tfrac12&0&0\\
+    \tfrac13&\tfrac13&\tfrac13&0\\ \tfrac14&\tfrac14&\tfrac14&\tfrac14\end{pmatrix},
+    \qquad
+    y=\begin{pmatrix}2\\ \tfrac12(2+0)\\ \tfrac13(2+0+4)\\
+    \tfrac14(2+0+4+6)\end{pmatrix}=\begin{pmatrix}2\\1\\2\\3\end{pmatrix}.
+  \]
+  Rows sum to $1$; $y_t=\frac1t\sum_{j\le t}v_j$, and $(2+0+4+6)/4=3$ confirms $y_4$.
+  \item Unmasked softmax gives every row $(\tfrac13,\tfrac13,\tfrac13)$; zeroing the future yields
+  \[
+    W=\begin{pmatrix}\tfrac13&0&0\\ \tfrac13&\tfrac13&0\\
+    \tfrac13&\tfrac13&\tfrac13\end{pmatrix},\qquad
+    \text{row sums }=\left(\tfrac13,\tfrac23,1\right),\qquad
+    Wv=\begin{pmatrix}\tfrac13\\1\\2\end{pmatrix}.
+  \]
+  With zero scores the denominator is $3$, so rows $1$ and $2$ are unnormalised ($\tfrac13$
+  instead of $v_1=1$; $1$ instead of $\tfrac32$); with non-equal scores they also change with
+  future keys. Masking scores before softmax gives
+  $A=\begin{psmallmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{psmallmatrix}$
+  and $y=(1,\tfrac32,2)^\top$.
+  \item Each product $q_i k_i$ has variance $\mathbb{E}[q_i^2]\mathbb{E}[k_i^2]=1$, so
+  $\operatorname{Var}(q\cdot k)=d_h$ and its standard deviation is $4$ at $d_h=16$. Dividing by
+  $\sqrt{d_h}$ gives standard deviation $1$. Dividing by $d_h$ gives $1/\sqrt{d_h}=\tfrac14$:
+  logits compress and softmax tends to uniform. No scaling gives standard deviation $4$: wide
+  heads produce large logits, softmax saturates and gradients shrink. Trained projections need not
+  have unit variance; this is a heuristic.
+  \item $d_h=48/4=12$, so $H\mid d$. The terms are
+  \[
+    Vd=128\cdot48=6{,}144,\quad \Tmax d=48\cdot48=2{,}304,\quad
+    12d^2+4d=27{,}840,\quad 2d=96,
+  \]
+  so $P=2(6{,}144)+2{,}304+2(27{,}840)+96=70{,}368$, matching \texttt{count\_parameters} for the
+  reference configuration.
+  \item The first five amounts are right; the first error is ``output head tied, so $0$''. The head
+  is a separate \texttt{nn.Linear(64,256,bias=False)} with its own $256\times64$ weight,
+  contributing $Vd=16{,}384$. Corrected: $119{,}424+16{,}384=135{,}808$, matching
+  \texttt{count\_parameters}. If tied, $119{,}424=135{,}808-Vd$ would be right;
+  \texttt{head.weight} and \texttt{token\_embedding.weight} are distinct tensors.
+  \item (a) $d_h=96/8=12$, so $H\mid d$. Here
+  \[
+    Vd=49{,}152,\quad \Tmax d=12{,}288,\quad
+    12d^2+4d=110{,}976,\quad 2d=192.
+  \]
+  so
+  \[
+    \begin{aligned}
+      P&=2(512)(96)+128(96)+3(12\cdot96^2+4\cdot96)+2(96)\\
+       &=98{,}304+12{,}288+332{,}928+192=\mathbf{443{,}712}.
+    \end{aligned}
+  \]
+  (b)~\emph{Structure:} on a $T=6$ batch check one head's $A$: entries nonnegative, $j>t$ columns
+  zero, row $1$ equal to $(1,0,\ldots,0)$, row sums $1\pm10^{-5}$; verify block shape $(B,T,d)$
+  and rejection of $H\nmid d$. \emph{Perturbation:} changing token $4$ must leave logits
+  $1$--$3$ unchanged within \texttt{atol} $=10^{-6}$ and change some of $4$--$6$, while changing
+  token $5$ leaves $1$--$4$ unchanged; this catches late or flipped masking and a dead branch, and
+  is the test in \texttt{build/checks/s28.py}. \emph{Count:} $443{,}712$ must equal
+  $\sum_p p.\mathrm{numel}()$ over trainable parameters, catching an omitted head ($Vd=49{,}152$),
+  wrong biases, or using $d$ instead of $d_h$ per head.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\textbf{Where this idea sits in the course.} It builds on Lesson 06 (softmax attention), Lesson 27
+(tokens and targets) and Lesson 23 (stable softmax), and connects to Lesson 25 (parameter counts).
+Lesson 29 trains the block, Lesson 30 caches keys and values for generation, and Lesson 31
+evaluates held-out likelihood. The reference implementation is \texttt{CausalSelfAttention},
+\texttt{Block} and \texttt{TinyGPT}, tested by \texttt{build/checks/s28.py}.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.08em]
+  \item Explain Figure~\ref{fig:lesson28-concept} and the key statement without notes.
+  \item Derive the attention pipeline, pre-norm block and parameter formula.
+  \item Compute the $T=3$ example and $135{,}808$, with intermediate states and a check.
+  \item Repair the five misconceptions, especially late masking and tied counting.
+  \item Pass \texttt{python3 run\_all.py 28} and solve Exercise~7 ($443{,}712$).
+\end{enumerate}
+\end{keybox}
+
+\end{document}

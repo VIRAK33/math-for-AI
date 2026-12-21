@@ -1,0 +1,374 @@
+% lesson-21-v2.tex -- Lesson 21, v2 redesign pilot (8--12 pages)
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{21}
+
+\begin{document}
+% Local leading keeps this expanded lesson inside the 12-page pilot cap; fonts unchanged.
+\linespread{1.18}\selectfont
+\setlength{\parskip}{0.46em}
+
+\concept{21}{Convexity, Curvature, and Saddle Points}{Local geometry and optimisation diagnostics}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 04 (eigenvalues and eigenvectors of symmetric matrices); Lesson 19 (gradient descent and learning-rate stability); second-order Taylor expansion.\\[0.2em]
+\textbf{Purpose.} Use second derivatives to classify stationary points, test convexity, derive the Newton step, and explain how curvature ratios set the speed and stability of gradient descent.\\[0.2em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.03em]
+  \item Derive the second-order Taylor model and express its curvature in the eigenbasis of the Hessian.
+  \item Compute a full Hessian, its eigenvalues and eigenvectors, and classify a stationary point.
+  \item Apply the convexity test and distinguish local positive definiteness from global convexity.
+  \item Derive the Newton step and the gradient-descent rate from the condition number, and diagnose training curves.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson21-concept.pdf}
+  \caption{Curvature signs along principal directions decide local shape. Left: $f=w_1^2+2w_2^2$ (eigenvalues $2,4$), a bowl. Centre: $f=w_1^2-w_2^2$ (eigenvalues $2,-2$), a saddle. Right: $f=-w_1^2-2w_2^2$ (eigenvalues $-2,-4$), a cap. Arrows mark eigenvectors and eigenvalues; contours show the same pattern without a surface.}
+  \label{fig:lesson21-concept}
+\end{figure}
+A differentiable $f:\mathbb{R}^d\to\mathbb{R}$ is a landscape over parameter space. The gradient $\nabla f(w)$ points uphill; the \emph{Hessian} $H(w)$, the matrix of second partial derivatives, records how the gradient changes as $w$ moves. At a stationary point $\nabla f(w)=0$ the linear Taylor term vanishes, so the local shape is decided by $\tfrac12\delta^\top H(w)\delta$. Figure~\ref{fig:lesson21-concept} shows the three sign patterns as surfaces (top) and contours (bottom). The \emph{signs} of the eigenvalues decide the type: all positive is the bowl on the left (a strict minimum), all negative the cap on the right (a strict maximum), and mixed signs the saddle in the centre, which rises along one principal axis and falls along the other. The \emph{eigenvectors} are the principal axes; the \emph{magnitudes} set the anisotropy. Their ratio $\kappa=\lambda_{\max}/\lambda_{\min}$ is the condition number; at a saddle the sign of curvature decides whether descent is pulled in or pushed away.
+
+
+\section{Concept and derivation}
+
+\subsection{The second-order Taylor model}
+
+Let $f:\mathbb{R}^d\to\mathbb{R}$ be twice continuously differentiable near $w^*$, and write $\delta=w-w^*$. Taylor's theorem gives
+\begin{equation}
+  f(w^*+\delta)=f(w^*)+\nabla f(w^*)^\top\delta+\tfrac12\,\delta^\top H(w^*)\delta+o(\|\delta\|^2),
+  \qquad H_{ij}(w^*)=\frac{\partial^2 f}{\partial w_i\,\partial w_j}(w^*).
+  \label{eq:taylor}
+\end{equation}
+Continuity of mixed partials makes $H$ symmetric, so $H$ has real eigenvalues. At a \emph{stationary point}, $\nabla f(w^*)=0$, so
+\[
+  f(w^*+\delta)-f(w^*)=\tfrac12\,\delta^\top H(w^*)\delta+o(\|\delta\|^2),
+\]
+and the sign of this quadratic form for every small $\delta$ decides the local shape.
+
+\subsection{Principal curvatures from the spectral theorem}
+
+Because $H$ is real symmetric, the spectral theorem gives an orthonormal eigenbasis:
+\[
+  H=\sum_{i=1}^d \lambda_i u_i u_i^\top=Q\Lambda Q^\top,\qquad
+  \langle u_i,u_j\rangle=\delta_{ij},\qquad H u_i=\lambda_i u_i,\qquad \lambda_i\in\mathbb{R}.
+\]
+Writing $\delta=\sum_i c_i u_i$ gives $\delta^\top H\delta=\sum_i\lambda_i c_i^2$. For a unit vector $u$,
+\[
+  \left.\frac{d^2}{dt^2}f(w^*+tu)\right|_{t=0}=u^\top H(w^*)u=\sum_i\lambda_i\langle u,u_i\rangle^2.
+\]
+This Rayleigh quotient lies between $\lambda_{\min}$ and $\lambda_{\max}$, with equality at the corresponding eigenvectors: the eigenvalues are the \emph{principal curvatures}, the eigenvectors the \emph{principal directions}.
+
+\subsection{The eigenvalue test at a stationary point}
+
+Suppose $\nabla f(w^*)=0$ and let $\lambda_1,\dots,\lambda_d$ be the eigenvalues of $H(w^*)$, counted with multiplicity.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Eigenvalue pattern} & \textbf{Quadratic-form signature} & \textbf{Conclusion at $w^*$}\\
+\midrule
+all $\lambda_i>0$ & $H\succ0$ (positive definite) & strict local minimum\\
+all $\lambda_i<0$ & $H\prec0$ (negative definite) & strict local maximum\\
+$\lambda_{\min}<0<\lambda_{\max}$ & indefinite & saddle\\
+some $\lambda_i=0$ & $H$ singular & degenerate; test inconclusive\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{The second-order classification at a stationary point. A zero eigenvalue leaves the decision to higher-order terms.}
+
+A positive-definite Hessian makes $f(w^*+\delta)>f(w^*)$ for small $\delta\ne0$: a strict local minimum; all negative gives a strict local maximum. Mixed signs give a saddle: $\delta=tu_{\min}$ lowers $f$ and $\delta=tu_{\max}$ raises it.
+
+\begin{keybox}
+\textbf{Key statement.} At a stationary point the Hessian's eigenvalues are the curvatures along its eigenvectors: all positive gives a strict local minimum, all negative a strict local maximum, mixed signs a saddle, and any zero eigenvalue makes the second-order test inconclusive. The condition number $\kappa=\lambda_{\max}/\lambda_{\min}$ measures the anisotropy of a positive-definite basin.
+\end{keybox}
+
+\subsection{Convexity: from a local Hessian to a global claim}
+
+A function $f$ is \emph{convex} on a convex set $C$ if $f((1-t)w+tz)\le(1-t)f(w)+tf(z)$ for all $w,z\in C$ and $t\in[0,1]$; then every local minimum is global. For twice continuously differentiable $f$ on a convex $C$,
+\[
+  f\text{ convex on }C \iff H(w)\succeq0\quad\text{for every }w\in C.
+\]
+For the reverse direction, Taylor's theorem along the segment from $w$ to a stationary point $w^*$ gives
+\[
+  f(w)=f(w^*)+\underbrace{\nabla f(w^*)^\top(w-w^*)}_{=0}
+  +\int_0^1(1-t)\,(w-w^*)^\top H\big(w^*+t(w-w^*)\big)(w-w^*)\,dt\;\ge\;f(w^*),
+\]
+using $H\succeq0$ at every point of the segment. If $H(w)\succ0$ everywhere on $C$, $f$ is strictly convex and the stationary point is unique. The condition is \emph{everywhere on a convex domain}: a positive-definite Hessian at one point certifies only a local minimum, and a neural-network loss is typically non-convex.
+
+\subsection{The Newton step}
+
+Minimising the second-order model $m_w(\delta)=f(w)+\nabla f(w)^\top\delta+\tfrac12\delta^\top H(w)\delta$ gives the \emph{Newton step}
+\[
+  \delta_N=-H(w)^{-1}\nabla f(w),\qquad w_{\text{new}}=w-H(w)^{-1}\nabla f(w),
+\]
+provided $H(w)$ is invertible. If $H(w)\succ0$, then $\nabla f(w)^\top\delta_N=-\nabla f(w)^\top H(w)^{-1}\nabla f(w)<0$: a descent direction, and near a strict minimum Newton converges quadratically. If $H$ is indefinite, $\delta_N$ may ascend, point towards a saddle, or not exist. Practical methods add a line search, damping, a trust region or $H+\mu I$.
+
+\subsection{Gradient descent on a quadratic: step size and condition number}
+
+For $f(w)=\tfrac12(w-w^*)^\top A(w-w^*)$ with $A=A^\top\succ0$, gradient descent with step $\eta>0$ gives, with $e_k=w_k-w^*$,
+\[
+  e_{k+1}=e_k-\eta Ae_k=(I-\eta A)e_k.
+\]
+Let $A u_i=\lambda_i u_i$ with $\|u_i\|=1$ and write $e_0=\sum_i c_i u_i$. Then
+\[
+  e_k=\sum_{i=1}^d (1-\eta\lambda_i)^k c_i u_i.
+\]
+Convergence for every initial error requires $|1-\eta\lambda_i|<1$ for every $i$, i.e. $0<\eta<2/\lambda_{\max}$. The worst-case factor $\rho(\eta)=\max_i|1-\eta\lambda_i|$ is minimised by balancing the extremes, $1-\eta\lambda_{\min}=-(1-\eta\lambda_{\max})$, giving
+\[
+  \eta^*=\frac{2}{\lambda_{\max}+\lambda_{\min}},\qquad
+  \rho^*=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1},\qquad
+  \kappa=\frac{\lambda_{\max}}{\lambda_{\min}}.
+\]
+Reducing the error by a factor $\varepsilon\in(0,1)$ requires
+\[
+  k\ge\frac{\ln(1/\varepsilon)}{\ln(1/\rho^*)}\;\approx\;\frac{\kappa}{2}\ln\frac1\varepsilon\qquad(\kappa\gg1),
+\]
+Near a strict minimum the same calculation holds with $A=H(w^*)$; preconditioning, standardisation and adaptive methods reduce $\kappa$.
+
+\section{Worked example}
+
+\textbf{Problem.} For $f(w_1,w_2)=w_1^2+4w_1w_2+w_2^2$, find all stationary points, compute the Hessian, its eigenvalues and eigenvectors, classify each stationary point, check the result independently, and say what one Newton step does from $w=(1,0)$.
+
+\subsection*{Step 1: Stationary points and Hessian}
+
+\[
+  \nabla f(w)=\begin{pmatrix}2w_1+4w_2\\4w_1+2w_2\end{pmatrix}=Hw,\qquad
+  H=\begin{pmatrix}2&4\\4&2\end{pmatrix}.
+\]
+Since $f$ is quadratic, $H$ is constant. Solving $Hw=0$: the first row gives $w_1=-2w_2$; the second gives $4(-2w_2)+2w_2=-6w_2=0$, so $w_1=w_2=0$. The origin is the only stationary point.
+
+\subsection*{Step 2: Eigenvalues and eigenvectors}
+
+\[
+  \det(H-\lambda I)=\begin{vmatrix}2-\lambda&4\\4&2-\lambda\end{vmatrix}
+  =(2-\lambda)^2-16=\lambda^2-4\lambda-12=(\lambda-6)(\lambda+2),
+\]
+so $\lambda_1=6$ and $\lambda_2=-2$. For $\lambda=6$, $(H-6I)u=0$ gives $-4u_1+4u_2=0$, so $u_+=(1,1)^\top/\sqrt2$. For $\lambda=-2$, $(H+2I)u=0$ gives $4u_1+4u_2=0$, so $u_-=(1,-1)^\top/\sqrt2$.
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\small
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth} >{\raggedright\arraybackslash}p{0.47\linewidth} >{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{Computation} & \textbf{Result}\\
+\midrule
+Hessian & $H_{ij}=\partial^2 f/\partial w_i\partial w_j$ & $\begin{pmatrix}2&4\\4&2\end{pmatrix}$\\
+Eigenvalues & $(\lambda-6)(\lambda+2)=0$ & $6,\;-2$\\
+Eigenvector for $\lambda=6$ & $(H-6I)u=0\Rightarrow u_1=u_2$ & $u_+=(1,1)^\top/\sqrt2$\\
+Eigenvector for $\lambda=-2$ & $(H+2I)u=0\Rightarrow u_2=-u_1$ & $u_-=(1,-1)^\top/\sqrt2$\\
+Classification & signs of the eigenvalues & mixed $\Rightarrow$ saddle\\
+\bottomrule
+\end{tabular}
+\tabcap{2}{Intermediate values for the worked example. The classification row follows from the two eigenvalues.}
+\end{minipage}
+
+\subsection*{Step 3: Classification and geometry}
+
+The signs are mixed ($6>0$, $-2<0$), so the origin is a saddle. Along $u_+$, $f(tu_+)=6t^2>0$; along $u_-$, $f(tu_-)=-2t^2<0$. In the original coordinates these lines are $w_2=\pm w_1$. The zero level set factors as
+\[
+  w_1^2+4w_1w_2+w_2^2=\big(w_2+(2+\sqrt3)w_1\big)\big(w_2+(2-\sqrt3)w_1\big),
+\]
+so it consists of the lines $w_2=(-2\pm\sqrt3)w_1$, the asymptotes of the level hyperbolas. Figure~\ref{fig:lesson21-worked} shows the surface and contours with the eigen-directions.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/lesson21-worked.pdf}
+  \caption{The worked saddle $f=w_1^2+4w_1w_2+w_2^2$. Left: the surface with the principal parabolas; along $u_+$ it rises as $6t^2$, along $u_-$ it falls as $-2t^2$. Right: contours, eigenvectors and the dashed zero contour $w_2=(-2\pm\sqrt3)w_1$. The negative determinant already signals mixed signs.}
+  \label{fig:lesson21-worked}
+\end{figure}
+
+\subsection*{Step 4: Independent check}
+
+The trace and determinant are $\operatorname{tr}H=4=6+(-2)$ and $\det H=-12=6\cdot(-2)$; a negative determinant forces one positive and one negative eigenvalue, and a positive trace makes the positive one larger. Direct substitution gives $f(t,t)=6t^2>0$ and $f(t,-t)=-2t^2<0$, so the origin is neither a local minimum nor a local maximum.
+
+\subsection*{Step 5: What the Newton step does}
+
+Here $H^{-1}=\begin{pmatrix}-1/6&1/3\\1/3&-1/6\end{pmatrix}$. At $w=(1,0)$ the gradient is $(2,4)^\top$, so
+\[
+  H^{-1}\nabla f(w)=\begin{pmatrix}-1/6&1/3\\1/3&-1/6\end{pmatrix}\begin{pmatrix}2\\4\end{pmatrix}=\begin{pmatrix}1\\0\end{pmatrix},
+  \qquad w_{\text{new}}=w-H^{-1}\nabla f(w)=\begin{pmatrix}0\\0\end{pmatrix}.
+\]
+Newton jumps straight to the stationary point because $f$ is quadratic, but that point is a saddle and $H$ is indefinite. With an indefinite Hessian a Newton direction need not be a descent direction, so Newton-type methods need $H\succ0$, damping, a line search or a trust region.
+
+\section{Second example and limiting case}
+
+\subsection{The original pair: gradient descent on a bowl and a saddle}
+
+For $f(w_1,w_2)=w_1^2+3w_2^2$ and $g(w_1,w_2)=w_1^2-w_2^2$,
+\[
+  H_f=\begin{pmatrix}2&0\\0&6\end{pmatrix},\qquad H_g=\begin{pmatrix}2&0\\0&-2\end{pmatrix}.
+\]
+The eigenvalues are $(2,6)$ for $f$ and $(2,-2)$ for $g$. For $f$ all eigenvalues are positive: the origin is the unique global minimum and $\kappa=6/2=3$. For $g$ the signs are mixed: the origin is a saddle. Gradient descent with step $\eta$ decouples:
+\[
+  f:\; w_1\leftarrow(1-2\eta)w_1,\; w_2\leftarrow(1-6\eta)w_2;\qquad
+  g:\; w_1\leftarrow(1-2\eta)w_1,\; w_2\leftarrow(1+2\eta)w_2.
+\]
+For $f$ the iteration is stable for $0<\eta<\tfrac13$; the optimal step $\eta^*=2/(2+6)=\tfrac14$ makes both factors $\tfrac12$, reducing the error by $10^{-3}$ in $10$ steps. For $g$, any $\eta>0$ gives the $w_2$ factor $1+2\eta>1$: the origin is repelling along the negative-curvature direction. Figure~\ref{fig:lesson21-orbits} shows both trajectories from $w_0=(0.9,0.5)$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson21-orbits.pdf}
+  \caption{The same step $\eta=0.1$ on the original pair. Left: $f=w_1^2+3w_2^2$ has factors $0.8$ and $0.4$; every direction contracts and the iterates reach the minimum. Right: $g=w_1^2-w_2^2$ has factors $0.8$ and $1.2$; the $w_2$ component grows, so the origin is a saddle and the iteration escapes.}
+  \label{fig:lesson21-orbits}
+\end{figure}
+
+\subsection{Curvature ratio and convergence rate}
+
+For curvatures $1$ and $100$,
+\[
+  \eta^*=\frac{2}{1+100}=\frac{2}{101}\approx0.019802,\qquad
+  \rho^*=\frac{100-1}{100+1}=\frac{99}{101}\approx0.980198.
+\]
+The two factors are $1-\eta^*\approx0.980198$ (slow mode) and $1-100\eta^*=-0.980198$ (fast mode, alternating sign). Reducing the error by $1000$ takes
+\[
+  k\ge\frac{\ln1000}{\ln(101/99)}\approx\frac{6.9078}{0.020001}\approx345.4,
+\]
+so $346$ iterations. A large $\kappa$ is a \emph{scaling} problem: standardising features, normalising activations or preconditioning can reduce it by orders of magnitude (at $\kappa=1000$, reaching $10^{-6}$ needs $6908$ iterations; at $\kappa=10$, $69$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson21-convergence.pdf}
+  \caption{Left: worst-case relative error $\rho^{*k}$ at the optimal step for $\kappa=3,10,100,1000$ (log scale), with the $10^{-3}$ target dashed. Right: iterations to reach $10^{-3}$ versus $\kappa$ on log--log axes; the dashed line is $\frac{\kappa}{2}\ln10^3$. The work scales linearly with $\kappa$ and only logarithmically with accuracy.}
+  \label{fig:lesson21-convergence}
+\end{figure}
+
+\subsection{The limiting case: zero curvature}
+
+For $H=\operatorname{diag}(2,0)$ (for example $f(x,y)=x^2$), the stationary set is a line of global minima, $H$ is positive \emph{semi}definite, and the second-order test cannot certify strictness. Higher-order terms with the same Hessian at the origin show all possibilities:
+\begin{gather*}
+  f_1(x,y)=x^2+y^4\quad\text{(strict minimum)},\qquad
+  f_2(x,y)=x^2-y^4\quad\text{(not a minimum)},\\
+  f_3(x,y)=x^2+y^3\quad\text{(neither)},\qquad
+  f_4(x,y)=x^3-3xy^2\quad\text{(monkey saddle, also neither)}.
+\end{gather*}
+All have $H(0)=\operatorname{diag}(2,0)$ (or $H(0)=0$ for $f_4$) When $\lambda_i=0$, inspect the first nonzero term of $f(w^*+tu_i)$: an even positive term gives a minimum, an even negative term a maximum, and an odd term means $w^*$ is not an extremum.
+
+\subsection{From curvature to training curves}
+
+The loss curve is a compressed record of local geometry and step size; Figure~\ref{fig:lesson21-diagnostics} shows four stylised patterns and Table 3 links each symptom to a curvature reading, a measurement and a remedy. Add the gradient norm and a cheap estimate of $\lambda_{\max}$ to the training loop: $Hv\approx(\nabla f(w+\epsilon v)-\nabla f(w))/\epsilon$ can be computed without forming $H$; power iteration gives $\lambda_{\max}$, Lanczos both extremes and hence $\kappa$. A rising validation loss while training loss falls is a generalisation gap, not a curvature effect.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson21-diagnostics.pdf}
+  \caption{Stylised training-loss curves and their curvature/step-size reading. Smooth decay: the step is inside the stable region. Plateau: a saddle, saturation or an under-sized step. Persistent oscillation: $\eta\lambda_{\max}$ near or above $2$. Divergence: the step is outside the stability interval or the numerics have overflowed. The curves are synthetic, deterministic functions chosen to isolate each pattern.}
+  \label{fig:lesson21-diagnostics}
+\end{figure}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth} >{\raggedright\arraybackslash}p{0.26\linewidth} >{\raggedright\arraybackslash}p{0.25\linewidth} >{\raggedright\arraybackslash}p{0.23\linewidth}@{}}
+\toprule
+\textbf{Symptom} & \textbf{Curvature/step reading} & \textbf{Measurement} & \textbf{Remedy}\\
+\midrule
+Loss falls smoothly but very slowly & large $\kappa$: some modes have small $\eta\lambda_i$ & estimate $\lambda_{\max}/\lambda_{\min}$; per-direction progress & standardise inputs, precondition, use adaptive or Newton-type steps\\
+Loss oscillates or spikes & $\eta\lambda_{\max}$ near $2$ (edge of stability) or above it & power iteration for $\lambda_{\max}$; learning-rate sweep; watch loss & reduce $\eta$, warm up, clip gradients; check batch anomalies\\
+Loss falls, then plateaus with small gradient & saddle or plateau, saturation, or $\eta$ too small & estimate $\lambda_{\min}$; perturb along a negative-curvature direction; check gradient noise & momentum or noise, larger $\eta$, activation or architecture change\\
+Training loss falls, validation loss rises & not curvature: generalisation gap & compare train and validation curves & regularise, early stop, add data\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{3}{A diagnostic table for training curves. The same loss shape can have more than one cause; the measurement column distinguishes them.}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.18em]
+  \item \textbf{``Positive diagonal entries make $H$ positive definite.''} \emph{Why tempting:} diagonal Hessians are common. \emph{Correction:} $H=\begin{pmatrix}1&2\\2&1\end{pmatrix}$ has positive diagonal but eigenvalues $3,-1$; with $\delta=(1,-1)^\top$, $\delta^\top H\delta=-2<0$. Use Sylvester's criterion or the eigenvalues. \emph{Detection:} compute $\det H$ or the smallest eigenvalue.
+  \item \textbf{``Zero gradient means a minimum, and a saddle traps descent forever.''} \emph{Why tempting:} $f'=0$ finds minima in convex one-dimensional calculus, and the update is zero at a saddle. \emph{Correction:} $g=w_1^2-w_2^2$ has $\nabla g(0)=0$ and $H=\operatorname{diag}(2,-2)$: a saddle. Exact descent reaches a saddle only from its stable manifold, a measure-zero set; noise and round-off escape along a negative-curvature direction at factor $1+\eta|\lambda_-|>1$. The symptom is a plateau, not permanent trapping. \emph{Detection:} inspect the spectrum; perturb along a negative eigenvector.
+  \item \textbf{``A zero eigenvalue means a flat minimum.''} \emph{Why tempting:} non-negative eigenvalues suggest convexity. \emph{Correction:} the quadratic form is blind along a null eigenvector; $x^2+y^4$ (minimum), $x^2-y^4$ (not a minimum) and $x^2+y^3$ (neither) all have $H(0)=\operatorname{diag}(2,0)$. \emph{Detection:} expand $f(w^*+tu_i)$ and inspect the first nonzero power of $t$, sampling both signs.
+  \item \textbf{``A positive-definite Hessian at one point proves a global minimum (or global convexity).''} \emph{Why tempting:} the one-dimensional second-derivative test feels global. \emph{Correction:} $H(w^*)\succ0$ at a stationary point proves only a \emph{strict local} minimum; global convexity requires $H(w)\succeq0$ everywhere on a convex domain. The function $x^2+y^2-0.1(x^2+y^2)^2$ has $H(0)=2I\succ0$ but $f\to-\infty$ as $\|(x,y)\|\to\infty$. \emph{Detection:} test $H$ along a path to infinity; run multi-start optimisation.
+  \item \textbf{``$\kappa$ is the ratio of diagonal entries, and a larger learning rate always speeds things up.''} \emph{Why tempting:} diagonals are easy to read; bigger steps cover more ground. \emph{Correction:} $\kappa=\lambda_{\max}/\lambda_{\min}$ is basis-invariant; diagonals are not. Convergence needs $0<\eta<2/\lambda_{\max}$; at the boundary the steep mode has factor $-1$ and never decays. The optimal step is $\eta^*=2/(\lambda_{\min}+\lambda_{\max})$, not $2/\lambda_{\max}$. \emph{Detection:} estimate $\lambda_{\max}$ by power iteration or a learning-rate sweep; watch for oscillation.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Classify $f(w)=w^2-4w+7$ at its stationary point. Find the minimum value and verify it by completing the square.}{easy}
+  \exercise{Classify the origin for $f(w_1,w_2,w_3)=w_1^2+w_2^2-w_3^2$. If gradient descent starts at $w_0=(1,1,1)$ with step $\eta=0.1$, find $w_k$ and describe the fate of each coordinate.}{easy}
+  \exercise{Compute the gradient and Hessian of $f(w_1,w_2)=w_1^2w_2$ at $(1,1)$. Is $(1,1)$ a stationary point? What do the eigenvalue signs say about the local geometry, and what can they not say?}{medium}
+  \exercise{Explain why a saddle does not trap gradient descent in practice. Discuss exact gradient descent, perturbations, and the escape rate along a negative-curvature direction.}{medium}
+  \exercise{Two directions have curvatures $1$ and $1000$. (a) Find the optimal step $\eta^*$ and the worst-case contraction factor $\rho^*$. (b) How many iterations reduce the error along the slow direction by $10^6$? (c) What does this imply about feature normalisation? (d) What goes wrong with the ``largest stable'' step $\eta=2/\lambda_{\max}$?}{medium}
+  \exercise{(a) Show that the second directional derivative of $f$ at $w$ along a unit vector $u$ is $u^\top H(w)u$. (b) For $f(w)=\tfrac12(w-w^*)^\top A(w-w^*)$ with $A\succ0$, derive the gradient-descent error decomposition, the stability interval for $\eta$, the optimal step and the contraction factor.}{medium}
+  \exercise{A report states: ``At a stationary point $w^*$ the Hessian is $H=\begin{pmatrix}4&2\\2&1\end{pmatrix}$. Its diagonal entries $4$ and $1$ are positive, so $w^*$ is a strict local minimum. The condition number is $4$. Therefore gradient descent with $\eta=0.5$ converges.'' Identify every error, correct each one, and give a correct diagnostic plan. Exhibit two functions with this Hessian at the origin, one for which the origin is a strict minimum and one for which it is not.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.22em]
+  \item $f'(w)=2w-4=0$ gives $w^*=2$. The Hessian is the scalar $f''(w)=2>0$, so $H(w^*)=2\succ0$ and $w^*=2$ is a strict local minimum; since $f$ is a convex quadratic it is the unique global minimum. The value is $f(2)=3$, and $f(w)=(w-2)^2+3\ge3$ verifies this with equality only at $w=2$.
+
+  \item $\nabla f=(2w_1,2w_2,-2w_3)^\top$ and $H=\operatorname{diag}(2,2,-2)$: two positive and one negative eigenvalue, so the origin is a saddle. Gradient descent with $\eta=0.1$ decouples: $w_1\mapsto0.8w_1$, $w_2\mapsto0.8w_2$, $w_3\mapsto1.2w_3$. From $(1,1,1)$, $w_k=(0.8^k,0.8^k,1.2^k)$: the first two coordinates tend to zero and the third grows without bound. Exact descent stays at the origin only if $w_3(0)=0$.
+
+  \item $f_{w_1}=2w_1w_2$, $f_{w_2}=w_1^2$, so at $(1,1)$ the gradient is $(2,1)^\top\ne0$: $(1,1)$ is not a stationary point. The Hessian is
+  \[
+  H(w)=\begin{pmatrix}2w_2&2w_1\\2w_1&0\end{pmatrix},\qquad H(1,1)=\begin{pmatrix}2&2\\2&0\end{pmatrix}.
+  \]
+  Its trace is $2$, determinant $-4$ and characteristic polynomial $\lambda^2-2\lambda-4=0$, so $\lambda=1\pm\sqrt5\approx3.236,-1.236$. The Hessian is indefinite, so the quadratic model bends upward along one principal direction and downward along the other. Because the gradient is nonzero, $f$ increases along $(2,1)$ and has no local extremum at $(1,1)$. However, $(1,1)$ is not a saddle point in the technical sense (that requires stationarity); the eigenvalues describe curvature, not a critical point.
+
+  \item At a saddle $w_s$, $\nabla f(w_s)=0$, so exact gradient descent started at $w_s$ remains there. But the set of initial points whose iterates converge to $w_s$ is its stable manifold, which has Lebesgue measure zero. Any component along an eigenvector with $\lambda_-<0$ grows by the linearised factor $1+\eta|\lambda_-|>1$ per step, so a perturbation of size $\varepsilon$ reaches size $\delta$ after about $\ln(\delta/\varepsilon)/\ln(1+\eta|\lambda_-|)$ steps. Noise, round-off and momentum supply such a component. The observable symptom is a plateau with small gradient norm followed by escape along the negative-curvature direction, not a permanent stall.
+
+  \item (a) With $\lambda_{\min}=1$, $\lambda_{\max}=1000$: $\eta^*=2/(1+1000)=2/1001\approx0.0019980$. The slow factor is $1-\eta^*=999/1001$; the steep factor is $1-1000\eta^*=-999/1001$. Hence $\rho^*=999/1001\approx0.998002$.
+  (b) We need $(\rho^*)^k\le10^{-6}$, i.e.
+  \[
+  k\ge\frac{\ln10^{-6}}{\ln(999/1001)}=\frac{-13.8155}{-0.002000}=6907.7,
+  \]
+  so $k=6908$. Check: $(999/1001)^{6908}\approx9.995\times10^{-7}<10^{-6}$, while the previous iterate is just above $10^{-6}$.
+  (c) The count scales linearly in $\kappa$: $k\approx(\kappa/2)\ln(1/\varepsilon)$. Rescaling features so that curvatures become comparable reduces $\kappa$ toward $1$; with $\kappa=1$ one step reaches the minimum exactly.
+  (d) With $\eta=2/1000=0.002$ the slow factor is $0.998$, but the steep factor is $1-2=-1$: the steep component oscillates with undiminished amplitude and never decays. The step sits exactly on the stability boundary, so rounding error or noise in that mode persists or grows.
+
+  \item (a) Let $\phi(t)=f(w+tu)$. Then $\phi'(t)=\nabla f(w+tu)^\top u$ and $\phi''(t)=u^\top H(w+tu)u$, so $\phi''(0)=u^\top H(w)u$. For a unit eigenvector $u_i$ this equals $\lambda_i$; the Rayleigh quotient satisfies $\lambda_{\min}\le u^\top Hu\le\lambda_{\max}$.
+  (b) With $e_k=w_k-w^*$, gradient descent gives
+  \[
+  e_{k+1}=w_k-\eta\nabla f(w_k)-w^*=e_k-\eta Ae_k=(I-\eta A)e_k.
+  \]
+  Expand $e_0=\sum_i c_i u_i$ in the orthonormal eigenbasis $Au_i=\lambda_i u_i$. Since $(I-\eta A)u_i=(1-\eta\lambda_i)u_i$, induction gives $e_k=\sum_i(1-\eta\lambda_i)^k c_i u_i$. This tends to zero for every initial error if and only if $|1-\eta\lambda_i|<1$ for all $i$, i.e. $0<\eta<2/\lambda_{\max}$. The worst-case factor is $\rho(\eta)=\max_i|1-\eta\lambda_i|$, attained at an extreme eigenvalue because $|1-\eta\lambda|$ is convex in $\lambda$. On the stable interval the optimum equalises the two extremes, $1-\eta\lambda_{\min}=\eta\lambda_{\max}-1$, giving
+  \[
+  \eta^*=\frac{2}{\lambda_{\min}+\lambda_{\max}},\qquad
+  \rho^*=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1}.
+  \]
+  Since $(\rho^*)^k\le\varepsilon$, $k\ge\ln(1/\varepsilon)/\ln(1/\rho^*)$.
+
+  \item The report contains four errors.
+  \begin{enumerate}[label=(\roman*), leftmargin=1.5em, itemsep=0.04em]
+    \item \emph{Positive diagonal does not imply positive definite.} Sylvester's criterion needs every leading principal minor positive: $\Delta_1=4>0$ but $\Delta_2=\det H=4\cdot1-2\cdot2=0$, so $H$ is positive semidefinite.
+    \item \emph{The second-order test is inconclusive.} The trace is $5$ and the determinant $0$, so the eigenvalues are $5$ and $0$, with eigenvectors $(2,1)^\top/\sqrt5$ and $u_0=(1,-2)^\top/\sqrt5$. Higher-order terms along $u_0$ decide. Two functions with this Hessian at the origin are
+    \[
+    f_+(x,y)=\tfrac12(2x+y)^2+y^4,\qquad f_-(x,y)=\tfrac12(2x+y)^2-y^4.
+    \]
+    Both have quadratic part $2x^2+2xy+\tfrac12y^2$, whose Hessian is $H$, and $y^4$ contributes zero Hessian at the origin. For $f_+$, the function is non-negative and zero only at $(0,0)$: a strict global minimum. For $f_-$, along $u_0$ with $(x,y)=t(1,-2)$, $f_-=-16t^4<0$ for $t\ne0$, while along the $x$-axis $f_-(t,0)=2t^2>0$: the origin is neither a minimum nor a maximum.
+    \item \emph{The condition number is not $4$.} It is $\lambda_{\max}/\lambda_{\min}$; here $\lambda_{\min}=0$, so $H$ is singular and the quadratic model is flat along $u_0$. One may say $\kappa=\infty$; the ratio of diagonal entries $4/1$ is basis-dependent and meaningless as $\kappa$.
+    \item \emph{The step $\eta=0.5$ is unstable.} The steep eigenvalue $5$ has factor $1-\eta\lambda_1=1-2.5=-1.5$, so the component along $(2,1)$ grows by $50\%$ per step. Stability requires $0<\eta<2/5=0.4$; a safe quadratic step is $\eta=0.2$ (steep factor $0$) or smaller.
+  \end{enumerate}
+  A correct diagnostic plan: (1) confirm $\nabla f(w^*)=0$; (2) use the full Hessian and all leading principal minors or the eigenvalues; (3) if an eigenvalue is at tolerance, inspect $f(w^*+tu_i)$ for both signs of small $t$; (4) choose $\eta<2/\lambda_{\max}$, verify that the loss decreases, and monitor gradient norm and loss.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Lesson 04 (eigenvalues, eigenvectors) and Lesson 19 (gradient descent) $\longrightarrow$ \textbf{Hessian and spectrum} $\longrightarrow$ sign test, convexity, Newton step and condition number $\longrightarrow$ Lessons 20, 22, 25 and 29 (optimisers, regularisation, training diagnostics, language-model training).
+
+\noindent\textbf{Lesson check.} $\operatorname{diag}(2,-2)$ has $\lambda_{\min}<0<\lambda_{\max}$; $\operatorname{diag}(2,0.5)$ has $\lambda_{\min}>0$ (the original \texttt{s21.py} check).
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item Explain Figure~\ref{fig:lesson21-concept} and state the eigenvalue test, including the degenerate case.
+  \item Derive the Taylor model, Rayleigh quotient and gradient-descent rate with assumptions.
+  \item Compute the worked example and verify it by trace, determinant and substitution.
+  \item Explain the Newton step, its failure modes and the condition-number iteration counts.
+  \item Diagnose the misconceptions and training curves; pass the original check plus a new instance.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

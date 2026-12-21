@@ -1,0 +1,132 @@
+% lesson-template-v2.tex -- skeleton for an expanded v2 lesson (target 8--12 pages)
+% Copy to lesson-NN-v2.tex, set \thelesson and \concept, then fill every section.
+% Every lesson must include at least three purposeful figures with insight captions:
+% one conceptual/diagrammatic, one procedure/flow, and one numerical/empirical figure.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{NN}
+
+\begin{document}
+
+\concept{NN}{Formal Concept Title}{A precise one-line subtitle}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons ...; one sentence naming each required idea.\\[0.35em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.12em]
+  \item State the central idea and when to apply it.
+  \item Derive the key formula from its defining objects and shapes.
+  \item Compute a complete numerical example, showing intermediate states.
+  \item Diagnose the standard mistakes and verify your answer independently.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+Open with a large, annotated conceptual figure that makes the main relationship visible before
+the formal definition. Explain what to notice in the figure; do not merely restate its caption.
+
+\begin{figure}[H]
+  \centering
+  % \includegraphics[width=0.92\linewidth]{figures/lessonNN-conceptual.pdf}
+  \fbox{\parbox[c][4.5cm][c]{0.85\linewidth}{\centering Conceptual figure placeholder}}
+  \caption{State the insight the reader should take from the visual contrast.}
+  \label{fig:lessonNN-concept}
+\end{figure}
+
+\section{Concept and derivation}
+
+Develop the definition, symbols, shapes and units. Derive the central formula step by step. Include
+the assumptions and the boundary of the claim. Do not replace the derivation with a formula table.
+
+\begin{keybox}
+\textbf{Key statement.} The one sentence that should be recalled without notes.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A complete problem with concrete numbers and an explicit question.
+
+\subsection*{Step 1: Identify the objects}
+Explain the state before computing. Use a diagram or table where it clarifies the transformation.
+
+\subsection*{Step 2: Carry out the computation}
+Show every intermediate value and explain why each operation is valid.
+
+\begin{figure}[H]
+  \centering
+  % \includegraphics[width=0.92\linewidth]{figures/lessonNN-procedure.pdf}
+  \fbox{\parbox[c][4.5cm][c]{0.85\linewidth}{\centering Procedure or worked-example figure placeholder}}
+  \caption{Explain how the arrows connect each intermediate state to the next.}
+  \label{fig:lessonNN-procedure}
+\end{figure}
+
+\subsection*{Step 3: Interpret and verify}
+State what the output means and perform an independent consistency check.
+
+\section{Second example and limiting case}
+
+Give a contrasting example, a limiting case, or a small simulation. State explicitly what changes
+and why. Include a numerical figure that compares the cases.
+
+\begin{figure}[H]
+  \centering
+  % \includegraphics[width=0.9\linewidth]{figures/lessonNN-numerical.pdf}
+  \fbox{\parbox[c][4.5cm][c]{0.85\linewidth}{\centering Numerical figure placeholder}}
+  \caption{Explain the quantitative pattern, variation, or extreme shown in the plot.}
+  \label{fig:lessonNN-numerical}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.25em]
+  \item \textbf{Mistake.} The likely wrong rule. \textbf{Why it seems plausible.} ...
+  \textbf{Correction and detection.} ...
+  \item Add at least three more distinct misconceptions with a check for each.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Conceptual recall question.}{easy}
+  \exercise{Numerical computation question.}{easy}
+  \exercise{Apply the rule to a changed setting.}{medium}
+  \exercise{Explain a failure or limiting case.}{medium}
+  \exercise{Derivation or transfer question.}{medium}
+  \exercise{Diagnose a supplied incorrect solution.}{hard}
+  \exercise{Design or open-ended application question.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.38em]
+  \item Full explanation, not only the final number. State the reason for each step.
+  \item Show the arithmetic and the check.
+  \item Show the changed computation and interpret the difference.
+  \item State the assumption that fails and the resulting symptom.
+  \item Derive the requested relation and identify the key cancellation.
+  \item Identify the first incorrect step, explain why it is wrong, and give the correction.
+  \item Present a defensible solution with assumptions, calculation and interpretation.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+Place the idea in the course: name the prerequisite ideas, the lesson that follows, and the model
+component where this idea is used.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.08em]
+  \item Explain the main figure and the key statement without notes.
+  \item Reproduce the derivation and state its assumptions.
+  \item Compute the worked example and perform the consistency check.
+  \item Recognise the common mistakes and repair them.
+  \item Pass the lesson check and solve a new numerical instance.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

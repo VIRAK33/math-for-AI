@@ -1,0 +1,380 @@
+% lesson-17-v2.tex -- expanded v2 lesson: Maximum Likelihood and Cross-Entropy
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{17}
+\emergencystretch=2em
+\setlength{\parskip}{0.33em}
+\linespread{1.20}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{3pt plus 1pt}
+\setlength{\belowdisplayshortskip}{4pt plus 1pt}
+
+\begin{document}
+
+\concept{17}{Maximum Likelihood and Cross-Entropy}{Deriving the training objective from likelihood}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 12--14 (probability mass functions, conditional probability, independence), Lessons 8--9 (logarithms, the chain rule, gradient descent), and Lesson 11 (softmax and its Jacobian).\\[0.25em]
+\textbf{Purpose.} To derive the standard classification objective from the probability model of a classifier, separating the assumptions (conditional independence and a likelihood), the algebra (logarithms, negation, averaging), and the consequences (the entropy floor, the KL penalty, the gradient $p-y$).\\[0.25em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.06em]
+  \item Distinguish likelihood from probability and state the independence assumption behind the product likelihood.
+  \item Derive product $\to$ log-likelihood $\to$ mean NLL $\to$ cross-entropy, with the justification, shape and units at every step.
+  \item Decompose cross-entropy into entropy plus KL divergence, state its floor, and derive $\partial L/\partial z=p-y$ for softmax and sigmoid outputs.
+  \item Compute the worked example ($\mathcal{L}=0.108$, $\ell=-2.2256$, $\bar L=0.7419$) with its gradients and an independent check.
+  \item Apply empirical-frequency and label-smoothing targets and diagnose five standard errors by explicit counter-calculation.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson17-conceptual.pdf}
+  \caption{Same model, two readings: fixed $\theta$ gives a probability distribution over outcomes (left); fixed data gives a likelihood ranking $\theta$, peaking at $\hat\theta=7/10$ with area $1/1320\ne1$ (right).}
+  \label{fig:lesson17-concept}
+\end{figure}
+
+The panels of Figure~\ref{fig:lesson17-concept} freeze different arguments. In (a) $\theta$ is fixed and the outcome varies: a probability mass function, non-negative and summing to one. In (b) the data are fixed (seven heads in ten tosses) and $\theta$ varies: $L(\theta)\propto\theta^7(1-\theta)^3$ ranks parameters and peaks at $\hat\theta=7/10$. Its area over $\theta$ is $1/1320$, not one, so it is not a distribution over parameters. Training sees only (b): data fixed, parameters to choose.
+
+\section{Concept and derivation}
+
+\subsection{Model, likelihood and probability}
+Fix an input $x$ and parameters $\theta$. A $K$-class classifier outputs logits $z(x;\theta)\in\mathbb{R}^K$ and probabilities $p_\theta(k\mid x)=\operatorname{softmax}(z)_k=e^{z_k}/\sum_je^{z_j}$ on the simplex $\Delta^{K-1}$. For a labelled example $(x_i,y_i)$ with one-hot $y_i$, $p_\theta(y_i\mid x_i)$ is the true-class component. For fixed $\theta$, $y\mapsto p_\theta(y\mid x)$ is a probability mass function over outcomes; for fixed data $D=((x_1,y_1),\dots,(x_n,y_n))$, $\theta\mapsto\mathcal{L}(\theta;D)=p_\theta(D)$ is the \emph{likelihood}, not normalised over $\theta$. A probability over $\theta$ needs a prior and Bayes' rule, $p(\theta\mid D)\propto p(\theta)\mathcal{L}(\theta;D)$ (Lesson 15).
+
+\subsection{Independence gives a product; logarithms give a sum}
+Assume the examples are conditionally independent given $\theta$ and identically distributed (i.i.d.); inputs are conditioned on, not modelled. Then
+\begin{equation}\label{eq:17-likelihood}
+  \mathcal{L}(\theta)=\prod_{i=1}^{n}p_\theta(y_i\mid x_i),
+  \qquad
+  \hat\theta_{\mathrm{MLE}}=\arg\max_{\theta}\mathcal{L}(\theta).
+\end{equation}
+Each factor lies in $[0,1]$, so $\mathcal{L}\in[0,1]$ for discrete labels; dependence (overlapping windows, duplicates, dependent tokens) breaks the product. The log-likelihood is
+\begin{equation}\label{eq:17-loglik}
+  \ell(\theta)=\ln\mathcal{L}(\theta)=\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i).
+\end{equation}
+Because $\ln$ is strictly increasing on $(0,\infty)$, $\ell$ and $\mathcal{L}$ share a maximiser. Logs also make each example additive and avoid underflow: $0.5^{2000}\approx10^{-602}$ vanishes in double precision, whereas $\sum_{i=1}^{2000}\ln0.5\approx-1386.3$ is finite. Since $p_\theta(y_i\mid x_i)\le1$, $\ell\le0$. Natural logarithms give \emph{nats}; base-two logs give \emph{bits}, with $1$ nat $=1/\ln2\approx1.4427$ bits. Changing base only rescales $\ell$ by a positive constant.
+
+\subsection{Negative log-likelihood and cross-entropy}
+Optimisers minimise, so average the negated log-likelihood:
+\begin{equation}\label{eq:17-ce}
+  \bar L(\theta)=-\frac{1}{n}\ell(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i)\ge0,
+  \qquad
+  H(q,p)=-\sum_{k=1}^{K}q_k\ln p_k.
+\end{equation}
+For one-hot $q=y$, only $k=y$ survives: $H(y,p)=-\ln p_y$, the label's NLL, so mean NLL is average per-example cross-entropy. For general $q$, $H(q,p)$ is the expected NLL under $q$ (soft-target cross-entropy), not the NLL of one observed label. In the binary case $q=(y,1-y)$, $p=(p,1-p)$, giving $\mathrm{BCE}(y,p)=-[y\ln p+(1-y)\ln(1-p)]$. Summing NLL gives the batch log-likelihood, averaging the loss per example; the minimiser is the same, but gradients differ by a factor of $n$ (Exercise~6).
+
+\subsection{Entropy, KL divergence and the floor}
+Let $H(q)=-\sum_kq_k\ln q_k$ and $\mathrm{KL}(q\Vert p)=\sum_kq_k\ln(q_k/p_k)$, with $0\ln0=0$ and $\mathrm{KL}=+\infty$ if $q_k>0=p_k$. Adding and subtracting $\sum_kq_k\ln q_k$ gives
+\begin{equation}\label{eq:17-floor}
+  H(q,p)=-\sum_kq_k\ln p_k=H(q)+\mathrm{KL}(q\Vert p)\ \ge\ H(q),
+\end{equation}
+with equality if and only if $p_k=q_k$ for every $q_k>0$. It follows from $\ln t\le t-1$: $-\mathrm{KL}(q\Vert p)=\sum_kq_k\ln(p_k/q_k)\le\sum_kq_k(p_k/q_k-1)=0$. Since $H(q)$ is fixed by the labels, minimising cross-entropy is exactly minimising $\mathrm{KL}(q\Vert p)$, the coding price of using $p$ when the truth is $q$ (Lesson 18). For a one-hot label $H(y)=0$, so $H(y,p)=-\ln p_y=\mathrm{KL}(y\Vert p)$: the whole loss is a divergence from a point mass at the true class. A soft target has $H(q)>0$, hence a positive floor.
+
+The bound is pointwise for a target $q$ and prediction $p$ at one input, or for a predictor that ignores inputs. With empirical frequencies $\hat q_k=n_k/n$, such a constant predictor has
+\begin{equation}\label{eq:17-empirical}
+  H(\hat q,p)=H(\hat q)+\mathrm{KL}(\hat q\Vert p)\ \ge\ H(\hat q),
+\end{equation}
+with equality at $p=\hat q$. A feature-aware classifier is not bounded by $H(\hat q)$: it can use $x$ to predict the class and average below the marginal entropy. Label smoothing differs because its target is fixed per example.
+
+\subsection{The gradient with respect to the logits}
+For one example let $L=-\sum_ky_k\ln p_k$, with target $y$ satisfying $\sum_ky_k=1$ (one-hot or soft) and $p=\operatorname{softmax}(z)$. The ingredients are $\partial L/\partial p_k=-y_k/p_k$ and the softmax Jacobian $\partial p_k/\partial z_j=p_k(\delta_{kj}-p_j)$ (Lesson 11). By the chain rule,
+\begin{align}
+  \frac{\partial L}{\partial z_j}
+  &=\sum_{k=1}^{K}\frac{\partial L}{\partial p_k}\frac{\partial p_k}{\partial z_j}
+  =-\sum_{k=1}^{K}\frac{y_k}{p_k}\,p_k(\delta_{kj}-p_j)\notag\\
+  &=-\sum_{k=1}^{K}y_k(\delta_{kj}-p_j)
+  =-y_j+p_j\sum_{k=1}^{K}y_k
+  =p_j-y_j. \label{eq:17-gradient}
+\end{align}
+The factor $p_k$ cancels and the normalising sum disappears: the logarithm and softmax are dual. For a mean loss over $n$ examples with logits $Z$, targets $Y$, and $P=\operatorname{softmax}(Z)$ row-wise in $\mathbb{R}^{n\times K}$,
+\begin{equation}\label{eq:17-batch-gradient}
+  \frac{\partial\bar L}{\partial z_{ij}}=\frac{1}{n}(p_{ij}-y_{ij}),
+  \qquad\text{equivalently}\qquad
+  \frac{\partial\bar L}{\partial Z}=\frac{1}{n}(P-Y).
+\end{equation}
+For a binary sigmoid output $p=\sigma(z)$, the binary cross-entropy equals $\operatorname{softplus}(z)-yz=\ln(1+e^z)-yz$, whose derivative is $\sigma(z)-y=p-y$.
+
+\textbf{What it says.} For one-hot targets $p_j-y_j\in[-1,1]$: true-class entry $\le0$, others $\ge0$, entries sum to zero. Confident mistakes do not vanish: $p_y=10^{-6}$ gives $\partial L/\partial z_y\approx-1$ and $L\approx13.8$ nats; only $p_y\to1$, where the loss is already small, sends the gradient to zero. Stable code uses log-sum-exp (Lesson 23); Table~\ref{tab:lesson17-shapes} collects shapes and units.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.235\linewidth}>{\raggedright\arraybackslash}p{0.205\linewidth}>{\raggedright\arraybackslash}p{0.175\linewidth}>{\raggedright\arraybackslash}p{0.245\linewidth}@{}}
+    \toprule
+    \textbf{Object} & \textbf{Shape} & \textbf{Units / range} & \textbf{Definition} \\
+    \midrule
+    One-example logits $z$, probabilities $p$ & $\mathbb{R}^{K}$, $\Delta^{K-1}$ & dimensionless, $\sum_kp_k=1$ & $p=\operatorname{softmax}(z)$ \\
+    Target $y$ or $q$ & $\Delta^{K-1}$ (one-hot or soft) & dimensionless, $\sum_ky_k=1$ & observed or smoothed label \\
+    Loss $L$ (per example), mean $\bar L$ & scalars $[0,\infty)$ & nats (bits if base 2) & $L=-\sum_ky_k\ln p_k$; $\bar L=\tfrac1n\sum_iL_i$ \\
+    Batch logits / probabilities $Z,P,Y$ & $\mathbb{R}^{n\times K}$ & dimensionless, rows sum to $1$ & $P=\operatorname{softmax}(Z)$ row-wise \\
+    Gradient $\partial\bar L/\partial Z$ & $\mathbb{R}^{n\times K}$ (same as $Z$) & nats per unit logit & $\tfrac1n(P-Y)$ \\
+    Likelihood / log-likelihood & scalars $[0,1]$ and $(-\infty,0]$ & dimensionless / nats & $\prod_ip_\theta(y_i\mid x_i)$ and its $\ln$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Shapes, units and definitions. The gradient has the same shape as the logits; averaging divides every entry by $n$.}
+  \label{tab:lesson17-shapes}
+\end{table}
+
+\begin{keybox}
+\textbf{Key statement.} For conditionally independent examples with one-hot labels and softmax outputs, minimising the mean cross-entropy
+\[
+\bar L(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i)
+\]
+is exactly maximising the likelihood $\prod_i p_\theta(y_i\mid x_i)$: $\ln$ is increasing and $-1/n$ is a positive rescaling. The loss equals data entropy plus a KL penalty, and its logit gradient is $p-y$.
+\end{keybox}
+
+
+
+\section{Worked example}
+
+\textbf{Problem.} A three-class classifier processes three conditionally independent examples. On examples $i=1,2,3$ it assigns the true class the probabilities $p_1=0.9$, $p_2=0.6$, $p_3=0.2$; all labels are one-hot. (a) Compute the likelihood, log-likelihood, each per-example NLL and the mean cross-entropy. (b) Compute the true-class gradient component for each example and for the batch mean. (c) Verify independently and interpret which example drives training.
+
+\subsection*{Step 1: Objects}
+Here $n=K=3$. With one-hot labels only the true-class probability enters: $H(y_i,p_i)=-\ln p_i$. Use \eqref{eq:17-likelihood}, \eqref{eq:17-loglik} and \eqref{eq:17-ce}.
+
+\subsection*{Step 2: Likelihood (multiply)}
+\[
+\mathcal{L}=p_1p_2p_3=0.9\times0.6\times0.2=0.54\times0.2=0.108.
+\]
+The running products $0.9$, $0.54$, $0.108$ show the compounding: this is the model's probability for the observed ordered labels under independence.
+
+\subsection*{Step 3: Log-likelihood (add)}
+\[
+\ln0.9=-0.1053605,\quad \ln0.6=-0.5108256,\quad \ln0.2=-1.6094379,
+\]
+\[
+\ell=\ln0.9+\ln0.6+\ln0.2=-0.1053605-0.5108256-1.6094379=-2.2256241\ \mathrm{nats}.
+\]
+
+\subsection*{Step 4: Loss (negate, average)}
+\[
+\bar L=-\frac{\ell}{3}=\frac{2.2256241}{3}=0.7418747\ \mathrm{nats\ per\ example}=1.0703\ \mathrm{bits}.
+\]
+Table~\ref{tab:lesson17-worked} lists every intermediate value and Figure~\ref{fig:lesson17-procedure} summarises the flow.
+
+\subsection*{Step 5: Gradient (differentiate)}
+By \eqref{eq:17-gradient}, the true-class component is $p_i-1$:
+\[
+\frac{\partial L_1}{\partial z_{1,y_1}}=-0.1000,\qquad
+\frac{\partial L_2}{\partial z_{2,y_2}}=-0.4000,\qquad
+\frac{\partial L_3}{\partial z_{3,y_3}}=-0.8000,
+\qquad\text{batch mean }-0.4333.
+\]
+The other class components are $p_{ij}\ge0$ and sum to $1-p_i$ ($0.1$, $0.4$, $0.8$), so every full gradient sums to zero; Figure~\ref{fig:lesson17-nll} plots these penalties and gradients.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Example / summary} & \textbf{$p_i$} & \textbf{$\prod_{j\le i}p_j$} & \textbf{$-\ln p_i$} & \textbf{$\sum_{j\le i}-\ln p_j$} & \textbf{$p_i-1$} \\
+    \midrule
+    1 & 0.9 & 0.9000 & 0.1053605 & 0.1053605 & $-0.1000$ \\
+    2 & 0.6 & 0.5400 & 0.5108256 & 0.6161861 & $-0.4000$ \\
+    3 & 0.2 & 0.1080 & 1.6094379 & 2.2256241 & $-0.8000$ \\
+    \midrule
+    \textbf{Total / mean} & --- & $\mathcal{L}=0.1080$ & $\bar L=0.7418747$ & $\ell=-2.2256241$ & $-0.4333$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Every intermediate state. Column three is the running likelihood, column five the running negative log-likelihood; the summary row divides totals by $3$ where appropriate.}
+  \label{tab:lesson17-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson17-procedure.pdf}
+  \caption{From three probabilities to one loss: product (independence), sum (log), mean NLL (negate and average), then gradient $p-y$. The third example contributes $1.6094/2.2256\approx72\%$ of the penalty.}
+  \label{fig:lesson17-procedure}
+\end{figure}
+
+\subsection*{Step 6: Verify and interpret}
+\textbf{Checks.} (i) $e^{-2.2256241}=0.108$ to six decimals, matching Step~2. (ii) $e^{-0.7418747}=0.4762203=(0.9\times0.6\times0.2)^{1/3}$, the identity $\bar L=-\ln(\mathcal{L}^{1/n})$. (iii) A uniform three-class predictor has likelihood $(1/3)^3\approx0.03704$ and mean NLL $\ln3=1.098612$ nats, so the model improves by $0.356738$ nats.
+
+\textbf{Interpretation.} The likelihood $0.108$ is a joint probability of the observed labels, not of the parameters. The third example contributes $1.6094379/2.2256241=72.3\%$ of the NLL and has true-class gradient $-0.8$, eight times the first's $-0.1$: under the mean loss it pulls hardest on its logit. The logarithm turned one bad factor into an additive penalty attributable to one example.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson17-nll-curves.pdf}
+  \caption{Coral points mark the worked example: $p=0.9,0.6,0.2$ give NLLs $0.1054,0.5108,1.6094$ and true-class gradients $-0.1,-0.4,-0.8$. Left: $-\ln p$ diverges as $p\to0$ (dashed: uniform $\ln3=1.099$). Right: the gradient $p-1$ tends to $-1$ for confident mistakes and to $0$ only for confident correct predictions.}
+  \label{fig:lesson17-nll}
+\end{figure}
+
+\section{Second example and limiting case}
+
+The worked example kept targets one-hot and varied predictions. We now vary the target and push the model and smoothing parameter to their limits.
+
+\subsection{Balanced labels: entropy plus KL divergence}
+\textbf{Problem.} On a balanced binary task the target is $q=(0.5,0.5)$ and a model outputs $p=(0.9,0.1)$ for every example. Decompose its cross-entropy and interpret each term.
+
+\textbf{Entropy.} $H(q)=-\tfrac12\ln\tfrac12-\tfrac12\ln\tfrac12=\ln2=0.693147$ nats ($1$ bit): the irreducible uncertainty of a fair coin, fixed by the labels.
+
+\textbf{Cross-entropy.} $H(q,p)=-\tfrac12\ln0.9-\tfrac12\ln0.1=0.0526803+1.1512925=1.2039728$ nats.
+
+\textbf{KL divergence.} $\mathrm{KL}(q\Vert p)=H(q,p)-H(q)=1.2039728-0.6931472=0.5108256$ nats. Directly, $\tfrac12\ln(0.5/0.9)+\tfrac12\ln(0.5/0.1)=-0.2938933+0.8047190=0.5108256=\ln(5/3)$.
+
+A calibrated $p=(0.5,0.5)$ attains the floor $0.693147$; $p=(0.9,0.1)$ pays $0.510826$ nats for excess mass on class~1. For $p=(0.99,0.01)$ the entropy is unchanged while KL rises to $1.614463$, giving $2.307610$ nats. In Figure~\ref{fig:lesson17-decomposition}(a) the steel entropy segment is identical in all three bars; only the coral KL segment responds to the model. Since $H(q)$ is constant in $\theta$, minimising cross-entropy minimises $\mathrm{KL}(q\Vert p)$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson17-decomposition.pdf}
+  \caption{Steel is $H(q)$, fixed by the labels; coral is $\mathrm{KL}(q\Vert p)$, which responds to the model. (a) Balanced labels: floor $\ln2=0.693$; $(0.9,0.1)$ and $(0.99,0.01)$ add $0.511$ and $1.614$. (b) Counts $(5,3,2)$: floor $1.030$; the empirical model attains it, uniform pays $0.069$, $(0.7,0.2,0.1)$ pays $0.092$.}
+  \label{fig:lesson17-decomposition}
+\end{figure}
+
+\subsection{Empirical frequencies and an independent check}
+For counts $n_1,\dots,n_K$ with $n=\sum_kn_k$ and $\hat q_k=n_k/n$, a constant predictor $p$ has
+\[
+\frac1n\sum_{i=1}^{n}(-\ln p_{y_i})=-\sum_{k=1}^{K}\hat q_k\ln p_k=H(\hat q)+\mathrm{KL}(\hat q\Vert p),
+\]
+minimised at $p=\hat q$ with value $H(\hat q)$. For counts $(5,3,2)$, $\hat q=(0.5,0.3,0.2)$ and
+\[
+H(\hat q)=-(0.5\ln0.5+0.3\ln0.3+0.2\ln0.2)=1.029653\ \mathrm{nats}.
+\]
+The uniform predictor scores $\ln3=1.098612$ nats, paying $0.068959$ above the floor; the skewed guess $(0.7,0.2,0.1)$ scores $1.121686$ nats (Figure~\ref{fig:lesson17-decomposition}(b)).
+
+Optimisation reaches the same point. For constant logits $z\in\mathbb{R}^3$, $p(z)=\operatorname{softmax}(z)$ and $\bar L(z)=-\sum_k\hat q_k\ln p_k(z)$, equation \eqref{eq:17-gradient} with soft target $\hat q$ gives $\partial\bar L/\partial z_j=p_j-\hat q_j$, zero exactly at $p=\hat q$. This is a global minimum since $\bar L=H(\hat q)+\mathrm{KL}(\hat q\Vert p)\ge H(\hat q)$ and softmax represents every positive distribution. As a check, $4000$ gradient steps from $z=0$ at rate $0.5$ drive $p$ to $(0.5,0.3,0.2)$ and the loss to $1.029653$ nats, agreeing with counting (Exercise~5). For a $65$-token vocabulary the uniform baseline is $\ln65=4.174387$ nats $=6.022368$ bits. A loss stuck at $4.17$ with uniform logits means no movement; since the one-hot gradient $u-y\ne0$, suspect a zero learning rate, a detached computation, or stale logits.
+
+\subsection{Label smoothing: a positive floor and a confidence cap}
+Label smoothing replaces the one-hot target by a soft target $q^{(\epsilon)}$ with mass below $1$ on the true class and positive mass elsewhere; the loss is still \eqref{eq:17-ce}, with logit gradient $p-q^{(\epsilon)}$. Two conventions are common:
+\[
+\text{inclusive:}\quad q^{(\epsilon)}_k=(1-\epsilon)y_k+\frac{\epsilon}{K};
+\qquad
+\text{exclusive:}\quad q^{(\epsilon)}_y=1-\epsilon,\ \ q^{(\epsilon)}_k=\frac{\epsilon}{K-1}\ (k\ne y).
+\]
+Both sum to one and give the one-hot target at $\epsilon=0$. The minimum is $H(q^{(\epsilon)})$, attained at $p=q^{(\epsilon)}$; for $K=10$, $\epsilon=0.1$:
+\[
+\begin{aligned}
+\text{inclusive:}\quad H(q^{(\epsilon)})&=-0.91\ln0.91-9(0.01\ln0.01)\\
+&=0.085823+0.414465=0.500288,\\
+\text{exclusive:}\quad H(q^{(\epsilon)})&=-0.90\ln0.90-9(0.0111\ldots\ln0.0111\ldots)\\
+&=0.094824+0.449981=0.544805
+\end{aligned}
+\]
+in nats. For $K=5$, $\epsilon=0.1$ the inclusive target $(0.92,0.02,0.02,0.02,0.02)$ gives
+\[
+\begin{aligned}
+H(q^{(\epsilon)})&=-0.92\ln0.92-4(0.02\ln0.02)\\
+&=0.076711+0.312962=0.389673\approx0.390\ \mathrm{nats},
+\end{aligned}
+\]
+whereas the exclusive target $(0.90,0.025,0.025,0.025,0.025)$ gives $0.094824+0.368888=0.463712$ nats. The $0.074$-nat gap is a convention effect, not a property of the data.
+
+At the optimum the model outputs $q^{(\epsilon)}$, so inclusive smoothing caps true-class confidence at $0.92$ for $K=5$ (or $0.91$ for $K=10$), with the remaining mass spread equally; exclusive caps it at $0.90$. Trying to be more confident raises the loss again (Figure~\ref{fig:lesson17-smoothing}(b)): for the symmetric $K=5$ model $p=(r,(1-r)/4,\dots,(1-r)/4)$ the smoothed loss is minimised at $r=0.92$ with value $0.390$, whereas the one-hot loss $-\ln r$ falls to zero at $r=1$. The raised floor is deliberate---it penalises large logits and acts as a regulariser---so $0.390$ is a correctly fitted smoothed model, not underfitting.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson17-smoothing.pdf}
+  \caption{Label smoothing raises the floor and caps confidence. (a) Minimum $H(q^{(\epsilon)})$ (inclusive) for $K=5,10,65$; at $\epsilon=0.1$, $K=5$ gives $0.390$ and $K=10$ gives $0.500$ nats. (b) $K=5$, $\epsilon=0.1$: the symmetric model $p=(r,(1-r)/4,\dots)$ is optimal at $r=0.92$ with loss $0.390$; one-hot reaches zero at $r=1$, while driving $r$ past $0.92$ raises the smoothed loss.}
+  \label{fig:lesson17-smoothing}
+\end{figure}
+
+\textbf{Limiting behaviour.} As $\epsilon\to0$, $q^{(\epsilon)}\to y$ and the floor returns to zero. As $\epsilon\to1$, the inclusive target tends to the uniform distribution and the floor to $\ln K$: smoothing then carries no class information. For a one-hot target, $p_y\to0$ gives $-\ln p_y\to\infty$ but true-class gradient $p_y-1\to-1$; $p_y\to1$ sends both loss and gradient to zero. Only the last limit is harmless; the first is why cross-entropy keeps learning from hard examples.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{The likelihood is the probability of the parameters.} \emph{Why tempting:} for fixed $\theta$, $\mathcal{L}$ is a probability (or density) of the data, and $p(D\mid\theta)$ reads backwards. \emph{Correction and detection:} for fixed data, $\mathcal{L}(\theta;D)$ is not normalised over $\theta$ (area $1/1320$ in Figure~\ref{fig:lesson17-concept}(b)), and a density can exceed $1$. Probability of $\theta$ needs a prior, $p(\theta\mid D)\propto p(\theta)\mathcal{L}(\theta;D)$. Ask which argument varies: $\theta$ varying without a prior means likelihood.
+
+  \item \textbf{Cross-entropy is $-\sum_k\ln p_k$.} \emph{Why tempting:} implementations sum logs and sometimes omit weights. \emph{Correction and detection:} $H(q,p)=-\sum_kq_k\ln p_k$ is target-weighted; one-hot keeps only $-\ln p_y$, general $q$ gives expected NLL under $q$. Summing zero-weight classes penalises absent classes and is not a likelihood. Substitute $y=(1,0,\dots,0)$: only one term survives.
+
+  \item \textbf{Marginal label entropy floors every classifier.} \emph{Why tempting:} $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$ for fixed $q$, and a constant predictor on 50/50 labels cannot beat $\ln2$. \emph{Correction and detection:} the bound is pointwise, or for a predictor ignoring inputs; a classifier using $x$ can average below $H(\hat q)$, and a perfect one on 50/50 data has loss $0$. Smoothing's floor is genuine because $q^{(\epsilon)}$ is fixed. Ask whether $p$ depends on $x$: floors are $0$ per one-hot example, $H(q)$ for a fixed soft target, and $H(\hat q)$ only for a marginal predictor.
+
+  \item \textbf{Softmax saturation zeroes the gradient for confident mistakes.} \emph{Why tempting:} softmax saturates and the sigmoid derivative $p(1-p)\to0$; squared error on probabilities suffers this. \emph{Correction and detection:} for cross-entropy the log cancels the softmax Jacobian: $\partial L/\partial z=p-y$. With $p_y=10^{-6}$, $\partial L/\partial z_y\approx-1$ while $L\approx13.8$ nats. Compute $p-y$ (entries sum to zero) and finite-difference; a vanishing gradient at $p_y\approx0$ indicates a mismatched loss or detached graph.
+
+  \item \textbf{Smoothing sets the true target to $1-\epsilon$ and still allows zero loss.} \emph{Why tempting:} descriptions quote only the true-class weight. \emph{Correction and detection:} inclusive gives $q_y=1-\epsilon+\epsilon/K=0.92$ ($K=5$, $\epsilon=0.1$) and $0.02$ elsewhere; exclusive gives $q_y=0.90$ and $0.025$ elsewhere. Both sum to one; neither allows a one-hot optimum; the floor is $H(q)=0.390$ or $0.464$. Sum target entries and compare any reported loss with $H(q)$; below it signals error or leakage.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For three conditionally independent examples a model assigns the true classes probabilities $(0.5,0.5,0.5)$. Compute likelihood, log-likelihood and mean NLL; repeat for $(0.99,0.99,0.99)$. Compare and state what changes for each true-class logit gradient.}{easy}
+
+  \exercise{A binary sigmoid model outputs $p=0.8$ for an example with $y=1$, and $p=0.3$ for an independent example with $y=0$. Compute each BCE, the mean loss and each logit gradient. Which example contributes more to the mean gradient, and by what factor? Verify one loss via softplus.}{easy}
+
+  \exercise{Using $\mathrm{CE}=H+\mathrm{KL}$, and independently Lagrange multipliers, show $H(q,p)=-\sum_kq_k\ln p_k$ on $p_k>0$, $\sum_kp_k=1$, is uniquely minimised at $p=q$ (all $q_k>0$), with value $H(q)$; check it is a minimum.}{medium}
+
+  \exercise{For $K=5$, $\epsilon=0.1$: (a) inclusive $q_k=(1-\epsilon)y_k+\epsilon/K$; give the target and optimal loss. (b) exclusive $q_y=1-\epsilon$, $q_k=\epsilon/(K-1)$ for $k\ne y$; repeat. (c) Why is neither optimum zero, and what maximum true-class probability does each target permit?}{medium}
+
+  \exercise{Counts $(5,3,2)$ in a three-class problem. (a) Compute $\hat q$, $H(\hat q)$ and the uniform predictor's mean cross-entropy; verify $H(\hat q,p)=H(\hat q)+\mathrm{KL}(\hat q\Vert p)$. (b) Show descent on constant logits with loss $-\sum_k\hat q_k\ln\operatorname{softmax}(z)_k$ has stationary point $\operatorname{softmax}(z)=\hat q$, and give the loss there. (c) Give the uniform $65$-class baseline in nats and bits; what would a curve stuck there suggest?}{medium}
+
+  \exercise{A batch of $B=32$ examples has losses $\ell_i$ and gradients $g_i$. (a) The summed loss $\sum_i\ell_i$ is trained by SGD at rate $\eta_{\mathrm{sum}}=10^{-3}$; derive the mean-loss rate $\eta_{\mathrm{mean}}$ giving the same step. (b) From a mean-loss rate $0.01$, what summed rate matches? (c) For $g_i$ with mean $\mu$ and covariance $\Sigma_g$, compare bias and covariance of summed and averaged gradients, and explain batch-size scaling for each convention.}{hard}
+
+  \exercise{Diagnose: for three classes, $z=(\ln8,0,0)$, $p=(0.8,0.1,0.1)$, $y=(1,0,0)$. (i) A student computes $\mathrm{CE}=-(\ln0.8+\ln0.1+\ln0.1)=4.828$. (ii) Claims softmax saturation makes $\partial L/\partial z=0$ for confident mistakes. For $K=10$, $\epsilon=0.1$: (iii) uses target $(0.9,0.01,\ldots,0.01)$ and expects zero loss; (iv) says maximising likelihood means making every $p_k$ large. (a) Identify the first error in each, correct it, and give the correct values. (b) Give a four-point numerical diagnostic for general logits and a one-hot label.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.20em]
+  \item \textbf{Two batches of three.} For $(0.5,0.5,0.5)$: $\mathcal{L}=0.125$; $\ell=3\ln0.5=-2.0794415$ nats; mean NLL $=\ln2=0.6931472$ nats ($1$ bit); each true-class gradient is $0.5-1=-0.5$. For $(0.99,0.99,0.99)$: $\mathcal{L}=0.970299$; $\ell=3\ln0.99=-0.0301510$ nats; mean NLL $=0.0100503$ nats (about $0.0145$ bits); each gradient is $-0.01$. The second likelihood is $7.7624$ times larger, its mean penalty about $69.0$ times smaller and each gradient $50$ times smaller: confident correct predictions teach little, the gradient scaling as $1-p_i$. Raw products need the $n$-th root (mean NLL) to compare across batch sizes.
+
+  \item \textbf{Binary cross-entropy and gradients.} For $y=1$, $p=0.8$: $\mathrm{BCE}_1=-\ln0.8=0.2231436$ nats and $\partial\ell_1/\partial z_1=0.8-1=-0.2$. For $y=0$, $p=0.3$: $\mathrm{BCE}_2=-\ln0.7=0.3566749$ nats and $\partial\ell_2/\partial z_2=0.3-0=+0.3$. Mean loss $=(0.2231436+0.3566749)/2=0.2899092$ nats; the mean-gradient components are $(-0.1,+0.15)$. Example~2 contributes more, by a factor $0.3/0.2=1.5$. Softplus: $z_1=\ln(0.8/0.2)=\ln4=1.386294$ and $\ln(1+e^{z_1})-z_1=\ln5-\ln4=\ln1.25=0.2231436$; $z_2=\ln(0.3/0.7)=-0.847298$ and $\ln(1+e^{z_2})=\ln(10/7)=0.3566749$. The positive gradient on example~2 lowers $z_2$ and hence $p$ towards $0$; the negative gradient on example~1 raises $z_1$.
+
+  \item \textbf{Minimum cross-entropy.} By \eqref{eq:17-floor}, $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$, with equality if and only if $p=q$; positivity of every $q_k$ makes the minimiser unique. Independently, minimise $f(p)=-\sum_kq_k\ln p_k$ subject to $\sum_kp_k=1$, $p_k>0$. Stationarity of $\Lambda=-\sum_kq_k\ln p_k+\lambda(\sum_kp_k-1)$ gives $-q_k/p_k+\lambda=0$, so $p_k=q_k/\lambda$; summing gives $\lambda=1$ and $p=q$, with $f=H(q)$. The Hessian at $p=q$ is diagonal with entries $q_k/p_k^2=1/q_k>0$, hence positive definite on $\sum_kv_k=0$; by convexity of $-\ln$ this is the global minimum. A boundary point with $p_k=0<q_k$ gives $+\infty$.
+
+  \item \textbf{Label smoothing, $K=5$, $\epsilon=0.1$.} (a) Inclusive: true class $1-\epsilon+\epsilon/K=0.9+0.02=0.92$, each other class $0.02$; target $(0.92,0.02,0.02,0.02,0.02)$, sum $1$. Minimum $H(q)=-(0.92\ln0.92+4\times0.02\ln0.02)=0.076711+0.312962=0.389673$ nats at $p=q$; maximum true-class probability $0.92$. (b) Exclusive: true class $0.90$, each other class $0.1/4=0.025$; target $(0.90,0.025,0.025,0.025,0.025)$, sum $1$. Minimum $H(q)=-(0.90\ln0.90+4\times0.025\ln0.025)=0.094824+0.368888=0.463712$ nats; maximum $0.90$. (c) All target entries are positive, so $H(q)>0$ and \eqref{eq:17-floor} forbids a loss below $H(q)$. Zero loss would need $p$ one-hot on the true class, giving infinite $-\ln p_k$ against the other classes' positive target mass. Inclusive smoothing subtracts only $\epsilon/K$ from the true class and caps confidence at $1-\epsilon+\epsilon/K$; exclusive subtracts the full $\epsilon$ and spreads it over $K-1$ classes. The floors differ by $0.074039$ nats on identical data: convention, not model quality.
+
+  \item \textbf{Empirical frequencies and the baseline.} (a) $\hat q=(0.5,0.3,0.2)$ and $H(\hat q)=-(0.5\ln0.5+0.3\ln0.3+0.2\ln0.2)=0.3465736+0.3611918+0.3218876=1.0296530$ nats. Uniform $p$: $H(\hat q,p)=-\sum_k\hat q_k\ln(1/3)=\ln3=1.0986123$ nats. Directly $\mathrm{KL}(\hat q\Vert p)=\sum_k\hat q_k\ln(3\hat q_k)=0.5\ln1.5+0.3\ln0.9+0.2\ln0.6=0.2027326-0.0316085-0.1021651=0.0689593$ nats, and $1.0296530+0.0689593=1.0986123$. (b) With $p_j(z)=\operatorname{softmax}(z)_j$, \eqref{eq:17-gradient} with soft target $\hat q$ gives $\partial\bar L/\partial z_j=p_j(z)-\hat q_j$, zero exactly when $p(z)=\hat q$. Such logits exist: $z=(\ln0.5,\ln0.3,\ln0.2)$ up to a common shift. There $\bar L=H(\hat q)=1.0296530$ nats, the global minimum by \eqref{eq:17-empirical}. Descent from $z=0$ at rate $0.5$ for $4000$ steps gives $p\approx(0.5,0.3,0.2)$ and $\bar L=1.0296530$ nats, agreeing with counting; the final logits $(0.4757,-0.0351,-0.4406)$ differ from $(\ln0.5,\ln0.3,\ln0.2)$ by the shift $1.1688$, which softmax ignores. (c) For uniform $65$-way $p$, $H(q,p)=-\sum_kq_k\ln(1/65)=\ln65=4.174387$ nats $=4.174387/\ln2=6.022368$ bits. A loss stuck at $4.17$ with uniform logits means no movement; the one-hot gradient $u-y\ne0$, so check the learning rate, a detached gradient or stale logits rather than calling it convergence.
+
+  \item \textbf{Summed versus averaged loss.} (a) Let $G_{\mathrm{sum}}=\sum_{i=1}^{B}g_i$ and $G_{\mathrm{mean}}=G_{\mathrm{sum}}/B$. A summed-loss step gives $\Delta\theta=-\eta_{\mathrm{sum}}G_{\mathrm{sum}}$; an averaged-loss step gives $\Delta\theta=-\eta_{\mathrm{mean}}G_{\mathrm{sum}}/B$. Equality for all gradients requires $\eta_{\mathrm{mean}}=B\eta_{\mathrm{sum}}$. With $B=32$, $\eta_{\mathrm{sum}}=10^{-3}$ gives $\eta_{\mathrm{mean}}=0.032$. (b) $\eta_{\mathrm{sum}}=\eta_{\mathrm{mean}}/B=0.01/32=3.125\times10^{-4}$. (c) If the $g_i$ are independent with mean $\mu$ and covariance $\Sigma_g$, then $\mathbb{E}[G_{\mathrm{sum}}]=B\mu$, $\mathrm{Cov}(G_{\mathrm{sum}})=B\Sigma_g$, while $\mathbb{E}[G_{\mathrm{mean}}]=\mu$, $\mathrm{Cov}(G_{\mathrm{mean}})=\Sigma_g/B$. The averaged gradient is unbiased with standard deviation falling as $1/\sqrt B$; the summed gradient has $B$ times the mean and $\sqrt B$ times the standard deviation. To keep the step fixed with the summed loss, divide the rate by $B$ relative to the mean-loss rate. With the mean loss, linear scaling multiplies the rate by $B/B_0$ as the batch grows from $B_0$ to $B$ (with warm-up); with the summed loss the matching rate stays $\eta_{\mathrm{mean},0}/B_0$. With all $g_i$ of norm $0.5$ in one direction, mean-loss rate $0.01$ gives a step of $0.005$; $\|G_{\mathrm{sum}}\|=16$ makes summed-loss rate $0.01$ give $0.16$, and $3.125\times10^{-4}$ restores $0.005$. Plain SGD is assumed.
+
+  \item \textbf{Diagnosis and a four-point diagnostic.} (i) First error: including zero-weight classes. One-hot $\mathrm{CE}=-\sum_ky_k\ln p_k=-\ln p_1=-\ln0.8=0.223144$ nats, not $4.828314$; indeed $e^z=(8,1,1)$, so $p=(0.8,0.1,0.1)$. (ii) First error: assuming saturation nullifies the gradient. Here $\partial L/\partial z=p-y=(-0.2,0.1,0.1)\ne0$ (sum zero, norm $\sqrt{0.06}\approx0.245$). For a confident mistake $p_y=10^{-6}$ with the rest split equally, $L=-\ln10^{-6}=13.8155$ nats and $\partial L/\partial z=(-0.999999,0.4999995,0.4999995)$: the true-class component tends to $-1$, because the log cancels softmax's Jacobian. (iii) First error: $(0.9,0.01,\dots,0.01)$ sums to $0.99$, not $1$; inclusive smoothing needs $0.91$ with $0.01$ on the nine others, exclusive $0.90$ with $0.1/9=0.0111\ldots$ on each. Second error: expecting zero loss; all target entries are positive, so the minimum is $H(q^{(\epsilon)})$: $0.085823+0.414465=0.500288$ nats inclusive, $0.094824+0.449981=0.544805$ nats exclusive. (iv) First error: treating a one-hot likelihood as involving every class probability; the factor is the single component $p_\theta(y\mid x)=p_{\theta,y}(x)$, and for a dataset $\prod_ip_{\theta,y_i}(x_i)$. Since $\sum_kp_k=1$, raising an unobserved $p_k$ lowers the true-class probability and likelihood. Maximise $p_{\theta,y}(x)$; the gradient $p-y$ raises the true logit relative to the others.
+
+  \emph{Four-point diagnostic.} (1) \emph{Normalisation:} compute stable $p=\operatorname{softmax}(z)$, verify $p_k>0$ and $\sum_kp_k=1$. (2) \emph{Loss:} mask zero-weight classes, evaluate $L=-\sum_ky_k\ln p_k$ ($-\ln p_y$ for one-hot), check $L\ge0$ and $e^{-L}=p_y$. (3) \emph{Gradient:} $g=p-y$; check $\sum_jg_j=0$ and $|g_j|\le1$ for one-hot; compare with the central difference $[L(z+he_j)-L(z-he_j)]/(2h)$ at $h=10^{-5}$ (for soft target $q$, use $g=p-q$). (4) \emph{Floor:} compute $H(q)$ for the target used---$0$ one-hot, $H(q^{(\epsilon)})$ smoothing, $H(\hat q)$ only for a constant marginal predictor---and flag any loss below it or any target with negative entries or sum other than one. For $K=10$, $\epsilon=0.1$ inclusive the floor is $0.500288$ nats, so a zero claim fails (4).
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+The map places the lesson between prerequisites and later ideas. To derive a loss for a new output, ask: output space, matching distribution, per-example likelihood, independence, and whether the negative-log gradient simplifies.
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.82cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.82cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (prob) at (1.9,1.12)  {Probability \& independence\\Lessons 12--14};
+  \node[pre]  (log)  at (5.55,1.12) {Logarithms \& derivatives\\Lessons 8--9};
+  \node[pre]  (soft) at (13.25,1.12){Softmax \& Jacobian\\Lesson 11};
+
+  \node[core] (lik)  at (1.9,0)   {\textbf{Likelihood}\\$\prod_i p_\theta(y_i\mid x_i)$};
+  \node[core] (ell)  at (5.55,0)  {\textbf{Log-likelihood}\\$\sum_i\ln p_\theta(y_i\mid x_i)$};
+  \node[core] (ce)   at (9.35,0)  {\textbf{Mean NLL $=$ CE}\\$-\ell/n$};
+  \node[core] (cons) at (13.25,0) {\textbf{Consequences}\\$H(q,p)=H(q)+\mathrm{KL}(q\Vert p)$\\$\partial L/\partial z=p-y$};
+
+  \draw[ar] (lik) -- (ell);
+  \draw[ar] (ell) -- (ce);
+  \draw[ar] (ce) -- (cons);
+  \draw[ar] (prob.south) -- (lik.north);
+  \draw[ar] (log.south) -- (ell.north);
+  \draw[ar] (soft.south) -- (cons.north);
+
+  \node[future, text width=15.0cm] (later) at (7.75,-1.38)
+    {\textbf{Later connections:} entropy, KL \& perplexity (Lesson 18) $\cdot$ gradient descent \& batch scaling (Lesson 19; Exercise 6) $\cdot$ stable log-softmax \& log-sum-exp (Lesson 23) $\cdot$ transformer training and held-out NLL evaluation (Lessons 28--31)};
+  \foreach \n in {lik,ell,ce,cons}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:\\
+$\square$~\textbf{1.} Explain Figure~\ref{fig:lesson17-concept} and distinguish likelihood from probability.\quad
+$\square$~\textbf{2.} Reproduce product $\to$ log-likelihood $\to$ mean NLL $\to$ cross-entropy, with units.\quad
+$\square$~\textbf{3.} Derive $\partial L/\partial z=p-y$ and repeat the worked example with its check.\quad
+$\square$~\textbf{4.} Recognise and repair the five misconceptions.\quad
+$\square$~\textbf{5.} Pass the Lesson 17 check and solve Exercise~7 on new logits.
+\end{keybox}
+
+\end{document}

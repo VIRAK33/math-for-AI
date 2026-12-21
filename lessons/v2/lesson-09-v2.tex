@@ -1,0 +1,645 @@
+% lesson-09-v2.tex -- Math for AI v2 pilot
+% Lesson 09: Backpropagation with a Single Parameter -- A complete gradient
+% computation by hand.  Figures 1--2 are TikZ; Figures 3--4 are generated
+% by figures/make_lesson09.py.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{09}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\concept{09}{Backpropagation with a Single Parameter}{A complete gradient computation by hand}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 07 (the chain rule as a product of local derivatives) and Lesson 08
+(the power and sum rules, and the derivative of a quadratic). You should also be able to evaluate
+and plot a one-variable function and read a slope from its graph.\\[0.3em]
+\textbf{Purpose.} Backpropagation is the chain rule executed in reverse over a computation graph.
+With one parameter, every forward value, local derivative and backward message can be computed by
+hand; that base case is the model for every larger backward pass and the reference for checking a
+library's gradient.\\[0.3em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.1em]
+  \item Draw the graph for $L=\tfrac12(wx-y)^2$ and label its forward values and backward sensitivities.
+  \item Derive $\partial L/\partial w=x(wx-y)$ by the chain rule and by expanding the quadratic, stating the assumptions.
+  \item Complete a forward, backward and update sweep for $x=2$, $w=3$, $y=7$, $\eta=0.1$, checking that $0.5\to0.18$.
+  \item Verify a hand gradient independently and diagnose sign, factor and step-size errors.
+  \item Predict contraction or explosion from the dimensionless step size $s=\eta x^2$.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+Consider the simplest trainable model: a scalar input $x$, a weight $w$, the linear prediction
+$z=wx$, and the squared loss $L=\tfrac12(z-y)^2$ against a target $y$. Training needs the single
+number $\partial L/\partial w$; we compute it as a framework does, by recording a graph of
+elementary operations and walking it backwards. Figure~\ref{fig:lesson09-graph} shows the graph at
+$x=2$, $w=3$, $y=7$, with forward values in navy and backward sensitivities in red.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  leaf/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum width=21mm,
+    minimum height=12mm, align=center, inner sep=3pt},
+  op/.style={draw=navy, rounded corners=3pt, fill=white, line width=0.8pt,
+    minimum width=26mm, minimum height=14mm, align=center, inner sep=3pt},
+  edge/.style={->, draw=steel, line width=0.85pt},
+  lab/.style={font=\footnotesize, text=notegray}
+]
+  \node[leaf] (x) at (0,2.50)  {\textcolor{navy}{$x=2$}\\[1pt] \textcolor{misred}{$\bar x=-3$}};
+  \node[leaf] (w) at (0,0.40)  {\textcolor{navy}{$w=3$}\\[1pt] \textcolor{misred}{$\bar w=-2$}};
+  \node[leaf] (y) at (8.10,3.70) {\textcolor{navy}{$y=7$}\\[1pt] \textcolor{misred}{$\bar y=+1$}};
+  \node[op] (z) at (4.05,1.45) {\textcolor{navy}{$z=wx$}\\[1pt] \textcolor{navy}{$z=6$}\\[1pt] \textcolor{misred}{$\bar z=-1$}};
+  \node[op] (r) at (8.10,1.45) {\textcolor{navy}{$r=z-y$}\\[1pt] \textcolor{navy}{$r=-1$}\\[1pt] \textcolor{misred}{$\bar r=-1$}};
+  \node[op] (L) at (12.15,1.45) {\textcolor{navy}{$L=\tfrac12 r^2$}\\[1pt] \textcolor{navy}{$L=0.5$}\\[1pt] \textcolor{misred}{$\bar L=1$}};
+
+  \draw[edge] (x) -- (z);
+  \draw[edge] (w) -- (z);
+  \node[lab, above=1pt] at (z.north) {$\partial z/\partial x=w=3$};
+  \node[lab, below=1pt] at (z.south) {$\partial z/\partial w=x=2$};
+  \draw[edge] (z) -- (r) node[lab, above=0.85cm] {$\partial r/\partial z=1$};
+  \draw[edge] (y) -- (r) node[lab, right] {$\partial r/\partial y=-1$};
+  \draw[edge] (r) -- (L) node[lab, above=0.85cm] {$\partial L/\partial r=r=-1$};
+
+  \draw[->, dashed, draw=misred, line width=1pt]
+    (13.45,-0.85) -- (-1.30,-0.85)
+    node[midway, below=1pt, font=\footnotesize, text=misred]
+    {backward sweep: visit children before parents and multiply by the local derivative};
+\end{tikzpicture}
+\caption{Forward values (navy) and backward sensitivities $\bar v=\partial L/\partial v$ (red) on the
+graph for $L=\tfrac12(wx-y)^2$ at $x=2$, $w=3$, $y=7$. The forward pass runs left to right and stores
+values; the backward pass runs right to left, seeding $\bar L=1$ and multiplying each red number by
+the grey local derivative beside each edge. Only the parameter $w$ is updated.}
+\label{fig:lesson09-graph}
+\end{figure}
+
+Read the graph left to right first. The leaves $x=2$, $w=3$ and $y=7$ are constants here. The
+multiplication node forms $z=wx=6$; the subtraction node forms the residual $r=z-y=-1$; the loss
+node squares and halves to give $L=0.5$. Each operator is elementary, so its derivative with
+respect to each input is known: these grey numbers are the local derivatives.
+
+Now read right to left. Write $\bar v:=\partial L/\partial v$ and seed $\bar L=1$. At the loss node
+$\bar r=\bar L\,r=-1$: a unit rise in the residual lowers the loss by one unit, since the loss is
+flat only at $r=0$. At the subtraction node $\bar z=\bar r\cdot1=-1$ and
+$\bar y=\bar r\cdot(-1)=+1$. At the multiplication node $\bar w=\bar z\,x=(-1)\cdot2=-2$. Every red
+number is the red number of its child multiplied by the grey number beside that edge.
+
+Two features carry the lesson. First, $\bar w=-2$ is negative, so a small increase in $w$ lowers
+$L$; descent therefore \emph{increases} $w$, by subtracting $\eta\bar w$. Second, every local
+derivative is evaluated at the stored forward value (the loss slope uses $r=-1$, the multiplication
+slope $x=2$): that is why the forward pass comes first. A larger network adds nodes and branches,
+but the rule is unchanged: combine upstream sensitivities with local derivatives.
+
+\section{Concept and derivation}
+
+\subsection{Setting, notation and assumptions}
+
+Let $x\in\mathbb{R}$ be a fixed input, $y\in\mathbb{R}$ a fixed target and $w\in\mathbb{R}$ the
+single trainable parameter. Define the prediction, residual and loss by
+\begin{equation}
+z=wx,\qquad r=z-y,\qquad L=\tfrac12 r^2.
+\label{eq:model}
+\end{equation}
+At a chosen weight $w_0$ the forward pass evaluates $z_0$, $r_0$ and $L_0$. The backward pass
+assigns every node $v\in\{L,r,z,w,x,y\}$ the scalar $\bar v:=\partial L/\partial v$, evaluated at
+the same point: if $v$ is perturbed by $\delta v$ with all other nodes fixed, then $L$ changes by
+$\bar v\,\delta v+o(\delta v)$.
+
+Four assumptions frame the derivation. (A1)~$x$ and $y$ are fixed data, independent of $w$.
+(A2)~All quantities are real scalars and the operations are differentiable near the point (true
+for a polynomial; false for a ReLU at zero). (A3)~$x\ne0$ whenever a unique minimiser is
+mentioned. (A4)~$\eta>0$ is a chosen step size, not part of $L$; a derivative is local, and its
+finite-step consequences are analysed in Section~2.5.
+
+\subsection{The node rule: the chain rule along a graph}
+
+Suppose a node $v$ feeds children $u_1,\dots,u_k$. A perturbation $\delta v$ changes each child by
+$(\partial u_j/\partial v)\,\delta v$ to first order, and these changes add in $L$ because
+differentiation is linear. Hence
+\begin{equation}
+\bar v=\sum_{j=1}^{k}\bar u_j\,\frac{\partial u_j}{\partial v},
+\qquad\text{with the seed}\qquad \bar L=1.
+\label{eq:noderule}
+\end{equation}
+This is the multivariable chain rule read along a graph. It is evaluated after every child $u_j$
+has acquired its own bar, that is, in \emph{reverse topological order}: outputs before inputs. The
+seed $\bar L=1$ starts the recursion because $\partial L/\partial L=1$. For a chain every sum has
+one term, so \eqref{eq:noderule} is a product of local derivatives; a node feeding several
+children collects all its routes.
+
+\emph{Terminology.} Backpropagation is reverse-mode differentiation of a scalar loss on a
+computation graph: one forward pass stores values, one backward pass applies \eqref{eq:noderule}
+and reuses each message. Lesson~10 replaces scalars by matrices; here no matrix is needed.
+
+\subsection{Local derivatives and the chain product}
+
+The three nodes of \eqref{eq:model} have the following local derivatives:
+\[
+z=wx:\quad \frac{\partial z}{\partial w}=x,\quad \frac{\partial z}{\partial x}=w;
+\qquad
+r=z-y:\quad \frac{\partial r}{\partial z}=1,\quad \frac{\partial r}{\partial y}=-1;
+\qquad
+L=\tfrac12r^2:\quad \frac{dL}{dr}=r.
+\]
+Multiplying along the single path from $L$ back to $w$ gives
+\begin{equation}
+\frac{\partial L}{\partial w}
+=\frac{\partial L}{\partial r}\,\frac{\partial r}{\partial z}\,\frac{\partial z}{\partial w}
+=r\cdot 1\cdot x
+=x(wx-y).
+\label{eq:chain}
+\end{equation}
+Every factor is evaluated at the forward point $(w_0,x,y)$. The same rule gives
+$\bar x=rw=w(wx-y)$ and $\bar y=-r=y-wx$; these become useful when $x$ comes from an earlier layer
+or $y$ from another model, and neither is updated here. In the running example $r_0=-1$ and
+$x=2$, so the chain product is $1\cdot(-1)\cdot1\cdot2=-2$, agreeing with
+Figure~\ref{fig:lesson09-graph}.
+
+\subsection{Two algebraic cross-checks}
+
+The graph derivation can be checked without a graph. Expanding the square gives
+\begin{equation}
+L(w)=\tfrac12(wx-y)^2=\tfrac12x^2w^2-xyw+\tfrac12y^2,
+\qquad
+\frac{dL}{dw}=x^2w-xy=x(wx-y).
+\label{eq:poly}
+\end{equation}
+This route uses only the power and sum rules, so it cannot copy a sign or factor mistake from the
+chain product. Completing the square for $x\ne0$ gives an even more informative form:
+\begin{equation}
+L(w)=\tfrac12x^2\,(w-w^\star)^2,\qquad w^\star=\frac{y}{x},\qquad L''(w)=x^2>0.
+\label{eq:square}
+\end{equation}
+Thus $L$ is a parabola with unique minimum $w^\star=y/x$ and curvature $x^2$; the gradient is
+$x^2(w-w^\star)=x(wx-y)$. In the running example $w^\star=7/2=3.5$ and $L(w)=2(w-3.5)^2$.
+
+\subsection{What one step promises, and what it does not}
+
+For a finite change $\Delta w$, the definition of $L$ gives the exact identity
+\begin{equation}
+L(w+\Delta w)-L(w)=r\,x\,\Delta w+\tfrac12x^2(\Delta w)^2
+=\bar w\,\Delta w+\tfrac12x^2(\Delta w)^2,
+\label{eq:step}
+\end{equation}
+because $L$ is quadratic. The first term is the tangent prediction based on the gradient; the
+second is the curvature correction. Taking the gradient-descent step $\Delta w=-\eta\bar w$ gives
+\begin{equation}
+\Delta L=-\eta\bar w^2+\tfrac12\eta^2x^2\bar w^2
+=-\eta\bar w^2\Bigl(1-\tfrac12\eta x^2\Bigr).
+\label{eq:decrease}
+\end{equation}
+Thus, if $\bar w\ne0$, the loss decreases exactly when $0<\eta x^2<2$ and increases when
+$\eta x^2>2$, where the curvature term outweighs the linear one although the gradient is correct;
+$\bar w=0$ is stationary. The dimensionless number $s:=\eta x^2$ measures step size relative to
+curvature, with stability boundary $s=2$.
+
+\begin{keybox}
+\textbf{Key statement.} For $L=\tfrac12(wx-y)^2$, seed $\bar L=1$ and multiply local derivatives
+along the graph: $\bar w=x(wx-y)$. The gradient is the local slope of $L$ in $w$ and points uphill;
+the update $w\leftarrow w-\eta\bar w$ moves downhill. One descent step lowers $L$ only when
+$0<\eta x^2<2$, and reaches $w^\star=y/x$ exactly when $\eta x^2=1$.
+\end{keybox}
+
+\subsection{Related nodes: bias, batch mean and a squashing nonlinearity}
+
+The node rule is general; three extensions used later follow.
+
+\textbf{Bias.} For $z=wx+b$ the node has three inputs, so $\bar w=x\bar z$, $\bar b=\bar z$ and
+$\bar x=w\bar z$: a bias receives the upstream gradient unchanged because $\partial z/\partial b=1$.
+
+\textbf{Batch mean.} For $L=\frac1m\sum_iL_i$, $\partial L/\partial L_i=1/m$: each example's
+backward pass starts with $\bar L_i=1/m$ and the batch gradient is the mean of the per-example
+gradients. Mean reduction divides by $m$; sum reduction does not.
+
+\textbf{Sigmoid.} Inserting $a=\sigma(z)$ multiplies the message by $\sigma'(z)=a(1-a)$
+(Lesson~08). With $L=\tfrac12(a-y)^2$, $\bar a=a-y$, $\bar z=(a-y)a(1-a)$ and
+$\bar w=(a-y)a(1-a)x$. Since $a(1-a)\le\tfrac14$ tends to zero as $a\to0$ or $1$, the gradient can
+vanish even when the prediction is wrong: saturation by a local derivative.
+
+\section{Worked example}
+
+\textbf{Problem.} A single weight computes $z=wx$. Given $x=2$, $w_0=3$ and target $y=7$ with
+$L=\tfrac12(z-y)^2$: (i)~carry out the forward pass and every local derivative; (ii)~compute
+$\bar w_0=\partial L/\partial w$ at $w_0$ by the backward pass; (iii)~take one gradient-descent step
+with $\eta=0.1$; (iv)~verify the gradient and the update independently, including the new loss.
+The graph is Figure~\ref{fig:lesson09-graph}; $w_0=3$ is the only parameter, $x=2$ and $y=7$ are
+fixed data, and $\bar x_0,\bar y_0$ are carried as diagnostics.
+
+\subsection*{Step 1: Forward pass}
+
+Substitute the numbers and work outwards from the leaves:
+\[
+z_0=w_0x=3\cdot2=6,\qquad
+r_0=z_0-y=6-7=-1,\qquad
+L_0=\tfrac12r_0^2=\tfrac12(-1)^2=0.5.
+\]
+The prediction $6$ falls one unit short of the target $7$; the residual is negative, and the loss
+is half its square.
+
+\subsection*{Step 2: Backward pass}
+
+Start at the loss with $\bar L_0=1$ and apply \eqref{eq:noderule} once per node, moving right to
+left:
+\[
+\bar r_0=\bar L_0\,r_0=1\cdot(-1)=-1,\quad
+\bar z_0=\bar r_0\cdot1=-1,\quad
+\bar w_0=\bar z_0\,x=(-1)\cdot2=-2,
+\]
+with diagnostics $\bar x_0=\bar z_0\,w_0=-3$ and $\bar y_0=-\bar r_0=+1$. Equivalently, the chain
+product is $1\cdot(-1)\cdot1\cdot2=-2$. Table~1 records the complete ledger, with both forward
+values and backward messages and the arithmetic exposed; Figure~\ref{fig:lesson09-procedure}
+arranges the same computation as a procedure.
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+\textbf{Node $v$} & \textbf{Definition} & \textbf{Forward value} & \textbf{Backward rule} & $\bar v=\partial L/\partial v$\\
+\midrule
+$L$ & $\tfrac12r^2$ & $\tfrac12(-1)^2=0.5$ & seed & $1$\\
+$r$ & $z-y$ & $6-7=-1$ & $\bar L\,r$ & $1\cdot(-1)=-1$\\
+$z$ & $wx$ & $3\cdot2=6$ & $\bar r\cdot1$ & $(-1)\cdot1=-1$\\
+$w$ & parameter & $3$ & $\bar z\,x$ & $(-1)\cdot2=-2$\\
+$x$ & input & $2$ & $\bar z\,w$ & $(-1)\cdot3=-3$\\
+$y$ & target & $7$ & $-\bar r$ & $+1$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{1}{The complete forward and backward ledger for $x=2$, $w_0=3$, $y=7$. Rows are in reverse
+topological order for the backward column: loss seed, then $r$, $z$, and the three leaves. Only the
+fourth row, $\bar w_0=-2$, drives the update.}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  val/.style={draw=steel!70, rounded corners=3pt, fill=white, minimum height=9mm, inner sep=4pt, align=center},
+  arr/.style={->, draw=steel, line width=0.9pt},
+  hdr/.style={anchor=west, font=\small\bfseries, inner sep=2pt}
+]
+  % Row 1: forward
+  \node[hdr, text=steel] (h1) at (-7.70,2.92) {1\quad Forward pass: evaluate and store};
+  \node[val] (f1) at (-4.55,2.20) {$z=w x=3\cdot2=6$};
+  \node[val, right=6mm of f1] (f2) {$r=z-y=6-7=-1$};
+  \node[val, right=6mm of f2] (f3) {$L=\tfrac12 r^2=\tfrac12(-1)^2=0.5$};
+  \draw[arr] (f1) -- (f2);
+  \draw[arr] (f2) -- (f3);
+  \begin{scope}[on background layer]
+    \node[fill=softblue, rounded corners=5pt, inner sep=6pt, fit=(h1)(f1)(f2)(f3)] {};
+  \end{scope}
+
+  % Row 2: backward (right to left)
+  \node[hdr, text=misred] (h2) at (-7.70,0.82) {2\quad Backward pass: one local slope per arrow};
+  \node[val, draw=misred!55] (b1) at (5.40,0.08) {$\bar L=1$ (seed)};
+  \node[val, draw=misred!55, left=6mm of b1] (b2) {$\bar r=1\cdot(-1)=-1$};
+  \node[val, draw=misred!55, left=6mm of b2] (b3) {$\bar z=(-1)\cdot1=-1$};
+  \node[val, draw=misred!55, left=6mm of b3] (b4) {$\bar w=(-1)\cdot2=-2$};
+  \draw[arr, draw=misred] (b1) -- (b2);
+  \draw[arr, draw=misred] (b2) -- (b3);
+  \draw[arr, draw=misred] (b3) -- (b4);
+  \begin{scope}[on background layer]
+    \node[fill=misfill, rounded corners=5pt, inner sep=6pt, fit=(h2)(b1)(b2)(b3)(b4)] {};
+  \end{scope}
+
+  % Row 3: update and re-evaluate
+  \node[hdr, text=notegray] (h3) at (-7.70,-1.28) {3\quad Update, then re-run the forward pass};
+  \node[val, draw=amberrule!70] (u1) at (-3.40,-2.00) {$w_1=3-0.1\cdot(-2)=3.2$};
+  \node[val, draw=amberrule!70, right=8mm of u1] (u2) {$z_1=6.4,\quad r_1=-0.6,\quad L_1=0.18<0.5$ \ \checkmark};
+  \draw[arr, draw=amberrule] (u1) -- (u2);
+  \begin{scope}[on background layer]
+    \node[fill=amberfill, rounded corners=5pt, inner sep=6pt, fit=(h3)(u1)(u2)] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{The complete sweep as a procedure. (1)~Evaluate and store the forward values. (2)~Seed
+$\bar L=1$ and walk right to left, multiplying by one local slope per arrow. (3)~Apply the update,
+then re-run the forward pass: the loss falls from $0.5$ to $0.18$, so this is a descent step.}
+\label{fig:lesson09-procedure}
+\end{figure}
+
+\subsection*{Step 3: Update and re-evaluate}
+
+Apply the gradient-descent rule, subtracting $\eta\bar w_0$:
+\[
+w_1=w_0-\eta\bar w_0=3-0.1\cdot(-2)=3.2.
+\]
+Then run the forward pass again at the new weight:
+\[
+z_1=w_1x=3.2\cdot2=6.4,\qquad
+r_1=z_1-y=6.4-7=-0.6,\qquad
+L_1=\tfrac12r_1^2=\tfrac12(0.36)=0.18.
+\]
+The loss has fallen from $0.5$ to $0.18$, a decrease of $0.32$ or $64\%$. Equation~\eqref{eq:step}
+explains the size: with $\Delta w=+0.2$, the linear term is
+$\bar w_0\Delta w=(-2)(0.2)=-0.4$ and the curvature term is
+$\tfrac12x^2(\Delta w)^2=\tfrac12\cdot4\cdot0.04=+0.08$, so the exact change is
+$-0.4+0.08=-0.32$. The tangent predicted a drop of $0.4$; the parabola delivered $0.32$.
+
+\subsection*{Step 4: Independent checks}
+
+\textbf{(a) Polynomial check.} From \eqref{eq:poly}, $L(w)=2w^2-14w+24.5$ and $L'(w)=4w-14$, so
+$L(3)=18-42+24.5=0.5$, $L'(3)=12-14=-2$ and $L(3.2)=20.48-44.8+24.5=0.18$: graph value and update
+confirmed without the chain rule.
+
+\textbf{(b) Central finite difference.} With $h=10^{-3}$,
+\[
+\frac{L(3+h)-L(3-h)}{2h}
+=\frac{0.498002-0.502002}{0.002}=-2.000.
+\]
+For this quadratic the central difference is exact at every $h$ (the $h^2$ terms cancel); the
+forward difference $(L(3.001)-L(3))/0.001=-1.998$ differs from $-2$ by
+$hx^2=0.002=\tfrac12hL''$, the expected one-sided truncation error. As the finite-difference route
+knows nothing about the graph, agreement is a genuine check.
+
+\textbf{(c) Secant across the step.} The average slope over the actual update is
+$(L(3.2)-L(3))/0.2=(0.18-0.5)/0.2=-1.6$, equal to the gradient at the midpoint $w=3.1$, namely
+$4(3.1)-14=-1.6$. A gradient is a slope \emph{at a point}, not an average slope; here
+$(-1.6)(0.2)=-0.32$ is the actual change.
+
+\textbf{(d) Contraction check.} From \eqref{eq:square}, $w^\star=3.5$ and $L(w)=2(w-3.5)^2$. The
+error $e_0=-0.5$ becomes $e_1=3.2-3.5=-0.3=(1-\eta x^2)e_0=0.6e_0$, so the loss scales by
+$0.6^2=0.36$: $0.5\cdot0.36=0.18$. All four checks agree.
+
+\section{Second example and limiting case}
+
+\subsection{A second worked case with a fractional weight}
+
+\textbf{Problem.} Repeat the procedure for $x=4$, $w_0=0.5$, $y=3$ and $\eta=0.05$.
+
+\textbf{Forward.} $z_0=0.5\cdot4=2$, $r_0=2-3=-1$, $L_0=\tfrac12(-1)^2=0.5$.
+
+\textbf{Backward.} $\bar L_0=1$, $\bar r_0=r_0=-1$, $\bar z_0=-1$, and
+\[
+\bar w_0=\bar z_0\,x=(-1)\cdot4=-4,\qquad \bar x_0=\bar z_0\,w_0=(-1)(0.5)=-0.5.
+\]
+The residual matches the core example, but $x$ is twice as large, so the gradient is twice as
+steep: $-4$ rather than $-2$.
+
+\textbf{Update.} $w_1=0.5-0.05(-4)=0.7$; then $z_1=0.7\cdot4=2.8$, $r_1=2.8-3=-0.2$ and
+$L_1=\tfrac12(0.2)^2=0.02$, a fall of $96\%$. Here $s=\eta x^2=0.05\cdot16=0.8$, so the error
+multiplier is $1-s=0.2$; the minimiser is $w^\star=y/x=0.75$, and
+$w_1-w^\star=-0.05=0.2\,(0.5-0.75)$. The loss multiplier is $0.2^2=0.04$, and $0.5\cdot0.04=0.02$.
+
+\subsection{The one-step map and its limiting cases}
+
+For $x\ne0$, write $w^\star=y/x$ and $e_t=w_t-w^\star$. Substituting $\Delta w=-\eta\bar w$ into
+\eqref{eq:square} gives the exact linear recursion
+\begin{equation}
+e_{t+1}=(1-\eta x^2)\,e_t=(1-s)\,e_t,\qquad
+L_t=\tfrac12x^2e_t^2,\qquad
+L_{t+1}=(1-s)^2L_t.
+\label{eq:onestep}
+\end{equation}
+The single number $s=\eta x^2$ therefore determines repeated steps: $0<s<1$ gives monotone
+convergence, $s=1$ lands on $w^\star$ in one step, $1<s<2$ gives oscillatory convergence, $s=2$ a
+period-two oscillation with unchanged loss, and $s>2$ divergence.
+
+\textbf{A perfect fit ($r=0$) and a zero input ($x=0$).} In the first case $w=w^\star=y/x$ gives
+$z=y$, $r=0$, $L=0$ and $\bar w=0$: the gradient vanishes because the residual does, and this is
+the only stationary point when $x\ne0$. In the second, $z=0$ for every $w$, $L=\tfrac12y^2$ is
+constant and $\bar w=0$: the parameter is unidentifiable, and the zero gradient comes from the
+local derivative $\partial z/\partial w=x$, not from a small weight.
+
+\textbf{A zero weight is not special.} For $x=2$, $y=7$, $w=0$: $z=0$, $r=-7$, $L=24.5$ and
+$\bar w=-14\ne0$; one step with $\eta=0.1$ gives $w_1=1.4$ and $L_1=8.82$. In deep networks the
+obstruction at zero weights is symmetry between units, not a zero derivative.
+
+\textbf{A large input: the same $\eta$ diverges.} Change only the input to $x=10$, keeping
+$w_0=3$, $y=7$ and $\eta=0.1$. Then $z_0=30$, $r_0=23$, $L_0=\tfrac12(23)^2=264.5$,
+\[
+\bar w_0=r_0x=23\cdot10=230,\qquad w_1=3-0.1\cdot230=-20.
+\]
+At the new weight $z_1=-200$, $r_1=-207$ and $L_1=\tfrac12(207)^2=21\,424.5=81\cdot264.5$. Here
+$s=10>2$, so the error multiplier is $1-s=-9$ and the loss multiplier is $81$. Convergence needs
+$\eta<2/100=0.02$; the one-step choice $\eta=0.01$ sends $w_0=3$ directly to $w^\star=0.7$. This
+scalar example shows why input normalisation matters: a step size tuned for $|x|\approx1$ explodes
+for $|x|\approx10$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/lesson09-loss-bowl.pdf}
+\caption{The geometry of one step at $x=2$, $y=7$. (a)~The loss is the parabola
+$L(w)=2(w-3.5)^2$; the coral dashed tangent at $w_0=3$ has slope $\bar w_0=-2$. The descent step
+moves $0.2$ along the weight axis and drops the loss from $0.5$ to $0.18$; the tangent cannot
+follow the curve, which is the curvature term of \eqref{eq:step}. (b)~Repeated steps from $w_0=3$
+for four learning rates. The error multiplier $1-\eta x^2$ is $0.6$ for $\eta=0.10$ (monotone
+approach), $0$ for $\eta=0.25$ (one-step landing), $-0.2$ for $\eta=0.30$ (oscillatory approach)
+and $-1$ for $\eta=0.50$ (period two, no progress).}
+\label{fig:lesson09-loss-bowl}
+\end{figure}
+
+Figure~\ref{fig:lesson09-loss-bowl}(a) shows what ``the gradient is the slope of the loss'' means:
+the tangent at $w_0=3$ has slope $-2$, and the step moves right because the slope is negative.
+Panel~(b) shows how the sign and magnitude of $1-s$ give monotone approach ($\eta=0.10$), a one-step
+landing ($0.25$), oscillatory approach ($0.30$) and period-two stagnation ($0.50$).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/lesson09-step-size.pdf}
+\caption{Step size is meaningful only relative to curvature. (a)~The same $\eta=0.1$ contracts the
+loss by $0.36$ per step when $x=2$ and multiplies it by $81$ per step when $x=10$; the logarithmic
+axis shows both trajectories. (b)~The error multiplier $|1-s|$ with $s=\eta x^2$. The loss falls on
+every step exactly in the green band $0<s<2$, with $s=1$ giving a one-step landing at $w^\star$
+and $s=2$ the neutral boundary. For $x=10$ at $\eta=0.1$, $s=10$ and the multiplier is $9$, far off
+the right of the chart.}
+\label{fig:lesson09-step-size}
+\end{figure}
+
+Figure~\ref{fig:lesson09-step-size} isolates the input scale: with $\eta$ fixed, the loss
+multiplier turns from $0.36$ at $x=2$ to $81$ at $x=10$ (panel a), while panel~(b) shows that
+every parabola shares the single curve $|1-s|$. Changing $x$ only moves a fixed $\eta$ along that
+curve; for $x=10$ and $\eta=0.1$, $s=10$ and $|1-s|=9$. A learning rate must be matched to the
+scale of the inputs.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.28em]
+  \item \textbf{Mistake: ``the gradient is just the residual, $\partial L/\partial w=z-y$.''}
+  \emph{Why tempting:} the loss node gives $\bar r=r$, and the two expressions agree when $x=1$.
+  \emph{Correction and detection:} the multiplication node contributes its local slope,
+  $\bar w=x(z-y)$; in the core example the residual is $-1$ but the gradient is $-2$. Test at
+  $|x|\ne1$: if the gradient does not scale with $x$, the factor is missing.
+  \item \textbf{Mistake: ``a negative gradient means the weight should decrease.''}
+  \emph{Why tempting:} the update carries a minus sign, so ``negative'' and ``minus'' are
+  conflated. \emph{Correction and detection:} $w\leftarrow w-\eta\bar w$; when $\bar w<0$ the
+  weight \emph{increases}. A gradient points uphill and descent moves against it: $\bar w=-2$ gives
+  $w_1=3.2$. Compare $L(w-\eta\bar w)$ with $L(w+\eta\bar w)$; only the former falls.
+  \item \textbf{Mistake: ``if the loss increases after a step, the gradient must be wrong.''}
+  \emph{Why tempting:} the worked example verifies descent, and sign errors are common.
+  \emph{Correction and detection:} \eqref{eq:decrease} shows the loss falls iff $0<\eta x^2<2$
+  and rises when $\eta x^2>2$. On the core problem $\eta=1$ gives $w_1=5$ and $L_1=4.5>0.5$; for
+  $x=10$, $\eta=0.1$ gives $L_1=21\,424.5$. Compute $s=\eta x^2$ and reduce $\eta$ if $s>2$;
+  check the gradient itself by finite difference.
+  \item \textbf{Mistake: ``at $w=0$ the gradient is zero, so a zero-initialised weight cannot
+  move.''} \emph{Why tempting:} $z=wx=0$ at $w=0$, and ``vanishing gradients at zero
+  initialisation'' is a familiar phrase. \emph{Correction and detection:} with $x=2$, $y=7$ and
+  $w=0$, $r=-7$ and $\bar w=-14$. The gradient vanishes only when $x=0$ or $r=0$; at $w=0$ it
+  equals $-xy$.
+  \item \textbf{Mistake: ``the derivative $-2$ is how much the loss falls when $w$ rises by one.''}
+  \emph{Why tempting:} a derivative is a limit of $\Delta L/\Delta w$, read as ``loss change per
+  unit weight''. \emph{Correction and detection:} it is a local rate. For finite $\Delta w$,
+  $\Delta L=\bar w\Delta w+\tfrac12x^2(\Delta w)^2$; with $\Delta w=0.2$ the linear prediction is
+  $-0.4$ but the true change is $-0.32$ (new loss $0.18$, not $0.1$). Always evaluate
+  $L(w+\Delta w)$.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A one-weight model has $x=2$ and $y=7$. Explain, without computing the full backward
+  pass, why $\partial L/\partial w=0$ when $x=0$ for every $w$, yet $\partial L/\partial w\ne0$ at
+  $w=0$. What does each statement imply about training?}{easy}
+  \exercise{With $x=2$, $w=1$, $y=7$ and $L=\tfrac12(wx-y)^2$, compute $z$, $r$, $L$, the gradient,
+  and the weight and loss after one step with $\eta=0.1$. Check the loss ratio against the
+  contraction factor.}{easy}
+  \exercise{With $x=-2$, $w=3$, $y=7$ and $\eta=0.1$, compute the forward pass,
+  $\partial L/\partial w$ and one step. Explain why the gradient has the opposite sign to the
+  residual, and state the weight towards which the iteration moves.}{medium}
+  \exercise{For $z=wx+b$ with $x=2$, $w=1$, $b=3$, $y=9$ and $\eta=0.1$, compute $z$, $r$, $L$, the
+  gradients $\partial L/\partial w$ and $\partial L/\partial b$, and one simultaneous step of both
+  parameters. Verify the new loss.}{medium}
+  \exercise{Let $z=wx$, $a=\sigma(z)$ and $L=\tfrac12(a-y)^2$. Derive $\partial L/\partial w$ in
+  terms of $a$, $y$ and $x$. Evaluate it at $x=0.5$, $w=0$, $y=1$. Explain why a very large $|z|$
+  can make the gradient small even when the prediction is wrong.}{medium}
+  \exercise{A student's solution for $x=2$, $w=3$, $y=7$ and $\eta=0.1$ reads:
+  \begin{align*}
+  z&=6, \quad r=6-7=-1, \quad L=0.5;\\
+  \frac{\partial L}{\partial w}&=r=-1, \quad
+  w\leftarrow w+\eta\frac{\partial L}{\partial w}=3+0.1(-1)=2.9.
+  \end{align*}
+  ``Then $L(2.9)=0.72>0.5$, so the gradient formula must be wrong.'' Identify the first incorrect
+  step, correct the whole computation, and assess the student's conclusion.}{hard}
+  \exercise{A dataset has examples $(x_1,y_1)=(1,3)$ and $(x_2,y_2)=(4,10)$, one weight, and
+  batch loss $L(w)=\frac{1}{2m}\sum_{i=1}^{m}(wx_i-y_i)^2$ with $m=2$. (a)~Derive $L'(w)$ and show
+  it is the mean of the per-example gradients. (b)~At $w=1$, compute both predictions, residuals,
+  per-example losses and gradients; take one step with $\eta=0.05$ and compute the batch loss
+  before and after. (c)~Find the minimiser $w^\star$ and the range of $\eta$ for which the
+  iteration converges. (d)~Give a learning rate that reaches $w^\star$ in one step and verify
+  it.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.36em]
+  \item Since $z=wx$ and $L=\tfrac12(z-y)^2$, the chain rule gives
+  $\partial L/\partial w=(z-y)x=x(wx-y)$. If $x=0$ then $z=0$ for every $w$, so $L=\tfrac12y^2$ is
+  constant and $\partial z/\partial w=x=0$ kills the message: $\bar w=0$ and the parameter is
+  unidentifiable. At $w=0$ with $x=2$ and $y=7$, instead, $z=0$, $r=-7$ and
+  $\bar w=(-7)\cdot2=-14\ne0$: zero weight is not stationary. The loss there is $24.5$ against a
+  minimum of $0$ at $w^\star=3.5$, so training moves the weight (one step with $\eta=0.1$ gives
+  $w_1=1.4$ and $L_1=8.82$). A zero input means no information; a zero weight is merely a
+  starting point.
+
+  \item Forward: $z=1\cdot2=2$, $r=2-7=-5$, $L=\tfrac12(-5)^2=12.5$. Backward: seed $\bar L=1$,
+  then $\bar r=\bar L\,r=-5$, $\bar z=\bar r\cdot1=-5$, $\bar w=\bar z\,x=(-5)\cdot2=-10$ (also
+  $\bar x=\bar z\,w=-5$). Update: $w_1=1-0.1(-10)=2$. Re-evaluate: $z_1=4$, $r_1=4-7=-3$,
+  $L_1=\tfrac12(-3)^2=4.5$. The ratio is $4.5/12.5=0.36$. Here $s=\eta x^2=0.4$, so the error
+  multiplier is $1-s=0.6$ and the loss multiplier $0.6^2=0.36$; with $w^\star=3.5$,
+  $e_0=1-3.5=-2.5$ and $e_1=2-3.5=-1.5=0.6e_0$. Check: $L(w)=2w^2-14w+24.5$ gives $L(1)=12.5$
+  and $L'(1)=4-14=-10$.
+
+  \item Forward: $z=3(-2)=-6$, $r=-6-7=-13$, $L=\tfrac12(-13)^2=84.5$. Backward: $\bar r=-13$,
+  $\bar z=-13$, and $\bar w=\bar z\,x=(-13)(-2)=26$ (also $\bar x=\bar z\,w=-39$). Update:
+  $w_1=3-0.1\cdot26=0.4$; then $z_1=0.4(-2)=-0.8$, $r_1=-0.8-7=-7.8$ and
+  $L_1=\tfrac12(7.8)^2=30.42=0.36\cdot84.5$. The gradient is positive although $r<0$ because
+  $\bar w=xr$ and $x=-2$: to raise $z=wx$ when $x<0$, $w$ must decrease. The minimiser is
+  $w^\star=y/x=-3.5$; the error $e_0=3+3.5=6.5$ becomes $e_1=0.4+3.5=3.9=0.6e_0$, moving towards
+  $-3.5$.
+
+  \item Forward: $z=1\cdot2+3=5$, $r=5-9=-4$, $L=\tfrac12(16)=8$. Backward: seed $\bar L=1$,
+  $\bar r=-4$; the bias node multiplies its upstream message by each local slope, so
+  $\bar w=\bar z\,x=(-4)\cdot2=-8$ and $\bar b=\bar z\cdot1=-4$ (also $\bar x=\bar z\,w=-4$).
+  Update: $w_1=1-0.1(-8)=1.8$, $b_1=3-0.1(-4)=3.4$. Re-evaluate:
+  $z_1=1.8\cdot2+3.4=7.0$, $r_1=7-9=-2$, $L_1=\tfrac12(2)^2=2<8$, so the loss has fallen by $75\%$.
+
+  \item With $a=\sigma(z)$, $z=wx$ and $L=\tfrac12(a-y)^2$: $\bar a=a-y$, then
+  $\bar z=\bar a\,\sigma'(z)=(a-y)a(1-a)$, and
+  $\partial L/\partial w=\bar z\,x=(a-y)a(1-a)x$. At $x=0.5$, $w=0$, $y=1$: $z=0$,
+  $a=\sigma(0)=0.5$, $L=\tfrac12(0.5-1)^2=0.125$ and
+  $\partial L/\partial w=(-0.5)(0.5)(0.5)(0.5)=-0.0625=-\tfrac1{16}$. For large $|z|$ the sigmoid
+  saturates: $a(1-a)\to0$ roughly like $e^{-|z|}$ and multiplies the whole message. For instance
+  $y=0$, $z=10$ gives $a(1-a)\approx4.5\times10^{-5}$ and, at $x=0.5$, a gradient of only about
+  $2.3\times10^{-5}$ despite a residual near $1$. This is saturation, not a zero residual.
+
+  \item The first incorrect step is the derivative: $\partial L/\partial w=r$ omits the local
+  slope $\partial z/\partial w=x=2$. Correctly, $\bar r=-1$, $\bar z=\bar r\cdot1=-1$ and
+  $\bar w=\bar z\,x=(-1)\cdot2=-2$. The next error is the update sign: descent is
+  $w\leftarrow w-\eta\bar w$, not $w+\eta\bar w$. Hence
+  $w_1=3-0.1(-2)=3.2$, $z_1=6.4$, $r_1=-0.6$ and $L_1=0.18<0.5$. The student's arithmetic for
+  $w=2.9$ is right: $z=5.8$, $r=-1.2$, $L=0.72$. But that increase is exactly what the correct
+  gradient predicts, since $\bar w=-2$ says that decreasing $w$ moves uphill ($w^\star=3.5$); the
+  conclusion that the gradient formula is wrong is unjustified. Fixing only the sign gives
+  $w=3.1$ and $L=0.32<0.5$ even with the missing factor, so a falling loss does not certify the
+  gradient value; compare with $(L(3.001)-L(2.999))/0.002=-2$.
+
+  \item (a) Differentiate term by term:
+  \[
+  L'(w)=\frac1m\sum_{i=1}^{m}(wx_i-y_i)\,x_i
+  =\frac1m\sum_{i=1}^{m}g_i,
+  \qquad g_i:=x_i(wx_i-y_i).
+  \]
+  In the graph each example has $\bar L_i=1/m$, so its backward message is $g_i/m$ and the
+  messages add at the shared parameter. (b)~At $w=1$: example~1 has $z_1=1$, $r_1=1-3=-2$,
+  $L_1=\tfrac12(4)=2$, $g_1=r_1x_1=-2$; example~2 has $z_2=4$, $r_2=4-10=-6$,
+  $L_2=\tfrac12(36)=18$, $g_2=r_2x_2=-6\cdot4=-24$. Hence $L=(2+18)/2=10$ and
+  $g=(-2-24)/2=-13$. Equivalently $L(w)=\tfrac14(17w^2-86w+109)$, whose derivative is
+  $\tfrac12(17w-43)$. Update: $w_1=1-0.05(-13)=1.65$. Per example: $z_1=1.65$,
+  $r_1=-1.35$, $L_1=\tfrac12(1.35)^2=0.91125$; $z_2=6.6$, $r_2=-3.4$,
+  $L_2=\tfrac12(3.4)^2=5.78$. The batch loss after the step is
+  $(0.91125+5.78)/2=3.345625<10$. (c)~Completing the square gives
+  $L(w)=\tfrac{17}{4}(w-\tfrac{43}{17})^2+\tfrac1{17}$, so $w^\star=43/17\approx2.5294$ and
+  $L''=17/2=8.5$. Then $e_{t+1}=(1-8.5\eta)e_t$, so the iteration converges iff
+  $|1-8.5\eta|<1$, that is $0<\eta<4/17\approx0.2353$; the same range gives a loss decrease at
+  every step. With $\eta=0.05$, $s=0.425$ and $e_1=0.575e_0$: $e_0=1-43/17=-26/17$ and $w_1=1.65$
+  give $e_1=-0.8794$. (d)~Take $\eta=1/8.5=2/17$: then
+  $w_1=1-(2/17)(-13)=1+26/17=43/17=w^\star$, and the batch loss is $1/17\approx0.0588$, the
+  minimum. The step is exact because the error multiplier $1-s$ is zero at $s=1$.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+The prerequisite lessons supply the differentiation rules; this lesson supplies the graph
+bookkeeping that turns them into a backward pass. Lesson~10 replaces scalars by matrices and
+vectors, Lesson~11 applies the same pattern to standard layers, and Lesson~19 returns to step
+size. In practice, \eqref{eq:noderule} is the algorithm implemented by automatic-differentiation
+libraries, and this scalar example is the first test case to write when a gradient looks wrong.
+
+\begin{center}
+{\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}L{0.28\linewidth}L{0.34\linewidth}L{0.30\linewidth}@{}}
+\toprule
+\textbf{Prerequisites} & \textbf{This lesson (09)} & \textbf{Next and uses}\\
+\midrule
+Lesson 07: chain rule\newline
+Lesson 08: elementary derivative rules &
+Graph $\to$ local slopes $\to$ backward bars $\to$ update; curvature $x^2$; step scale $s=\eta x^2$ &
+Lesson 10: two-layer backpropagation\newline
+Lesson 11: layer gradients\newline
+Lesson 19: gradient descent and stability; training loops and gradient checks\\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.05em]
+  \item Explain Figure~\ref{fig:lesson09-graph} and the key statement without notes.
+  \item Derive $\bar w=x(wx-y)$ by both routes and state the assumptions.
+  \item Reproduce the worked example and its finite-difference and polynomial checks.
+  \item Recognise and repair the common misconceptions.
+  \item Pass the lesson check and predict a changed $x$ or $\eta$ from $s=\eta x^2$.
+\end{enumerate}
+\end{keybox}
+
+\emph{Reproducibility note.} Figures~\ref{fig:lesson09-loss-bowl} and
+\ref{fig:lesson09-step-size} come from \texttt{make\_lesson09.py}, which asserts the numerical ledger.
+
+\end{document}

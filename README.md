@@ -280,3 +280,18 @@ Third-party material is not covered by that license. In particular, `mml-book.pd
 reference copy of *Mathematics for Machine Learning* by Deisenroth, Faisal, and Ong; it is excluded
 by `.gitignore` and should not be redistributed without permission. Confirm the provenance and
 redistribution rights of slide-deck images and any other external assets before publishing them.
+
+---
+
+## 10. Expanded v2 Pilot
+
+The redesign pilot lives in [`lessons/v2/`](lessons/v2/README.md). It expands five representative
+lessons (01, 09, 17, 21, and 28) to **12 pages each**, with prerequisites and learning objectives,
+full derivations, worked examples with intermediate states, common misconceptions, seven exercises
+with complete worked solutions, and **23 numbered figures** (17 generated as vector PDFs by
+reproducible Python scripts). The combined
+[`Math-for-AI-Pilot-v2.pdf`](lessons/v2/Math-for-AI-Pilot-v2.pdf) is 60 pages.
+
+The original 31 four-page sheets, the 134-page book, and the checks remain unchanged while the
+redesign is reviewed. See [`lessons/v2/CORRECTIONS.md`](lessons/v2/CORRECTIONS.md) for v1 issues
+found during the pilot, and `lessons/v2/README.md` for the format, build, and review standard.

@@ -13,6 +13,10 @@ lessons/*.aux
 lessons/*.log
 lessons/*.out
 lessons/*.synctex.gz
+lessons/v2/*.log
+lessons/v2/*.aux
+lessons/v2/*.out
+lessons/v2/*.synctex.gz
 .tectonic-cache/
 
 # Local third-party reference copy; verify redistribution rights before publishing
