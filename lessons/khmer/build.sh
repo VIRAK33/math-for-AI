@@ -24,10 +24,12 @@ if ! command -v "$TECTONIC" >/dev/null 2>&1; then
   printf 'error: tectonic not found on PATH (need Tectonic 0.17+)\n' >&2
   exit 1
 fi
-if [ ! -f fonts/GoogleSans-Regular.ttf ]; then
-  printf 'error: static fonts missing from fonts/ (see README.md)\n' >&2
-  exit 1
-fi
+for f in fonts/GoogleSans-Regular.ttf fonts/KantumruyPro-Regular.ttf; do
+  if [ ! -f "$f" ]; then
+    printf 'error: %s missing (static fonts are required; see README.md)\n' "$f" >&2
+    exit 1
+  fi
+done
 
 LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/khmer-v2-logs.XXXXXX")"
 cleanup() { rm -rf "$LOG_DIR"; }

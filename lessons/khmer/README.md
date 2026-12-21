@@ -28,8 +28,9 @@ pages 7–18. `./build.sh all` rebuilds and unites the components and runs the c
 - **Lesson 01 is a full Khmer translation** of the English v2 lesson, not a summary. All
   equations, shapes, counts, tables, worked steps, exercises and solution values are preserved.
   Its four numbered figures (conceptual tensor/axis views, annotated shapes, parameter-count
-  charts and procedure diagrams) were recreated inline in TikZ with translated labels and
-  Google Sans text. The original English vector figures are not embedded here.
+  charts and procedure diagrams) were recreated inline in TikZ with translated labels
+  (Kantumruy Pro for Khmer, Google Sans for Latin/UI). The original English vector figures are
+  not embedded here.
 - **Glossary** columns are `English term | Khmer explanation (ការពន្យល់ជាភាសាខ្មែរ) | Usage note
   (កំណត់សម្គាល់ការប្រើប្រាស់)`. English terms stay in Latin script. The last four entries
   (chain rule, backpropagation, entropy/cross-entropy, gradient descent) are related terms for
@@ -41,8 +42,11 @@ pages 7–18. `./build.sh all` rebuilds and unites the components and runs the c
 
 - **Engine:** Tectonic 0.17+ (XeTeX) with `fontspec`, `unicode-math` and `longtable`. Do **not**
   compile with pdfLaTeX: Khmer shaping and line breaking need XeTeX.
-- **Text font:** Google Sans for Khmer **and** Latin prose — body, headings, box titles,
-  captions, tables, cover and footers. Font files live in `fonts/`.
+- **Text fonts:** Google Sans is the main/sans family for Latin prose, digits, English technical
+  terms, headings, box titles, captions, tables, cover and footers. Khmer text (Unicode block
+  U+1780–U+17FF) is automatically switched at character level to **Kantumruy Pro** (with true
+  Regular, Bold, Italic and Bold Italic faces). Both families live in `fonts/`; the routing is
+  automatic, so `.tex` sources need no per-run Khmer markup.
 - **Math font:** Latin Modern Math (`latinmodern-math.otf`) via `unicode-math`. Formulas and
   equation digits remain in the math font; ordinary prose and table digits use Google Sans.
 - **No legacy text fonts:** `lesson-v2-khmer.sty` is a Khmer adaptation of
@@ -50,8 +54,10 @@ pages 7–18. `./build.sh all` rebuilds and unites the components and runs the c
   are untouched.
 - **Code identifiers:** Lesson 01 uses a local `\code` macro in bold Google Sans instead of
   `\ttfamily`. `\ttfamily` remains available as Latin Modern Mono fallback, but the current
-  documents do not embed a monospace face. PDFs embed only Google Sans Regular/Bold and Latin
-  Modern Math (the combined book has 11 font records/subset names; all pass the allow-list).
+  documents do not embed a monospace face. PDFs embed Google Sans Regular/Bold, Kantumruy Pro
+  Regular/Bold and Latin Modern Math (the combined book has additional subset records; all pass
+  the allow-list). The italic faces of both families are installed and embedding-tested but are
+  not used by the current documents.
 
 ### Google Sans: static instances and licence
 
@@ -84,20 +90,40 @@ name `Google Sans`. The licence is copied to [`fonts/OFL.txt`](fonts/OFL.txt); t
 instances are redistributed under the same OFL. Italic faces are installed and embedding-tested
 for future use; the current documents use Regular and Bold.
 
-**Shaping note for maintainers:** load Google Sans **without** `Script=Khmer`. With this font,
+**Shaping note for maintainers:** load Google Sans **without** `Script=Khmer`. With Google Sans,
 XeTeX's default shaping path produced correct Khmer coeng clusters in tests, whereas passing
-`Script=Khmer` explicitly mis-shaped clusters (Tectonic 0.17.0). The style therefore sets only
-`Path=fonts/`, the four faces, `Ligatures=TeX` and `Numbers=Lining`. It also defines a
-`\khmerfont` compatibility alias using the same setup. `\newfontfamily\khmerfont[Script=Khmer]{Google San}`
-does not work: the family name and file path differ, and `Script=Khmer` mis-shapes clusters
-here. Use `\usepackage{lesson-v2-khmer}` or point fontspec explicitly at the bundled file.
+`Script=Khmer` explicitly mis-shaped clusters (Tectonic 0.17.0). In the current pilot Google Sans
+is therefore used only for Latin/UI text, and `Script=Khmer` is applied only to Kantumruy Pro.
+(A font binary check shows Google Sans does contain the `khmr` GSUB/GPOS tables; this is an
+engine/option interaction, not missing shaping data.)
+
+### Kantumruy Pro: Khmer font and licence
+
+- `fonts/KantumruyPro-Regular.ttf`, `KantumruyPro-Bold.ttf`, `KantumruyPro-Italic.ttf`,
+  `KantumruyPro-BoldItalic.ttf` — static v1.002 instances of **Kantumruy Pro**
+  (© 2022 The Kantumruy Project Authors), copied from the static OFL release installed on the
+  build machine. Upstream: <https://github.com/googlefonts/kantumruy>. They have no `fvar`
+  table and include `khmr` GSUB.
+- `fonts/KantumruyPro-OFL.txt` — SIL Open Font License 1.1, included with the files.
+- `Script=Khmer` is **required** for Kantumruy Pro under XeTeX/Tectonic: without it the coeng
+  clusters are mis-shaped. This is the opposite requirement from Google Sans, so the style keeps
+  two separately configured families.
+- Automatic routing: `\RequirePackage{ucharclasses}` (all classes, not a restricted option list)
+  and `\setTransitionsFor{Khmer}{\khmerfont}{\rmfamily}`. Khmer runs use `\khmerfont`
+  (Kantumruy Pro, `Script=Khmer`, with its true Bold/Italic faces); leaving a Khmer run restores
+  Google Sans via `\rmfamily`, preserving the current weight and shape. `{\khmerfont ...}` or
+  `\textkm{...}` can force Kantumruy Pro explicitly for pure-Khmer runs; normal prose does not
+  need them.
+- Khmer symbols block: Kantumruy Pro has no glyphs in U+19E0–U+19FF. The pilot uses only the
+  Khmer block U+1780–U+17FF, whose 67 used code points are all covered.
 
 ### Khmer line breaking and spacing
 
 - `\XeTeXlinebreaklocale "km"` enables ICU Khmer word segmentation; paragraphs are normal Khmer
   prose without zero-width spaces.
-- `\XeTeXlinebreakskip`, `\tolerance=2500` and `\emergencystretch=3em` keep narrow Khmer table
-  cells from going overfull. `\hyphenpenalty=10000` keeps English technical terms intact.
+- `\XeTeXlinebreakskip = 0pt plus 2.5pt`, `\tolerance=2500` and `\emergencystretch=3em` keep
+  narrow Khmer table cells from going overfull or underfull. `\hyphenpenalty=10000` keeps English
+  technical terms intact.
 - Khmer punctuation (`៖`, `។`, `ៗ`) and guillemets (`« »`) are used in the text.
 - To fit Lesson 01 into exactly 12 pages, local paragraph/section spacing and TikZ vertical
   scaling were tightened. Main body text remains 11pt, tables `\small`, diagrams `\footnotesize`;
@@ -123,8 +149,9 @@ here. Use `\usepackage{lesson-v2-khmer}` or point fontspec explicitly at the bun
 - Labels in Lesson 01 retain the English source names (`fig:`, `tab:`, `eq:`, `sec:`); there are
   no undefined or duplicate labels. Numbers in prose/tables and section numbers are Arabic;
   digits in formulas stay math digits.
-- The footer is `Math for AI v2 · Khmer pilot · <document>` left and the page number right,
-  both in Google Sans. Override `\khmerfooter` per document.
+- The footer is `Math for AI v2 · Khmer pilot · <document>` left and the page number right.
+  Khmer characters there are routed to Kantumruy Pro automatically; Latin and digits stay in
+  Google Sans. Override `\khmerfooter` per document.
 
 ## Build and validation
 
@@ -153,13 +180,17 @@ run downloads the Tectonic bundle into the shared cache.
 
 - all four source/PDF pairs and the combined book exist; page budgets Orientation 4–6, glossary
   2–4, cover 1, Lesson 01 8–12 (it is 12), and combined book exactly the sum (22);
-- every embedded PDF font is allow-listed (`GoogleSans-*`, `LatinModernMath-Regular`), embedded,
-  and at least one Google Sans face and Latin Modern Math are present;
-- Khmer text is present in the PDF layer and no dotted circle `U+25CC` appears; currently 13,554
-  Khmer code points in the lesson and 25,518 in the combined book;
-- the four static Google Sans files are named correctly, have `khmr` GSUB and Khmer coeng
-  `U+17D2`, and cover every Khmer/non-ASCII code point in the sources;
-- the style loads fontspec + Google Sans, uses Latin Modern Math, has no T1 `fontenc`/`lmodern`,
+- every embedded PDF font is allow-listed (`GoogleSans-*`, `KantumruyPro-*`,
+  `LatinModernMath-Regular`), embedded, and each Khmer PDF contains at least one Google Sans
+  face and one Kantumruy Pro face; documents with formulas also embed Latin Modern Math;
+- Khmer text is present in the PDF layer and no dotted circle `U+25CC` appears; currently 14,043
+  Khmer code points in the lesson and 26,438 in the combined book;
+- the four static Google Sans files are named correctly, are static, and cover every non-Khmer
+  non-ASCII source character; the four static Kantumruy Pro files are named correctly, are
+  static, have `khmr` GSUB and Khmer coeng `U+17D2`, and cover every Khmer code point used in
+  the sources; both OFL licence files are present;
+- the style loads fontspec + Google Sans as the main font, routes Khmer to Kantumruy Pro
+  (`Script=Khmer`) via `ucharclasses`, uses Latin Modern Math, has no T1 `fontenc`/`lmodern`,
   and enables ICU Khmer line breaking;
 - Orientation has the objectives box, key box, tables and ≥5 sections; the glossary has the
   bilingual longtables and key English terms; Lesson 01 has the v2 boxes, ≥8 sections, seven
@@ -168,8 +199,8 @@ run downloads the Tectonic bundle into the shared cache.
 
 Current validation:
 
-- `./build.sh all`: **PASS — 39 checks, 0 errors, 0 warnings**.
-- Standalone `python3 check_khmer.py`: **PASS — 35 checks, 0 errors, 0 warnings**.
+- `./build.sh all`: **PASS — 45 checks, 0 errors, 0 warnings**.
+- Standalone `python3 check_khmer.py`: **PASS — 41 checks, 0 errors, 0 warnings**.
 - TeX logs: zero missing characters, zero overfull, zero underfull; only unicode-math's standard
   compatibility notices appear.
 - Every page of the four documents was rendered and inspected in Poppler; Khmer coeng clusters,
@@ -203,7 +234,7 @@ lessons/khmer/
   README.md                    this file
   build.sh                     Tectonic/pdfunite build driver + check
   check_khmer.py               structural + font/glyph + log checks
-  lesson-v2-khmer.sty          Khmer v2 style (fontspec + Google Sans + LM Math)
+  lesson-v2-khmer.sty          Khmer v2 style (Google Sans + Kantumruy Pro + LM Math)
   cover-khmer.tex / .pdf       bilingual cover (1 page)
   orientation-00-khmer.tex/.pdf  Khmer Orientation 00 (5 pages)
   lesson-01-khmer.tex / .pdf   Khmer Lesson 01 (12 pages; four TikZ figures)
@@ -215,6 +246,11 @@ lessons/khmer/
     GoogleSans-Italic.ttf      static italic instance wght 400
     GoogleSans-BoldItalic.ttf  static italic instance wght 700
     OFL.txt                    Google Sans OFL license
+    KantumruyPro-Regular.ttf   static Khmer font, Regular
+    KantumruyPro-Bold.ttf      static Khmer font, Bold
+    KantumruyPro-Italic.ttf    static Khmer font, Italic
+    KantumruyPro-BoldItalic.ttf static Khmer font, Bold Italic
+    KantumruyPro-OFL.txt       Kantumruy Pro OFL license
 ```
 
 Related read-only sources used for content alignment:
