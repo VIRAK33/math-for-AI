@@ -1,0 +1,862 @@
+% lesson-01-khmer.tex -- Khmer edition of Lesson 01, expanded v2 (pilot)
+% Build from lessons/khmer with ./build.sh.
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures are recreated as inline TikZ diagrams with Google Sans so that the
+% Khmer PDF walks only the pilot's allowed font set.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usepackage{tabularx}
+\usetikzlibrary{decorations.pathreplacing}
+\renewcommand{\thelesson}{01}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 01 \textperiodcentered\ Tensor និង Shape}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\sm}{\operatorname{softmax}}
+\newcommand{\Attn}{\operatorname{Attn}}
+\newcommand{\FFN}{\operatorname{FFN}}
+\newcommand{\LN}{\operatorname{LN}}
+\newcommand{\reshape}{\operatorname{reshape}}
+\newcommand{\T}{^{\mathsf T}}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcommand{\dashlegend}{\tikz[baseline=-0.55ex]{\draw[navy,dashed,line width=0.8pt] (0,0) -- (0.8,0);}}
+\setlength{\emergencystretch}{1.2em}
+\captionsetup{skip=4pt}
+\titlespacing*{\section}{0pt}{0.85em}{0.22em}
+\titlespacing*{\subsection}{0pt}{0.50em}{0.08em}
+
+\begin{document}
+\setlength{\parskip}{0.32em}
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{01}{Tensor និង Shape}{ទិដ្ឋភាពនៃការគណនារបស់ neural network ដោយផ្អែកលើ shape}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} Orientation 00; ផលគុណ matrix--vector $y=Wx+b$ ជាមួយ
+$W\in\R^{m\times k}$ និងអនុសញ្ញាថា matrix ដែលមាន $m$ ជួរ និង $k$ ជួរឈរ
+ផ្គូផ្គង $\R^k$ ទៅ $\R^m$។\\[0.3em]
+\textbf{គោលបំណង។} ធ្វើឱ្យការកត់ត្រា shape ក្លាយជាបែបមេកានិច៖ dense layer សរសេរឡើងវិញ
+តែ axis ចុងក្រោយនៃអារេ រីឯ axis នៅខាងឆ្វេងរបស់វាឆ្លងកាត់ដោយមិនប្រែប្រួល។
+នេះជាខែលការពារដំបូងប្រឆាំងនឹង bug ដែលធ្វើឱ្យ loss នៅតែថយចុះ តែ model ខុស។\\[0.3em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.08em]
+  \item អាន shape $(n_1,\dots,n_r)$ ជា axis ដែលមានឈ្មោះ និងមានលំដាប់ រួចនិយាយថាតើ axis នីមួយៗរាប់អ្វី។
+  \item ទាញយកវិធាន axis ចុងក្រោយសម្រាប់ dense layer ពីផលគុណ matrix--vector ហើយត្រូវបញ្ជាក់សម្មតិកម្មទាំងអស់របស់វា។
+  \item រាប់ parameter, activation និង compute សម្រាប់ប្រភេទស្រទាប់នីមួយៗ។
+  \item តាមដានឧទាហរណ៍ classifier និង block ព្រមទាំងផ្ទៀងផ្ទាត់ចំនួន parameter សរុបនីមួយៗដោយឯករាជ្យ។
+  \item ធ្វើរោគវិនិច្ឆ័យលើទិសដៅ weight ខុស shape របស់ bias ការ broadcasting និង axis នៃការធ្វើ normalisation។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+អារេមានរចនាសម្ព័ន្ធពីរប្រភេទ៖ ទំហំរបស់វា និងការរៀបចំចំនួននៅក្នុងវាទៅជា axis។
+រូបភាព~\ref{fig:lesson01-concept} បង្ហាញ dense layer មួយដែលត្រូវបានអនុវត្តលើ batch នៃលំដាប់ token។
+
+\suppressfloats[t]
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,
+  notebox/.style={text=notegray, font=\footnotesize, align=center}
+]
+  % left stack: X : (B,T,d) = (32,16,64)
+  \foreach \k in {2,1,0}{%
+    \fill[cellblue!55, rounded corners=1.2pt] ({0.28*\k},{0.20*\k}) rectangle ++(5.2,3.3);
+    \draw[steel, line width=0.55pt, rounded corners=1.2pt] ({0.28*\k},{0.20*\k}) rectangle ++(5.2,3.3);
+  }
+  \fill[cellteal!80] (0,2.75) rectangle (5.2,3.3);
+  \foreach \r in {1,...,5}{\draw[linegray!60, line width=0.25pt] (0,{\r*0.55}) -- (5.2,{\r*0.55});}
+  \foreach \c in {1,...,7}{\draw[linegray!60, line width=0.25pt] ({\c*0.65},0) -- ({\c*0.65},3.3);}
+  \draw[teal, line width=0.7pt] (0,2.75) rectangle (5.2,3.3);
+  % right stack: Y : (B,T,m) = (32,16,128)
+  \begin{scope}[xshift=9.8cm]
+    \foreach \k in {2,1,0}{%
+      \fill[cellblue!55, rounded corners=1.2pt] ({0.28*\k},{0.20*\k}) rectangle ++(5.2,3.3);
+      \draw[steel, line width=0.55pt, rounded corners=1.2pt] ({0.28*\k},{0.20*\k}) rectangle ++(5.2,3.3);
+    }
+    \fill[cellteal!80] (0,2.75) rectangle (5.2,3.3);
+    \foreach \r in {1,...,5}{\draw[linegray!60, line width=0.25pt] (0,{\r*0.55}) -- (5.2,{\r*0.55});}
+    \foreach \c in {1,...,7}{\draw[linegray!60, line width=0.25pt] ({\c*0.65},0) -- ({\c*0.65},3.3);}
+    \draw[teal, line width=0.7pt] (0,2.75) rectangle (5.2,3.3);
+  \end{scope}
+  % labels above
+  \node[anchor=south, align=center, text=navy] at (2.75,4.02)
+    {\textbf{input }$X\in\R^{B\times T\times d}$\\[1pt] {\footnotesize\color{notegray}$(32,16,64)$៖ ធាតុចំនួន 32,768}};
+  \node[anchor=south, align=center, text=navy] at (12.45,4.02)
+    {\textbf{output }$Y\in\R^{B\times T\times m}$\\[1pt] {\footnotesize\color{notegray}$(32,16,128)$៖ ធាតុចំនួន 65,536}};
+  % arrow and its label
+  \draw[-{Stealth[length=5pt,width=4pt]}, line width=0.9pt, draw=steel] (6.08,1.9) -- (9.5,1.9);
+  \node[align=center, text=navy] at (7.8,2.62) {\textbf{dense layer}};
+  \node[align=center, text=navy] at (7.8,2.18) {$W\in\R^{128\times64}$, $b\in\R^{128}$};
+  \node[notebox] at (7.8,1.35) {ប្រើ $W,b$ ដូចគ្នាសម្រាប់ fibre\\ ទាំង $32\times16=512$};
+  % labels below
+  \node[anchor=north, notebox, text width=5.8cm] at (2.67,-0.22)
+    {\textbf{\color{navy}32} ផ្ទាំង = ប្រយោគ (axis $B$)\\
+     \textbf{\color{navy}16} ជួរ/ផ្ទាំង = token (axis $T$)\\
+     \textbf{\color{navy}64} ក្រឡា/ជួរ = feature (axis $d$)};
+  \node[anchor=north, notebox, text width=5.8cm] at (12.43,-0.22)
+    {\textbf{\color{navy}32} ផ្ទាំង = ប្រយោគ\\
+     \textbf{\color{navy}16} ជួរ/ផ្ទាំង = token\\
+     \textbf{\color{navy}128} ក្រឡា/ជួរ = hidden unit (axis $m$)};
+\end{tikzpicture}
+\caption{dense layer សរសេរឡើងវិញតែ axis ចុងក្រោយ។ matrix $W$ និង bias $b$ ដូចគ្នាធ្វើប្រតិបត្តិការ
+លើ feature vector ទាំង $B\,T=512$ ដោយឯករាជ្យ ដូច្នេះ axis batch និង axis token
+ឆ្លងកាត់ដោយមិនប៉ះពាល់។ ក្រឡាចត្រង្គត្រូវបានគូរជាគំរូតំណាង៖ ជួរដែលគូរនីមួយៗតំណាងឱ្យ
+feature 64 នៅខាងឆ្វេង និង 128 នៅខាងស្តាំ។}
+\label{fig:lesson01-concept}
+\end{figure}
+
+ជង់ខាងឆ្វេង $X\in\R^{32\times16\times64}$ មាន 32 ផ្ទាំង (ប្រយោគ) ជួរចំនួន 16
+ក្នុងមួយផ្ទាំង (token) និងតម្លៃចំនួន 64 ក្នុងមួយជួរ (feature); shape $(16,32,64)$
+ក៏មានតម្លៃចំនួន $32{,}768$ ដូចគ្នាដែរ តែជា tensor មួយផ្សេងទៀត។ ជង់ខាងស្តាំជាលទ្ធផលនៃ
+dense layer មួយ៖ មានតែ axis ចុងក្រោយប៉ុណ្ណោះដែលផ្លាស់ប្តូរ ពី 64 ទៅ 128។ ជួរដែលបានបន្លិច
+$x\in\R^{64}$ ក្លាយជា $Wx+b\in\R^{128}$ ដោយ $W\in\R^{128\times64}$ និង $b\in\R^{128}$។
+គ្មានសញ្ញាព្រួញភ្ជាប់ជួរពីរទេ៖ fibre ទាំង $32\times16=512$ ទទួលបាន map ដូចគ្នា;
+token និងប្រយោគមិនត្រូវបានលាយឡំគ្នាទេ។
+
+parameter អាស្រ័យតែលើ axis feature ប៉ុណ្ណោះ៖ $128\cdot64+128=8{,}320$
+មិនអាស្រ័យលើ 32 ឬ 16 ទេ។ model ដែលហ្វឹកហ្វឺនលើ batch ទំហំ 32 ផ្តល់ពិន្ទុដល់
+ប្រយោគនីមួយៗដោយឯករាជ្យ។ ការបង្កើន $T$ ទ្វេដង គុណការងារទ្វេដង មិនមែនគុណចំនួន
+parameter ទេ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{អារេ axis និង shape}
+
+\textbf{និយមន័យ 1 (Tensor និង shape)។} \textbf{tensor លំដាប់ $r$} (ឬអារេវិមាត្រ $r$)
+ដែលមាន shape $(n_1,\dots,n_r)$ មានធាតុ $A_{i_1\cdots i_r}$, $1\le i_j\le n_j$។
+\textbf{rank} របស់វាគឺ $r$ ហើយ \textbf{size} របស់វាគឺ $\prod_{j=1}^{r}n_j$;
+scalar, vector និង matrix គឺជាករណី $r=0,1,2$។ \textbf{axis} គឺជាមុខតំណែងមួយនៃ
+shape ដោយ axis ទី 1 ជាដំបូង ហើយ axis ទី $r$ ជាចុងក្រោយ (ក្នុង implementation
+គេរាប់ពី 0 ហើយសរសេរ $-1$ សម្រាប់ axis ចុងក្រោយ)។
+
+\textbf{អនុសញ្ញា (batch នៅខាងដើម feature នៅខាងចុង)។} batch នៃលំដាប់ token
+ចំនួន $B$ ដែលមានប្រវែង $T$ និង feature ដែលមានវិមាត្រ $d$ គឺ $X\in\R^{B\times T\times d}$;
+batch នៃ feature vector គឺ $(B,d)$។ axis ខាងដើមបញ្ជាក់ថា \textbf{វត្ថុណា} ដែលត្រូវបាន
+ពិពណ៌នា ឯ axis ចុងក្រោយបញ្ជាក់ថា \textbf{អ្វី} ដែលគេដឹងអំពីវា។ ការកំណត់ index ទាំងអស់
+លើកលែងតែ index ចុងក្រោយ ជ្រើសរើស \textbf{fibre} មួយ; $(B,T,d)$ មាន $BT$ fibre
+ក្នុង $\R^d$។
+
+\textbf{និយមន័យ 2 (Dense layer)។} dense layer ពីទទឹង $k$ ទៅទទឹង $m$ ($k,m\ge1$)
+ត្រូវបានកំណត់ដោយ $W\in\R^{m\times k}$ និង $b\in\R^{m}$។ លើ vector ជួរឈរ $x\in\R^{k}$,
+\begin{equation}
+y=Wx+b,\qquad y_j=\sum_{l=1}^{k}W_{jl}x_l+b_j,\quad j=1,\dots,m.
+\label{eq:dense-vector}
+\end{equation}
+activation $\sigma$ (ReLU, GELU, \dots) ត្រូវបានអនុវត្តលើ $y$ តាមធាតុៗ (entrywise);
+វាមិនបន្ថែម parameter និងមិនផ្លាស់ប្តូរ shape ទេ។
+
+\textbf{និយមន័យ 3 (Dense layer លើ tensor)។} សូមឱ្យ $X$ មាន shape
+$(n_1,\dots,n_s,k)$ ដោយមាន $s\ge0$ axis ខាងដើម និង $N=n_1\cdots n_s$
+(ដោយ $N=1$ បើ $s=0$)។ ធ្វើ flatten axis ខាងដើមទៅជាជួរ $\bar X\in\R^{N\times k}$
+ហើយកំណត់
+\begin{equation}
+\bar Y=\bar XW^{\T}+\mathbf 1_Nb^{\T}\in\R^{N\times m},\qquad
+Y=\reshape(\bar Y;\,n_1,\dots,n_s,m).
+\label{eq:dense-tensor}
+\end{equation}
+ជាមួយ $i=(i_1,\dots,i_s)$,
+\begin{equation}
+y_{i_1\cdots i_sj}=\sum_{l=1}^{k}x_{i_1\cdots i_sl}\,W_{jl}+b_j .
+\label{eq:dense-index}
+\end{equation}
+
+\textbf{ការទាញយក។} ផលគុណ matrix ផ្តល់
+$(\bar XW^{\T})_{ij}=\sum_{l=1}^{k}\bar X_{il}W_{jl}$ ហើយពាក្យ bias ផ្តល់
+$(\mathbf 1_Nb^{\T})_{ij}=b_j$; ដោយ $\bar X_{il}=x_{i_1\cdots i_sl}$ នេះគឺ
+\eqref{eq:dense-index}។ tuple $i$ គ្រាន់តែជាស្លាកសញ្ញាប៉ុណ្ណោះ៖ សម្រាប់ $i$ ថេរ
+នីមួយៗ សមីការនេះគឺ \eqref{eq:dense-vector} សម្រាប់ $x_i$។ ដូច្នេះ axis ខាងដើម
+ឆ្លងកាត់តាមលំដាប់ដដែល $W,b$ ដូចគ្នាបម្រើគ្រប់ $i$ ហើយគ្មានពាក្យណាភ្ជាប់
+$x_i$ ជាមួយ $x_{i'}$ សម្រាប់ $i\ne i'$ ទេ។ ការ reshape គ្រាន់តែរៀបស្លាកសញ្ញាឡើងវិញ។
+បើសរសេរ «$\ldots$» សម្រាប់ axis ខាងដើម វិធានគឺ
+$(\ldots,k)\xrightarrow{\,W,b\,}(\ldots,m)$។
+
+\textbf{សំណើ 1 (វិធាន axis ចុងក្រោយ និងការរាប់ parameter)។} dense layer $k\to m$
+ផ្គូផ្គង $(\ldots,k)$ ទៅ $(\ldots,m)$ ហើយមាន
+$\#\text{parameters}=mk+m=m(k+1)$ ដោយមិនអាស្រ័យលើ axis ខាងដើម។ លើ fibre
+ចំនួន $N$ វាអនុវត្តប្រតិបត្តិការគុណ--បូកចំនួន $Nmk$ និងការបូក bias ចំនួន $Nm$។
+
+\textbf{សម្អាង។} ការអះអាងអំពី shape គឺ \eqref{eq:dense-tensor}។ output unit
+ទាំង $m$ នីមួយៗមាន weight $k$ និង bias មួយ ដូច្នេះបាន $m(k+1)$; axis ខាងដើម
+ចម្លង output មិនមែន parameter ទេ។ fibre នីមួយៗគណនា dot product ចំនួន $m$
+ដែលមានប្រវែង $k$ ហើយបន្ថែម bias ចំនួន $m$។ \hfill$\mdlgwhtsquare$
+
+\textbf{អនុសញ្ញាការផ្ទុក។} គណិតវិទ្យាប្រើ $y=Wx$ ជាមួយ $W\in\R^{m\times k}$;
+កូដបែប row-vector ប្រើ $y^{\T}=x^{\T}W^{\T}$ ដោយផ្ទុក
+$W_{\mathrm{row}}\in\R^{k\times m}$ ហើយសរសេរ \code{X @ W\_row + b}
+(ឬ \code{X @ W.T + b})។ bias រក្សាទទឹង $m$; axis ដែលត្រូវ contract មិនមែន
+ឈ្មោះអថេរទេ គឺជាអ្វីដែលត្រូវតែផ្គូផ្គងគ្នា។
+
+\textbf{សម្មតិកម្ម និងព្រំដែន។} សំណើ~1 សន្មតថា (A1) axis feature នៅចុងក្រោយ;
+(A2) $W,b$ ដូចគ្នាត្រូវបានប្រើរួមគ្នាដោយ fibre ទាំងអស់; (A3) fibre ផ្សេងៗ
+មិនមានអន្តរកម្មគ្នាទេ; និង (A4) ស្រទាប់នោះជា dense។ បើ (A1) បរាជ័យ៖
+រូបភាព channels-first $(B,C,H,W)$ ពង្រាយ feature របស់វាលើ axis បី; ត្រូវ permute
+ទៅ $(B,H,W,C)$ ឬបត់ $(C,H,W)$ ចូលជា axis តែមួយដែលមានទំហំ $CHW$
+(លំហាត់~4)។ បើ (A2) បរាជ័យ៖ bias តាមមុខតំណែងនីមួយៗ ផ្ទុកចំនួន $Tm$ ជំនួសឱ្យ
+$m$ (ផ្នែក~\ref{sec:second})។ បើ (A3) បរាជ័យ៖ batch normalisation និង loss បែប batch
+ភ្ជាប់ fibre ចូលគ្នា ដូច្នេះការផ្លាស់ប្តូរ $B$ ផ្លាស់ប្តូរមុខងារ។
+បើ (A4) បរាជ័យ៖ convolution អានតែ window ក្នុងតំបន់តូចមួយ ហើយមាន parameter
+តិចជាង $m(k+1)$ ច្រើន។ layer norm ត្រូវគ្នានឹងលក្ខខណ្ឌទាំងបួន៖ វាធ្វើ
+normalisation លើ fibre នីមួយៗតាម axis ចុងក្រោយរបស់វា ហើយមាន parameter ចំនួន $2d$
+ដោយមិនអាស្រ័យលើ $B$ និង $T$។
+
+\subsection{ពីជគណិត shape និងការរាប់ parameter}
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.85cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.15cm}@{}}
+\toprule
+\textbf{ប្រតិបត្តិការ} & \textbf{វិធាន shape} & \textbf{parameter}\\
+\midrule
+$\sigma$ តាមធាតុៗ & $(\ldots,k)\to(\ldots,k)$; គ្មានការលាយឡំ & $0$\\
+Dense $k\to m$ & $(\ldots,k)\to(\ldots,m)$; $W,b$ ដូចគ្នាលើគ្រប់ fibre & $mk+m$\\
+Embedding lookup & $(B,T)\to(B,T,d)$; បន្ថែម axis ចុងក្រោយ; តារាង $E\in\R^{V\times d}$ & $Vd$ ធាតុ\\
+មធ្យមលើ token & $(B,T,d)\to(B,d)$; ដក axis ដែលត្រូវបានបញ្ចុះ & $0$\\
+Softmax & $(\ldots,K)\to(\ldots,K)$; ថ្លឹងទម្ងន់ឡើងវិញ រក្សា axis & $0$\\
+Attention contraction & $Q,K\in\R^{B\times T\times d_h}$៖ $QK^{\T}\in\R^{B\times T\times T}$ & $0$\\
+បញ្ចូល head ចំនួន $h$ & $h\times(B,T,d_h)\to(B,T,hd_h)$ & $0$\\
+Broadcasting & តម្រឹមពីស្តាំ; បំពេញ 1 នៅខាងឆ្វេង; ពង្រីក axis ដែលមាន 1 & $0$\\
+\bottomrule
+\end{tabularx}
+\caption{វិធាន shape និង parameter សម្រាប់ប្រតិបត្តិការដែលប្រើក្នុងមេរៀននេះ។ ជួរឈរចុងក្រោយ
+រាប់តែធាតុដែលអាចហ្វឹកហ្វឺនបាននៃប្រតិបត្តិការនោះផ្ទាល់ប៉ុណ្ណោះ; តារាង embedding
+អាចហ្វឹកហ្វឺនបាន លុះត្រាតែវាត្រូវបានបង្កក ដូចជានៅផ្នែក~\ref{sec:worked}។}
+\label{tab:lesson01-rules}
+\end{table}
+
+តារាង~\ref{tab:lesson01-rules} ប្រមូលវិធាន shape និង parameter ដែលប្រើខាងក្រោម។
+Broadcasting ប្រៀបធៀប shape ពីខាងស្តាំ៖ axis ខាងដើមដែលខ្វះរាប់ជា 1; មុខតំណែងនីមួយៗ
+ត្រូវស្មើគ្នា ឬមានមួយស្មើ 1 ហើយ axis ដែលមាន 1 ត្រូវចម្លង។ ដូច្នេះ $b\in\R^{m}$
+អាច broadcasting ទល់នឹង $(\ldots,m)$ ហើយ shape $(T,m)$ ដែលបំពេញទៅ $(1,T,m)$
+ក៏អាច broadcasting ទល់នឹង $(B,T,m)$ ដែរ — ភាពស្របច្បាប់នេះអាចលាក់កំហុសអត្ថន័យបាន
+(ផ្នែក~\ref{sec:second})។
+
+\textbf{ការរាប់បីប្រភេទផ្សេងគ្នា។} \textbf{Parameter} គឺជាធាតុដែលអាចហ្វឹកហ្វឺនបាន
+និងត្រូវបានផ្ទុកក្នុង $W$, $b$ និងតារាងនានា; ពួកវាត្រូវបានកំណត់ដោយស្ថាបត្យកម្ម។
+\textbf{Activation} គឺជាអារេដែលកើតឡើងក្នុង forward pass; វាកើនតាម axis ខាងដើម។
+\textbf{Compute} រាប់ប្រតិបត្តិការនព្វន្ត៖ dense layer ចំណាយប្រតិបត្តិការគុណ--បូកចំនួន $Nmk$។
+នៅ $B=32$ tensor សំខាន់ៗទាំងបីរបស់ classifier គឺ $X,A,Z$ ផ្ទុកធាតុចំនួន $103{,}424$
+ដែលស្មើនឹង $10.8$ ដងនៃ parameter ចំនួន $9{,}610$។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} dense layer $k\to m$ ជំនួស axis ចុងក្រោយ
+$(\ldots,k)\to(\ldots,m)$ ដោយ parameter ចំនួន $mk+m$ ដែលប្រើរួមគ្នាលើ fibre ទាំងអស់។
+axis ខាងដើមនីមួយៗ រួមទាំង axis batch ឆ្លងកាត់ដោយមិនប្រែប្រួល៖ ចំនួន parameter
+មិនអាស្រ័យលើ batch size និង sequence length ទេ រីឯចំនួន activation និង compute
+កើនតាមពួកវា។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:worked}
+
+\textbf{បញ្ហា។} text classifier មួយទទួលប្រយោគចំនួន $B=32$ ដែលនីមួយៗមាន token
+ចំនួន $T=16$។ តារាង embedding ដែលបង្កក $E\in\R^{20000\times64}$ ផ្គូផ្គង token
+នីមួយៗទៅ feature ចំនួន $d=64$។ បន្ទាប់មកមាន hidden dense layer មួយមានទទឹង
+128 ជាមួយ ReLU និង dense layer ចុងក្រោយមួយទៅកាន់ class ចំនួន $K=10$។ logits
+របស់ token ត្រូវបានយកមធ្យមលើ $T$ រួចឆ្លងកាត់ softmax។ សូមរក shape កម្រិតកណ្តាល
+ទាំងអស់ ចំនួនធាតុនៃអារេលទ្ធផល parameter ដែលអាចហ្វឹកហ្វឺនបានតាមសមាសធាតុ និង
+ប្រតិបត្តិការគុណ--បូករបស់ dense layer; ហើយផ្ទៀងផ្ទាត់ចំនួន parameter ដោយឯករាជ្យ។
+
+\subsection*{ជំហានទី 1៖ កំណត់វត្ថុ និង axis របស់វា}
+
+input គឺជាអារេចំនួនគត់ $I\in\{1,\dots,20000\}^{32\times16}$។ ទំហំ vocabulary
+$V=20{,}000$ ចូលរួមតែតាមរយៈ $E\in\R^{20000\times64}$ ដែលមានមួយជួរសម្រាប់
+token ប្រភេទនីមួយៗ។ lookup ជំនួសចំនួនគត់នីមួយៗដោយជួររបស់វា៖
+\[
+X_{b,t,:}=E_{I_{b,t},:}\in\R^{64},\qquad X\in\R^{32\times16\times64}.
+\]
+នៅទីនេះ $E$ ត្រូវបានបង្កក៖ វាផ្ទុកចំនួន $Vd=1{,}280{,}000$ តែមិនហ្វឹកហ្វឺន
+ធាតុណាមួយទេ ដូច្នេះចំនួនដែលអាចហ្វឹកហ្វឺនបានខាងក្រោម (ចំនួនតាមកំណែ v1)
+ជារបស់ dense layer ទាំងពីរ; បើហ្វឹកហ្វឺន $E$ នោះនឹងបន្ថែម $1{,}280{,}000$។
+lookup មិនលាយអ្វីទេ៖ មុខតំណែងទាំង $B\,T=512$ នីមួយៗទទួលបាន vector ចំនួន 64
+ផ្ទាល់ខ្លួន។
+
+\subsection*{ជំហានទី 2៖ អនុវត្តការគណនា}
+
+អនុវត្ត \eqref{eq:dense-tensor} ជាមួយ $N=32\cdot16=512$។ សម្រាប់
+$W_1\in\R^{128\times64}$, $b_1\in\R^{128}$ ហើយដោយកត្តាទីពីរខាងក្រោមស្មើនឹង
+$W_1^{\T}$,
+\[
+(512,64)\,(64,128)\longrightarrow(512,128)\xrightarrow{\ \reshape\ }(32,16,128),
+\]
+នេះជា pre-activation $Z_1$។ ReLU ផ្តល់ $A_1=\max(0,Z_1)$ តាមធាតុៗ ដោយមាន shape
+ដដែល។ សម្រាប់ $W_2\in\R^{10\times128}$ និង $b_2\in\R^{10}$,
+\[
+(512,128)\,(128,10)\longrightarrow(512,10)\xrightarrow{\ \reshape\ }(32,16,10),
+\]
+នេះជា logits $Z$។ ចុងក្រោយ
+\[
+s_{bk}=\frac{1}{16}\sum_{t=1}^{16}Z_{btk},\qquad s\in\R^{32\times10},\qquad
+p_{bk}=\frac{\exp(s_{bk})}{\sum_{k'=1}^{10}\exp(s_{bk'})}.
+\]
+តារាង~\ref{tab:lesson01-states} រាយដំណាក់កាលនីមួយៗ ហើយរូបភាព~\ref{fig:lesson01-procedure}
+បង្ហាញការឆ្លងកាត់នេះ។
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.14}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.95cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.30cm}>{\raggedright\arraybackslash}p{1.40cm}>{\raggedright\arraybackslash}p{2.75cm}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{ប្រតិបត្តិការ} & \textbf{shape លទ្ធផល} & \textbf{ធាតុ} & \textbf{អាចហ្វឹកហ្វឺនបាន}\\
+\midrule
+Input & token id $I$ & $(32,16)$ & $512$ & $0$\\
+Embedding & $X_{bt:}=E_{I_{bt},:}$, $E\in\R^{20000\times64}$ បង្កក & $(32,16,64)$ & $32{,}768$ & $0$\\
+Dense 1 & $W_1\in\R^{128\times64}$, $b_1\in\R^{128}$ & $(32,16,128)$ & $65{,}536$ & $8{,}320$\\
+ReLU & $A_1=\max(0,Z_1)$ តាមធាតុៗ & $(32,16,128)$ & $65{,}536$ & $0$\\
+Dense 2 & $W_2\in\R^{10\times128}$, $b_2\in\R^{10}$ & $(32,16,10)$ & $5{,}120$ & $1{,}290$\\
+មធ្យម token & $s_{bk}=16^{-1}\sum_t Z_{btk}$ & $(32,10)$ & $320$ & $0$\\
+Softmax & លើ axis class, $K=10$ & $(32,10)$ & $320$ & $0$\\
+\midrule
+សរុប & & & & $\mathbf{9{,}610}$\\
+\bottomrule
+\end{tabularx}
+\caption{ស្ថានភាពកម្រិតកណ្តាលនីមួយៗរបស់ classifier។ «ធាតុ» គឺជាទំហំនៃអារេដែលកើតឡើង
+នៅដំណាក់កាលនោះ; មានតែជួរ dense ពីរប៉ុណ្ណោះដែលរួមចំណែក parameter ដែលអាចហ្វឹកហ្វឺនបាន។}
+\label{tab:lesson01-states}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\footnotesize,
+  inp/.style={draw=amberrule!70, line width=0.6pt, rounded corners=3pt, fill=cellgold!70,
+              text width=1.55cm, minimum height=3.45cm, align=center, inner sep=3pt},
+  op/.style={draw=boxblue!80, line width=0.7pt, rounded corners=3pt, fill=softblue,
+             text width=2.85cm, minimum height=3.45cm, align=center, inner sep=3pt},
+  tag/.style={draw=amberrule!70, line width=0.5pt, rounded corners=2pt, fill=cellgold,
+              inner sep=1.6pt, font=\footnotesize\bfseries, text=navy},
+  flow/.style={-{Stealth[length=4.6pt,width=3.6pt]}, line width=0.8pt, draw=steel}
+]
+  \node[inp] (n0) at (0,0) {\textbf{input}\\ $I:(32,16)$\\[1pt] {\color{notegray}512 token id}};
+  \node[op, right=0.23cm of n0] (n1) {\textbf{Embedding}\\ $X:(32,16,64)$\\ lookup $E[I]$\\ $E\in\R^{20000\times64}$\\ {\color{notegray}បង្កក}};
+  \node[tag, below=2pt of n1.south] {0 អាចហ្វឹកហ្វឺនបាន};
+  \node[op, right=0.23cm of n1] (n2) {\textbf{Dense $64\to128$}\\ $A:(32,16,128)$\\ $W_1\in\R^{128\times64}$\\ $b_1\in\R^{128}$\\ + ReLU តាមធាតុៗ};
+  \node[tag, below=2pt of n2.south] {8,320 parameter};
+  \node[op, right=0.23cm of n2] (n3) {\textbf{Dense $128\to10$}\\ $Z:(32,16,10)$\\ $W_2\in\R^{10\times128}$\\ $b_2\in\R^{10}$\\ គ្មាន activation};
+  \node[tag, below=2pt of n3.south] {1,290 parameter};
+  \node[op, right=0.23cm of n3] (n4) {\textbf{Pool និង softmax}\\ $p:(32,10)$\\ មធ្យមលើ $T$\\ softmax លើ $K$\\ {\color{notegray}មួយជួរក្នុងមួយប្រយោគ}};
+  \node[tag, below=2pt of n4.south] {0 parameter};
+  \foreach \a/\b in {n0/n1,n1/n2,n2/n3,n3/n4}{\draw[flow] (\a) -- (\b);}
+  \draw[decorate, decoration={brace, amplitude=3.5pt}, draw=boxblue, line width=0.6pt]
+    ([yshift=9pt]n2.north west) -- ([yshift=9pt]n3.north east)
+    node[midway, above=4pt, font=\footnotesize, text=boxblue, align=center]
+    {dense layer៖ parameter ដែលអាចហ្វឹកហ្វឺនបាន\\ $8{,}320+1{,}290=9{,}610$};
+  \node[anchor=north, text width=14.8cm, align=center, text=notegray, font=\footnotesize]
+    at (6.50,-2.50)
+    {ប្រអប់ dense សរសេរឡើងវិញតែ axis ចុងក្រោយ៖ fibre នីមួយៗក្នុងចំណោម $32\times16=512$
+     ទទួលបាន map ដដែល $(W,b)$។ Pooling ប្រើអស់ axis token; axis batch ដែលមានទំហំ 32
+     មិនត្រូវបាន contract ឡើយ។};
+\end{tikzpicture}
+\caption{ដំណើរការសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ ប្រអប់នីមួយៗបញ្ជាក់ឈ្មោះប្រតិបត្តិការ
+អារេដែលវាផលិត និង parameter ដែលវាបន្ថែម; shape នៅក្បាលរក្សា axis ខាងដើម $(32,16)$
+រហូតដល់ pooling ដក axis token ចេញ។ ដង្កៀបរួមសម្គាល់តែដំណាក់កាលពីរដែលអាចហ្វឹកហ្វឺនបាន។}
+\label{fig:lesson01-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 3៖ ផ្ទៀងផ្ទាត់ និងបកស្រាយ}
+
+\textbf{Parameter តាមពីរវិធី។} មើលតាមស្រទាប់៖ weight មានធាតុ
+$128\cdot64=8{,}192$ និង $10\cdot128=1{,}280$ ហើយ bias មាន $128$ និង $10$៖
+\[
+(128\cdot64+128)+(10\cdot128+10)=8{,}320+1{,}290=9{,}610=128\cdot65+10\cdot129.
+\]
+ទម្រង់ខាងស្តាំរាប់តាម output unit៖ hidden unit ចំនួន 128 ដែលនីមួយៗមាន weight
+64 និង bias មួយ; class unit ចំនួន 10 ដែលនីមួយៗមាន weight 128 និង bias មួយ។
+Embedding, ReLU, មធ្យម និង softmax រួមចំណែក 0។
+
+\textbf{ការផ្ទៀងផ្ទាត់ឯករាជ្យ។} (i) \textbf{Flattening៖} \eqref{eq:dense-tensor}
+ព្យាករតម្លៃដដែលពី $(512,64)\to(512,128)\to(512,10)$ រួចធ្វើ reshape; ការប្រៀបធៀប
+កំណែ 3-D និង 2-D ក្នុងកូដ សាកល្បងវិធាននេះ។ (ii) \textbf{ឯករាជ្យភាពនៃជួរ៖}
+$Z_{1,bt,:}=W_1X_{b,t,:}+b_1$ អាស្រ័យតែលើ fibre $(b,t)$ ដូច្នេះការរត់ដោយ $B=1$
+ផលិតឡើងវិញនូវជួររបស់ប្រយោគនោះ ជាមួយ parameter $9{,}610$ ដដែល។
+(iii) \textbf{នព្វន្តខ្នាតតូច៖} unit មួយដែលមាន weight $(0.5,-1)$ និង bias $0.25$
+បញ្ជូន $x=(1,2)^{\T}$ ទៅ $y=-1.25$ ហើយ $\mathrm{ReLU}(y)=0$។ (iv) \textbf{Compute៖}
+ស្រទាប់នានាអនុវត្តប្រតិបត្តិការគុណ--បូកចំនួន $4{,}194{,}304$ និង $655{,}360$៖
+$512\cdot9{,}472=4{,}849{,}664$ ពោលគឺ $505$ ក្នុងមួយ parameter។ ខ្សែចង្វាក់នេះបន្ថែម
+axis feature មួយ (embedding) សរសេរឡើងវិញ axis ចុងក្រោយពីរដង (dense layer)
+ហើយដក axis token ចេញ (មធ្យម); axis batch នៅរស់រានគ្រប់ជំហាន។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីខ្លាំង}\label{sec:second}
+
+\subsection{Transformer block មួយ៖ shape នៅក្នុង residual stream}
+
+\textbf{បញ្ហា។} pre-norm transformer block មួយទទួល $X$ ដែលមាន shape
+$(B,T,d)=(8,128,512)$។ វាអនុវត្ត layer normalisation, attention 4 head ដែលមាន
+ទទឹង head $d_h=64$, ការបន្ថែម residual, layer normalisation ទីពីរ, feed-forward
+network ដែលមានទទឹង $d_{\mathrm{ff}}=4d=2048$ ជាមួយ GELU, និងការបន្ថែម residual ទីពីរ៖
+\[
+U=X+\Attn\bigl(\LN_1(X)\bigr),\qquad Y=U+\FFN\bigl(\LN_2(U)\bigr).
+\]
+សូមតាមដាន shape ទាំងអស់ រាប់ parameter របស់សមាសធាតុនីមួយៗ ផ្ទៀងផ្ទាត់សរុប
+រួចពិនិត្យករណីដែនកំណត់ $B=1$, $T=1$ និង bias ដែលមាន shape ខុស ប៉ុន្តែនៅតែ
+អាច broadcasting បាន។
+
+\textbf{Layer norm។} fibre ទាំង $1{,}024$ ដែលនីមួយៗជា $x\in\R^{512}$ ត្រូវបានធ្វើ
+normalisation ដោយឡែកលើ axis ចុងក្រោយ៖
+$\gamma\odot(x-\mu)/\sqrt{\sigma^2+\varepsilon}+\beta$ ដែល $\mu,\sigma^2$ ជាមធ្យម
+និង variance របស់ fibre និង $\gamma,\beta\in\R^{512}$។ shape មិនប្រែប្រួល;
+parameter ចំនួន $2\cdot512=1{,}024$ ក្នុងមួយ layer norm។
+
+\textbf{Query, key, value។} សម្រាប់ head $i\in\{1,\dots,4\}$ ដោយ
+$W_{Q,i}\in\R^{64\times512}$, $b_{Q,i}\in\R^{64}$,
+$Q_i=XW_{Q,i}^{\T}+\mathbf 1b_{Q,i}^{\T}\in\R^{8\times128\times64}$ ហើយដូចគ្នាចំពោះ
+$K_i,V_i$។ head ទាំង 4 អាចរក្សាទុកជា $(8,128,4,64)$ ឬបញ្ចូលគ្នាទៅជា
+$(8,128,256)$។ projection ចូលមាន parameter ចំនួន
+$3\cdot4\cdot(512\cdot64+64)=3\cdot4\cdot32{,}832=393{,}984$។
+
+\textbf{ពិន្ទុ និង output របស់ head។} ក្នុងមួយ head៖
+\[
+S_i=\frac{Q_iK_i^{\T}}{\sqrt{64}}\in\R^{8\times128\times128},\quad
+P_i=\sm(S_i)\quad\text{(axis ចុងក្រោយ)},\quad
+O_i=P_iV_i\in\R^{8\times128\times64}.
+\]
+ការធ្វើ contraction គឺលើ $d_h=64$; លេខ $128$ ទាំងពីរជាទីតាំងរបស់ query និង key។
+ការបញ្ចូលគ្នាផ្តល់ $(8,128,256)$ ហើយ projection លទ្ធផល
+$W_O\in\R^{512\times256}$, $b_O\in\R^{512}$ ត្រឡប់ទៅ $(8,128,512)$ ដោយចំណាយ
+$512\cdot256+512=131{,}584$។ Attention សរុប $393{,}984+131{,}584=525{,}568$។
+residual $X+\text{attention output}$ បន្ថែម $(8,128,512)+(8,128,512)$ ដែលស្របច្បាប់
+តែដោយសារ projection លទ្ធផលស្តារទទឹង $d$ ឡើងវិញ។
+
+\textbf{Feed-forward network។} up-projection $W_1\in\R^{2048\times512}$,
+$b_1\in\R^{2048}$ ផ្គូផ្គង $(8,128,512)\to(8,128,2048)$ និងចំណាយ
+$512\cdot2048+2048=1{,}050{,}624$; GELU ដំណើរការតាមធាតុៗ។ down-projection
+$W_2\in\R^{512\times2048}$, $b_2\in\R^{512}$ ត្រឡប់ទៅ $(8,128,512)$ និងចំណាយ
+$2048\cdot512+512=1{,}049{,}088$។ ចំនួន weight ស៊ីគ្នា ($1{,}048{,}576$ នីមួយៗ)
+តែចំនួន bias មិនស៊ីគ្នាទេ; សរុបគឺ $2{,}099{,}712$។ តារាង~\ref{tab:lesson01-block}
+ពិនិត្យគ្រប់ជួរ ហើយរូបភាព~\ref{fig:lesson01-parameters} បង្ហាញថវិកា parameter។
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.55cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.55cm}>{\raggedright\arraybackslash}p{3.20cm}@{}}
+\toprule
+\textbf{សមាសធាតុ} & \textbf{ការគណនា} & \textbf{shape លទ្ធផល} & \textbf{parameter}\\
+\midrule
+Layer norm 1 & លើ axis ចុងក្រោយ; $\gamma_1,\beta_1\in\R^{512}$ & $(8,128,512)$ & $2\cdot512=1{,}024$\\
+$Q,K,V$ & ក្នុងមួយ head $XW^{\T}+b$ ទៅទទឹង 64; បញ្ចូល 4 head & $(8,128,64)$; បញ្ចូល $(8,128,256)$ & $3\cdot4\cdot(512\cdot64+64)=393{,}984$\\
+ពិន្ទុ, softmax & $Q_iK_i^{\T}/\sqrt{64}$; softmax លើ axis ចុងក្រោយ & $(8,128,128)$ ក្នុងមួយ head & $0$\\
+output របស់ head & $P_iV_i$; បញ្ចូល head នានា & $(8,128,64)\to(8,128,256)$ & $0$\\
+Projection លទ្ធផល & $W_O\in\R^{512\times256}$, $b_O\in\R^{512}$ & $(8,128,512)$ & $512\cdot256+512=131{,}584$\\
+Residual 1 & $U=X+\text{attention output}$ & $(8,128,512)$ & $0$\\
+Layer norm 2 & ដូច layer norm 1 & $(8,128,512)$ & $1{,}024$\\
+FFN up & $W_1\in\R^{2048\times512}$, $b_1\in\R^{2048}$ & $(8,128,2048)$ & $512\cdot2048+2048=1{,}050{,}624$\\
+FFN down & $W_2\in\R^{512\times2048}$, $b_2\in\R^{512}$ & $(8,128,512)$ & $2048\cdot512+512=1{,}049{,}088$\\
+Residual 2 & $Y=U+\text{FFN output}$ & $(8,128,512)$ & $0$\\
+\midrule
+សរុប & & & $\mathbf{2{,}627{,}328}$\\
+\bottomrule
+\end{tabularx}
+\caption{ការពិនិត្យ shape និង parameter របស់ pre-norm transformer block។ មានតែ layer norm
+ពីរ, projection ចូលនានា និង $W_O$, និង matrix feed-forward ពីរប៉ុណ្ណោះដែលផ្ទុក parameter។}
+\label{tab:lesson01-block}
+\end{table}
+
+\begin{figure}[t]
+\centering
+% (a) Text classifier parameter budget
+\begin{tikzpicture}[x=1cm,y=0.90cm,font=\footnotesize]
+  \def\xz{1.25}
+  \def\dx{0.78}
+  \def\bh{0.34}
+  % title
+  \node[anchor=west, font=\small\bfseries, text=navy] at (\xz,0.55)
+    {(a) Text classifier៖ parameter ដែលអាចហ្វឹកហ្វឺនបានចំនួន 9,610};
+  % vertical grid + ticks (xmax 10650)
+  \foreach \v/\lab in {0/0,2000/2k,4000/4k,6000/6k,8000/8k}{
+    \draw[linegray!25] ({\xz+\v*0.00091},0.26) -- ({\xz+\v*0.00091},-2.42);
+    \node[anchor=north, text=notegray] at ({\xz+\v*0.00091},-2.72) {\lab};
+  }
+  \draw[steel!55] (\xz,-2.55) -- ({\xz+9.7},-2.55);
+  % bars and labels
+  \fill[steel] (\xz,0-\bh/2) rectangle ({\xz+8192*0.00091},0+\bh/2);
+  \node[anchor=west, text=navy] at ({\xz+8192*0.00091+0.08},0) {8,192};
+  \fill[boxblue] (\xz,{-0.72-\bh/2}) rectangle ({\xz+128*0.00091},{-0.72+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+128*0.00091+0.08},-0.72) {128};
+  \fill[teal] (\xz,{-1.44-\bh/2}) rectangle ({\xz+1280*0.00091},{-1.44+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+1280*0.00091+0.08},-1.44) {1,280};
+  \fill[amberrule] (\xz,{-2.16-\bh/2}) rectangle ({\xz+10*0.00091},{-2.16+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+10*0.00091+0.08},-2.16) {10};
+  % y labels
+  \foreach \y/\lab in {0/{$W_1$ (64$\to$128)},-0.72/{$b_1$},-1.44/{$W_2$ (128$\to$10)},-2.16/{$b_2$}}{
+    \node[anchor=east, text=navy] at ({\xz-0.12},\y) {\lab};
+  }
+  % axis label and note
+  \node[anchor=north, text=notegray] at ({\xz+4.85},-3.13)
+    {parameter ដែលអាចហ្វឹកហ្វឺនបាន (មាត្រដ្ឋានលីនេអ៊ែរ)};
+  \node[anchor=north east, text=notegray] at ({\xz+9.95},-3.55)
+    {embedding បង្កក៖ $20{,}000\times64=1{,}280{,}000$ ធាតុ (រាប់ជា 0 អាចហ្វឹកហ្វឺនបាន)};
+\end{tikzpicture}
+
+\vspace{0.15em}
+% (b) Transformer block parameter budget
+\begin{tikzpicture}[x=1cm,y=0.90cm,font=\footnotesize]
+  \def\xz{1.25}
+  \def\bh{0.34}
+  \node[anchor=west, font=\small\bfseries, text=navy] at (\xz,0.55)
+    {(b) Transformer block៖ parameter ចំនួន 2,627,328};
+  % vertical grid + ticks (xmax 1.3M, 1cm = 130000; positions kept small for pgfmath)
+  \foreach \xp/\lab in {0/0,1.92308/250k,3.84615/500k,5.76923/750k,7.69231/1.0M}{
+    \draw[linegray!25] ({\xz+\xp},0.26) -- ({\xz+\xp},-2.96);
+    \node[anchor=north, text=notegray] at ({\xz+\xp},-3.26) {\lab};
+  }
+  \draw[steel!55] (\xz,-3.09) -- ({\xz+10},-3.09);
+  % bars and labels
+  \fill[steel] (\xz,0-\bh/2) rectangle ({\xz+3.03065},0+\bh/2);
+  \node[anchor=west, text=navy] at ({\xz+3.03065+0.08},0) {393,984};
+  \fill[boxblue] (\xz,{-0.64-\bh/2}) rectangle ({\xz+1.01218},{-0.64+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+1.01218+0.08},-0.64) {131,584};
+  \fill[teal] (\xz,{-1.28-\bh/2}) rectangle ({\xz+8.08172},{-1.28+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+8.08172+0.08},-1.28) {1,050,624};
+  \fill[green!65!black] (\xz,{-1.92-\bh/2}) rectangle ({\xz+8.06991},{-1.92+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+8.06991+0.08},-1.92) {1,049,088};
+  \fill[amberrule] (\xz,{-2.56-\bh/2}) rectangle ({\xz+0.01575},{-2.56+\bh/2});
+  \node[anchor=west, text=navy] at ({\xz+0.01575+0.08},-2.56) {2,048};
+  % y labels
+  \foreach \y/\lab in {0/{projection $Q,K,V$},-0.64/{$W_O$ (256$\to$512)},-1.28/{FFN up (512$\to$2048)},-1.92/{FFN down (2048$\to$512)},-2.56/{Layer norm $\times2$}}{
+    \node[anchor=east, text=navy] at ({\xz-0.12},\y) {\lab};
+  }
+  % axis label and note
+  \node[anchor=north, text=notegray] at ({\xz+4.85},-3.67)
+    {parameter ដែលអាចហ្វឹកហ្វឺនបាន (មាត្រដ្ឋានលីនេអ៊ែរ)};
+  \node[anchor=east, text=notegray] at ({\xz+9.95},-2.56)
+    {FFN 79.9\%\quad attention 20.0\%\quad layer norm 0.08\%};
+\end{tikzpicture}
+\caption{ថវិកា parameter ប្រមូលផ្តុំខុសៗគ្នា នៅពេលស្ថាបត្យកម្មប្រែប្រួល។ (a) ក្នុង classifier
+មានតែ $W_1$ ប៉ុណ្ណោះដែលកាន់ $85.2\%$ នៃ parameter ដែលអាចហ្វឹកហ្វឺនបានចំនួន $9{,}610$;
+តារាង embedding ដែលបង្កកត្រូវបានលែងរាប់បញ្ចូល។ (b) ក្នុង transformer block matrix feed-forward
+ពីរកាន់ $79.9\%$ នៃ parameter ចំនួន $2{,}627{,}328$ ហើយ attention កាន់ $20.0\%$;
+layer norm មានចំនួនតិចតួចបំផុត ($0.08\%$)។ axis ទាំងពីរជាមាត្រដ្ឋានលីនេអ៊ែរ
+ហើយចំនួនពិតប្រាកដត្រូវបានបោះពុម្ពលើរបារនីមួយៗ។}
+\label{fig:lesson01-parameters}
+\end{figure}
+
+\textbf{ការផ្ទៀងផ្ទាត់ឯករាជ្យ។} ការដាក់ជាក្រុមតាមជួរ៖ layer norm $2\cdot1{,}024=2{,}048$,
+attention $525{,}568$, feed-forward $2{,}099{,}712$; ផលបូករបស់ពួកវាគឺ $2{,}627{,}328$
+ដូចគ្នានឹងផលបូកតាមជួរនីមួយៗដែរ។ ភាគរយគឺ $79.9\%$, $20.0\%$ និង $0.08\%$
+(រូបភាព~\ref{fig:lesson01-parameters}b)។ លក្ខណៈមិនប្រែប្រួលបីយ៉ាងនៅតែរក្សា៖ residual
+stream នៅជា $(8,128,512)$; ទទឹង feature ប្រែប្រួលតែនៅក្នុង attention គឺ
+$512\to64\to256\to512$; និងទទឹងចូលរបស់ $W_O$ គឺ $h\,d_h=4\cdot64=256$ មិនមែន $d$ ទេ។
+
+\textbf{ការព្រមានអំពីអនុសញ្ញា។} ជាមួយ $h=4$ និង $d_h=64$ ទទឹងបន្ទាប់ពីបញ្ចូលគឺ
+$h\,d_h=256$; projection $512\times512$ មិនអាច reshape ទៅ $(8,128,4,64)$ បានទេ។
+projection ទទឹង 512 មួយជារបស់ head ចំនួន 8 ទទឹង 64 ឬ head ចំនួន 4 ទទឹង 128
+(ពេលនោះ attention មាន parameter ចំនួន $1{,}050{,}624$); ត្រូវបញ្ជាក់ $h$ និង $d_h$
+ជានិច្ច។
+
+\subsection{ករណីដែនកំណត់ និងអន្ទាក់ broadcasting ដែលមិនបង្ហាញកំហុស}
+
+\textbf{ទំហំ batch ស្មើមួយ។} ជាមួយ $B=1$ input គឺ $(1,128,512)$; weight នីមួយៗ
+រក្សា shape ដដែល លទ្ធផលគឺ $(1,128,512)$ ហើយចំនួននៅតែ $2{,}627{,}328$។
+ចំនួន fibre, compute របស់ dense layer និងចំនួនធាតុពិន្ទុ ត្រូវបានបែងចែកដោយ 8
+(tensor ពិន្ទុក្លាយជា $(1,4,128,128)$)។ លទ្ធផលរបស់ប្រយោគនីមួយៗស្មើនឹងការរួមចំណែក
+របស់វានៅក្នុង batch ព្រោះគ្មានអ្វីភ្ជាប់ fibre ឆ្លងកាត់ $b$ ទេ; batch normalisation
+ឬ loss បែប batch នឹងធ្វើឱ្យលក្ខណៈនេះខូច។
+
+\textbf{ប្រវែងលំដាប់ស្មើមួយ។} នៅ $T=1$ ពិន្ទុរបស់ head នីមួយៗគឺ $(8,4,1,1)$;
+softmax ដែលមានធាតុតែមួយមានតម្លៃ $1$ ដូច្នេះ $O_i=V_i$ ហើយ attention ក្លាយជា
+ការចម្លង value ប៉ុណ្ណោះ។ parameter នានា និង feed-forward network មិនប្រែប្រួលទេ;
+មានតែមុខងារប៉ុណ្ណោះដែលក្លាយជាសាមញ្ញបំផុត។ (batch ទទេ $B=0$ ក៏ស្របច្បាប់ដែរ,
+$(0,128,512)(512,2048)=(0,128,2048)$ ហើយក៏ទុកចំនួន parameter ដូចដើមដែរ។)
+
+\textbf{bias ដែលអាច broadcasting បាន តែមិនគួរ។} សូមសន្មតថា bug មួយផ្តល់ឱ្យ
+pre-activation hidden $(32,16,128)$ របស់ classifier នូវ bias $b'\in\R^{16\times128}$
+ជំនួសឱ្យ $b\in\R^{128}$។ ការបន្ថែមនេះជោគជ័យ៖ $b'$ ត្រូវបានបំពេញទៅ
+$(1,16,128)$ ហើយពង្រីកទៅ $(32,16,128)$។ ប៉ុន្តែ $b'$ មានធាតុចំនួន $2{,}048$
+ជំនួសឱ្យ $128$ ដូច្នេះស្រទាប់មាន parameter ចំនួន $10{,}240$ ជំនួសឱ្យ $8{,}320$
+ហើយ classifier មាន $11{,}530$ ជំនួសឱ្យ $9{,}610$។ bias ឥឡូវអាស្រ័យលើទីតាំង token
+ហើយត្រូវបានចែករំលែកដោយប្រយោគទាំងអស់; ដោយសារ $b'_{tj}$ ដដែលត្រូវបានបន្ថែម
+ទៅគ្រប់ sample,
+$\partial L/\partial b'_{tj}=\sum_{b=1}^{32}\partial L/\partial z_{btj}$ ភ្ជាប់
+ការធ្វើបច្ចុប្បន្នភាពរបស់វាឆ្លងកាត់ batch។ training នៅតែដំណើរការ ហើយ loss
+នៅតែធ្លាក់ចុះ; មានតែការបញ្ជាក់ \code{assert b.shape == (m,)} ឬការរាប់
+parameter ដោយដៃប៉ុណ្ណោះដែលចាប់បានវា។ ចំនួនដែលផ្លាស់ប្តូរតាម $T$ គឺជាសញ្ញាបង្ហាញ
+យ៉ាងច្បាស់។ រូបភាព~\ref{fig:lesson01-scaling} បង្ហាញបរិមាណភាពខុសគ្នារវាង parameter
+និង axis ពីរដែលកើនឡើង។
+
+\begin{figure}[t]
+\centering
+% (a) Classifier: free batch axis
+\begin{tikzpicture}[x=1cm,y=0.88cm,font=\footnotesize]
+  \def\xz{1.25}
+  \def\dx{0.78}
+  % title
+  \node[anchor=west, font=\small\bfseries, text=navy] at (\xz,5.42)
+    {(a) Classifier៖ axis batch គឺសេរី};
+  % grid and axes: x indices 0..7; y coordinates precomputed from log10
+  \foreach \i/\lab in {0/1,1/2,2/4,3/8,4/16,5/32,6/64,7/128}{
+    \draw[linegray!25] ({\xz+\i*\dx},0) -- ({\xz+\i*\dx},4.9);
+    \node[anchor=north, text=notegray] at ({\xz+\i*\dx},-0.14) {\lab};
+  }
+  \foreach \y/\lab in {0.211/2k,1.391/10k,3.078/100k,4.766/1M}{
+    \draw[linegray!25] (\xz,\y) -- ({\xz+7*\dx},\y);
+    \node[anchor=east, text=notegray] at ({\xz-0.14},\y) {\lab};
+  }
+  \draw[steel!55] (\xz,0) -- ({\xz+7*\dx},0);
+  \draw[steel!55] (\xz,0) -- (\xz,4.9);
+  % trainable parameter count (9,610)
+  \draw[navy, dashed, line width=0.8pt] (\xz,1.361) -- ({\xz+7*\dx},1.361);
+  % stored activations: X,A,Z = 3232 B
+  \draw[steel, line width=1.1pt] plot coordinates {
+    (1.25,0.563) (2.03,1.071) (2.81,1.579) (3.59,2.087)
+    (4.37,2.595) (5.15,3.103) (5.93,3.611) (6.71,4.119)};
+  \foreach \xp/\yp in {1.25/0.563,2.03/1.071,2.81/1.579,3.59/2.087,4.37/2.595,5.15/3.103,5.93/3.611,6.71/4.119}
+    {\fill[steel] (\xp,\yp) circle (1.25pt);}
+  % annotation
+  \node[anchor=west, align=left, text=navy] at (1.50,4.13)
+    {$B=32$៖ ផ្ទុកចំនួន 103,424\\ $=10.8\times$ parameter 9,610};
+  \draw[notegray, line width=0.45pt] (3.62,4.10) -- (5.15,3.10);
+  % legend
+  \node[anchor=south east, draw=linegray!60, fill=white, rounded corners=1.5pt,
+        inner sep=2.5pt, align=left, font=\footnotesize, text=navy] at ({\xz+7*\dx-0.06},0.10)
+    {\textcolor{steel}{$\rule[0.45ex]{0.8cm}{0.9pt}$} activation $X,A,Z$៖ $3{,}232B$\\
+     \dashlegend\ parameter អាចហ្វឹកហ្វឺនបាន៖ 9,610};
+  % axis labels
+  \node[anchor=north, text=notegray] at ({\xz+3.5*\dx},-0.87)
+    {batch size $B$ (log; $T=16$ ថេរ)};
+  \node[rotate=90, anchor=south, text=notegray] at (0.15,2.45)
+    {ចំនួនធាតុ (មាត្រដ្ឋាន log)};
+\end{tikzpicture}%
+\hspace{0.15cm}%
+% (b) Attention: quadratic sequence axis
+\begin{tikzpicture}[x=1cm,y=0.88cm,font=\footnotesize]
+  \def\xz{1.25}
+  \def\dx{1.10}
+  \node[anchor=west, font=\small\bfseries, text=navy] at (\xz,5.42)
+    {(b) Attention៖ axis លំដាប់កើនជាការ៉េ};
+  % x ticks T=16..512 (6 values)
+  \foreach \i/\lab in {0/16,1/32,2/64,3/128,4/256,5/512}{
+    \draw[linegray!25] ({\xz+\i*\dx},0) -- ({\xz+\i*\dx},4.9);
+    \node[anchor=north, text=notegray] at ({\xz+\i*\dx},-0.14) {\lab};
+  }
+  % y ticks from log10, range 4,000..30,000,000
+  \foreach \y/\lab in {0.503/10k,1.768/100k,3.032/1M,4.297/10M}{
+    \draw[linegray!25] (\xz,\y) -- ({\xz+5*\dx},\y);
+    \node[anchor=east, text=notegray] at ({\xz-0.14},\y) {\lab};
+  }
+  \draw[steel!55] (\xz,0) -- ({\xz+5*\dx},0);
+  \draw[steel!55] (\xz,0) -- (\xz,4.9);
+  % trainable block parameters (2,627,328)
+  \draw[navy, dashed, line width=0.8pt] (\xz,3.563) -- ({\xz+5*\dx},3.563);
+  % attention scores h B T^2 = 32 T^2
+  \draw[teal, line width=1.1pt] plot coordinates {
+    (1.25,0.394) (2.35,1.155) (3.45,1.916) (4.55,2.678)
+    (5.65,3.439) (6.75,4.200)};
+  \foreach \xp/\yp in {1.25/0.394,2.35/1.155,3.45/1.916,4.55/2.678,5.65/3.439,6.75/4.200}
+    {\fill[teal] (\xp,\yp) circle (1.25pt);}
+  % annotation
+  \node[anchor=west, align=left, text=navy] at (1.36,2.53)
+    {$T=128$៖ 524,288 ធាតុ\\ $T=256$៖ 2,097,152 ($\times4$)};
+  \draw[notegray, line width=0.45pt] (3.65,2.54) -- (5.65,3.44);
+  % legend
+  \node[anchor=south east, draw=linegray!60, fill=white, rounded corners=1.5pt,
+        inner sep=2.5pt, align=left, font=\footnotesize, text=navy] at ({\xz+5*\dx-0.06},0.10)
+    {\textcolor{teal}{$\rule[0.45ex]{0.8cm}{0.9pt}$} ធាតុពិន្ទុ attention $hBT^2=32T^2$\\
+     \dashlegend\ parameter block អាចហ្វឹកហ្វឺនបាន៖ 2,627,328};
+  % axis labels
+  \node[anchor=north, text=notegray] at ({\xz+2.5*\dx},-0.87)
+    {ប្រវែងលំដាប់ $T$ (log; $B=8$ ថេរ)};
+  \node[rotate=90, anchor=south, text=notegray] at (0.15,2.45)
+    {ចំនួនធាតុ (មាត្រដ្ឋាន log)};
+\end{tikzpicture}
+\caption{axis សេរីប្តូរទំហំនៃការគណនា មិនមែនទំហំរបស់ model ទេ។ (a) សម្រាប់ classifier នៅ
+$T=16$ ធាតុនៃ $X$, $A$ និង $Z$ កើនជាលីនេអ៊ែរតាម batch size $B$ ពី $3{,}232$ ដល់
+$413{,}696$ ខណៈ parameter ដែលអាចហ្វឹកហ្វឺនបានចំនួន $9{,}610$ នៅថេរ; នៅ $B=32$
+tensor ទាំងបីផ្ទុកចំនួន $103{,}424$ ដែលស្មើនឹង $10.8$ ដងនៃចំនួន parameter។
+(b) សម្រាប់ block នៅ $B=8$ និង $h=4$ tensor ពិន្ទុ attention ផ្ទុកធាតុចំនួន
+$hBT^2=32\,T^2$៖ $524{,}288$ នៅ $T=128$ និង $2{,}097{,}152$ នៅ $T=256$ ពោលគឺ
+បួនដងច្រើនជាង ខណៈ parameter របស់ block ចំនួន $2{,}627{,}328$ នៅមិនប្រែប្រួល។
+axis បញ្ឈរទាំងពីរជាមាត្រដ្ឋានលោការីត។}
+\label{fig:lesson01-scaling}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.22em]
+  \item \textbf{«Weight matrix មួយពី $k\to m$ មាន shape $k\times m$ ជានិច្ច។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} កូដសរសេរ \code{X @ W} សម្រាប់ $X$
+  ដែលមាន shape $(\ldots,k)$ ខណៈ \code{nn.Linear} ផ្ទុក $(m,k)$។
+  \textcolor{misred}{\textbf{ការកែ៖}} ក្នុង $y=Wx$ នៃ \eqref{eq:dense-vector} $W$ ជា $(m,k)$;
+  ក្នុង $y^{\T}=x^{\T}W^{\T}$ វាត្រូវបានផ្ទុកជា $(k,m)$។ bias រក្សាទទឹង $m$;
+  axis ដែលត្រូវ contract គឺ $k$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ដាក់ assert លើ
+  axis ដែលត្រូវ contract, សាកល្បងស្រទាប់ដែលមិនមែន square ហើយសម្រាប់ស្រទាប់ square
+  សូមប្រៀបធៀប output មួយដែលគណនាដោយដៃ។
+  \item \textbf{«Tensor $(32,16,64)$ មាន batch size $32\cdot16=512$។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} dense layer flatten axis ខាងដើម
+  ហើយឃើញ 512 ជួរ។ \textcolor{misred}{\textbf{ការកែ៖}} 512 ជាចំនួន fibre;
+  batch គឺ 32 ប្រយោគដែលនីមួយៗមាន vector token ចំនួន 16។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ $X[0]\mapsto Y[0]$; រត់ដោយ $B=1$
+  និង $B=32$។
+  \item \textbf{«Bias ដែលមាន shape $(T,m)$ គឺជា bias ធម្មតា; វាដំណើរការ ដូច្នេះវាត្រឹមត្រូវ។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} broadcasting បំពេញ $(T,m)$
+  ទៅ $(1,T,m)$ ហើយពង្រីកវាទៅ $(B,T,m)$ ដូច្នេះផលបូកស្របច្បាប់។
+  \textcolor{misred}{\textbf{ការកែ៖}} វាជា bias តាមមុខតំណែង ដែលចែករំលែកឆ្លងកាត់ប្រយោគ
+  ហើយមានធាតុចំនួន $Tm$ ជំនួសឱ្យ $m$; ចំនួនឥឡូវអាស្រ័យលើ $T$ ហើយការធ្វើ
+  បច្ចុប្បន្នភាពត្រូវបានភ្ជាប់ឆ្លងកាត់ batch។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} \code{assert b.shape == (m,)} ហើយគណនា
+  $mk+m$ ឡើងវិញ។
+  \item \textbf{«Layer norm ធ្វើ normalisation លើ tensor ទាំងមូល ឬឆ្លងកាត់ batch។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឈ្មោះនេះរំលឹកដល់ batch
+  normalisation ហើយ softmax ក៏ធ្វើ normalisation ដែរ។
+  \textcolor{misred}{\textbf{ការកែ៖}} layer norm គណនាមធ្យម និង variance លើ axis
+  ចុងក្រោយសម្រាប់ fibre នីមួយៗដោយឡែក; shape មិនប្រែប្រួល ហើយ parameter គឺ
+  $2d$ (scale និង shift) ដោយមិនអាស្រ័យលើ $B$ និង $T$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} ការប្តូរ fibre មួយមិនត្រូវផ្លាស់ប្តូរ output
+  របស់ fibre មួយផ្សេងទេ; ជាមួយ $\gamma=1,\beta=0$ មធ្យមលើ axis ចុងក្រោយគឺ 0។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}\label{sec:exercises}
+
+\begin{practice}
+  \exercise{មិត្តរួមការងារម្នាក់និយាយថា៖ «dense layer របស់យើងមាន parameter ចំនួន $8{,}320$
+  ដូច្នេះវាត្រូវបានហ្វឹកហ្វឺនដោយប្រើ batch size $8{,}320$។» តើអ្វីខុស? ហើយអ្វីនឹង
+  ផ្លាស់ប្តូរ នៅពេល batch size កើនទ្វេដង?}{easy}
+  \exercise{dense layer មួយផ្គូផ្គង $768\to3072$ ជាមួយ bias។ សូមរាប់ parameter របស់វា;
+  សម្រាប់ input $(8,20,768)$ សូមឱ្យ shape លទ្ធផល និងចំនួនប្រតិបត្តិការគុណ--បូក។}{easy}
+  \exercise{Input $(8,20,512)$ ឆ្លងកាត់ dense layer ដែលមានទទឹង 64 ជាមួយ bias។
+  សូមឱ្យ shape ថ្មី និងចំនួន parameter សរសេរ assertion សម្រាប់ weight ដែលផ្ទុកជា
+  $(512,64)$ ហើយផ្ទៀងផ្ទាត់ដោយការ flatten។}{easy}
+  \exercise{រូបភាពមកដល់ជា $(B,3,32,32)$ ដោយ channels-first។ សូមឱ្យ shape បន្ទាប់ពី
+  flatten និង parameter របស់ dense layer ទៅកាន់ class ចំនួន 10។ តើវិធាន axis ចុងក្រោយ
+  បរាជ័យនៅឯណា? ហើយអ្នកជួសជុលវាយ៉ាងណា?}{medium}
+  \exercise{tensor hidden $(32,16,128)$ ទទួល bias $b'$ ដែលមាន shape $(16,128)$
+  ជំនួសឱ្យ $(128)$។ (a) បង្ហាញថាការបន្ថែមស្របច្បាប់; សូមឱ្យ shape លទ្ធផល។
+  (b) រាប់ធាតុរបស់ $b'$ និង $b$។ (c) ហេតុអ្វីបានជា bug នេះពិបាកមើលឃើញ?
+  ហើយ gradient ត្រូវបានភ្ជាប់គ្នាយ៉ាងណា? (d) សូមឱ្យ assertion មួយដែលចាប់បានវា។
+  (e) បើ $b'$ មាន shape $(32,128)$ វិញ?}{medium}
+  \exercise{ចូរទាញយកចំនួន parameter របស់ pre-norm transformer block ដែលមាន $d=768$,
+  $h=12$, $d_h=64$ និង $d_{\mathrm{ff}}=3072$៖ សូមឱ្យ $Q,K,V$, $W_O$, matrix
+  feed-forward ទាំងពីរ, layer norm ទាំងពីរ និងផលបូកតាមក្រុម។ បញ្ជាក់ភាគរយរបស់
+  feed-forward។ តើ $B=4$ ឬ $T=64$ ចូលរួមក្នុងការរាប់ណាមួយឬទេ?}{hard}
+  \exercise{មិត្តរួមថ្នាក់ម្នាក់រាប់ parameter របស់ block ដែលមាន $d=512$, $h=4$,
+  $d_h=64$, $d_{\mathrm{ff}}=2048$ ដូចខាងក្រោម៖
+  \begin{quote}
+  «នីមួយៗនៃ $Q,K,V$ ត្រូវបានគណនាជា $XW_Q$ ជាមួយ $W_Q\in\R^{512\times512}$ ដែលផ្តល់
+  output $(8,128,512)$ ហើយខ្ញុំ reshape វាទៅ $(8,128,4,64)$។ ដូច្នេះ input projection
+  ទាំងបីមាន parameter ចំនួន $3(512\cdot512+512)=787{,}968$។ បន្ថែម $W_O$ ($131{,}584$),
+  FFN ($2{,}099{,}712$) និង layer norm ទាំងពីរ ($2{,}048$) ផ្តល់សរុប $3{,}021{,}312$។»
+  \end{quote}
+  រកការអះអាងដំបូងដែលមិនស៊ីគ្នានឹង $h=4$ និង $d_h=64$, កែ shape របស់ projection និង
+  ផលបូកសរុប, ពន្យល់ពីភាពខុសគ្នា $393{,}984$, ហើយឱ្យ assertion មួយដែលចាប់បាន
+  កំហុសនេះ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.24em]
+  \item ចំនួន $8{,}320=128\cdot64+128$ រាប់ធាតុរបស់ $W_1$ និង $b_1$ ដែលត្រូវបានកំណត់
+  ដោយទទឹង 64 និង 128 របស់ស្រទាប់នេះ; គ្មាន batch size ណាមួយចូលរួមទេ។ map ត្រូវបាន
+  អនុវត្តដោយឯករាជ្យលើ fibre នីមួយៗក្នុងចំណោម $BT$ fibre ជាមួយ parameter ដដែល
+  ដូច្នេះទោះជាមានប្រយោគ $8{,}320$ ក៏ដោយ ក៏គ្រាន់តែត្រូវការ parameter ចំនួន
+  $8{,}320$ ដដែល។ ការបង្កើន $B$ ទ្វេដង រក្សា weight, ចំនួន និង output របស់ sample
+  នីមួយៗឱ្យនៅដដែល ហើយបង្កើនចំនួន fibre, activation និងការងាររបស់ dense layer
+  ទ្វេដង ($4{,}849{,}664\to9{,}699{,}328$ ប្រតិបត្តិការគុណ--បូកនៅ $T=16$): នេះជាលក្ខណៈ
+  axis សេរីនៃរូបភាព~\ref{fig:lesson01-scaling}(a)។ ប្រតិបត្តិការបែប batch នឹងអាស្រ័យលើ
+  $B$; dense layer មិនអាស្រ័យទេ។
+
+  \item $W\in\R^{3072\times768}$ មានធាតុចំនួន $3{,}072\cdot768=2{,}359{,}296$
+  ហើយ $b$ មានចំនួន $3{,}072$ ដូច្នេះសរុបគឺ
+  $3{,}072\cdot768+3{,}072=3{,}072\cdot769=2{,}362{,}368$។ input $(8,20,768)$ មាន
+  fibre ចំនួន 160 ហើយ output គឺ $(8,20,3072)$។ fibre នីមួយៗអនុវត្ត dot product
+  ចំនួន $3{,}072$ ដែលនីមួយៗមានប្រវែង 768 ពោលគឺប្រតិបត្តិការគុណ--បូកចំនួន
+  $2{,}359{,}296$ ដូច្នេះ batch អនុវត្ត $160\cdot2{,}359{,}296=377{,}487{,}360$
+  (បូករួមទាំងការបន្ថែម bias ចំនួន $160\cdot3{,}072=491{,}520$)។ ទាំង 8
+  និង 20 មិនប៉ះពាល់ដល់ចំនួន parameter ទេ; ទាំងពីរពង្រីកការងារ។ បើគ្មាន bias
+  ចំនួននឹងជា $2{,}359{,}296$។
+
+  \item វិធាន axis ចុងក្រោយជាមួយ axis ខាងដើម $(8,20)$ ផ្តល់លទ្ធផល
+  $(8,20,512)\to(8,20,64)$។ ជាមួយ $W_{\mathrm{col}}\in\R^{64\times512}$ និង
+  $b\in\R^{64}$ ចំនួនគឺ $64\cdot512+64=32{,}768+64=32{,}832=64\cdot(512+1)$។
+  ក្នុងអនុសញ្ញា row-vector $W_{\mathrm{row}}\in\R^{512\times64}$ ហើយកូដគឺ
+  \code{out = X @ W\_row + b}; \code{assert X.shape[-1] == W\_row.shape[0] == 512}
+  ហើយបន្ទាប់មក \code{assert out.shape == X.shape[:-1] + (64,)}។ ការ flatten៖
+  $(8\cdot20,512)=(160,512)$ បន្ទាប់មក $(160,512)(512,64)=(160,64)$ រួច reshape
+  ទៅ $(8,20,64)$។ ទាំងនេះជា shape និងចំនួននៅក្នុង \code{build/checks/s01.py}
+  (បើគ្មាន bias map របស់វាមាន weight ចំនួន $32{,}768$)។
+
+  \item រូបភាពមួយមានតម្លៃ intensity ចំនួន $3\cdot32\cdot32=3{,}072$។ ការរាយពួកវា
+  តាមលំដាប់ថេរមួយ ហើយរក្សា axis batch ផ្តល់ $(B,3072)$។ dense layer
+  $3{,}072\to10$ មាន weight ចំនួន $3{,}072\cdot10=30{,}720$ និង bias ចំនួន 10៖
+  សរុប $30{,}730=10\cdot(3{,}072+1)$ parameter លទ្ធផល $(B,10)$។ វិធាននេះបរាជ័យ
+  មុនពេល flatten៖ $(B,3,32,32)$ បញ្ចប់ដោយ axis pixel ដែលមានទំហំ 32 ខណៈ feature
+  ស្ថិតលើ axis បី $(C,H,W)$។ ការជួសជុលសម្រាប់ sample នីមួយៗ៖
+  \code{x.reshape(B,-1)} សម្រាប់ការផ្ទុក channels-first ឬ
+  \code{x.permute(0,2,3,1).reshape(B,-1)} សម្រាប់លំដាប់ channels-last។ កុំ flatten
+  ឆ្លងកាត់ axis batch ឲ្យសោះ៖ \code{x.reshape(-1)} ផ្តល់ vector មួយដែលមានប្រវែង
+  $B\cdot3{,}072$ ហើយបាត់បង់ batch។ ជ្រើសរើសលំដាប់តែមួយសម្រាប់ training និង
+  inference៖ ទាំងពីរមានចំនួនដូចគ្នា តែកំណត់មុខងារផ្សេងគ្នា។
+
+  \item (a) ការតម្រឹមពីស្តាំ $(32,16,128)$ ទល់នឹង $(16,128)$ បំពេញ axis ខ្វះនៅខាងឆ្វេងទៅ
+  $(1,16,128)$ ហើយពង្រីក 1 ខាងដើមទៅ 32; ផលបូកមាន shape $(32,16,128)$ ដោយគ្មាន
+  កំហុស។ (b) $b'$ មានធាតុ 2,048 រីឯ $b$ មាន 128; ស្រទាប់មាន parameter
+  $8{,}192+2{,}048=10{,}240$ ជំនួសឱ្យ $8{,}320$ (លើស 1,920) ហើយ classifier មាន
+  11,530 ជំនួសឱ្យ 9,610។ (c) shape ក្នុង forward pass មិនអាចបង្ហាញការផ្លាស់ប្តូរនេះ
+  បានទេ៖ bias ឥឡូវមានតម្លៃមួយសម្រាប់ទីតាំង token នីមួយៗ ដែលចែករំលែកដោយប្រយោគ
+  ទាំងអស់ ជំនួសឱ្យមួយសម្រាប់ feature នីមួយៗ។ $b'_{tj}$ ដដែលត្រូវបានបន្ថែមទៅគ្រប់
+  sample ដូច្នេះ $\partial L/\partial b'_{tj}=\sum_b\partial L/\partial z_{btj}$៖
+  ប្រយោគទាំង 32 សហការគ្នាដើម្បីធ្វើបច្ចុប្បន្នភាពលើចំនួន 2,048 នីមួយៗ ហើយ loss
+  នៅតែធ្លាក់ចុះ។ ចាប់វាបានដោយ \code{assert b.shape == (128,)} ឬការរាប់ដោយដៃ
+  $mk+m$។ (d) assertion នោះគឺជាការត្រួតពិនិត្យ។ (e) shape $(32,128)$ តម្រឹមពីស្តាំ
+  ក្លាយជា $(1,32,128)$ ដែល 32 ប៉ះទង្គិចនឹង 16 នៃ $(32,16,128)$ ដូច្នេះ broadcasting
+  បរាជ័យ លុះត្រាតែ $T=32$; បើដូច្នេះ វានឹងស្ងាត់ៗមានន័យថា bias មួយក្នុងមួយប្រយោគ
+  ដែលចែករំលែកឆ្លងកាត់ token ទាំងអស់របស់វា ហើយ assertion ក៏ចាប់បានដែរ។
+
+  \item នៅទីនេះ $d=768$, $h=12$, $d_h=64$ ដូច្នេះ $h\,d_h=768=d$។ (i) ក្នុងមួយ
+  head នីមួយៗនៃ $Q,K,V$ គឺ $768\to64$៖ $768\cdot64+64=49{,}216$ parameter;
+  បីក្នុងមួយ head ផ្តល់ $147{,}648$ ហើយ head ចំនួន 12 ផ្តល់
+  $12\cdot147{,}648=1{,}771{,}776$ (សមមូលនឹង $3\cdot(768\cdot768+768)$)។
+  (ii) $W_O$ មានទទឹងចូល $h\,d_h=768$៖ $768\cdot768+768=590{,}592$; attention
+  មាន $1{,}771{,}776+590{,}592=2{,}362{,}368$។ (iii) Feed-forward៖ up
+  $768\cdot3072+3072=2{,}362{,}368$; down $3072\cdot768+768=2{,}360{,}064$;
+  សរុប $4{,}722{,}432$។ (iv) layer norm ពីរ៖ $2\cdot(2\cdot768)=3{,}072$។ សរុប៖
+  $2{,}362{,}368+4{,}722{,}432+3{,}072=7{,}087{,}872$ ដែលស៊ីគ្នានឹងផលបូកតាមជួរ។
+  ភាគរយគឺ feed-forward $4{,}722{,}432/7{,}087{,}872\approx66.6\%$, attention
+  $33.3\%$ និង layer norm $0.04\%$។ ទាំង $B=4$ និង $T=64$ មិនចូលរួមក្នុងការរាប់
+  ណាមួយទេ៖ មានតែទំហំ feature និង head ប៉ុណ្ណោះដែលចូលរួម។
+
+  \item ការអះអាងមិនត្រឹមត្រូវដំបូងគឺថា $(8,128,512)$ អាច reshape ទៅ
+  $(8,128,4,64)$៖ reshape រក្សាចំនួនធាតុ ហើយ $512\ne4\cdot64=256$។ មិត្តរួមថ្នាក់
+  បានច្រឡំ head ចំនួន 4 ដែលមានទទឹង 64 ជាមួយ projection ទទឹង 512 (ដែលសមសម្រាប់
+  head ចំនួន 8 ទទឹង 64 ឬ head ចំនួន 4 ទទឹង 128); ក្នុងកូដ reshape នឹងបង្កកំហុស។
+  ជាមួយ $h=4$ និង $d_h=64$ projection របស់ head នីមួយៗគឺ
+  $W_{Q,i}\in\R^{64\times512}$ ជាមួយ bias $\R^{64}$៖ parameter ចំនួន
+  $512\cdot64+64=32{,}832$ ក្នុងមួយ head និងក្នុងមួយ projection។ projection បី
+  និង head បួនផ្តល់ $3\cdot4\cdot32{,}832=393{,}984$ ដែលសមមូលនឹង
+  $3\cdot(256\cdot512+256)$ ព្រោះទទឹងបន្ទាប់ពីបញ្ចូលគឺ $h\,d_h=256$។ $W_O$ នៅតែ
+  $256\to512$ ជាមួយ $131{,}584$ ដូច្នេះ attention មាន $525{,}568$ ហើយសរុបគឺ
+  $525{,}568+2{,}099{,}712+2{,}048=2{,}627{,}328$ ដូចក្នុងតារាង~\ref{tab:lesson01-block}។
+  ចំនួនលើសគឺការរាប់លើសពីទទឹង 512 ជំនួសឱ្យ 256៖
+  $3[(512\cdot512+512)-(256\cdot512+256)]=3\cdot256\cdot512+3\cdot256=393{,}216+768=393{,}984$។
+  ការរកឃើញ៖ assert \code{W\_Q.shape == (h*d\_h, d)} (អនុសញ្ញាជួរឈរ) ឬ
+  \code{Q.shape[-1] == h*d\_h}; សមមូលនឹង \code{Q.reshape(B,T,h,d\_h)} ដែលបរាជ័យ
+  ភ្លាមៗចំពោះ $Q$ ទទឹង 512។ ចំនួន $787{,}968$ ក៏ជាបីដងនៃ $262{,}656$ ដែរ ដែលជា
+  តម្លៃចំណាយនៃ projection $512\to512$ ហើយវាជាកម្មសិទ្ធិតែរបស់ $d_h=128$
+  ប៉ុណ្ណោះ។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+សរុបមក ផលគុណ matrix--vector នៃ Orientation~00 នាំទៅរកវិធាន axis ចុងក្រោយ
+និងចំនួន $mk+m$ របស់វា ដែលបន្ទាប់មកបម្រើមេរៀនទី 03 (ពីជគណិត shape), មេរៀនទី 06
+(attention៖ $QK^{\T}$ ផ្គូផ្គងគូ $(B,T,d_h)$ ទៅ $(B,T,T)$), មេរៀនទី 09 (gradient
+ដូចជា $\partial L/\partial W$ មាន shape ដូច $W$) និងមេរៀនទី 28 (causal transformer
+block នៃផ្នែក~\ref{sec:second})។ កិច្ចការ \code{shape.py} និងការត្រួតពិនិត្យ
+\code{build/checks/s01.py} សាកល្បង assertion នៃលំហាត់ទី 3។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson01-concept} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ទាញយកវិធាន axis ចុងក្រោយ និង $mk+m$; បញ្ជាក់សម្មតិកម្ម (A1)--(A4)។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ; ផ្ទៀងផ្ទាត់វាដោយ flatten និងដោយការរាប់តាម unit។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំទាំងបួន រួមទាំង bias shape $(T,m)$។
+  \item ឆ្លងកាត់ check S01 (\code{shape.py}, parameter $32{,}832$) និងដោះស្រាយករណីថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

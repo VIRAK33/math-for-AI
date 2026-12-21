@@ -18,6 +18,15 @@ lessons/v2/*.aux
 lessons/v2/*.out
 lessons/v2/*.synctex.gz
 .tectonic-cache/
+lessons/master/_build/*.pdf
+lessons/master/_build/*.log
+lessons/master/_build/chatter.txt
+lessons/master/_build/make_master.txt
+lessons/master/_preview*
+lessons/khmer/_build/*.pdf
+lessons/khmer/*.log
+lessons/khmer/*.aux
+lessons/khmer/*.out
 
 # Local third-party reference copy; verify redistribution rights before publishing
 mml-book.pdf

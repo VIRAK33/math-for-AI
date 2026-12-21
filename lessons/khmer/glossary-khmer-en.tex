@@ -1,0 +1,136 @@
+% glossary-khmer-en.tex -- bilingual glossary for Orientation 00 and Lesson 01
+% English terms stay in Latin script; explanations and usage notes are Khmer.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ Khmer pilot \textperiodcentered\ Glossary}
+
+\begin{document}
+
+\pilotkicker
+
+\begin{center}
+  {\color{navy}\bfseries\LARGE បញ្ជីពាក្យបច្ចេកទេសខ្មែរ–អង់គ្លេស}\\[0.30em]
+  {\color{steel}\large Khmer--English Glossary of Technical Terms}\\[0.30em]
+  {\color{notegray} For Orientation 00 and Lesson 01: Tensors and Shapes \textperiodcentered\ Math for AI v2 pilot}
+\end{center}
+\vspace{0.1em}
+{\color{linegray}\hrule height 0.5pt}
+\vspace{0.5em}
+
+បញ្ជីនេះប្រមូលពាក្យបច្ចេកទេសសំខាន់ៗដែលប្រើនៅក្នុង Orientation 00 និងមេរៀនទី 01។ ពាក្យអង់គ្លេសត្រូវបានរក្សាជាអក្សរឡាតាំង ដើម្បីឱ្យអ្នកសិក្សាអាចភ្ជាប់វាជាមួយកូដ ឯកសារ និងការពិភាក្សាបច្ចេកទេសបានដោយងាយ។ ជួរឈរ «ការពន្យល់ជាភាសាខ្មែរ» ផ្តល់អត្ថន័យខ្លីៗឱ្យបានច្បាស់ រីឯជួរឈរ «កំណត់សម្គាល់ការប្រើប្រាស់» បង្ហាញទីតាំងដែលពាក្យនោះលេចឡើង ឬចំណុចដែលអ្នកសិក្សាច្រើនភាន់ច្រឡំ។ ការអានបញ្ជីនេះមិនចាំបាច់ធ្វើតាមលំដាប់ទេ៖ សូមត្រឡប់មកមើលពេលជួបពាក្យមិនធ្លាប់ស្គាល់។
+
+\section{វត្ថុ និង shape}
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់វត្ថុ និង shape។}\label{tab:glossary-objects}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+tensor & អារេនៃចំនួនដែលមានចំនួន axis ជាក់លាក់ ហើយទំហំនៃ axis នីមួយៗបង្កើតជា shape។ & ជាពាក្យទូទៅសម្រាប់ scalar, vector, matrix និងអារេដែលមាន axis ច្រើនជាងនេះ។ \\
+shape & បញ្ជីប្រវែងនៃ axis នីមួយៗ តាមលំដាប់ ដូចជា $(B,T,d)$។ & shape កំណត់អត្ថន័យនៃ axis នីមួយៗ មិនត្រឹមតែចំនួនធាតុសរុបទេ។ $(16,32,64)$ និង $(32,16,64)$ មានចំនួនធាតុស្មើគ្នា តែជា tensor ពីរផ្សេងគ្នា។ \\
+axis & មុខតំណែងមួយនៃ shape ដែលធាតុត្រូវបានរាប់តាមមុខតំណែងនោះ។ & axis ទី 1 គិតពីឆ្វេង; ក្នុងកូដ axis ចុងក្រោយសរសេរជា $-1$។ \\
+rank & ចំនួន axis នៃ tensor មួយ។ & ក្នុងមេរៀននេះ rank សំដៅលើចំនួន axis (order) មិនមែនចំនួនជួរឯករាជ្យនៃ matrix ទេ។ \\
+scalar & ចំនួនតែមួយ គ្មាន axis។ & tensor លំដាប់ 0; loss ជាធម្មតាជា scalar។ \\
+vector & លំដាប់នៃចំនួនតាម axis តែមួយ។ & tensor លំដាប់ 1; សរសេរជាជួរឈរ $x\in\mathbb{R}^{k}$។ \\
+matrix & អារេពីរវិមាត្រ មានជួរ និងជួរឈរ។ & $W\in\mathbb{R}^{m\times k}$ មាន $m$ ជួរ និង $k$ ជួរឈរ។ ក្នុង $y=Wx$ វាផ្គូផ្គង $\mathbb{R}^k$ ទៅ $\mathbb{R}^m$។ \\
+fibre & ជួរឈរមួយនៃធាតុ ដែលទទួលបានដោយរក្សា axis ចុងក្រោយ ហើយភ្ជាប់ index ផ្សេងទៀតទាំងអស់។ & $(B,T,d)$ មាន $BT$ fibre ដែលនីមួយៗជា vector មានវិមាត្រ $d$។ \\
+dense layer / linear layer & ស្រទាប់ដែលគណនា $y=Wx+b$ លើ fibre នីមួយៗ ដោយប្រើ weight និង bias ដូចគ្នា។ & ក៏ហៅថា fully connected layer ដែរ។ វាផ្លាស់ប្តូរ axis ចុងក្រោយពី $k$ ទៅ $m$ ហើយទុក axis ផ្សេងទៀតដដែល។ \\
+weight & ធាតុនៃ matrix $W$ ដែលជា parameter ត្រូវរៀន។ & ក្នុង $y=Wx$ ធាតុនីមួយៗនៃ $W$ គុណនឹងធាតុមួយនៃ $x$ ហើយផ្តល់ទៅ output មួយ។ \\
+bias & ចំនួនបន្ថែម $b$ សម្រាប់ output នីមួយៗ។ & bias ធម្មតាមាន shape $(m,)$; មិនមែន $(T,m)$ ទេ។ \\
+parameter & ចំនួនដែលស្ថាបត្យកម្មកំណត់ ហើយ training កែប្រែដើម្បីបន្ថយ loss។ & parameter មិនអាស្រ័យលើ batch size ឬ sequence length ទេ។ ចំនួន parameter នៃ dense layer $k\to m$ គឺ $mk+m$។ \\
+activation & មុខងារដូចជា ReLU ឬ GELU ដែលអនុវត្តលើធាតុនីមួយៗនៃ pre-activation។ & activation មិនបន្ថែម parameter និងមិនផ្លាស់ប្តូរ shape ទេ។ ពាក្យនេះក៏សំដៅលើធាតុលទ្ធផលនៃមុខងារនោះផងដែរ។ \\
+pre-activation & លទ្ធផល $Z=WX+b$ មុនពេលអនុវត្ត activation។ & ReLU អនុវត្តលើ $Z$ ដើម្បីបាន $A=\max(0,Z)$; shape ដដែល។ \\
+embedding & តារាង $E\in\mathbb{R}^{V\times d}$ ដែលផ្គូផ្គង token នីមួយៗទៅ vector មួយមានវិមាត្រ $d$។ & embedding lookup បន្ថែម axis ថ្មីនៅខាងចុង៖ $(B,T)\to(B,T,d)$។ តារាងអាចត្រូវបានបង្កកឱ្យនៅថេរ។ \\
+token & ឯកតាតូចបំផុតនៃអត្ថបទដែល model ទទួលជា input។ & ជាធម្មតាជាពាក្យរង ឬអក្សរមួយចំនួន។ ប្រវែង $T$ ជាចំនួន token ក្នុងលំដាប់មួយ។ \\
+vocabulary & សំណុំ token ទាំងអស់ដែល model ស្គាល់ មានទំហំ $V$។ & ទំហំ vocabulary កំណត់ចំនួនជួរនៃតារាង embedding។ \\
+batch & សំណុំឧទាហរណ៍ដែលត្រូវបានដំណើរការជាមួយគ្នាក្នុងជំហានមួយ។ & ទំហំ batch $B$ ជា axis ទី 1 ក្នុង $(B,T,d)$។ វាប៉ះពាល់ចំនួន activation និងការគណនា តែមិនប៉ះពាល់ចំនួន parameter ទេ។ \\
+sequence length & ចំនួន token $T$ ក្នុងលំដាប់នីមួយៗ។ & ជា axis ទី 2 ក្នុង $(B,T,d)$។ \\
+feature & ចំនួនមួយក្នុង vector ដែលពិពណ៌នាវត្ថុមួយ ដូចជា token មួយ។ & axis ចុងក្រោយ $d$ ជា feature axis។ \\
+hidden unit / hidden dimension & ធាតុ ឬទទឹងនៃស្រទាប់ក្នុង ដែលមិនមែនជា input ឬ output ផ្ទាល់។ & ទទឹង hidden $m$ កំណត់ចំនួន parameter $mk+m$ នៃស្រទាប់ dense។ \\
+\end{longtable}
+\endgroup
+
+\newpage
+\section{Operation និង training}
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ operation និង training។}\label{tab:glossary-ops}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+broadcasting & ការពង្រីក shape តូចជាងដោយតម្រឹមពីស្តាំ បំពេញ axis ខាងឆ្វេងដោយ 1 ហើយចម្លងតាម axis ដែលមានទំហំ 1។ & ធ្វើឱ្យ $(B,T,m)+(T,m)$ បានដោយគ្មានកំហុស ហើយអាចលាក់កំហុសអត្ថន័យបាន។ \\
+reshape & ការរៀបចំធាតុឡើងវិញទៅ shape ថ្មី ដោយរក្សាចំនួនធាតុសរុបដដែល។ & reshape មិនផ្លាស់ប្តូរតម្លៃ ឬលំដាប់អានធាតុទេ; shape ថ្មីត្រូវមានផលគុណ axis ស្មើដើម។ \\
+transpose & ការប្តូរជួរនិងជួរឈរ សរសេរជា $A^{\top}$។ & $(m,k)^{\top}=(k,m)$។ ក្នុង $y=Wx$ គេអាចរក្សាទុក weight ជា $(k,m)$ ហើយគណនា $XW^{\top}$។ \\
+contraction & ការបូកផលគុណលើ axis មួយដែលភ្ជាប់ tensor ពីរ រួចកាត់ axis នោះចេញ។ & ក្នុង dense layer គេ contract axis $k$; ក្នុង attention គេ contract axis $d_h$។ \\
+dot product & ផលបូកផលគុណនៃធាតុដែលត្រូវគ្នានៃ vector ពីរមានវិមាត្រដូចគ្នា។ & ជាប្រតិបត្តិការមូលដ្ឋាននៃ matrix--vector product និងនៃឯកតានីមួយៗនៃ dense layer។ \\
+softmax & មុខងារបំលែង vector នៃពិន្ទុទៅជាប្រូបាប៊ីលីតេវិជ្ជមាន ដែលផលបូកស្មើ 1។ & $p_i=e^{z_i}/\sum_j e^{z_j}$; shape ដដែល។ \\
+logits & តម្លៃលទ្ធផលនៃស្រទាប់ចុងក្រោយ មុនពេលឆ្លងកាត់ softmax។ & logits អាចអវិជ្ជមាន ឬធំជាង 1; softmax បំលែងវាទៅជាប្រូបាប៊ីលីតេ។ \\
+attention & យន្តការដែលគណនាទម្ងន់ពីភាពស្រដៀងគ្នារវាង query និង key រួចប្រើទម្ងន់នោះដើម្បីលាយ value។ & ក្នុងមេរៀនទី 01 គេឃើញ attention តាមរយៈ shape៖ $QK^{\top}$ ផ្តល់ $(B,T,T)$។ \\
+query, key, value & tensor បីដែលបង្កើតចេញពី input សម្រាប់ attention។ & ជាធម្មតាមាន shape $(B,T,d_h)$ ក្នុងមួយ head; $Q$ ផ្គូផ្គងនឹង $K$ រួចលាយ $V$។ \\
+head & ផ្នែកមួយនៃ attention ដែលដំណើរការលើ subspace មានវិមាត្រ $d_h$។ & $h$ head ជាមួយគ្នាផ្តល់ទទឹង $h\,d_h$។ \\
+residual stream & tensor ដែលហូរឆ្លងកាត់ transformer block ហើយទទួលការបន្ថែមពី sublayer នីមួយៗ។ & shape របស់វាថេរ $(B,T,d)$ ពេញមួយ block។ \\
+layer norm & ការធ្វើ normalisation លើ axis ចុងក្រោយសម្រាប់ fibre នីមួយៗ ដោយមាន scale និង shift ជា parameter។ & ខុសពី batch norm៖ វាមិនអាស្រ័យលើ batch size ទេ។ \\
+feed-forward network (FFN) & បណ្តាញស្រទាប់ពីរ (ពង្រីក រួចបង្រួម) ដែលអនុវត្តលើ fibre នីមួយៗក្នុង transformer block។ & ទទឹងកណ្តាល $d_{\mathrm{ff}}$ ជាធម្មតាធំជាង $d$។ \\
+log / ln & លោការីតមូលដ្ឋាន $e$។ $\ln x$ គឺជានិទស្សន្តដែលត្រូវលើក $e$ ឡើង ដើម្បីទទួលបាន $x$។ & ក្នុង machine learning គេប្រើ $\ln$ សម្រាប់ entropy និង cross-entropy; ឯកតាហៅថា nats។ \\
+loss & ចំនួន scalar ដែលវាស់ភាពខុសគ្នារវាងការទស្សន៍ទាយ និងគោលដៅពិត។ & training ព្យាយាមបន្ថយ loss ដោយកែ parameter។ loss ជាធម្មតាជា scalar សម្រាប់ batch។ \\
+gradient & vector នៃដេរីវេភាគនៃ loss ធៀបនឹង parameter នីមួយៗ។ & gradient មាន shape ដូច parameter ដែលវាគណនា។ \\
+partial derivative & អត្រាប្រែប្រួលនៃមុខងារធៀបនឹងអថេរមួយ ដោយរក្សាអថេរផ្សេងទៀតថេរ។ & សរសេរជា $\partial L/\partial w$ ឬ $\nabla_w L$។ \\
+\end{longtable}
+\endgroup
+
+\section{ពាក្យពាក់ព័ន្ធនឹងមេរៀនបន្ទាប់}
+
+ពាក្យទាំងនេះនឹងត្រូវប្រើនៅមេរៀនក្រោយៗ ប៉ុន្តែអ្នកនឹងជួបវានៅក្នុងការពន្យល់ និងលំហាត់មួយចំនួននៃមេរៀនទី 01។ ពួកវាត្រូវបានដាក់នៅទីនេះដើម្បីឱ្យអ្នកសិក្សាមានឯកសារយោងតែមួយ។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យពាក់ព័ន្ធដែលនឹងជួបក្នុងមេរៀនបន្តបន្ទាប់។}\label{tab:glossary-related}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+chain rule & ក្បួនសម្រាប់គណនាដេរីវេនៃមុខងារផ្គុំ៖ គុណដេរីវេខាងក្រៅនឹងដេរីវេខាងក្នុង។ & ជាមូលដ្ឋាននៃ backpropagation។ \\
+backpropagation & វិធីគណនា gradient នៃ loss ធៀបនឹង parameter ទាំងអស់ ដោយអនុវត្ត chain rule ត្រឡប់ពី output ទៅ input។ & gradient នីមួយៗមាន shape ដូច parameter ដើម្បីផ្ទៀងផ្ទាត់។ \\
+entropy / cross-entropy & entropy វាស់ភាពមិនច្បាស់លាស់នៃការចែកចាយមួយ។ cross-entropy វាស់ភាពខុសគ្នារវាងការចែកចាយពិត និងការចែកចាយដែល model ទស្សន៍ទាយ។ & គេប្រើជា loss សម្រាប់ចាត់ថ្នាក់ ជាមួយ $\ln$ និងឯកតា nats។ \\
+gradient descent & វិធីកែ parameter ដោយបោះជំហានទៅទិសផ្ទុយនឹង gradient។ & $\theta\leftarrow\theta-\eta\nabla_\theta L$ ដែល $\eta$ ជា learning rate។ \\
+\end{longtable}
+\endgroup
+
+\end{document}

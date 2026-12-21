@@ -1,0 +1,13 @@
+Math for AI v2 master audit: PASSED
+PDF: /Users/virak/Documents/PhD-Research/Math-for-AI-Sources/lessons/master/Math-for-AI-v2.pdf
+pages: 375 = cover 1 + contents 2 + 372 lesson pages
+lesson ranges: 01:4-15, 02:16-27, 03:28-39, 04:40-51, 05:52-63, 06:64-75, 07:76-87, 08:88-99, 09:100-111, 10:112-123, 11:124-135, 12:136-147, 13:148-159, 14:160-171, 15:172-183, 16:184-195, 17:196-207, 18:208-219, 19:220-231, 20:232-243, 21:244-255, 22:256-267, 23:268-279, 24:280-291, 25:292-303, 26:304-315, 27:316-327, 28:328-339, 29:340-351, 30:352-363, 31:364-375
+ - warnings: 0 LaTeX warnings, overfull/underfull boxes, missing glyphs, undefined refs or duplicate destinations in build log
+ - cover: page 1 has title, subtitle, '31 lessons', edition/date and seven-part imprint
+ - footer: 'Page X of 375' on all 375 pages; cover/Contents/lesson contexts correct, no per-lesson restart
+ - contents: 7 part headings and 31 lesson rows; printed page numbers match PDF page indices; 31/31 title-row links and 31/31 page-number links resolve to the matching lesson start
+ - contents sample page checks: L01->p.4, L09->p.100, L17->p.196, L24->p.280, L31->p.364
+ - outline: 287 bookmarks total = 1 Contents + 7 parts + 31 lessons + 248 section-level bookmarks (8 per lesson)
+ - outline samples: Lesson 01->p.4, 8 sections, Lesson 09->p.100, 8 sections, Lesson 17->p.196, 8 sections, Lesson 24->p.280, 8 sections, Lesson 31->p.364, 8 sections
+ - internal links: 0 broken; 1396 link annotations total, 1021 outside footers, 951 on lesson pages; 438 body links target lesson starts (391 plain-text Lesson references converted)
+ - v2 fidelity: 372/372 lesson pages pass the footer-masked 72 dpi grayscale raster comparison; 58 page(s) differ only by link-glyph raster noise (max delta 64/255, max mean delta 0.0120/255; tolerance 96 and 0.02)
