@@ -278,6 +278,14 @@ def check_sources(rep: Report) -> None:
             rep.ok("lesson-v2-khmer.sty: ICU Khmer line breaking enabled")
         else:
             rep.fail("lesson-v2-khmer.sty: \\XeTeXlinebreaklocale \"km\" not found")
+        if ("\\newfontfamily\\khmerfont{GoogleSans-Regular.ttf}" in s
+                and "Script=Khmer" in s and "ucharclasses" in s
+                and "\\setTransitionsFor{Khmer}{\\khmerfont}{\\rmfamily}" in s):
+            rep.ok("lesson-v2-khmer.sty: Khmer routed to Google Sans "
+                   "with Script=Khmer via ucharclasses")
+        else:
+            rep.fail("lesson-v2-khmer.sty: Google Sans Script=Khmer "
+                     "Khmer routing not found")
 
     ori = ROOT / "orientation-00-khmer.tex"
     if ori.exists():

@@ -3,8 +3,10 @@
 % Khmer adaptation of lessons/v2/lesson-v2.sty.
 % Differences from the English v2 style:
 %   * XeTeX/fontspec only: no T1 fontenc and no lmodern for text.
-%   * Google Sans (static instances in fonts/) is the main text font for Khmer
-%     and Latin prose, headings, captions, tables and footers.
+%   * Google Sans (static instances in fonts/) is the main/sans text font for
+%     Latin prose, digits, UI, headings, captions, tables and footers.
+%   * Khmer runs are routed to \khmerfont, a second Google Sans family from
+%     the same files loaded with Script=Khmer so Khmer coeng stacking works.
 %   * Mathematics stays in the established TeX math font (Latin Modern Math).
 %   * ICU Khmer line breaking is enabled (\XeTeXlinebreaklocale "km"), so Khmer
 %     prose can be written with normal phrase spaces and without zero-width
@@ -21,9 +23,11 @@
 \setmathfont{latinmodern-math.otf}
 % Static Google Sans instances derived from the vendored OFL variable fonts
 % (wght 400/700, opsz 18, GRAD 0); see fonts/ and the README.
-% Important: do NOT pass Script=Khmer here. In XeTeX tests with this font,
-% explicit Script=Khmer mis-shaped coeng clusters; the default shaping path
-% produced the correct Khmer clusters for both regular and bold text.
+% The main/sans family uses the default script mapping for Latin/UI text.
+% Google Sans has the Khmer khmr GSUB/GPOS tables, but under XeTeX/Tectonic
+% the default mapping does not apply Khmer coeng shaping. Khmer runs are
+% therefore switched to \khmerfont below, which loads the SAME files with
+% Script=Khmer. This is what makes coeng (U+17D2) stack correctly.
 \setmainfont{GoogleSans-Regular.ttf}[
   Path=fonts/,
   BoldFont=GoogleSans-Bold.ttf,
@@ -43,16 +47,28 @@
 % \ttfamily is left at the standard Latin Modern Mono for the rare code
 % identifier; the pilot prose uses it sparingly (if at all).
 
-% Compatibility switch for sources that explicitly wrap Khmer runs in
-% {\khmerfont ...}. It uses the same static Google Sans files and the same
-% default shaping path as the main font. Do NOT add Script=Khmer here either.
+% Khmer family: the same static Google Sans files, but loaded with
+% Script=Khmer (required for Khmer coeng shaping in XeTeX/Tectonic).
 \newfontfamily\khmerfont{GoogleSans-Regular.ttf}[
   Path=fonts/,
+  Script=Khmer,
   BoldFont=GoogleSans-Bold.ttf,
   ItalicFont=GoogleSans-Italic.ttf,
   BoldItalicFont=GoogleSans-BoldItalic.ttf,
-  Ligatures=TeX
+  Ligatures=TeX,
+  Numbers=Lining
 ]
+% Route Khmer runs (U+1780-U+17FF) to \khmerfont automatically, leaving
+% Latin, digits and math in the main Google Sans family / Latin Modern Math.
+% \rmfamily (not \normalfont) restores the main family while preserving the
+% current series/shape (bold, italic) for the following Latin run.
+% Keep ucharclasses' default all-classes setup: restricting it to Latin,Khmer
+% leaves punctuation/math transitions unset and can leak the Khmer family.
+\RequirePackage{ucharclasses}
+\setTransitionsFor{Khmer}{\khmerfont}{\rmfamily}
+% Explicit switch for pure-Khmer runs; automatic routing already covers
+% normal prose. Do not wrap mixed Latin/number text in this command.
+\DeclareTextFontCommand{\textkm}{\khmerfont}
 
 \RequirePackage{graphicx}
 \RequirePackage{float}
@@ -75,7 +91,7 @@
 % Khmer word/line breaking (ICU locale "km"); no ZWSP insertion is needed.
 % The stretch on breaks helps narrow Khmer table cells without overfull boxes.
 \XeTeXlinebreaklocale "km"
-\XeTeXlinebreakskip = 0pt plus 1.5pt
+\XeTeXlinebreakskip = 0pt plus 4.0pt
 \XeTeXlinebreakpenalty = 0
 \tolerance=2500
 \emergencystretch=3em

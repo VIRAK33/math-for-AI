@@ -42,7 +42,10 @@ pages 7–18. `./build.sh all` rebuilds and unites the components and runs the c
 - **Engine:** Tectonic 0.17+ (XeTeX) with `fontspec`, `unicode-math` and `longtable`. Do **not**
   compile with pdfLaTeX: Khmer shaping and line breaking need XeTeX.
 - **Text font:** Google Sans for Khmer **and** Latin prose — body, headings, box titles,
-  captions, tables, cover and footers. Font files live in `fonts/`.
+  captions, tables, cover and footers. Font files live in `fonts/`. The main/sans family
+  renders Latin/UI with the default script mapping; a second Google Sans family
+  (`\khmerfont`, same files) is loaded with `Script=Khmer` for Khmer text and is selected
+  automatically for every Khmer run.
 - **Math font:** Latin Modern Math (`latinmodern-math.otf`) via `unicode-math`. Formulas and
   equation digits remain in the math font; ordinary prose and table digits use Google Sans.
 - **No legacy text fonts:** `lesson-v2-khmer.sty` is a Khmer adaptation of
@@ -84,20 +87,24 @@ name `Google Sans`. The licence is copied to [`fonts/OFL.txt`](fonts/OFL.txt); t
 instances are redistributed under the same OFL. Italic faces are installed and embedding-tested
 for future use; the current documents use Regular and Bold.
 
-**Shaping note for maintainers:** load Google Sans **without** `Script=Khmer`. With this font,
-XeTeX's default shaping path produced correct Khmer coeng clusters in tests, whereas passing
-`Script=Khmer` explicitly mis-shaped clusters (Tectonic 0.17.0). The style therefore sets only
-`Path=fonts/`, the four faces, `Ligatures=TeX` and `Numbers=Lining`. It also defines a
-`\khmerfont` compatibility alias using the same setup. `\newfontfamily\khmerfont[Script=Khmer]{Google San}`
-does not work: the family name and file path differ, and `Script=Khmer` mis-shapes clusters
-here. Use `\usepackage{lesson-v2-khmer}` or point fontspec explicitly at the bundled file.
+**Shaping note for maintainers:** Google Sans contains the Khmer `khmr` GSUB/GPOS tables, but
+under XeTeX/Tectonic the main font's default script mapping does **not** apply Khmer coeng
+shaping — the coeng `្` is rendered unstacked. Loading the font with `Script=Khmer` selects the
+working shaping path. The style therefore keeps the main/sans family on the default mapping for
+Latin/UI and defines `\khmerfont` from the same Google Sans files with `Script=Khmer` (all four
+faces). `ucharclasses` (default all-classes setup) routes every Khmer run (U+1780–U+17FF) to it
+automatically, and `\rmfamily` returns to the main family while preserving bold/italic.
+`\textkm{...}` is an explicit helper for pure-Khmer runs. Do not restrict `ucharclasses` with
+`[Latin,Khmer]`: transitions after punctuation/math would be missing and the Khmer family can
+leak into following Latin text. Do not wrap mixed Latin/number runs in `\textkm`.
 
 ### Khmer line breaking and spacing
 
 - `\XeTeXlinebreaklocale "km"` enables ICU Khmer word segmentation; paragraphs are normal Khmer
   prose without zero-width spaces.
-- `\XeTeXlinebreakskip`, `\tolerance=2500` and `\emergencystretch=3em` keep narrow Khmer table
-  cells from going overfull. `\hyphenpenalty=10000` keeps English technical terms intact.
+- `\XeTeXlinebreakskip = 0pt plus 4.0pt`, `\tolerance=2500` and `\emergencystretch=3em` keep
+  narrow Khmer table cells from going overfull or underfull. `\hyphenpenalty=10000` keeps English
+  technical terms intact.
 - Khmer punctuation (`៖`, `។`, `ៗ`) and guillemets (`« »`) are used in the text.
 - To fit Lesson 01 into exactly 12 pages, local paragraph/section spacing and TikZ vertical
   scaling were tightened. Main body text remains 11pt, tables `\small`, diagrams `\footnotesize`;
@@ -155,21 +162,22 @@ run downloads the Tectonic bundle into the shared cache.
   2–4, cover 1, Lesson 01 8–12 (it is 12), and combined book exactly the sum (22);
 - every embedded PDF font is allow-listed (`GoogleSans-*`, `LatinModernMath-Regular`), embedded,
   and at least one Google Sans face and Latin Modern Math are present;
-- Khmer text is present in the PDF layer and no dotted circle `U+25CC` appears; currently 13,554
-  Khmer code points in the lesson and 25,518 in the combined book;
+- Khmer text is present in the PDF layer and no dotted circle `U+25CC` appears; currently 14,002
+  Khmer code points in the lesson and 26,337 in the combined book;
 - the four static Google Sans files are named correctly, have `khmr` GSUB and Khmer coeng
   `U+17D2`, and cover every Khmer/non-ASCII code point in the sources;
-- the style loads fontspec + Google Sans, uses Latin Modern Math, has no T1 `fontenc`/`lmodern`,
-  and enables ICU Khmer line breaking;
+- the style loads fontspec + Google Sans, defines `\khmerfont` from the same files with
+  `Script=Khmer`, routes Khmer to it via `ucharclasses`, uses Latin Modern Math, has no T1
+  `fontenc`/`lmodern`, and enables ICU Khmer line breaking;
 - Orientation has the objectives box, key box, tables and ≥5 sections; the glossary has the
   bilingual longtables and key English terms; Lesson 01 has the v2 boxes, ≥8 sections, seven
   exercises, ≥3 figures and a checklist;
-- logs contain no missing characters, no overfull boxes and no TeX errors.
+- logs contain no missing characters, no overfull boxes, no underfull boxes and no TeX errors.
 
 Current validation:
 
-- `./build.sh all`: **PASS — 39 checks, 0 errors, 0 warnings**.
-- Standalone `python3 check_khmer.py`: **PASS — 35 checks, 0 errors, 0 warnings**.
+- `./build.sh all`: **PASS — 40 checks, 0 errors, 0 warnings**.
+- Standalone `python3 check_khmer.py`: **PASS — 36 checks, 0 errors, 0 warnings**.
 - TeX logs: zero missing characters, zero overfull, zero underfull; only unicode-math's standard
   compatibility notices appear.
 - Every page of the four documents was rendered and inspected in Poppler; Khmer coeng clusters,
