@@ -349,10 +349,12 @@ faces (Regular, Bold, Italic, Bold Italic) are bundled in
 [`lessons/khmer/fonts/`](lessons/khmer/fonts/OFL.txt), derived from the OFL variable fonts
 in [`assets/fonts/GoogleSans/`](assets/fonts/GoogleSans/OFL.txt). Google Sans is used for
 Khmer and Latin prose, headings, tables, captions and footers; mathematical formulas remain
-in Latin Modern Math, so symbols and equation digits do not depend on the text font. XeTeX
-shapes Khmer clusters with the normal shaping path (without an explicit `Script=Khmer` font
-feature, which mis-shaped coeng clusters here), enables ICU `km` line breaking, and disables
-hyphenation of English terms.
+in Latin Modern Math, so symbols and equation digits do not depend on the text font. The
+main family serves Latin/UI text. Under XeTeX/Tectonic its default script mapping does not
+apply Khmer coeng stacking, so `ucharclasses` routes Khmer runs to `\khmerfont` — the
+**same Google Sans files** loaded with `Script=Khmer` at all four weights. There is no
+second text typeface. XeTeX also enables ICU `km` line breaking and disables hyphenation of
+English terms.
 
 **Terminology.** Khmer prose retains established English technical terms in Latin script
 (for example `tensor`, `shape`, `axis`, `embedding`, `softmax`, `gradient`), explained in
