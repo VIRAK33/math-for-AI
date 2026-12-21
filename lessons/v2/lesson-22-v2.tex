@@ -1,0 +1,377 @@
+% lesson-22-v2.tex -- expanded v2 lesson: Regularisation and Generalisation
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{22}
+\emergencystretch=2em
+\setlength{\parskip}{0.28em}
+\linespread{1.15}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\begin{document}
+
+\concept{22}{Regularisation and Generalisation}{Controlling model complexity and validation error}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 05 (SVD and the pseudo-inverse); Lesson 16 (sampling variation); Lessons 17--18 (losses); Lessons 19--21 (gradient descent, adaptive optimisers and curvature).\\[0.25em]
+\textbf{Purpose.} To define generalisation precisely, derive the main regularisers, and use validation evidence rather than training loss to control complexity and choose regularisation strength.\\[0.25em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.05em]
+  \item Distinguish empirical risk, expected risk and the generalisation gap, and derive the bias--variance decomposition under squared loss.
+  \item Derive ridge regression and its spectral shrinkage, and the L1 soft-threshold with its factor and geometry.
+  \item Explain weight decay versus decoupled decay, dropout scaling and its ensemble interpretation, augmentation, and early stopping as a spectral filter.
+  \item Compute a full ridge path, select $\lambda$ by validation, verify it, and diagnose overfitting, leakage, selection bias and double descent.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/lesson22-concept.pdf}
+  \caption{Generalisation concerns the fitted model on unseen data, not the training loss. (a) Schematic trade-off: training error falls with capacity while validation error is U-shaped; the shaded frontier is the generalisation gap. (b) For squared loss, expected test error is noise $+$ squared bias $+$ variance. (c) Seeded least squares ($n=40$, noise $0.4$, $40$ repeats): test MSE peaks at $224.1$ at $d=n=40$ (training MSE $0$) and falls again to $0.83$ at $d=80$; parameter count is not a scalar complexity.}
+  \label{fig:lesson22-concept}
+\end{figure}
+
+Let $S=(x_i,y_i)_{i=1}^n\sim P$ and let $f_S$ be trained on it. The target is the expected risk $R(f_S)=\mathbb{E}_{(x,y)\sim P}[\ell(y,f_S(x))]$ on a fresh draw. Figure~\ref{fig:lesson22-concept}(a) shows the classical trade-off: both errors are high at low capacity (underfitting); at high capacity training error falls while validation error turns up (overfitting), and the shaded gap is the generalisation gap. Training loss alone cannot locate the model on this U-shape; a separate validation sample is the first honest signal, but it is noisy and optimistically biased when used for selection.
+
+Figure~\ref{fig:lesson22-concept}(b) explains the trade-off: under squared loss, expected test error is noise plus squared bias plus variance; as capacity grows, bias falls and variance rises. Regularisation moves the estimator along this frontier. Figure~\ref{fig:lesson22-concept}(c) adds a caveat: in seeded random-feature least squares, test error peaks at the interpolation threshold $d=n=40$ (training error zero) and then falls again ($0.83$ at $d=80$). Double descent does not refute the decomposition; the terms can move non-monotonically, and parameter count is a poor proxy for effective complexity.
+
+\section{Concept and derivation}
+
+\subsection{Empirical risk, expected risk and the gap}
+
+For a loss $\ell$ and hypothesis $f$, define
+\begin{equation}
+  R(f)=\mathbb{E}_{(x,y)\sim P}[\ell(y,f(x))],
+  \qquad
+  \widehat R_S(f)=\frac1n\sum_{i=1}^n\ell\big(y_i,f(x_i)\big),
+  \qquad
+  G(S)=R(f_S)-\widehat R_S(f_S).
+  \label{eq:22-risk}
+\end{equation}
+The gap compares the same predictor on fresh and training data. Neither $R$ nor $G$ is observable; a fresh sample $T$ gives $\widehat R_T(f_S)$ with sampling noise of order $\mathrm{sd}(\ell)/\sqrt{|T|}$ (Lesson 16). Use validation to compare models and test once, after choices are frozen. Leakage---duplicates, tuning on test, or preprocessing before splitting---invalidates the estimate.
+
+\subsection{Bias, variance and approximation--estimation}
+
+Take squared loss with $y=f^*(x)+\varepsilon$, $\mathbb{E}[\varepsilon\mid x]=0$, $\mathrm{Var}(\varepsilon\mid x)=\sigma^2$, and let $\bar f=\mathbb{E}_S[f_S]$. Expanding the square,
+\begin{align}
+  \mathbb{E}_{S,\varepsilon}\big[(y-f_S(x))^2\big]
+  &=\mathbb{E}\big[(f^*(x)-f_S(x))^2\big]+\sigma^2\notag\\
+  &=\underbrace{\big(\bar f(x)-f^*(x)\big)^2}_{\text{bias}^2}
+   +\underbrace{\mathbb{E}_S\big[(f_S(x)-\bar f(x))^2\big]}_{\text{variance}}
+   +\sigma^2. \label{eq:22-bv}
+\end{align}
+The cross term vanishes. \emph{Bias} is approximation error, \emph{variance} is estimation error. More data reduces variance without reducing bias; a richer class reduces bias but usually raises variance. This additive identity is special to squared loss and fixed $x$; for $0$--$1$ loss or cross-entropy the same tension exists, but no pointwise identity holds.
+
+\subsection{L2 regularisation: ridge regression}
+
+For $X\in\mathbb{R}^{n\times p}$, $y\in\mathbb{R}^n$ and $\lambda>0$, consider
+\begin{equation}
+  J_\lambda(w)=\|Xw-y\|^2+\lambda\|w\|^2.
+  \label{eq:22-ridge-obj}
+\end{equation}
+Differentiating, $2X^\top(Xw-y)+2\lambda w=0$, so
+\begin{equation}
+  (X^\top X+\lambda I)w=X^\top y
+  \quad\Longrightarrow\quad
+  w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y .
+  \label{eq:22-ridge}
+\end{equation}
+Every eigenvalue of $X^\top X+\lambda I$ is at least $\lambda>0$, so $w_\lambda$ is the unique minimiser. With $X=U\Sigma V^\top$, singular values $\sigma_i$ and $s_i=\sigma_i^2$, the right-singular basis gives
+\begin{equation}
+  w_\lambda=\sum_{i=1}^{r}\frac{s_i}{s_i+\lambda}\,\hat w_i\,v_i,
+  \qquad
+  \mathrm{df}(\lambda)=\sum_{i=1}^{r}\frac{s_i}{s_i+\lambda}\in(0,r],
+  \label{eq:22-ridge-spectral}
+\end{equation}
+where $\hat w_i=v_i^\top X^\top y/s_i$ are the minimum-norm least-squares coefficients. Strong directions ($s_i\gg\lambda$) barely move; weak ones ($s_i\ll\lambda$) shrink strongly; $\mathrm{df}(\lambda)$ is the effective degrees of freedom ($\mathrm{df}(0)=r$, $\mathrm{df}\to0$ as $\lambda\to\infty$).
+
+For $\lambda=0$ the normal equations are singular whenever $p>n$. With $n=100$, $p=1000$ and full row rank, $\operatorname{rank}(X)=100$ and $X^\top X$ has $900$ zero eigenvalues, hence infinitely many interpolators; any $\lambda>0$ gives the unique \eqref{eq:22-ridge}. As $\lambda\to0^+$, $w_\lambda\to X^+y$, the minimum-norm interpolant: the pseudo-inverse is the limit of ridge with an infinitesimal isotropic prior, a particular tie-breaking bias rather than a neutral default. The identity
+\begin{equation}
+  w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y
+  \label{eq:22-ridge-dual}
+\end{equation}
+places $w_\lambda$ in the row space of $X$ (dimension at most $n$), but it is not sparse in the original coordinates.
+
+\subsection{L1 regularisation: sparsity and soft-thresholding}
+
+With penalty $\lambda\|w\|_1=\lambda\sum_j|w_j|$ and an orthonormal design $X^\top X=I$, $b=X^\top y$, coordinate $j$ minimises
+\[
+  (w_j-b_j)^2+\lambda|w_j|
+  =\tfrac12(w_j-b_j)^2+\tau|w_j|+\text{const},\qquad \tau=\lambda/2.
+\]
+The scalar solution is the \emph{soft-threshold operator}
+\begin{equation}
+  S_\tau(b)=\operatorname{sign}(b)\max(|b|-\tau,0).
+  \label{eq:22-soft}
+\end{equation}
+Indeed, for $w>0$ the derivative $2(w-b)+\lambda$ vanishes at $w=b-\lambda/2$; $w<0$ is symmetric; and at $w=0$ the subdifferential $[-\lambda,\lambda]$ of $\lambda|w|$ contains $2(0-b)$ whenever $|b|\le\lambda/2$. Values in this dead zone map exactly to zero. Factor convention: the unhalved objective $\|Xw-y\|^2+\lambda\|w\|_1$ has threshold $\lambda/2$, whereas $\frac12\|Xw-y\|^2+\lambda\|w\|_1$ has threshold $\lambda$; all coefficients vanish at $\lambda/2\ge\|b\|_\infty$ (unhalved) or $\lambda\ge\|b\|_\infty$ (halved). General correlated designs have no one-line closed form; coordinate descent or proximal methods compute the solution.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson22-geometry.pdf}
+  \caption{Why L1 is sparse and L2 is not: both panels show level sets of the same quadratic loss and equal-radius constraints. (a) The L2 circle is tangent at $(0.9,0.24)$ where both coordinates are nonzero. (b) The L1 diamond meets an axis vertex $(0.931,0)$, forcing a zero. (c) Orthonormal design, unhalved $\lambda=0.8$: L1 has a dead zone $|b|\le0.4$; L2 shrinks as $b/(1+\lambda)$ and is zero only at $b=0$.}
+  \label{fig:lesson22-geometry}
+\end{figure}
+
+Figure~\ref{fig:lesson22-geometry} explains sparsity: the L2 circle is smooth and generically tangent with both coordinates nonzero, whereas the L1 diamond is reached at an axis corner, where one coordinate is exactly zero. L2 can produce an exact zero only when a coordinate's data gradient vanishes there (or by special cancellation)---a coincidence, not a sparsity mechanism. L1 has a subgradient interval at zero and selects robustly over a range of $\lambda$.
+
+\subsection{Dropout: training versus inference scaling}
+
+With activations $a\in\mathbb{R}^H$ and independent masks $m_j\sim\mathrm{Bernoulli}(1-p)$, plain dropout multiplies $a_j$ by $m_j$, so
+\begin{equation}
+  \mathbb{E}[\tilde a_j]=(1-p)a_j,\qquad
+  \mathrm{Var}(\tilde a_j)=a_j^2\,p(1-p).
+  \label{eq:22-dropout}
+\end{equation}
+At inference all units are kept, so unscaled output has mean $a_j$, a factor $1/(1-p)$ too large; multiplying inference activations (or outgoing weights) by $1-p$ restores the mean. \emph{Inverted dropout} instead multiplies survivors by $1/(1-p)$ during training, giving mean $a_j$ and variance $a_j^2p/(1-p)$ with no inference adjustment. These formulas match only the first moment. For a nonlinear downstream map $g$, $\mathbb{E}_m[g(\tilde a)]\ne g(\mathbb{E}_m[\tilde a])$; a Taylor expansion gives a bias of roughly $\frac12g''(\mathbb{E}\tilde a)\mathrm{Var}(\tilde a)$. Weight scaling is therefore not the exact average of all $2^H$ thinned subnetworks, only a cheap first-moment approximation. Inference uses the scaled full network or an explicit Monte Carlo mask average. Dropout changes the stochastic objective and acts as an approximate ensemble, not merely a parameter constraint.
+
+\subsection{Data augmentation and early stopping}
+
+\emph{Data augmentation} supplements the training sample with transformed copies $(T(x),y)$ whose label is unchanged (or transformed equivariantly). It encodes an invariance prior---translation, colour, cropping or token-level---enlarges the effective sample and lowers variance. It is valid only if $T$ is label-preserving and representative; aggressive transforms add label noise, and it does not repair a shifted validation split.
+
+\emph{Early stopping} monitors validation loss and stops (or rolls back) at its minimum. For $J(w)=\frac12\|Xw-y\|^2$ with $X^\top X=\sum_i s_iv_iv_i^\top$, gradient descent from $w_0=0$ with step $\eta$ gives in the singular basis
+\begin{equation}
+  w_{t+1,i}=(1-\eta s_i)w_{t,i}+\eta s_i\hat w_i,
+  \qquad
+  w_{t,i}=\big[1-(1-\eta s_i)^t\big]\hat w_i .
+  \label{eq:22-early}
+\end{equation}
+Stopping at $t$ applies the spectral filter $f_i(t)=1-(1-\eta s_i)^t$. For small $\eta s_i t$, $f_i\approx\eta s_i t$, while ridge with $\lambda=1/(\eta t)$ gives $s_i/(s_i+\lambda)\approx\eta s_i t$: early stopping resembles ridge with $\lambda\propto1/(\eta t)$. It is exact only when all nonzero $s_i$ are equal (or a single direction), because the implied $\lambda_i=s_i[1-f_i(t)]/f_i(t)$ depends on $i$. Nor do iterates stay in a shrinking ball: $w_t$ grows towards $\hat w$. For non-quadratic losses this is a local picture, but the practical reading holds: stopping limits optimisation and effective capacity, trading bias for variance.
+
+\subsection{Choosing the strength and keeping validation honest}
+
+The objective is $J_\lambda=\widehat R_S(w)+\lambda\Omega(w)$; validation uses only $\widehat R_V(w_\lambda)$, never the penalty. As $\lambda$ grows, validation error typically falls, bottoms out and rises (Figure~\ref{fig:lesson22-ridge}(a)). The bottom is often flat: moving $\lambda$ from $1$ to the fine optimum $1.133$ in the worked example improves validation MSE by only $0.0007$. The selected minimum of many noisy validation estimates is optimistically biased: report a fresh test estimate, use nested cross-validation when data are scarce, or apply the one-standard-error rule. Penalties must match feature scaling and loss normalisation, and bias terms are usually unpenalised.
+
+Before regularising, check the split and metric (Table~\ref{tab:lesson22-diagnostics}): a gap may be variance, but also duplication or leakage, distribution shift, preprocessing fitted on all data, or an evaluation-mode bug. With a clean split and genuine gap, the levers are more data or label-preserving augmentation (variance), L2 weight decay (shrinkage), dropout, early stopping, a smaller architecture or L1; monitor weight norm, $\mathrm{df}(\lambda)$ and learning curves.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.06}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.245\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.225\linewidth}@{}}
+    \toprule
+    \textbf{Symptom} & \textbf{Possible cause} & \textbf{Check} & \textbf{First remedy}\\
+    \midrule
+    Train and validation both high & underfitting / high bias & training loss, capacity, optimisation sanity & larger model, train longer, reduce $\lambda$ or dropout\\
+    Train low, validation high and gap rising & overfitting / variance & gap by epoch; learning curve vs data size & data or augmentation, weight decay, dropout, early stopping\\
+    Sudden gap with almost perfect training fit & leakage or duplicates & near-duplicate audit; group/time-aware split & fix split and preprocessing before tuning\\
+    Validation high, train--validation gap small & distribution shift or noisy labels & compare input and label distributions; label audit & curate or reweight data; do not just regularise\\
+    Chosen validation score below test score & selection bias or reuse & number of configurations tried; test protocol & fresh test set, nested CV, report uncertainty\\
+    \bottomrule
+  \end{tabular}
+  \caption{Diagnostics before and during regularisation. The same symptom can have different causes; the check column distinguishes them before a penalty is added.}
+  \label{tab:lesson22-diagnostics}
+\end{table}
+
+\begin{keybox}
+\textbf{Key statement.} Training loss measures fit to the sample; expected loss on a fresh draw measures generalisation, estimated by a clean validation split. Regularisation trades bias for variance---by shrinking weights (L2), zeroing them (L1), mask noise (dropout), more data (augmentation) or fewer optimisation steps (early stopping)---with strength chosen on validation, never by training loss alone.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} (a) A linear model with $n=100$ examples and $p=1000$ features fits its training set perfectly. Explain why least squares is non-unique, why ridge with $\lambda>0$ is unique, and where the ridge solution lies. (b) A standardised three-feature regression has $n=12$ examples with $X^\top X=\operatorname{diag}(9,4,1)$, $X^\top y=(9,8,1)^\top$, $y^\top y=26$; a validation sample ($m=12$) has $X_v^\top X_v=\operatorname{diag}(9,4,1)$, $X_v^\top y_v=(8.1,6,0.75)^\top$, $y_v^\top y_v=18.3525$. Compute the ridge path for $\lambda\in\{0,0.5,1,2,3,9\}$, select $\lambda$ by validation and verify.
+
+\subsection*{Step 1: The high-dimensional problem and the ridge solution}
+
+With $p>n$, $\operatorname{rank}(X)\le100$, so $X^\top X$ is singular with at least $900$ zero eigenvalues. If $X$ has full row rank, $Xw=y$ has infinitely many solutions: any interpolator plus a vector in $\ker(X)$ fits equally well; the pseudo-inverse picks the minimum-norm one, $X^+y$. Adding $\lambda I$ makes $X^\top X+\lambda I$ positive definite, so \eqref{eq:22-ridge} is the unique minimiser. By \eqref{eq:22-ridge-dual} it lies in the row space of $X$ and is a shrunken minimum-norm interpolant, generally dense in the $1000$ original coordinates. In a seeded check of this shape, $\operatorname{rank}(X)=100$ with $900$ zero eigenvalues; $\|X^+y\|\approx9.679$, while adding a null-space vector gives another exact interpolator with norm $32.322$.
+
+\subsection*{Step 2: Every intermediate quantity for the three-feature design}
+
+Here $S=\operatorname{diag}(9,4,1)$ and $b=X^\top y=(9,8,1)^\top$. Since $S$ is diagonal, \eqref{eq:22-ridge} decouples:
+\[
+  w(\lambda)=\left(\frac{9}{9+\lambda},\ \frac{8}{4+\lambda},\ \frac{1}{1+\lambda}\right)^\top,
+  \qquad
+  \text{shrinkage factors } \frac{s_i}{s_i+\lambda}.
+\]
+At $\lambda=0$, $w_0=(1,2,1)^\top$, $\|w_0\|^2=6$ and training residual $26-2(9+16+1)+26=0$: a perfect fit. For any $\lambda$ the entries of Table~\ref{tab:lesson22-worked} follow from
+\[
+  \|w\|^2=\sum_{i=1}^3\frac{b_i^2}{(s_i+\lambda)^2},\quad
+  \text{penalty}=\lambda\|w\|^2,\quad
+  R_{\mathrm{tr}}=26-2b^\top w+w^\top Sw,\quad
+  J=R_{\mathrm{tr}}+\lambda\|w\|^2,
+\]
+\[
+  R_{\mathrm{val}}=18.3525-2b_v^\top w+w^\top S_vw,\qquad
+  \mathrm{MSE}_{\mathrm{val}}=R_{\mathrm{val}}/12.
+\]
+At any ridge optimum $(S+\lambda I)w=b$, giving the checks $J=26-b^\top w$ and $\mathrm{df}(\lambda)=\sum_i s_i/(s_i+\lambda)$. At $\lambda=1$: $w=(0.9,1.6,0.5)$, $\|w\|^2=3.62$, penalty $=3.62$, $R_{\mathrm{tr}}=26-2(21.4)+17.78=0.98$, so $\mathrm{MSE}_{\mathrm{tr}}=0.081667$ and $J=4.6$. The validation residual is $18.3525-2(17.265)+17.78=1.6025$, so $\mathrm{MSE}_{\mathrm{val}}=1.6025/12=0.133542$. Figure~\ref{fig:lesson22-procedure} summarises the flow from summaries to this value.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.4pt}
+  \renewcommand{\arraystretch}{1.05}
+  \begin{tabular}{@{}l l l c c c c c@{}}
+    \toprule
+    $\lambda$ & shrink $s_i/(s_i+\lambda)$ & $w(\lambda)$ & $\|w\|^2$ & $\lambda\|w\|^2$ & $\mathrm{MSE}_{\mathrm{tr}}$ & $J$ & $\mathrm{MSE}_{\mathrm{val}}$\\
+    \midrule
+    $0$   & $(1,1,1)$                   & $(1,2,1)$                   & $6.0000$ & $0.0000$ & $0.000000$ & $0.0000$ & $0.221042$\\
+    $0.5$ & $(0.9474,0.8889,0.6667)$    & $(0.9474,1.7778,0.6667)$    & $4.5024$ & $2.2512$ & $0.027798$ & $2.5848$ & $0.152982$\\
+    $\mathbf{1}$ & $\mathbf{(0.9000,0.8000,0.5000)}$ & $\mathbf{(0.9000,1.6000,0.5000)}$ & $\mathbf{3.6200}$ & $\mathbf{3.6200}$ & $\mathbf{0.081667}$ & $\mathbf{4.6000}$ & $\mathbf{0.133542}$\\
+    $2$   & $(0.8182,0.6667,0.3333)$    & $(0.8182,1.3333,0.3333)$    & $2.5583$ & $5.1166$ & $0.209979$ & $7.6364$ & $0.153748$\\
+    $3$   & $(0.7500,0.5714,0.2500)$    & $(0.7500,1.1429,0.2500)$    & $1.9311$ & $5.7934$ & $0.338648$ & $9.8571$ & $0.205225$\\
+    $9$   & $(0.5000,0.3077,0.1000)$    & $(0.5000,0.6154,0.1000)$    & $0.6387$ & $5.7483$ & $0.894053$ & $16.4769$ & $0.541056$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Every intermediate decay, penalty and validation value; the selected row $\lambda=1$ is bold. Training MSE rises while validation MSE falls to a minimum and then rises: the penalty buys validation accuracy with training fit.}
+  \label{tab:lesson22-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson22-procedure.pdf}
+  \caption{The computation as a flow: summaries and the ridge path feed the $\lambda=1$ state and validation formula; the grid selects $\lambda=1$ (MSE $0.13354$; a finer search gives $\lambda\approx1.13$ at $0.13284$). The check lane verifies $(S+I)w=b$, $J=26-b^\top w$ and $\mathrm{df}(1)=2.2$.}
+  \label{fig:lesson22-procedure}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson22-ridge.pdf}
+  \caption{Ridge diagnostics for the worked design. (a) Training MSE rises monotonically with $\lambda$ while validation MSE is U-shaped with minimum at $\lambda=1$. (b) Shrinkage $s_i/(s_i+\lambda)$: at $\lambda=1$ the strong direction ($s=9$) keeps $0.9$ while the weak one ($s=1$) keeps $0.5$.}
+  \label{fig:lesson22-ridge}
+\end{figure}
+
+\subsection*{Step 3: Read the table, select $\lambda$ and verify}
+
+Table~\ref{tab:lesson22-worked} and Figure~\ref{fig:lesson22-ridge} show the contrast: as $\lambda$ grows from $0$ to $9$, training MSE rises from $0$ to $0.894053$, while validation MSE falls from $0.221042$ to its grid minimum $0.133542$ at $\lambda=1$, then rises to $0.541056$ at $\lambda=9$. The relative validation improvement over the interpolating solution is $(0.221042-0.133542)/0.221042\approx39.6\%$, paid for with training MSE $0.081667$. Shrinkage is non-uniform: at $\lambda=1$ the factors $(0.9,0.8,0.5)$ halve the weakest direction ($s_3=1$) while the strongest loses only a tenth.
+
+\textbf{Checks.} (i) $J=26-b^\top w=26-(9\cdot0.9+8\cdot1.6+1\cdot0.5)=26-21.4=4.6$, matching $0.98+3.62$. (ii) $(S+I)w=(10\cdot0.9,\,5\cdot1.6,\,2\cdot0.5)=(9,8,1)=b$. (iii) The validation residual recomputes as $18.3525-34.53+17.78=1.6025$. (iv) $\mathrm{df}(1)=0.9+0.8+0.5=2.2$. A finer grid puts the minimum at $\lambda\approx1.133$ with MSE $0.132835$, only $0.0007$ below $\lambda=1$: the flat bottom warns against over-tuning. Note that $J$ includes the penalty and is not the selection criterion; validation MSE alone chooses $\lambda$.
+
+\section{Second example and limiting case}
+
+\subsection{Weight decay: the original single step, and when decoupling matters}
+
+With $w=1$, $g_{\mathrm{data}}=2$ and $\lambda=0.1$: for $J=L_{\mathrm{data}}+\frac{\lambda}{2}w^2$, the coupled gradient is $2.1$ ($5\%$ larger) and with $\eta=0.1$, $w'=1-0.1(2.1)=0.79$. The decoupled update $w-\eta g_{\mathrm{data}}-\eta\lambda w=0.79$ is identical for SGD, since $(1-\eta\lambda)w-\eta g_{\mathrm{data}}=w-\eta(g_{\mathrm{data}}+\lambda w)$. For a $\lambda w^2$ penalty the gradient is $2.2$ ($10\%$), $w'=0.78$, and the matching decay is $w'=w-\eta g_{\mathrm{data}}-2\eta\lambda w=0.78$: coefficient and penalty must match, and mixing $2\lambda w$ in the gradient with $\lambda w$ in the decay is a factor-of-two error. The distinction appears with adaptive updates: in Adam, $\lambda w$ enters both moments and is rescaled per coordinate; AdamW multiplies the weight by $(1-\eta\lambda)$ separately. Hence the practical difference for transformers, although ``AdamW generalises better'' is an empirical tendency, not a theorem. In Figure~\ref{fig:lesson22-regularisers}(a) ($L_{\mathrm{data}}=\frac12(w+1)^2$, learning rate $0.05$): at step $10$, Adam is at $0.505245$ and AdamW at $0.470013$; at step $40$, $-0.652153$ versus $-0.668686$, approaching $-0.909$.
+
+\subsection{Dropout: the original $p=0.5$ calculation and its ensemble limit}
+
+With $p=0.5$ and activation $a$, plain training has mean $0.5a$; unscaled inference returns $a$, a factor $2$ too large, so scaling inference by $1-p=0.5$ restores the mean. Inverted training scales survivors by $2$, so both means are $a$. Plain variance is $a^2p(1-p)=0.25a^2$; inverted variance is $a^2p/(1-p)=0.5a^2$. For $p=0.2$, $a=5$, plain mean is $4$ with variance $4$; the average of $100$ independent units has variance $0.04$ (standard deviation $0.2$), while inverted training has mean $5$ and variance $6.25$.
+
+Figure~\ref{fig:lesson22-regularisers}(b,c) shows the mean scaling and tests the ensemble story on a toy eight-unit $\tanh$ network at $x=1$. Enumerating all $2^8$ masks at $p=0.2,0.5,0.8$, scaled inference is always $0.929243$, while exact mask averages are $0.916083$, $0.876915$, $0.737082$; gaps are $0.013160$, $0.052328$, $0.192161$. Scaling is good at small $p$, poor at large $p$. As $p\to0$ dropout vanishes; as $p\to1$ units drop or $1/(1-p)$ explodes. Dropout can also hurt when the model is underfitting or data are scarce and mask noise dominates.
+
+\subsection{Bias--variance along the ridge path and the limiting cases}
+
+For the worked design, let $y=Xw^*+\varepsilon$ with $w^*=(1,2,1)^\top$, $\varepsilon\sim N(0,\sigma^2I)$, $\sigma^2=1.5$, averaged over the same design with $m=12$ test points. The ridge estimator has bias $-\lambda(S+\lambda I)^{-1}w^*$ and covariance $\sigma^2(S+\lambda I)^{-1}S(S+\lambda I)^{-1}$, so
+\begin{equation}
+  \mathbb{E}[\text{test MSE}]
+  =\sigma^2
+  +\frac{1}{12}\sum_{i=1}^3 s_i\left(\frac{\lambda w_i^*}{s_i+\lambda}\right)^2
+  +\frac{\sigma^2}{12}\sum_{i=1}^3\frac{s_i^2}{(s_i+\lambda)^2}.
+  \label{eq:22-bv-ridge}
+\end{equation}
+At $\lambda=0$ this is $1.5+0+0.375=1.875$; at $\lambda=1$ it is $1.5+0.081667+0.2125=1.794167$: variance falls by $0.1625$ while squared bias rises by $0.0817$. The optimum is near $\lambda\approx0.73$ ($1.7889$); $\lambda=2$ gives $1.799$. Figure~\ref{fig:lesson22-regularisers}(d) plots this with a seeded $60{,}000$-draw check ($\lambda=0$: variance $0.3767$ vs $0.3750$; $\lambda=1$: squared bias $0.08142$ vs $0.08167$, variance $0.21349$ vs $0.21250$). Limits: $\lambda\to0$ gives unbiased high-variance least squares (interpolation if $p>n$); $\lambda\to\infty$ gives $w_\lambda\to0$, zero variance and bias equal to the signal. L1 tends to least squares as $\lambda\to0$, all zeros above threshold, and a sparse subset in between. Early stopping runs from $w_0=0$ at $t=0$ to least squares as $t\to\infty$, with $\lambda\approx1/(\eta t)$ only approximately.
+
+Double descent (Figure~\ref{fig:lesson22-concept}(c)) warns that complexity is multi-dimensional: parameter count, norm, $\mathrm{df}(\lambda)$, curvature and optimisation time differ, and risk can be non-monotonic in the chosen axis, in epochs or in sample size. The decomposition still holds pointwise, but its terms need not be monotone. Neither a larger nor a smaller model is guaranteed to generalise better: measure on validation and test.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson22-regularisers.pdf}
+  \caption{Four contrasts behind the formulas. (a) For plain SGD, coupled L2 with matching coefficient equals decoupled decay; Adam and AdamW separate ($w_0=1$, data gradient $2$, $\lambda=0.1$, $\eta=0.05$). (b) Dropout mean: plain training and scaled inference give $(1-p)a$; unscaled inference and inverted training give $a$. (c) Exact mask enumeration ($2^8$): scaled inference ($0.929243$) overestimates the ensemble mean by $0.0132,0.0523,0.1922$ at $p=0.2,0.5,0.8$. (d) Exact bias--variance decomposition: at $\lambda=1$, $1.5+0.0817+0.2125=1.7942$.}
+  \label{fig:lesson22-regularisers}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{``Zero training loss means the model has learned the task.''} \emph{Why tempting:} it is the number the optimiser drives down and reaches zero on separable data. \emph{Correction:} it is in-sample fit; zero training loss can coexist with poor validation loss, high-variance interpolation (Figure~\ref{fig:lesson22-concept}(c)) or leakage. \emph{Detection:} compare train and validation curves and an untouched test set against a simple baseline.
+  \item \textbf{``L2 never zeros a coefficient; L1 always sparsifies.''} \emph{Why tempting:} $2\lambda w\to0$ at zero while L1 has a kink. \emph{Correction:} L2 zeros only if a coordinate's data gradient vanishes there (a coincidence); L1 zeros only coefficients in the dead zone $|b_j|\le\lambda/2$ (orthonormal design, unhalved objective). \emph{Detection:} count zeros at tiny and large $\lambda$; verify whether the coded threshold is $\lambda/2$ or $\lambda$.
+  \item \textbf{``Early stopping is exactly ridge and confines iterates to a shrinking ball.''} \emph{Why tempting:} both damp high-variance directions and $\lambda\propto1/t$ works for small steps. \emph{Correction:} gradient descent applies $1-(1-\eta s_i)^t$, equal to one-$\lambda$ ridge only if the nonzero $s_i$ are equal; iterates grow towards least squares. For $s=(9,4,1)$, $\eta=0.05$, $t=20$ the filters are $(0.999994,0.988471,0.641514)$, not ridge's $(0.9,0.8,0.5)$ at $\lambda=1$. \emph{Detection:} implied $\lambda_i=s_i(1-f_i)/f_i$ should be constant for ridge.
+  \item \textbf{``Dropout's inference scaling is the exact average of thinned subnetworks.''} \emph{Why tempting:} the many-subnetworks story and the matching first moment. \emph{Correction:} scaling preserves mean activation, not the mean output of a nonlinear network: in Figure~\ref{fig:lesson22-regularisers}(c) at $p=0.5$, $\mathbb{E}_m[f_m]=0.876915$ but scaled inference gives $0.929243$. \emph{Detection:} compare with a Monte Carlo mask average on validation data; check dropout is on in training and off, with correct scaling, at inference.
+  \item \textbf{``A large train--validation gap always means overfitting, so add regularisation.''} \emph{Why tempting:} the U-shaped picture. \emph{Correction:} leakage, duplicates, temporal or site shift, preprocessing before splitting, or an evaluation-mode bug can create a gap; regularisation may worsen underfitting or do nothing for shift. \emph{Detection:} check split, duplicates, preprocessing and distributions first (Table~\ref{tab:lesson22-diagnostics}); then compare learning curves against data size.
+  \item \textbf{``The selected validation score is an unbiased test estimate; test data may be reused.''} \emph{Why tempting:} each score is unbiased and the minimum looks best. \emph{Correction:} a minimum over many noisy estimates is optimistically biased (winner's curse); tuning on test turns it back into validation. \emph{Detection:} count tried configurations; if test error systematically exceeds the selected score, suspect selection bias; use nested cross-validation or a fresh test set.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A standardised feature has $x^\top x=9$. (a) With ridge $\lambda=3$, what fraction of the least-squares coefficient survives? (b) If that coefficient is $2$, give the ridge coefficient, the penalty $\lambda w^2$, and verify the normal equation.}{easy}
+  \exercise{Dropout has $p=0.2$ and activation $a=5$. (a) Give the plain-training expected activation and inference factor. (b) Give the variance of plain and inverted masked activation. (c) For $100$ independent units, give the variance of the plain average.}{easy}
+  \exercise{For an orthonormal design with $b=X^\top y=(2,-0.3,0.3)^\top$: (a) solve the unhalved objective $\|Xw-y\|^2+0.8\|w\|_1$; (b) what does thresholding at $\lambda$ give, and what objective does it minimise? (c) solve the halved objective with $\lambda=0.8$.}{medium}
+  \exercise{A classifier has training loss $0.01$ and validation loss $0.9$. (a) Give the gap and ratio. (b) Name five checks that must precede regularising. (c) Give three fixes and their mechanisms; when is regularisation the wrong response?}{medium}
+  \exercise{For $J=\frac12\|Xw-y\|^2$, $X^\top X=\operatorname{diag}(9,4,1)$, gradient descent starts at $w_0=0$ with $\eta=0.05$. (a) Derive the filter after $t$ steps. (b) Compare $t=20$ filters with ridge $\lambda=1$. (c) Show equal $s_i$ would allow one exact $\lambda$. (d) Give the $t\to0$ and $t\to\infty$ limits.}{medium}
+  \exercise{Diagnose, giving the first error and correction: (i) ``At $\lambda=1$ ridge gives $w=(0.9,1.6,0.5)$ and training MSE $0.98$; since validation MSE at $\lambda=3$ is $0.20>0.15$, ridge is useless.'' (ii) ``For the unhalved L1 objective with $b=(2,-0.3,0.3)$, $\lambda=0.8$, thresholding at $\lambda$ gives $w=(1.2,0,0)$.'' (iii) ``Early stopping at $20$ steps is exactly ridge with $\lambda=1$ for every quadratic.'' (iv) ``At $p=0.5$ the training activation is $0.5a$, so at inference multiply by $1/(1-p)=2$.'' (v) ``Validation MSE at the chosen $\lambda$ is unbiased for test MSE even after trying $30$ values, so the test set can pick the final model.''}{hard}
+  \exercise{For ridge with $n=100$, $p=1000$ and full row rank: (a) show $w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y$ and locate it; (b) show $w_\lambda\to X^+y$ as $\lambda\to0^+$ and that this is minimum-norm; (c) if all nonzero singular values equal $10$, give the $\lambda=10$ shrinkage, $\|w_{10}\|^2/\|w_+\|^2$ and $\mathrm{df}(10)$; (d) outline a protocol for choosing among ridge, L1 and dropout here, including leakage and shift detection.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item (a) Shrinkage $9/(9+3)=0.75$. (b) $w=0.75\cdot2=1.5$; penalty $3(1.5)^2=6.75$. Normal equation: $(9+3)(1.5)=18=x^\top y=9\cdot2$, verified. Data residual relative to least squares is $9(0.5)^2=2.25$, so the objective is $9$ above the least-squares minimum.
+
+  \item (a) Keep probability $0.8$: plain training gives $\mathbb{E}[\tilde a]=4$; inference multiplies by $0.8$ (inverted training multiplies by $1.25$). (b) Plain variance $25(0.2)(0.8)=4$ (standard deviation $2$); inverted variance $25(0.2)/0.8=6.25$ (standard deviation $2.5$). (c) The average of $100$ independent units has variance $4/100=0.04$ (standard deviation $0.2$); a nonlinear downstream map can still bias the output.
+
+  \item (a) Since $X^\top X=I$, $\|Xw-y\|^2=\|w-b\|^2+\text{const}$. Coordinate $j$ minimises $(w_j-b_j)^2+\lambda|w_j|$ with subgradient $2(w_j-b_j)+\lambda\,\partial|w_j|$, so $w_j=\operatorname{sign}(b_j)\max(|b_j|-\lambda/2,0)$. With $\lambda=0.8$ the threshold is $0.4$; only $|2|>0.4$, so $w=(1.6,0,0)$. Data term $0.16+0.09+0.09=0.34$, penalty $0.8\cdot1.6=1.28$, so $J=1.62$ plus the constant. (b) Thresholding at $\lambda=0.8$ gives $w=(1.2,0,0)$, data term $0.82$, penalty $0.96$, total $1.78>1.62$: not the minimiser. It minimises the halved objective with $\lambda=0.8$, whose value is $\frac12(0.82)+0.96=1.37$. (c) For the halved objective with $\lambda=0.8$ the threshold is $0.8$, giving $w=(1.2,0,0)$; this equals the unhalved solution with coefficient $1.6$. Doubling the penalty doubles the threshold, so the convention must be named.
+
+  \item (a) Gap $0.9-0.01=0.89$; ratio $90$. The model fits training but transfers poorly. (b) Checks: same distribution and no duplicates or near-duplicates; group or temporal dependence (use grouped or time-aware split); scalers, imputers, feature selection and augmentation fitted on training data only; validation loss in evaluation mode with the same metric and labels (dropout off, correct averaging); validation size and uncertainty. (c) For a clean variance gap: more data or label-preserving augmentation (lower variance); weight decay (shrink weights, more bias); dropout (stochastic masking); early stopping; a smaller model or L1. If a check reveals shift, leakage or a metric bug, regularisation is the wrong response: fix the split or preprocessing, or reweight or adapt for shift. Weight decay cannot make a shifted validation set representative, and with very low training loss it may merely hide leakage.
+
+  \item (a) $X=U\Sigma V^\top$, $s_i=\sigma_i^2$, $\hat w_i=v_i^\top X^\top y/s_i$. Gradient descent gives $w_{t+1,i}=(1-\eta s_i)w_{t,i}+\eta s_i\hat w_i$; from $w_0=0$, a geometric sum gives $w_{t,i}=[1-(1-\eta s_i)^t]\hat w_i$ (the zero case is trivial). Stability requires $\eta s_i<2$. (b) $\eta=0.05$ gives $\eta s=(0.45,0.20,0.05)$; at $t=20$ the filters are $(1-0.55^{20},1-0.8^{20},1-0.95^{20})=(0.999993584,0.988470785,0.641514078)$. Ridge at $\lambda=1$ gives $(0.9,0.8,0.5)$. The implied $\lambda_i=s_i(1-f_i)/f_i\approx(5.77\times10^{-5},0.04665,0.5588)$ differ by four orders of magnitude. (c) If $s_i=s$, then $f_i=f=1-(1-\eta s)^t$ is common and $\lambda=s(1-f)/f$ matches all modes; for $s=9$, $\lambda\approx5.77\times10^{-5}$. (d) As $t\to0$, $f_i\to0$ and $w_t\to0$; as $t\to\infty$ with $\eta s_i<2$, $f_i\to1$ and $w_t\to\hat w$ (least squares). This is a monotone spectral path, not a shrinking ball.
+
+  \item (i) $0.98$ is the training sum of squares, not the MSE: $\mathrm{MSE}_{\mathrm{tr}}=0.98/12=0.081667$; the weights are correct. Validation MSE is $0.221042$ at $\lambda=0$, $0.133542$ at $\lambda=1$ and $0.205225$ at $\lambda=3$; choose the minimum over a grid, not one larger value. (ii) The unhalved threshold is $\lambda/2=0.4$, giving $w=(1.6,0,0)$; threshold $0.8$ is the halved objective with $\lambda=0.8$. (iii) The filter is $1-(1-\eta s_i)^t$, not $s_i/(s_i+1)$; for $s=(9,4,1)$, $\eta=0.05$, $t=20$ it gives $(0.999994,0.988471,0.641514)$ versus ridge's $(0.9,0.8,0.5)$; equality holds only when the nonzero $s_i$ are equal. (iv) The inference factor is $1-p=0.5$, not $1/(1-p)=2$; the factor $2$ belongs to inverted training. (v) The minimum of $30$ noisy scores is optimistically biased; tuning on test makes it validation. Use a fresh test set or nested cross-validation and report uncertainty.
+
+  \item (a) Since $X^\top(XX^\top+\lambda I)=(X^\top X+\lambda I)X^\top$, multiplying $w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y$ gives $w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y$. Here $XX^\top$ is $100\times100$ and positive definite, so $w_\lambda$ lies in the $100$-dimensional row space of $X$, though dense in $1000$ coordinates. (b) As $\lambda\to0^+$, $w_\lambda\to X^\top(XX^\top)^{-1}y=X^+y$, which interpolates: $Xw_+=y$. Any other interpolator is $w_++v$ with $Xv=0$, and $w_+\in\operatorname{row}(X)=\ker(X)^\perp$, so $\|w_++v\|^2=\|w_+\|^2+\|v\|^2$: minimum norm. (c) All $100$ nonzero singular values equal $10$, so $s_i=100$ on the active subspace and $0$ on the $900$-dimensional complement. The filter is $100/110=10/11\approx0.9091$, so $w_{10}=\frac{10}{11}w_+$ there and $\|w_{10}\|^2/\|w_+\|^2=100/121\approx0.8264$; null directions stay zero. Also $\mathrm{df}(10)=100\cdot100/110\approx90.91$. (d) Protocol: split by an appropriate unit (random, stratified, grouped or temporal) into train/validation/test, hold out test, and audit near-duplicates; fit standardisation, imputation and feature selection on training only; fix the metric and a mean baseline; evaluate a logarithmic ridge grid $\lambda\in[10^{-3},10^3]$ (including $\lambda=0$/pseudo-inverse) plus L1 and dropout on validation, with nested CV if small; choose by the one-standard-error or flat-bottom rule; refit on train+validation and test once, reporting MSE with uncertainty; diagnose residuals, calibration, learning curves, norms, $\mathrm{df}(\lambda)$ and seed stability. Leakage shows as implausibly low validation loss, near-duplicate matches, or a large drop after deduplication. Shift shows as different input or label distributions and a gap that persists with more data and is not explained by capacity. Here equal singular values give $\mathrm{df}(10)\approx91$, $\mathrm{df}(100)=50$, and interpolation as $\lambda\to0^+$; validation, not parameter count, decides.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.80cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.86cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.80cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre] (lin)  at (1.7,1.16)  {SVD, singular values\\Lesson 05};
+  \node[pre] (samp) at (5.5,1.16)  {Sampling noise, SEs\\Lesson 16};
+  \node[pre] (opt)  at (12.9,1.16) {Gradient descent, Adam\\Lessons 19--21};
+
+  \node[core] (risk) at (1.7,0) {\textbf{Risk and gap}\\$R$, $\widehat R_S$, $R-\widehat R_S$};
+  \node[core] (bv)   at (5.5,0) {\textbf{Bias--variance}\\noise $+$ bias$^2$ $+$ variance};
+  \node[core] (l2)   at (9.2,0) {\textbf{Ridge / L2}\\$s_i/(s_i+\lambda)$\\$\mathrm{df}(\lambda)$};
+  \node[core] (l1)   at (12.9,0) {\textbf{L1 and sparsity}\\soft-threshold $\lambda/2$\\geometry};
+
+  \draw[ar] (risk) -- (bv);
+  \draw[ar] (bv) -- (l2);
+  \draw[ar] (l2) -- (l1);
+  \draw[ar] (lin.south) -- (risk.north);
+  \draw[ar] (samp.south) -- (bv.north);
+  \draw[ar] (opt.south) -- (l1.north);
+
+  \node[core] (reg) at (5.0,-1.36) {\textbf{Other regularisers}\\dropout scaling, augmentation,\\early stopping spectral filter};
+  \node[core] (val) at (11.2,-1.36) {\textbf{Validation protocol}\\grid / nested CV / one-SE\\test touched once};
+
+  \draw[ar] (l2.south) -- (reg.north);
+  \draw[ar] (l1.south) -- (val.north);
+  \draw[ar] (reg) -- (val);
+
+  \node[future, text width=15.6cm] (later) at (7.3,-2.65)
+    {\textbf{Later connections:} numerical stability of log-sum-exp and penalties (Lesson 23) $\cdot$ evaluation metrics, calibration and thresholds (Lesson 24) $\cdot$ training-loop diagnostics and memory (Lesson 25) $\cdot$ weight decay, dropout and held-out NLL in language-model training (Lessons 29--31)};
+  \foreach \n in {reg,val}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Lesson check.} The original \texttt{build/checks/s22.py} check is preserved: a seeded $10\times10$ weight matrix updated by $W\leftarrow W-0.1\cdot0.01\,W$ for $20$ steps shrinks in norm by $0.999^{20}\approx0.980189<1$, and a random mask with keep probability $0.5$ has the same shape. The v2 figure script reproduces this check exactly and adds the stronger assertions above; the original check tests only shrinkage and mask shape, not generalisation.
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:\\
+$\square$~\textbf{1.} Explain Figure~\ref{fig:lesson22-concept} and state the bias--variance decomposition and its scope.\quad
+$\square$~\textbf{2.} Derive ridge shrinkage and the L1 soft-threshold, including the factor convention.\quad
+$\square$~\textbf{3.} Reproduce the worked ridge table from the summaries and verify it two ways.\quad
+$\square$~\textbf{4.} Explain weight decay vs AdamW, dropout scaling and early stopping; diagnose the six misconceptions.\quad
+$\square$~\textbf{5.} Pass the Lesson 22 check and solve Exercise~7 on a new design.
+\end{keybox}
+
+\end{document}

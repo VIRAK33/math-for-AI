@@ -5,12 +5,14 @@ verification. That process exposed several places where a v1 statement was ambig
 different convention from its own solution, or was wrong.
 
 **Status: corrections backported.** The corrections to Lessons 01, 17, 21, 28 (pilot),
-Lessons 02–06 (Batch 1), and Lessons 10–16, 18 (Batch 2) have been applied to the original
-four-page `lessons/` sources, with matching assertions added to checks S01–S06, S10–S16, S17,
-S18, S21, and S28. The clarifications for Lessons 07 and 08 are already incorporated in their
-v2 treatments and are recorded below for a future v1 copyedit; they do not change a v1 numerical
-result. The 134-page book was rebuilt, the affected lessons still occupy four pages each, and all
-31 checks pass. This file remains the record of what changed and why.
+Lessons 02–06 (Batch 1), Lessons 10–16, 18 (Batch 2), and Lessons 19, 20, 22–26 (Batch 3) have
+been applied to the original four-page `lessons/` sources, with matching assertions added to
+checks S01–S06, S10–S16, S17–S26, and S28. Clarifications for Lessons 07, 08, and 27 are
+incorporated in their v2 treatments and recorded below for a future v1 copyedit; they do not
+change a v1 numerical result. Lesson 26’s de-thesised mini-project replacement is likewise a v2
+content change, not backported in this errata pass. The 134-page book was rebuilt, the affected
+lessons still occupy four pages each, and all 31 checks pass. This file remains the record of
+what changed and why.
 
 ## Lesson 01 — Transformer-block parameter count
 
@@ -307,3 +309,153 @@ four-page sheets, with assertions added to checks S10–S16 and S18; the legacy 
 V1 values `H(p) = ln 2`, `CE = 1.203973`, `KL(p‖q) = 0.510826`, `KL(q‖p) = 0.368064`,
 Gaussian `μ²/2`, perplexities `9.974` and `50,000`, asymmetry, and the no-triangle example
 were re-verified as correct.
+
+## Batch 3 findings — Lessons 19, 20, 22–27
+
+**Lesson 19 — stopping counts, divergence, stochastic noise floor.**
+
+- For `f(w) = (w − 3)²`, `η = 0.1`, reaching `|e| < 0.4` takes **10** steps
+  (`|e₉| = 0.402653 > 0.4`, `|e₁₀| = 0.322123`), and `|e| < 0.03` takes **21** steps
+  (`|e₂₀| = 0.034588`, `|e₂₁| = 0.027670`), not 9 and 20.
+- At `η = 1.1` the iterate grows with factor `−1.2`: `0, 6.6, −1.32, 8.184, −3.2208, 10.46496,
+  −5.957952, …`, not `0, 6.6, 7.9, 9.5, …`.
+- At `η = 1.1`, `w₅₀ = 3 − 3(1.2)⁵⁰ ≈ −27,298.31` is finite; binary64 overflow occurs near
+  step **3,888**, not within 50 steps.
+- The stochastic gradient noise floor is an expectation, not a pathwise bound. For
+  `wₜ₊₁ = wₜ − η(μwₜ + noise)` with variance `σ²`, the stationary AR(1) variance is
+  `v∞ = ησ² / [μ(2 − ημ)]`, and expected excess loss is
+  `E[f(w∞) − f*] = ησ² / [2(2 − ημ)] ≈ ησ²/4` for `ημ ≪ 1`; divide both by batch size `B`
+  for a batch mean. The old `ησ/μ` and `η²σ²/(2μ)` claims were removed.
+- The local quadratic descent condition `η < 2‖g‖²/(gᵀHg)` requires `gᵀHg > 0`. If
+  `gᵀHg ≤ 0`, the local quadratic model decreases for every `η > 0`.
+
+**Lesson 20 — bias correction, Adam state, epsilon, naming.**
+
+- Missing bias corrections make early steps **too large**, not too small. For constant `g > 0`,
+  the uncorrected normalised step is too large by
+  `(1 − β₁ᵗ)/√(1 − β₂ᵗ) = 3.162` at `t = 1` and peaks at **6.569** near `t = 12` for
+  `β₁ = 0.9`, `β₂ = 0.999`. A `0.1η` first step occurs only if `v` is corrected while `m` is not.
+- Adam state for 7B bf16 parameters is `m` and `v`, two parameter-sized tensors = **28 GB**.
+  The old `42 GB` is gradient + `m` + `v` (or parameters + `m` + `v`); fp32 master weights with
+  fp32 moments total **112 GB** before activations.
+- Use `m̂/(√v̂ + ε)` — epsilon outside the square root — matching `s20.py` and PyTorch. The old
+  keybox/table form `m̂/√(v̂ + ε)` differed.
+- With `ε > 0` the first step magnitude is `η|g|/(|g| + ε)`, not exactly `η`; it is exactly
+  `sign(g)` so only in that sign sense. Bias correction is exact for constant gradients and a
+  normalisation, not exact debiasing, for time-varying gradients.
+- Momentum velocity and Adam’s second moment both used `v` in v1. V2 uses `u` for velocity and
+  `v` for the second moment. Decay at `ηλ = 0.001` has half-life **692.8 steps**; after `10⁵`
+  steps the factor is `3.54 × 10⁻⁴⁴`. Optimiser arithmetic is `O(P)` per step (bandwidth-bound),
+  not negligible at very small batch or sequence length.
+
+**Lesson 22 — early stopping, weight decay, L1/L2.**
+
+- Early stopping is not exact ridge for a general quadratic. Gradient descent from zero applies
+  the spectral filter `1 − (1 − ηsᵢ)ᵗ`, whereas ridge uses `sᵢ/(sᵢ + λ)`. For `s = (9,4,1)`,
+  `η = 0.05`, `t = 20`, filters are `(0.99999358, 0.98847078, 0.64151408)` versus ridge
+  `(0.9,0.8,0.5)` at `λ = 1`; implied `λᵢ = (5.77×10⁻⁵, 0.04665, 0.5588)` are not constant.
+  It is exact only when nonzero `sᵢ` are equal. Iterates are not confined to a shrinking ball;
+  `λ ≈ 1/(ηt)` is a small-step approximation.
+- Weight decay had a factor-of-two convention mismatch. With consistent `(λ/2)w²`, the
+  example gradient is `2.1` (5% extra) and `w′ = 0.79`; with `λw²`, it is `2.2` and `w′ = 0.78`
+  with decay term `2ηλw`. Coupled and decoupled plain SGD coincide when coefficients match;
+  they differ for adaptive updates. Transformer generalisation benefits are empirical tendency,
+  not theorem.
+- For the unhalved L1 objective `‖Xw − y‖² + λ‖w‖₁`, the soft threshold is `λ/2`, not `λ`.
+  Threshold `λ` corresponds to the halved objective `½‖Xw − y‖² + λ‖w‖₁`. The coordinate formula
+  requires an orthonormal design/scalar problem. For `b = (2,−0.3,0.3)`, `λ = 0.8`, the
+  minimiser is `(1.6,0,0)`; thresholding at `λ` gives `(1.2,0,0)`, objective `1.78` vs `1.62`.
+- L2 can set a coordinate exactly to zero when its data gradient vanishes (e.g. orthogonal
+  design); it simply has no generic sparsity mechanism. L1’s subgradient interval at zero is
+  the selection mechanism.
+- Qualify: ridge inverse is the `λ→0⁺` minimum-norm prior/inductive bias, not a mere convention;
+  dropout’s inverted scaling is not the exact nonlinear ensemble average (at `p = 0.5`,
+  exact mask mean `0.876915` vs scaled inference `0.929243`); bias–variance decomposition is
+  exact for squared loss at fixed `x`.
+
+**Lesson 23 — finite differences, float32 saturation, variance, infinities.**
+
+- Central differences balance truncation `h²|f‴|/6` against round-off `ε_f/h`, so optimal
+  `h* ≈ (6ε_f/|f‴|)^(1/3)` with error `O(u^{2/3})`. The `√u` rule is for **forward** differences.
+  For `f(w) = w³` at `w = 2`: float64 `h = 10⁻⁵` gives error `2.12×10⁻¹⁰`, `h = 10⁻⁸` gives
+  `1.17×10⁻⁷`; float32 `h = 10⁻⁹` or `10⁻¹²` gives exactly 0; optimum ≈ `9.6×10⁻⁶` in float64
+  and ≈ `7.8×10⁻³` in float32.
+- Float32 does not give “noise” for `h = 10⁻⁹`: spacing at 2 is `2.38×10⁻⁷`, so `2 ± 10⁻⁹`
+  both round to exactly 2 and the quotient is exactly 0. The v1 Exercise 4 wording was imprecise.
+- `E[X²] − μ²` fails even in float64: for `x = 10⁸ + (1,2,3,4)`, naive gives `2.0` vs exact
+  `1.25`; float32 at `M = 10⁴` gives `−8.0`. Use centred two-pass or Welford, which return `1.25`.
+- Log-sum-exp is finite for finite logits only. `±∞` or NaN makes `m` non-finite and `z − m`
+  produces NaN; validate or mask first. Adam reduces global-scale sensitivity but does not
+  eliminate the need for clipping during warm-up, mixed precision, or with decoupled decay.
+
+**Lesson 24 — PR curve, precision monotonicity, temperature scaling, failure symptom.**
+
+- The area under a PR curve is not ROC-AUC. On the synthetic ranking reproducing both v1
+  tables: `ROC-AUC = 0.944592`, `AP = 0.670902`, trapezoidal PR area `0.649379`. No-skill AP
+  equals prevalence `0.06`, not `0.5`. V2 defines AP via the step formula.
+- Lowering the threshold always makes recall nondecreasing, but precision can rise. From
+  `(TP,FP,FN,TN) = (1,9,100,890)` (precision `0.10`), adding 100 positives and no negatives
+  gives `(101,9,0,890)` and precision `0.918`. Precision falls only when the entering band’s
+  positive fraction is below current precision; in the original 57/200 scenario it falls
+  `0.800 → 0.285`.
+- Temperature scaling is one-parameter monotone recalibration: it preserves ranking/ROC-AUC/AP,
+  can fix global monotone miscalibration, cannot create discrimination or fix class-conditional
+  miscalibration, and must be fitted out-of-sample.
+- The old failure symptom is numerically impossible: averaging `P = 0.800`, `R = 0.667` gives
+  arithmetic mean `0.7333`, not `0.88`; harmonic mean is `0.7273`.
+
+**Lesson 25 — parameter counts, FLOPs, activation memory, token budget.**
+
+- For the 7B-class worked model, one token table is `38.4M`; the tied model total is
+  `N_tied = 123,334,656` (not `104M`), and untied is `161,734,656`. Tying halves the **pair**
+  `2Vd → Vd`, not one table.
+- Correct state sizes: bf16 weights `246.7 MB`; Adam moments `986.7 MB`; full mixed-precision
+  state `16N = 1.973 GB` (master weights + gradients + moments), not the inherited `208/832 MB`.
+- FLOPs per step: linear terms `6N·4096 = 3.031072505856×10¹²`, attention
+  `12LdT·4096 = 0.231928233984×10¹²`, total `3.26300073984×10¹²`; ideal time at `10¹⁴ FLOP/s` is
+  `32.63 ms`, not `26 ms` or `2.6×10¹²` FLOPs. The legacy check’s simplified `6·104M·4096`
+  expression remains its own scope.
+- Activations are `27d` per token-layer in bf16: `2.038431744 GB`; logits fp32 `0.8192 GB`;
+  final LN `0.006291456 GB`; peak `4.837277696 GB` (uncheckpointed). Tens of GB arise at
+  `B = 64` (`24.884740096 GB`) or longer `T`, not the default step. Checkpointed peak
+  `3.044212736 GB`; with flash/fused CE `2.174681088 GB`; pure fp32 `6.882000896 GB`.
+- `20N = 2,466,693,120` tokens = `602,220` steps = `1.825×10¹⁸` FLOPs ≈ `5.07 h` at
+  `10¹⁴ FLOP/s`, not the inherited `~2B` tokens/`~500k` steps.
+
+**Lesson 26 — reading schedule and diagnostic answers.**
+
+- Week 1 reading is `MML Ch. 2–3`; Week 2 is `MML Ch. 4` (eigen/SVD) plus `Ch. 10` (PCA), not
+  `Ch. 4–6` (Ch. 6 is probability). Stat 110 joint distributions are `Ch. 7`; align them with
+  Lessons 14–15 in Week 5 (or after them in Week 6). Boyd Ch. 1–5 is convexity/duality
+  background, not a derivation of Adam; Adam details are in Lessons 19–20.
+- Diagnostic Q9: raw moments are biased low by `(1 − βᵗ)`. The uncorrected update is too large
+  by `(1 − β₁ᵗ)/√(1 − β₂ᵗ) = 3.162` at `t = 1` and `6.528` at `t = 10` for
+  `β₁ = 0.9`, `β₂ = 0.999`, not “`1 − β` too large”.
+- Q7: state orientation `KL(p‖q) = ln(5/3) = 0.510826`, reverse `KL(q‖p) = 0.368064` for
+  `p = (0.5,0.5)`, `q = (0.9,0.1)`. Q8: stability interval is `0 < η < 1`; `η = 1` is marginal
+  oscillation with constant amplitude; optimal `η* = 0.5`. Heading: one pillar per two weeks,
+  one build per week.
+- **Not an erratum:** v2 Lesson 26 replaces the thesis-specific Khmer/English listing-copy
+  capstone implementation task with a general controlled-quality mini-project and records that
+  the legacy `s26` check is a six-value toy contract. The legacy Lesson 26 and `s26` retain their
+  original scope in this errata pass; the de-thesised replacement is a v2 content change for the
+  final edition.
+
+**Lesson 27 — tokenisation and batching clarifications (no v1 numeric error).**
+
+- `café` is four code points/five bytes only in precomposed `U+00E9`: decomposed `e + U+0301`
+  has five code points/six bytes `[99,97,102,101,204,129]`; `U+1F600` is one code point/four
+  bytes. Valid Unicode scalar values round-trip; unpaired surrogates and invalid/truncated
+  bytes fail strict UTF-8 decoding (`errors="replace"` gives `U+FFFD`), and the 256-way softmax
+  can emit invalid byte sequences.
+- For the six-token stream and `T = 3`, `split_ids(stream, 1/3)` gives train `[4,1,7,2]` (one
+  window) and validation `[9,0]` (no window, length `< T + 1`). An internal split needs both
+  sides of length `≥ T + 1` (`N ≥ 2(T+1)`); `split_ids` alone does not cut windows.
+- Pad inputs need an ID outside `{0,…,255}` because id 0 is NUL; `−100` is ignored from both
+  numerator and denominator, so mean divides by `|M|`, not `B·T`. Target masking alone does not
+  hide pad keys for left padding or packing; packing needs boundary tokens/block masks, reset
+  positions, and ignored boundary targets.
+- `B·T` predictions apply only without ignoring. `ln 256` is the uniform-predictor/near-zero
+  logit loss, not an arbitrary initialisation. Subword tokenisers usually—not universally—see
+  more characters at fixed `T`; sequence factorisation is the probability chain rule, not the
+  calculus chain rule.

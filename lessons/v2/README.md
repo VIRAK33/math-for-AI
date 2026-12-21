@@ -1,8 +1,9 @@
-# Math for AI Lesson Sheets v2 — Expanded Preview (20 of 31 Lessons)
+# Math for AI Lesson Sheets v2 — Expanded Preview (28 of 31 Lessons)
 
 This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28), Rollout Batch 1
-(Lessons 02–08), and Rollout Batch 2 (Lessons 10–16, 18): **20 converted lessons**. The combined
-[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **240 pages**.
+(Lessons 02–08), Rollout Batch 2 (Lessons 10–16, 18), and Rollout Batch 3 (Lessons 19, 20, 22–27):
+**28 converted lessons**. The combined
+[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **336 pages**.
 
 | Converted lesson | Topic | Pages | Numbered figures | Included Python vector figures |
 |---|---|---:|---:|---:|
@@ -24,12 +25,20 @@ This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28), Rollout
 | 16 | Expectation, Variance, and Sampling Distributions | 12 | 5 | 5 |
 | 17 | Maximum Likelihood and Cross-Entropy | 12 | 5 | 5 |
 | 18 | Entropy and Kullback--Leibler Divergence | 12 | 4 | 4 |
+| 19 | Gradient Descent | 12 | 5 | 5 |
+| 20 | Gradient Methods: SGD, Momentum, Adam, AdamW | 12 | 5 | 4 |
 | 21 | Convexity, Curvature, and Saddle Points | 12 | 5 | 5 |
+| 22 | Regularisation and Generalisation | 12 | 5 | 5 |
+| 23 | Numerical Stability | 12 | 5 | 4 |
+| 24 | Evaluation Metrics | 12 | 5 | 5 |
+| 25 | The Training Loop: Computation and Memory | 12 | 5 | 3 |
+| 26 | An Eight-Week Study Plan | 12 | 5 | 5 |
+| 27 | From Text to Tensors | 12 | 5 | 3 |
 | 28 | The Causal Transformer Block | 12 | 5 | 3 |
-| **Total** | | **240** | **94** | **75** |
+| **Total** | | **336** | **134** | **109** |
 
-All 20 compile with zero LaTeX warnings, the structural audit passes, and all **77** vector PDFs
-produced by the 20 data scripts regenerate byte-for-byte on rerun: 75 are embedded in the lessons,
+All 28 compile with zero LaTeX warnings, the structural audit passes, and all **111** vector PDFs
+produced by the 28 data scripts regenerate byte-for-byte on rerun: 109 are embedded in the lessons,
 plus two supplementary figures (Lesson 06 scaling and Lesson 14 sampling). The original 31-sheet
 set keeps its four-page layout and 134-page book while the redesign is reviewed. Verified errors
 found in v1 are recorded in [`CORRECTIONS.md`](CORRECTIONS.md); corrections for converted lessons
@@ -111,6 +120,7 @@ lessons/v2/
   lesson-01-v2.tex          … lesson-09-v2.tex, lesson-17/21/28-v2.tex   (pilot)
   lesson-02-v2.tex          … lesson-08-v2.tex                           (Batch 1)
   lesson-10-v2.tex          … lesson-16-v2.tex, lesson-18-v2.tex          (Batch 2)
+  lesson-19-v2.tex, lesson-20-v2.tex, lesson-22-v2.tex … lesson-27-v2.tex (Batch 3)
   figures/
     visual_style.py         shared Matplotlib palette and save helper
     lessonNN-*.pdf          generated vector figures

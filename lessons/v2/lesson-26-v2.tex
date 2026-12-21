@@ -1,0 +1,319 @@
+% lesson-26-v2.tex -- expanded v2 lesson: An Eight-Week Study Plan
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{26}
+\emergencystretch=2em
+\setlength{\parskip}{0.23em}
+\linespread{1.08}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+
+\begin{document}
+
+\concept{26}{An Eight-Week Study Plan}{A structured curriculum with checkpoints and an initial assessment}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} The twenty-five preceding sheets at a first-pass level: shapes (Lesson 1), matrix algebra and eigen-decomposition (Lessons 2--5), differentiation and the chain rule (Lessons 7--10), probability, likelihood and information (Lessons 12--18), gradient methods and curvature (Lessons 19--21), and evaluation metrics (Lesson 24); elementary algebra, logarithms, and enough Python/NumPy to edit a script.\\[0.2em]
+\textbf{Purpose.} Convert the preceding sheets into a dated eight-week programme of about ten hours per week, with an initial diagnostic assessment, weekly builds as checkpoints, spaced retrieval, an explicit time budget, and a rule for adapting the plan without losing its spine.\\[0.2em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Explain the four-pillar order of the plan and name the prerequisite each build reuses.
+  \item Complete the ten-item diagnostic with reasoning, score it by pillar, and route the first week.
+  \item Build the $80$ h budget, state its shares, and defend the build-first rule.
+  \item Design spaced retrieval episodes and the five weekly deliverables.
+  \item Adapt the schedule to slips and freed time, and diagnose six common failures of study plans.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+An eight-week plan is a calendar with checkpoints, not a syllabus to admire. Figure~\ref{fig:lesson26-roadmap} draws the plan that the rest of this lesson explains. Four tinted columns are the four two-week pillars. Within each column, the upper box is the first week, which introduces an object or method, and the lower box is the second week, which applies it in a build. The top band is the diagnostic that routes a learner before Week~1; amber diamonds mark checkpoints at the ends of Weeks~2, 4, 6 and~8. Read the figure left to right: shapes and linear maps supply the objects; derivatives and backpropagation describe the response to a change in those objects; probability and information turn data into a scalar objective; gradient methods descend it; regularisation, metrics and a little fine-tuning close the loop.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/lesson26-roadmap.pdf}
+  \caption{The eight-week roadmap: four two-week pillars from objects to optimisation and evaluation, one topic and one build per week, and checkpoints at the ends of Weeks~2, 4, 6 and~8. The build line, not the reading line, is the checkpoint.}
+  \label{fig:lesson26-roadmap}
+\end{figure}
+
+Three features are deliberate. The build line never disappears: every week ends with an artefact that runs or can be checked, and heavy build weeks (4 and~8) are paid for by trimming reading. The builds reuse earlier pillars: PCA needs eigenvalues and matrix products; the NumPy MLP needs shapes, derivatives and matrix algebra; cross-entropy needs logarithms, probability and the softmax gradient; Adam needs gradients and exponentials. The plan is finite: $10$ h/week for eight weeks is $80$ h---$36$ h ($45\%$) building, $20$ h ($25\%$) reading, $15.5$ h ($19.4\%$) worked examples, $4$ h ($5\%$) recall, $4.5$ h ($5.6\%$) writing.
+
+\section{Concept and derivation}
+
+The plan rests on four premises: a dependency order, a protected production line (one build each week), a time budget, and an assessment rule (what counts as knowing). Use the plan now, and again at the end of Week~4 (Checkpoint~2): it is a calendar to be revised with evidence, not a document to be admired.
+
+\subsection{Why this order: from objects to a descent}
+
+A model is a composition: an input is embedded and linearly transformed, a loss compares output with data, and the gradient tells an optimiser how to move; mathematics follows the same route. Linear algebra supplies the objects, shape rules (Lessons 1--3) and decompositions (Lessons 4--5); calculus the response to change (Lessons 7--8), with the chain rule turning a composition of layers into backpropagation (Lessons 9--11); probability the data model, with likelihood, cross-entropy and KL turning it into an objective (Lessons 12--18); and optimisation descends that objective (Lessons 19--21), while stability, regularisation and metrics keep the computation finite and the claims honest (Lessons 22--25). In short: \emph{linear algebra gives the objects, calculus the response to change, probability the objective, and optimisation spends the time minimising it; information theory and numerical stability ride alongside, picked up while coding.}
+
+The order matters more than the depth: backpropagation before the chain rule turns gradients into memorised symbols; Adam before gradients makes the updates arbitrary; evaluation before probability invites conflating ranking with probability. Each idea names its prerequisite, so a gap has a precise location (Table~\ref{tab:lesson26-plan}). The original ``one topic per two weeks and one build per week'' is precisely \emph{one pillar per two weeks and one build per week}: the second week reuses the first week's objects in an applied build---spaced, interleaved review, not padding.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}c >{\raggedright\arraybackslash}p{0.245\linewidth} >{\raggedright\arraybackslash}p{0.255\linewidth} >{\raggedright\arraybackslash}p{0.365\linewidth}@{}}
+    \toprule
+    \textbf{Week} & \textbf{Topic (lessons)} & \textbf{Reading} & \textbf{Build and checkpoint} \\
+    \midrule
+    1 & Shapes and linear maps (Lessons 1--3) & 3B1B linear algebra; MML Ch.~2--3 & Multiply matrices by hand; check shapes through a 3-D input. \\
+    2 & Eigenvalues, SVD and PCA (Lessons 4--5) & MML Ch.~4 (eigen, SVD) and Ch.~10 (PCA); 3B1B eigenvectors & PCA on data you already have: standardise, reconstruct, check variance ratios. \textbf{Checkpoint 1.}\\
+    3 & Differentiation and the chain rule (Lessons 7--8) & 3B1B calculus; MML Ch.~5.1--5.4 & Derivatives of a two-layer network on paper; one finite-difference check. \\
+    4 & Backpropagation (Lessons 9--11) & MML \S5.6; redo the Lesson 9--11 examples & NumPy MLP on MNIST without a framework; gradient-check one weight. \textbf{Checkpoint 2 (mid-course).}\\
+    5 & Random variables and conditioning (Lessons 12--16) & Stat 110 Ch.~1--4; Ch.~7 for joint distributions & Sample and fit a distribution; compare empirical moments with theory. \\
+    6 & Likelihood and information (Lessons 17--18; retrieve 14--16) & Stat 110 Ch.~5--8; MML \S6.3--6.5 as needed & Cross-entropy from scratch; match a PyTorch reference to $10^{-6}$. \textbf{Checkpoint 3.}\\
+    7 & Gradient methods (Lessons 19--21, 23) & Boyd Ch.~1--5 (convexity background); Lessons 19--20 for the algorithms & SGD, momentum and Adam on one problem; one deliberately diverging run. \\
+    8 & Regularisation, metrics and integration (Lessons 22, 24--25) & Regularisation and metrics sheets; revisit Checkpoint~2 gaps & Fine-tune a small open model; report a metric with calibration and an interval. \textbf{Checkpoint 4.}\\
+    \bottomrule
+  \end{tabular}
+  \caption{The eight-week plan with corrected reading references. Each week pairs a topic with a build; checkpoints are cumulative. Readings say where to go deeper after the sheet.}
+  \label{tab:lesson26-plan}
+\end{table}
+
+Three reading corrections are recorded. Week~2 originally cited ``MML Ch.~4--6'' for eigen/SVD; MML Ch.~6 is probability, so the relevant material is Ch.~4 (eigen, SVD) and Ch.~10 (PCA). Stat 110's joint distributions are Ch.~7, so Lessons 14--15 are read with Ch.~7 in Week~5 or after it in Week~6. Boyd Ch.~1--5 develops convexity and duality, Week~7 background rather than a derivation of Adam, whose algorithm is in Lessons 19--20. Topics and builds are unchanged. Read the sheet first, then the chapter: the sheet supplies the question.
+
+\subsection{The weekly loop, deliverables and spaced recall}
+
+Figure~\ref{fig:lesson26-procedure} sequences a week into six stages summing to $600$ minutes: \emph{read and annotate} (150 min; 15-minute preview, chapter or video, one-page map and three open questions); \emph{worked examples} (120 min; read the sheet, cover the solution, redo by hand, record the first wrong step); \emph{build and numeric check} (270 min; finished only when an independent check agrees); \emph{active recall} ($3\times10$ min); \emph{write-up and plan} (30 min); and the \emph{weekly gate}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/lesson26-procedure.pdf}
+  \caption{The weekly loop: time allocations, deliverables, and the flow from preview to a signed-off gate. The recall touches at $+1$, $+3$ and $+7$ days are the spaced component; the gate requires production, not recognition.}
+  \label{fig:lesson26-procedure}
+\end{figure}
+
+By the end of each week, file five deliverables: the one-page map; handwritten derivations with the first-error log; the running build with a README and numeric-check output; the recall log; and the weekly log with next week's plan. \textbf{Spaced practice and active recall.} The $30$ minutes are three $10$-minute closed-book episodes at $+1$, $+3$ and $+7$ days: each asks for the key formula, one derivation from memory and one small computation, then checking and marking; the next episode starts with the previous misses. Retrieval practice improves long-term retention more than repeated study (Roediger and Karpicke, 2006); spacing beats massing (Cepeda et al., 2006); interleaving is built into the builds (Rohrer and Taylor, 2007; Dunlosky et al., 2013). The evidence supports the mechanisms, not the exact dose: $30$ minutes fits the ten-hour week. Each of the 25 sheets is one idea with one worked example and one checklist; the plan schedules their retrieval, application and audit without adding material.
+
+\subsection{Time budgeting: where the 80 hours go}
+
+Table~\ref{tab:lesson26-budget} lists the five budget lines; weekly values vary so that heavy build weeks are paid for by lighter reading, but every week sums to $10$ h and the plan to $80$ h. Figure~\ref{fig:lesson26-time} shows the allocation and build share.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.235\linewidth} >{\raggedright\arraybackslash}p{0.165\linewidth} c c >{\raggedright\arraybackslash}p{0.345\linewidth}@{}}
+    \toprule
+    \textbf{Activity} & \textbf{Per week} & \textbf{Total} & \textbf{Share} & \textbf{Completion evidence} \\
+    \midrule
+    External reading and video & 1.5--3.0 h (avg 2.5) & 20.0 h & 25.0\% & one-page map and three open questions \\
+    Sheet worked examples & 1.5--2.0 h (avg 1.94) & 15.5 h & 19.4\% & handwritten derivations and first-error log \\
+    Build and numeric check & 4.0--5.5 h (avg 4.5) & 36.0 h & 45.0\% & running artefact and independent check \\
+    Spaced active recall & $3\times10$ min ($0.5$) & 4.0 h & 5.0\% & three marked closed-book log entries \\
+    Write-up and planning & 0.5--1.0 h & 4.5 h & 5.6\% & 20-minute log and next-week plan \\
+    \midrule
+    \textbf{Total} & \textbf{10 h} & \textbf{80.0 h} & \textbf{100\%} & five deliverables and build check \\
+    \bottomrule
+  \end{tabular}
+  \caption{The 80-hour budget. External reading means the chapters and videos in Table~\ref{tab:lesson26-plan}; the sheets are read in the worked-example line, so cutting reading does not remove the index.}
+  \label{tab:lesson26-budget}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\linewidth]{figures/lesson26-time.pdf}
+  \caption{Time allocation. (a) Every week is capped at 10 h; the eight weeks total 80 h, with reading absorbing the variation. (b) Build hours average 4.5 h per week (45\% of 80 h) and rise to 5.0 h in Week~4 and 5.5 h in Week~8.}
+  \label{fig:lesson26-time}
+\end{figure}
+
+The ten hours are ceiling and floor: small enough to keep for eight weeks, large enough for a build every week. If a build overruns, reading absorbs the overrun; if a week is lost, the same rule applies to the plan (Section~4). More reading and less building feels comfortable but removes the evidence that formulas can be used; the budget is a design choice, not an empirical optimum.
+
+\subsection{Assessment design and completion criteria}
+
+The course has three assessment layers. The ten-item diagnostic before Week~1 is a routing rule, not an entrance examination: one mark per item in ten minutes, closed book. $7/10$ or more starts the Week~1 build; $5$--$6$ starts the build and spends up to one hour in Week~1 on the missed lessons; $0$--$4$ takes a one-week bridge on Lessons 1--4, 7--8 and 12--13 before the clock starts. The original rule ``if you can do seven, you are ready to build'' is kept; the item-level route is added because equal totals can hide different gaps (Section~3). Weekly builds and the three-part test are formative and produce a revision list. Four cumulative checkpoints at the ends of Weeks~2, 4, 6 and~8 re-test earlier material under closed-book conditions; Checkpoint~2 is the mid-course re-test and Checkpoint~4 is the completion review with a model card.
+
+\textbf{The four checkpoints.} \emph{Checkpoint 1 (Week~2):} from memory, diagonalise a symmetric $2\times2$ matrix and write its best rank-one approximation; the PCA build reconstructs held-out data with explained-variance ratios summing to one. \emph{Checkpoint 2 (Week~4, mid-course):} redo diagnostic items 1--5; derive two-layer backpropagation and finite-difference-check one weight (relative error below $10^{-5}$); the NumPy MLP trains on a small MNIST subset; if it fails, repeat the build in Week~5 while cutting new reading---do not start probability with broken backpropagation. \emph{Checkpoint 3 (Week~6):} cross-entropy from scratch matches a PyTorch log-softmax reference to $10^{-6}$; re-derive the Bernoulli MLE, $p-y$, and both KL directions with numbers. \emph{Checkpoint 4 (Week~8):} a model card reporting a task metric with an interval, calibration, data split and one limitation; reproduce one numeric check per pillar; optionally add the Section~4 mini-project.
+
+\textbf{Completion criteria.} A week is complete when, without notes, the learner can (a) write the relevant formula, (b) compute one small example by hand, and (c) say what breaks when the quantity is wrong---and the build runs, passes its numeric check and files the five deliverables. If any fails, the reading was passive: repeat the retrieval and the build, not the reading. The course is complete when all four checkpoints are passed and the model card reports a metric someone else can reproduce.
+
+\begin{keybox}
+\textbf{Key statement.} A week is complete when, without notes, you can write the formula, compute a small example by hand and say what breaks when the quantity is wrong---and your build runs and passes its numeric check. Plan for ten hours a week with 36 hours of building; if a week slips, cut the reading, never the build.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem (diagnostic).} The following ten questions are the original Lesson 26 diagnostic. Answer them in ten minutes without notes before reading Table~\ref{tab:lesson26-diagnostic}; one mark per question, and $7/10$ is the threshold for building. Then score the worked profile and the three routings in Figure~\ref{fig:lesson26-diagnostic}.
+
+\begin{enumerate}[label=\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item Output shape of a $(768,3072)$ layer applied to $(8,128,768)$?
+  \item Parameters in that layer, with bias?
+  \item Eigenvalues of $\begin{pmatrix}3&0\\0&-1\end{pmatrix}$; is the origin a saddle?
+  \item $\partial/\partial w$ of $\tfrac12(wx-y)^2$ at $x=2$, $w=3$, $y=7$?
+  \item Gradient of softmax cross-entropy with respect to the logits?
+  \item MLE of $p$ after $7$ successes in $10$ Bernoulli trials?
+  \item KL divergence between $(0.5,0.5)$ and $(0.9,0.1)$?
+  \item Largest stable learning rate for $f(w)=(w-3)^2$?
+  \item Why does Adam need bias correction?
+  \item AUC $0.95$ and calibration error $0.2$: what is the model good for?
+\end{enumerate}
+
+\subsection*{Step 1: Worked answers and intermediate reasoning}
+
+Table~\ref{tab:lesson26-diagnostic} gives the complete answers. Each item is a small piece of one pillar; a wrong answer identifies both a sheet to revisit and a formula to retrieve.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}c >{\raggedright\arraybackslash}p{0.795\linewidth} >{\raggedright\arraybackslash}p{0.095\linewidth}@{}}
+    \toprule
+    \textbf{Q} & \textbf{Worked answer and intermediate reasoning} & \textbf{Lesson} \\
+    \midrule
+    1 & The weight acts on the last axis: $768\to3072$; the leading axes $(8,128)$ are batch axes. Output $(8,128,3072)$; $8\cdot128=1024$ tokens, each mapped to a $3072$-vector. & 1 \\
+    2 & Each of the $3072$ output units has $768$ weights and one bias: $768\cdot3072+3072=2{,}359{,}296+3{,}072=2{,}362{,}368$. Without bias: $2{,}359{,}296$. & 1, 25 \\
+    3 & Reading the diagonal gives $\lambda_1=3$ and $\lambda_2=-1$. The origin is stationary; $f(t,0)=3t^2>0$ and $f(0,t)=-t^2<0$, so mixed signs make it a saddle, not a minimum or maximum. & 4, 21 \\
+    4 & With $r=wx-y$, at $(x,w,y)=(2,3,7)$ we get $r=6-7=-1$. Then $\frac{\partial}{\partial w}\tfrac12r^2=rx=(-1)\cdot2=-2$. Check: $f(w)=\tfrac12(2w-7)^2$, so $f'(w)=2(2w-7)=-2$ at $w=3$. & 8, 9 \\
+    5 & With $p=\operatorname{softmax}(z)$ and $\sum_k y_k=1$: $\frac{\partial L}{\partial z_j}=\sum_k\bigl(-\frac{y_k}{p_k}\bigr)p_k(\delta_{kj}-p_j)=-y_j+p_j\sum_k y_k=p_j-y_j$. Vector form $p-y$; for a mean over $n$ examples, $(P-Y)/n$. & 11, 17 \\
+    6 & $\ell(p)=7\ln p+3\ln(1-p)$; $\ell'(p)=7/p-3/(1-p)=0\Rightarrow7(1-p)=3p\Rightarrow\hat p=7/10=0.7$. Since $\ell''(p)=-7/p^2-3/(1-p)^2<0$, this is the maximum. & 17 \\
+    7 & With $\mathrm{KL}(p\Vert q)=\sum_i p_i\ln(p_i/q_i)$: $0.5\ln(5/9)+0.5\ln5=0.5\ln(25/9)=\ln(5/3)=0.510826$ nats $=0.73697$ bits. Reversing the arguments gives $\mathrm{KL}(q\Vert p)=0.368064$ nats, not $0.511$. & 18 \\
+    8 & With $e_{k+1}=(1-\eta L)e_k$ and $L=f''=2$: $|1-2\eta|<1\Leftrightarrow0<\eta<1$. The supremum is $1$; $\eta=1$ is marginal, because the error alternates with constant magnitude. The optimal step for this quadratic is $\eta^*=1/L=0.5$. & 19, 21 \\
+    9 & With $m_0=v_0=0$ and constant gradient $g$: $m_t=(1-\beta_1^t)g$ and $v_t=(1-\beta_2^t)g^2$. The raw ratio is inflated by $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$: $3.162$ at $t=1$ and $6.528$ at $t=10$ for $\beta_1=0.9$, $\beta_2=0.999$. Correction divides $m_t$ by $1-\beta_1^t$ and $v_t$ by $1-\beta_2^t$, giving a first step of magnitude about $\eta$ instead of $3.162\eta$. & 20 \\
+    10 & AUC $0.95$: a random positive outranks a random negative with probability $0.95$, so ranking is strong, threshold-free and invariant to monotone score maps. Calibration error $0.2$: probabilities are on average $0.2$ from observed frequencies, so they are unsafe for expected-cost decisions; recalibrate on held-out data or use the ranking with a validation-chosen threshold. & 24 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Complete worked diagnostic answers. The last column names the sheet to revisit; one mark per item, full reasoning shown.}
+  \label{tab:lesson26-diagnostic}
+\end{table}
+
+\subsection*{Step 2: Score by pillar and route the first week}
+
+Suppose a learner answers Q1, Q2, Q4, Q5, Q6, Q8 and Q10 correctly and misses Q3, Q7 and Q9. The total $7/10$ routes to the Week~1 build; the item pattern in Figure~\ref{fig:lesson26-diagnostic}(a) is more useful: objects $2/3$, slopes $2/2$, distributions $1/2$, descent $1/2$, evaluation $1/1$. The misses locate Lessons 4 and 21 (mixed-sign eigenvalues mean a saddle), Lesson 18 (KL direction) and Lesson 20 (Adam's bias correction); each is repaired by a 20-minute closed-book prompt in Week~1 without delaying the build. Figure~\ref{fig:lesson26-diagnostic}(b) contrasts the routes: $6/10$ triggers targeted repair inside Week~1 (replace one hour of external reading by the missed lessons); $4/10$ triggers the one-week bridge on Lessons 1--4, 7--8 and 12--13 ($10$ h before the clock starts). Ten binary items are a routing rule, not a measurement model: the pattern of misses carries the signal.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/lesson26-diagnostic.pdf}
+  \caption{The diagnostic as a router. (a) The worked 7/10 profile misses Q3, Q7 and Q9; the pillar breakdown locates three 20-minute repairs inside Week~1. (b) Scores 4/10, 6/10 and 7/10 route to a bridge week, targeted repair, or the build.}
+  \label{fig:lesson26-diagnostic}
+\end{figure}
+
+\subsection*{Step 3: Independent check}
+
+Check the table by a second route: $768\cdot3072=2{,}359{,}296$, and adding $3072$ gives $2{,}362{,}368$; $e^{-0.510826}=0.6000=3/5$ matches $\ln(5/3)$; $7(1-0.7)=2.1=3(0.7)$ verifies the MLE, and $\ell(0.7)=-6.1086<\ell(0.5)=-6.9315$; at $\eta=0.5$ the error $e_{k+1}=(1-2\eta)e_k$ vanishes in one step, while $\eta=1$ gives $e_{k+1}=-e_k$; for Q9, $0.1/\sqrt{0.001}=3.162$.
+
+\section{Second example and limiting case}
+
+The nominal plan spends $80$ h: $20$ reading, $15.5$ worked examples, $36$ building, $4$ recall and $4.5$ writing. We now stress it with three changes and two limits, using the numbers in Figure~\ref{fig:lesson26-adaptation}.
+
+\subsection{A week slips: ten hours lost}
+
+Suppose one calendar week is lost (illness or travel), leaving $10$ h behind and four calendar weeks for nominal Weeks~4--8. Those five weeks budget $50$ h (reading $11.5$, worked $9.5$, build $23.5$, recall $2.5$, writing $3.0$); only $40$ h remain. Cut reading, never the build: reading over the four weeks falls from $11.5$ h to $1.5$ h (about $22$ minutes per week), while the protected lines total $38.5$ h. Since $38.5+1.5=40$, each recovery week totals $10$ h with about $5.9$ h of build on average. Course totals become $10$ reading, $15.5$ worked, $36$ build, $4$ recall, $4.5$ writing $=70$ h; the build share rises from $45\%$ to $51.43\%$, reading falls from $25\%$ to $14.29\%$, and no build hour is lost. Deferred chapters go on a ``later'' list, not a debt blocking the next build; Checkpoint~2 follows the first recovery week's completed MLP build. Per recovery week: $0.375$ h reading, $2.375$ h worked, $5.875$ h build, $0.625$ h recall, $0.75$ h writing.
+
+\subsection{A squeeze to eight hours per week: sixteen hours lost}
+
+At $8$ h/week for eight weeks ($64$ h), the build line stays at $36$ h. Reading falls from $20$ h to $4$ h ($0.5$ h/week), absorbing the $16$ h cut; worked examples ($15.5$ h), recall ($4$ h) and writing ($4.5$ h) are unchanged; check: $4+15.5+36+4+4.5=64$ h. The build share becomes $36/64=56.25\%$ and reading $4/64=6.25\%$. The sheets are still read in the worked-example block and all eight builds still happen; only external chapter and video reading disappears, to be recovered later.
+
+\subsection{Ahead: six hours to reinvest}
+
+With six additional hours---two builds under budget, or prior knowledge---reinvest rather than add new theory. The optional controlled-quality mini-project uses them: two known quality levels of short technical summaries, an automatic scorer and a blind panel. The budget becomes $80+6=86$ h, core lines unchanged, with a $6$ h extension (Figure~\ref{fig:lesson26-adaptation}(a)). Banking the hours is also rational; spending them on a new topic before the four checkpoints is not.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/lesson26-adaptation.pdf}
+  \caption{Adapting the budget. (a) On plan (80 h), one-week slip (70 h), 8 h/week squeeze (64 h) and ahead with a 6 h extension (86 h): every variant keeps all 36 build hours. (b) Every cut falls on reading; the ahead variant adds 6 h of extension.}
+  \label{fig:lesson26-adaptation}
+\end{figure}
+
+\textbf{The check contract.} The original Lesson 26 check specifies two known quality levels, an automatic scorer and a blind panel, with pass rules Spearman $\rho\ge0.7$ between scorer and human ratings and panel agreement on at least $70\%$ of pairs. Its toy instance $s(L,f)=0.3\min(L/200,1)+0.7f$ gives good scores $0.900$, $0.895$, $0.899$ and degraded scores $0.550$, $0.545$, $0.570$: every good exceeds every degraded, the tie-broken rank correlation is $0.771\ge0.7$, and a blinded panel agreeing on at least $14$ of $20$ pairs meets $70\%$. The check is a placeholder---it tests neither a real scorer, a real panel nor a held-out set. A real mini-project needs held-out items, levels matched in length and topic, and a blinded panel. Run the original check from \texttt{build/} as \texttt{python3 run\_all.py 26}.
+
+\subsection{Limiting cases: four weeks, or no build at all}
+
+\textbf{The four-week limit.} Four weeks at $10$ h give $40$ h, so $36$ build hours cannot coexist with all five lines. A defensible answer (Exercise~5) keeps linear algebra and calculus, compresses probability to Lessons 13 and 17, and defers optimisation detail to Lesson 19 plus Lesson 20's updates: W1 shapes and matrix products (1--3); W2 chain rule, backpropagation and a NumPy MLP (7--11); W3 distributions, MLE and cross-entropy from scratch (13, 17); W4 SGD/Adam with one diverging run and an evaluation report (19--20, 24). Defer eigen/SVD and PCA (4--6), joint and conditional detail (14--16), convexity, regularisation and stability (21--23), and fine-tuning. Keep build share near $40\%$: two end-to-end builds, not chapter count, carry the pillars.
+
+\textbf{The zero-build and zero-reading limits.} Removing all $36$ build hours makes the three-part test unverifiable: the learner may recognise a formula but cannot show that they can compute with it or say what breaks; the build is the assessment. The zero-reading limit is benign: worked examples, build, recall and writing total $15.5+36+4+4.5=60$ h ($7.5$ h/week), and every build survives because the sheets are read in the worked-example block.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{``Reading is progress; finishing the reading completes the week.''} \emph{Why tempting:} pages are countable and feel efficient. \emph{Correction:} completion is retrieval and production---write the formula, compute a small example, say what breaks, pass the build check; reading alone produces an illusion of progress that disappears when you open a repository. \emph{Detection:} if the three-part test fails without notes or the build does not run, the week is not done.
+  \item \textbf{``When a week slips, cut the build to catch up.''} \emph{Why tempting:} the build is the most time-consuming item, and reading seems easier to rush. \emph{Correction:} the build is the checkpoint; cut reading, never the build. One lost week removes $10$ h; recovery cuts reading over the remaining four weeks from $11.5$ h to $1.5$ h while keeping $38.5$ h of protected lines. \emph{Detection:} if build hours over Weeks~4--8 fall below $23.5$ h, or the MLP or PCA build is postponed, it is not this plan.
+  \item \textbf{``Spaced practice means rereading or highlighting three times.''} \emph{Why tempting:} rereading feels fluent and is easy to schedule. \emph{Correction:} each episode must be closed-book retrieval with production---formula, derivation, small computation---then feedback and recycling of misses; rereading builds recognition, recall builds retrievability. \emph{Detection:} a recall log with no wrong answers or only reading time is not retrieval.
+  \item \textbf{``The diagnostic is precise: 6/10 means reread everything; 7/10 means no gaps.''} \emph{Why tempting:} one number looks objective and thresholds invite all-or-nothing action. \emph{Correction:} ten binary items are a coarse router; the worked profile scores $7/10$ yet misses Q3, Q7 and Q9. Route by item pattern: $5$--$6$ targeted repair, $0$--$4$ bridge, $7$--$10$ build plus repair of misses. \emph{Detection:} name the missed items and lessons, never just the total.
+  \item \textbf{``Hours are interchangeable and more reading means more learning.''} \emph{Why tempting:} the $80$ h total is fixed. \emph{Correction:} the allocation encodes priorities---$36$ h ($45\%$) of build against $20$ h of reading, with reading trimmed in heavy weeks (to $2.0$ h in Week~4 and $1.5$ h in Week~8); at $8$ h/week the build share rises to $56.25\%$. \emph{Detection:} compute the build share and check for an independent check each week; fewer than $36$ build hours or no check means the evidence has been removed.
+  \item \textbf{``Adam's bias correction fixes an initial under-step.''} \emph{Why tempting:} both moments start at zero with a factor $1-\beta$, so the raw averages are too small. \emph{Correction:} $m$ is biased low by $1-\beta_1^t$ and $v$ by $1-\beta_2^t$, with $v$ more strongly biased since $\beta_2=0.999>\beta_1=0.9$; the uncorrected update is too large by $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$---$3.162$ at $t=1$, $6.528$ at $t=10$, tending to $1$. Correction divides each moment by its own factor. \emph{Detection:} run Adam on a constant gradient with $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=0$; uncorrected early steps are inflated, not shrunk.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Which two sheets would you reread before implementing an attention layer, and why? Name one shape or formula from each that you would write from memory first.}{easy}
+  \exercise{A learner has $8$ h/week for eight weeks ($64$ h total) and wants to preserve every build hour of the $10$ h/week plan ($36$ h). (a) What share of the $64$ h is build? (b) If reading falls from $20$ h to $8$ h and recall and writing stay at $4$ h and $4.5$ h, how many hours remain for worked examples? (c) Does this allocation protect the build line?}{easy}
+  \exercise{A learner's diagnostic is missing Q3, Q5 and Q9. Name the lessons to revisit, design a 30-minute repair session before the Week~4 build, and write three closed-book prompts with the answers you would check.}{medium}
+  \exercise{Why is ``read the book, then build'' a worse order than ``build, then read what blocks you''? Refer to at least two learning mechanisms and to the weekly budget.}{medium}
+  \exercise{You have four weeks, not eight. Which pillars do you keep, and what do you defer? Give a $40$ h budget with at least four build hours per week and map every choice to lessons.}{medium}
+  \exercise{Diagnose the following recovery plan. After losing Week~4, a learner who cannot exceed $10$ h/week proposes: (i) cut the NumPy MLP build to $2$ h and skip the gradient check; (ii) keep all the reading; (iii) replace the three 10-minute recall episodes by one 30-minute reread on Sunday; (iv) book $12$ h in Week~8 to catch up. Identify each error, using the $80$ h budget numbers, and give a corrected four-week schedule in hours per week.}{hard}
+  \exercise{Design a one-week diagnostic project that would expose gaps in all four pillars. State the artefact, at least four numeric checks with pass criteria, and how you would compress the project to three days. Then say what evidence would convince you that you have learned the chain rule rather than memorised it.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{Shapes before attention.} Lesson~1 (Tensors and Shapes) and Lesson~6 (Embeddings and Scaled Dot-Product Attention). Shapes decide whether the layer runs: a $(768,3072)$ weight maps the last axis $768\to3072$, so $(8,128,768)$ becomes $(8,128,3072)$, with $768\cdot3072+3072=2{,}362{,}368$ parameters. The scaled dot product decides what it computes: scores $QK^\top/\sqrt{d_k}$ have shape $(T,T)$ before the row-wise softmax; masks apply to scores before the softmax, not to weights afterwards.
+
+  \item \textbf{An eight-hour week.} (a) $36/64=0.5625=56.25\%$. (b) Non-build hours are $64-36=28$; recall $4$ plus writing $4.5$ is $8.5$; reading is $8$; so worked examples receive $28-8.5-8=11.5$ h, down from $15.5$ h. (c) Yes: all $36$ build hours are preserved and $8+11.5+36+4+4.5=64$ h. Reading loses $12$ h and worked examples $4$ h; the build share rises from $45\%$ to $56.25\%$. The caution: $11.5$ h over eight weeks is $1.44$ h/week, so that block must be efficient.
+
+  \item \textbf{Three repairs in thirty minutes.} Q3 points to Lessons 4 and 21; Q5 to Lessons 11 and 17; Q9 to Lesson 20. A 30-minute session: three 8-minute closed-book prompts plus 6 minutes of checking. Prompt 1: ``For $A=\operatorname{diag}(2,-1)$, give eigenvalues and eigenvectors, classify the origin, and evaluate $f$ along each eigen-direction.'' Answer: $\lambda=2,-1$; $e_1=(1,0)$, $e_2=(0,1)$; stationary saddle, since $f(t,0)=2t^2>0$ and $f(0,t)=-t^2<0$. Prompt 2: ``Derive $\partial L/\partial z$ for softmax plus cross-entropy at $z=(\ln2,0)$, $y=(1,0)$.'' Answer: $p=(2/3,1/3)$, $\partial L/\partial z=p-y=(-1/3,1/3)$. Prompt 3: ``With $\beta_1=0.9$, $\beta_2=0.999$ and constant gradient $g$, compute $\mathbb E[m_t]$, $\mathbb E[v_t]$ and the uncorrected step multiplier at $t=1$ and $t=10$.'' Answer: $(1-\beta_1^t)g$ and $(1-\beta_2^t)g^2$; multipliers $3.162$ and $6.528$; divide $m_t$ by $1-\beta_1^t$ and $v_t$ by $1-\beta_2^t$. Mark each prompt; recycle misses at $+1$, $+3$ and $+7$ days.
+
+  \item \textbf{Why build first.} ``Read, then build'' is recognition-first: the text is read before a question is active, so the learner follows a solution and experiences fluency, easily mistaken for knowledge. Building first creates a pending problem---a shape mismatch, a missing $1/n$, a sign error---which the reading then closes. That is a generation and retrieval act with a retrieval cue; the testing effect (Roediger and Karpicke, 2006) support attempts to retrieve and produce over passive review. The budget makes the priority concrete: $36$ h of build against $20$ h of reading, with the build as the checkpoint around which reading is scheduled.
+
+  \item \textbf{A four-week compression.} One defensible $40$ h plan: Week~1, shapes and matrix products (Lessons 1--3); Week~2, chain rule, backpropagation and a NumPy MLP (Lessons 7--11); Week~3, distributions, MLE and cross-entropy from scratch (Lessons 13 and 17); Week~4, gradient methods and evaluation (Lessons 19--20 and 24), with SGD/Adam and one diverging run. Each week uses read $2.5$ h, worked $2.0$ h, build $4.5$ h, recall $0.5$ h and writing $0.5$ h, totalling $10$ h; over four weeks that is $40$ h with $18$ h build ($45\%$). Defer eigen/SVD and PCA (Lessons 4--6), joint and conditional detail (14--16), convexity, regularisation and stability (21--23), and fine-tuning. Keep linear algebra and calculus because they block everything; compress probability to Lessons 13 and 17; defer optimisation detail to Lesson 19 plus Lesson 20's update rules. Record the deferred topics as a reading list for a later course.
+
+  \item \textbf{Diagnosing a bad recovery plan.} (i) Cutting the MLP build from $5$ h to $2$ h and skipping the gradient check removes the one artefact that tests the chain rule end to end, violating ``cut reading, never the build''; the check is the cheapest guard against a transposed Jacobian or missing mask. (ii) Keeping all reading while $10$ h must be cut leaves $38.5$ h protected plus $11.5$ h reading $=50$ h in a $40$ h envelope, forcing more than $10$ h/week or an unfinished build. Reading must fall from $11.5$ h to $1.5$ h ($0.375$ h/week), the entire $10$ h cut. (iii) One Sunday reread is massed rereading, not retrieval; use three 10-minute closed-book episodes at $+1$, $+3$ and $+7$ days and recycle misses. (iv) A $12$ h final week breaches the cap and defers recovery past Checkpoints 2 and 3; spread the deficit over the remaining weeks. Corrected per-week hours: reading $0.375$, worked $2.375$, build $5.875$, recall $0.625$, writing $0.75$---each week $10$ h, four weeks $40$ h. The first recovery week completes the MLP build and starts sampling, the next cover cross-entropy, optimisers, and regularisation/metrics/fine-tuning; Checkpoint~2 falls at the end of the first recovery week and recall is unchanged.
+
+  \item \textbf{A one-week diagnostic project.} A two-layer NumPy MLP on a small image subset---say $2{,}000$ MNIST training and $500$ test images---from raw inputs to a reported metric, no framework. Deliverable: a report with (1) a shape audit of every tensor, (2) hand-derived two-layer backpropagation, (3) training and validation loss curves, (4) a test metric with an interval and confusion matrix, and (5) a reflection on the first error. Numeric checks with pass criteria: (a) \emph{shapes}---every output shape matches the analytic rule and every $\mathrm dW$ has the shape of its $W$; (b) \emph{gradient}---relative error between analytic and central finite-difference gradients for ten random weights is below $10^{-5}$; (c) \emph{loss}---mean softmax cross-entropy matches a stable log-sum-exp reference to $10^{-9}$; (d) \emph{optimisation}---one full-batch step lowers the loss, and on a quadratic toy a step above $2/\lambda_{\max}$ diverges as predicted. Three-day compression: day~1, shapes, forward pass and one finite-difference check; day~2, backpropagation and full-batch training; day~3, metric, confusion matrix and write-up; drop fine-tuning. For the chain rule, memory is not evidence: derive a three-layer backward pass from scratch, check one entry numerically, and predict how the gradient scales when a layer's slope is $0.1$---each such layer multiplies upstream sensitivity by $0.1$, so a depth-three stack scales by $0.1^3=10^{-3}$ before other terms---without a formula sheet.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+A failed build points to the pillar that supplies its prerequisite; a missed diagnostic item points to its lesson's sheet.
+
+\begin{center}
+\begin{tikzpicture}[
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=1.08cm, text width=2.12cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=4pt, text=navy},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[core] (d)  at (0.0,0)   {\textbf{Week 0}\\Diagnostic: 10 items\\route: bridge, repair, build};
+  \node[core] (p1) at (2.55,0)  {\textbf{Weeks 1--2}\\Objects (L1--5)\\build: matrix products, PCA};
+  \node[core] (p2) at (5.10,0)  {\textbf{Weeks 3--4}\\Response (L7--11)\\build: 2-layer net, NumPy MLP};
+  \node[core] (p3) at (7.65,0)  {\textbf{Weeks 5--6}\\Objective (L12--18)\\build: sampling, cross-entropy};
+  \node[core] (p4) at (10.20,0) {\textbf{Weeks 7--8}\\Descent and audit (L19--25)\\build: SGD/Adam, fine-tune};
+  \node[core] (p5) at (12.75,0) {\textbf{Later: L27--31}\\Attention, training, generation, evaluation};
+
+  \draw[ar] (d) -- (p1);
+  \draw[ar] (p1) -- (p2);
+  \draw[ar] (p2) -- (p3);
+  \draw[ar] (p3) -- (p4);
+  \draw[ar] (p4) -- (p5);
+
+  \node[future, text width=13.4cm] (engine) at (6.375,-1.62)
+    {\textbf{Weekly engine:} read $2.5$ h $\to$ worked examples $2$ h $\to$ build and check $4.5$ h $\to$ $3\times10$ min closed-book recall $\to$ write $0.5$ h. \textbf{Gate:} formula~\checkmark, example~\checkmark, failure~\checkmark, build~\checkmark, five deliverables~\checkmark. \textbf{If a week slips: cut reading, never the build.}};
+  \foreach \n in {d,p1,p2,p3,p4,p5}{\draw[ar] (\n.south) -- (\n.south |- engine.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Lesson check (original scope).} The original \texttt{s26.py} check tests the Section~4 contract through the six toy values quoted there: every good value exceeds every degraded value, and the tie-broken Spearman rank correlation is $0.771\ge0.7$. It tests neither a real scorer, panel nor schedule, and is a placeholder for the measurement design. Run it from \texttt{build/} as \texttt{python3 run\_all.py 26}.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item Explain Figure~\ref{fig:lesson26-roadmap} and the four-pillar sequence with the prerequisite each build reuses.
+  \item Complete all ten diagnostic items with reasoning, score by pillar, and assign a route.
+  \item Reproduce the $80$ h budget and build share, and derive one recovery or squeeze budget.
+  \item Design the five weekly deliverables and three spaced, closed-book recall episodes.
+  \item Diagnose the six misconceptions, pass the check contract, and adapt to a new constraint.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

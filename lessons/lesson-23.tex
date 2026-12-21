@@ -43,8 +43,9 @@ For a loss you need $\log\sum_je^{z_j}$, which is computed as
 \[
 m+\log\sum_je^{z_j-m},
 \]
-again finite for any logits. Every library's cross-entropy does this; writing it by hand without the
-shift is the classic first NaN.
+again finite for any finite logits; inputs containing $\pm\infty$ or NaN must be validated or masked
+first, since $\infty-\infty=\mathrm{NaN}$. Every library's cross-entropy does this; writing it by hand
+without the shift is the classic first NaN.
 
 \section{Second example: gradient clipping}
 
@@ -55,8 +56,9 @@ matter?
 $1/50$, so the step direction is preserved and its length is capped.
 
 \textbf{When it matters.} A single bad batch can produce a gradient two orders of magnitude larger than
-usual; with Adam the update is normalised anyway, but with SGD or a large learning rate it is enough to
-destroy the weights.
+usual. Adam normalises updates coordinate-wise, which reduces sensitivity to gradient scale, but does not
+remove the need to clip: an outlier can perturb its moments and take a destructive step, while with SGD
+or a large learning rate one large gradient can destroy the weights.
 
 \textbf{The diagnostic.} Log the gradient norm before clipping. A run that clips every step is not
 stabilised, it is slowed down --- the underlying problem is upstream.
@@ -67,33 +69,61 @@ stabilised, it is slowed down --- the underlying problem is upstream.
 
 \textbf{Analytic.} $f'(2)=3\cdot4=12$.
 
-\textbf{Numeric.} With $\epsilon=10^{-5}$,
+\textbf{Numeric.} The central difference is
 \[
-\frac{(2+\epsilon)^3-(2-\epsilon)^3}{2\epsilon}
-=\frac{8.000120\ldots-7.999880\ldots}{0.00002}=12.0000 .
+D(h)=\frac{f(w+h)-f(w-h)}{2h}=f'(w)+\frac{h^{2}}{6}f'''(w)+O(h^{4}),
 \]
-With $\epsilon=10^{-9}$ in float32 the difference of two nearly equal numbers loses all precision and the
-estimate becomes noise. The step should be about the square root of machine epsilon: $10^{-4}$ for
-float32, $10^{-8}$ for float64.
+so for $f(w)=w^3$ at $w=2$ and $h=10^{-5}$ in float64, $D(h)=12.0000000002$, an error of
+$2.12\times10^{-10}$. Rounding each value costs about $\varepsilon_f\approx u|f(w)|$, where the unit
+roundoff is $u=2.2\times10^{-16}$ in float64 and $6.0\times10^{-8}$ in float32, so the central error
+balances
+\[
+\frac{h^{2}|f'''(w)|}{6}+\frac{\varepsilon_f}{h},
+\qquad\text{minimised at}\qquad
+h^{*}\approx\left(\frac{6\varepsilon_f}{|f'''(w)|}\right)^{1/3},
+\]
+giving error $O(u^{2/3})$: numerically $h^{*}\approx9.6\times10^{-6}$ in float64 and
+$7.8\times10^{-3}$ in float32 (measured best near $10^{-2}$, error $8.39\times10^{-5}$). In float64,
+$h=10^{-8}$ gives error $1.17\times10^{-7}$ as rounding takes over. In float32, $h=10^{-9}$ (or
+$10^{-12}$) returns exactly $0$, not noise: the spacing at $2$ is $2.38\times10^{-7}$, so $2\pm h$
+rounds to $2.0$ and the quotient is $0$. The familiar $h\approx\sqrt{u}$ rule is for forward
+differences: error $h|f''|/2+2\varepsilon_f/h$, best $O(\sqrt u)$.
+
+\section{Fourth example: variance cancellation}
+
+\textbf{Problem.} Compute the variance of $x=10^8+(1,2,3,4)$ in float64, and of $10^4+(1,2,3,4)$ in
+float32.
+
+\textbf{Exact.} The mean is $M+2.5$ and $\sum_i(x_i-\hat\mu)^2=5$, so the variance is $1.25$ for every
+$M$.
+
+\textbf{Naive.} The identity $\mathbb{E}[X^2]-\mu^2$ subtracts two nearly equal large squares. In
+float64 at $M=10^8$ it returns $2.0$ instead of $1.25$; in float32 at $M=10^4$ it returns $-8.0$. This
+is cancellation, not overflow: the relative error can be of order $u(2M^2/\sigma^2)$, which reaches $1$
+near $M\approx7.5\times10^7$ in float64. A wider type postpones the failure; it does not remove it.
+
+\textbf{Fix.} Centre before squaring: the two-pass estimator
+$\hat v=\frac1n\sum_i(x_i-\hat\mu)^2\ge0$, or Welford's one-pass recursion, returns $1.25$ in both
+cases.
 
 \section{Conceptual overview}
 
 \textbf{When to use it.} Before training anything long, and immediately when you see NaN or inf. Most
-such failures are one of four causes, all fixable in a line.
+such failures are one of five causes, all fixable in a line.
 
 \textbf{The idea.} Floating point has a finite exponent range and about seven decimal digits of
 precision. Stable code keeps intermediate values near $1$, avoids subtracting nearly equal numbers, and
 divides only by quantities known to be bounded away from zero.
 
 \begin{keybox}
-\textbf{The four habits.} Subtract the max before exponentiating. Clip gradients by norm. Scale
-initialisation to $1/\sqrt{\text{fan\_in}}$. Check one gradient numerically with $\epsilon\approx
-10^{-4}$.
+\textbf{The five habits.} Subtract the max before exponentiating. Clip gradients by norm. Centre
+variables before squaring (two-pass or Welford). Scale initialisation to
+$1/\sqrt{\text{fan\_in}}$. Check one gradient in float64 with a central step near $h^*$.
 \end{keybox}
 
-\textbf{Why it works.} Each habit keeps a quantity inside the representable range: the first caps the
-exponent, the second caps the step, the third caps the activation variance, and the fourth catches the
-mistake before it is buried under a training curve.
+\textbf{Why it works.} Each habit keeps a quantity in range or avoids cancellation: the first caps the
+exponent, the second the step, the third prevents subtracting large squares, the fourth the activation
+variance, and the fifth catches a gradient mistake before it is buried under a training curve.
 
 \section{Summary of formulas}
 
@@ -106,12 +136,12 @@ mistake before it is buried under a training curve.
 Overflow in softmax & NaN loss & subtract max (log-sum-exp)\\
 Exploding gradient & loss jumps to inf & clip by global norm\\
 Vanishing activation & loss flat at $\log K$ & $1/\sqrt{\text{fan\_in}}$ init\\
-Cancellation & variance negative & use $\mathbb{E}[X^2]-\mu^2$ carefully, prefer float64\\
+Cancellation & variance negative or wrong & centre first: two-pass or Welford\\
 Wrong gradient & loss decreases then stalls & finite-difference check\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{The five failures that account for almost all NaNs.}
+\tabcap{1}{Five common numerical failures and their fixes.}
 
 \section{Practice exercises}
 
@@ -119,7 +149,11 @@ Wrong gradient & loss decreases then stalls & finite-difference check\\
   \exercise{Compute softmax of $(2,2,2)$ and of $(0,0,0)$. Why are they equal?}{easy}
   \exercise{Compute log-sum-exp of $(0,0)$ without and with the max shift.}{easy}
   \exercise{A gradient is $(30,40)$ with clip $5$. What is the clipped gradient?}{medium}
-  \exercise{Why does $\epsilon=10^{-12}$ fail as a finite-difference step in float32?}{medium}
+  \exercise{For $f(w)=w^3$ at $w=2$, what does the central difference return in float32 at
+  $h=10^{-12}$ and $h=10^{-9}$? Use the spacing at $2$ and estimate the optimal step; why is the
+  square-root rule inappropriate?}{medium}
+  \exercise{For $x=10^8+(1,2,3,4)$ in float64, compute $\mathbb{E}[X^2]-\mu^2$ and the two-pass
+  variance. Which is correct?}{medium}
   \exercise{A loss is NaN from step one. List the four places you would check, in order.}{hard}
 \end{practice}
 
@@ -129,8 +163,11 @@ Wrong gradient & loss decreases then stalls & finite-difference check\\
   differences unchanged.
   \item $\log(1+1)=0.693$ either way; the shift matters only when the values are large.
   \item Norm $50$, scale $5/50=0.1$, so $(3,4)$.
-  \item Subtracting two numbers that agree to twelve digits in a format with seven leaves only rounding
-  error; the difference is dominated by noise.
+  \item Both return exactly $0$: the float32 spacing at $2$ is $2.38\times10^{-7}$, so $2\pm h$ rounds
+  to $2.0$ and the numerator is zero. The central error $h^2|f'''|/6+\varepsilon_f/h$ is minimised at
+  $h^*\approx(6\varepsilon_f/|f'''|)^{1/3}\approx7.8\times10^{-3}$; $\sqrt u$ is the forward-difference
+  rule.
+  \item $\mathbb{E}[X^2]-\mu^2=2.0$; two-pass gives $1.25$, the exact value. Use two-pass or Welford.
   \item Check the loss computation (log of zero), the input (a zero-variance batch), the division by a
   normalisation constant, then the learning rate and initialisation scale.
 \end{enumerate}

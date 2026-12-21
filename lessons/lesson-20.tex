@@ -21,20 +21,20 @@ of training when the learning rate is small.
 
 \subsection{Step 2: Momentum}
 
-Keep a velocity $v\leftarrow\beta v+g$ with $\beta=0.9$, starting from $v=0$:
+Keep a velocity $u\leftarrow\beta u+g$ with $\beta=0.9$, starting from $u=0$:
 \[
-v_1=0+2=2,\quad w_1=1-0.1\cdot2=0.8 ;
+u_1=0+2=2,\quad w_1=1-0.1\cdot2=0.8 ;
 \]
 \[
-v_2=0.9\cdot2+2=3.8,\quad w_2=0.8-0.38=0.42 .
+u_2=0.9\cdot2+2=3.8,\quad w_2=0.8-0.38=0.42 .
 \]
 The second step is nearly twice the first for the same gradient: consistent directions accumulate, and
 oscillating ones cancel.
 
 \subsection{Step 3: Adam}
 
-Keep two running averages, $m$ of the gradient and $v$ of its square, with $\beta_1=0.9$,
-$\beta_2=0.999$, then correct both for their zero initialisation:
+Keep two running averages, $m$ of the gradient and $v$ of its square (different from momentum's
+velocity $u$), with $\beta_1=0.9$, $\beta_2=0.999$, then correct both for their zero initialisation:
 \[
 m_1=0.2,\quad \hat m_1=\frac{0.2}{1-0.9}=2,\qquad
 v_1=0.004,\quad \hat v_1=\frac{0.004}{1-0.999}=4,
@@ -42,41 +42,65 @@ v_1=0.004,\quad \hat v_1=\frac{0.004}{1-0.999}=4,
 \[
 w_1=1-0.1\cdot\frac{2}{\sqrt4}=1-0.1=0.9 .
 \]
-The update is $\eta$ times a quantity of size about one, whatever the gradient's magnitude --- that is
-the whole point.
+More precisely the update is $w\leftarrow w-\eta\hat m/(\sqrt{\hat v}+\varepsilon)$: the first step
+is $\eta|g|/(|g|+\varepsilon)$, not exactly $\eta$, and with $\varepsilon=10^{-8}$ this alters the
+displayed hand values by less than $10^{-9}$. The update is $\eta$ times a dimensionless ratio of
+order one, whatever the gradient's magnitude --- that is the whole point.
 
 \subsection{Step 4: AdamW with decoupled weight decay}
 
 AdamW applies decay to the weight directly rather than adding it to the gradient:
 \[
-w\leftarrow w-\eta\frac{\hat m}{\sqrt{\hat v}}-\eta\lambda w
+w\leftarrow w-\eta\frac{\hat m}{\sqrt{\hat v}+\varepsilon}-\eta\lambda w
 =1-0.1-0.1\cdot0.01\cdot1=0.899 .
 \]
-With $\lambda=0.01$ the decay contributes only $0.001$ here, but over $10^5$ steps it is the difference
-between a bounded and an unbounded norm.
+With $\lambda=0.01$ the decay contributes only $0.001$ here, but for $\eta\lambda=0.001$ it has
+half-life $\ln2/[-\ln(1-\eta\lambda)]\approx692.8$ steps and
+$(1-\eta\lambda)^{10^5}\approx3.5\times10^{-44}$: over $10^5$ steps it is the difference between a
+bounded and an unbounded norm.
 
 \section{Second example: bias correction in Adam}
 
-\textbf{Problem.} Without bias correction, what does Adam's first step look like?
+\textbf{Problem.} Without bias correction, what do Adam's early steps look like?
 
 \textbf{The bias.} $m_1=0.1g$ and $v_1=0.001g^2$, so the ratio is
 \[
-\frac{m_1}{\sqrt{v_1}}=\frac{0.1g}{\sqrt{0.001}\,|g|}\approx3.16\,\operatorname{sign}(g),
+\frac{m_1}{\sqrt{v_1}}
+=\frac{1-\beta_1}{\sqrt{1-\beta_2}}\operatorname{sign}(g)
+=\frac{0.1g}{\sqrt{0.001}\,|g|}
+\approx3.162\,\operatorname{sign}(g),
 \]
-a step $3.16$ times too large regardless of $\eta$. Dividing by $1-\beta_1$ and $\sqrt{1-\beta_2}$
-turns $0.1g$ into $g$ and $0.001g^2$ into $g^2$, restoring the intended scale.
+a step $3.162$ times too large regardless of $\eta$ and $|g|$. For a constant gradient,
+\[
+\frac{m_t}{\sqrt{v_t}}
+=\frac{1-\beta_1^t}{\sqrt{1-\beta_2^t}}\operatorname{sign}(g),
+\]
+which is $4.250$ at $t=2$ and peaks at $6.569$ at $t=12$ before returning to $1$. Missing bias
+correction therefore makes early steps too \emph{large}, not too small. Dividing $m_t$ by
+$1-\beta_1^t$ and $v_t$ by $1-\beta_2^t$ restores $\hat m_t=g$ and $\hat v_t=g^2$, so the corrected
+ratio is exactly $\operatorname{sign}(g)$ for a constant gradient at every $t$.
 
-\textbf{The decay.} After $k$ steps the averages have seen only a fraction $1-\beta^k$ of the history;
-the correction is exact for a constant gradient and harmless otherwise.
+\textbf{The correction.} After $t$ steps the raw averages have seen only a fraction $1-\beta^t$ of
+the history; for a stationary gradient $\mathbb E[m_t]=(1-\beta_1^t)\mathbb E[g]$ and
+$\mathbb E[v_t]=(1-\beta_2^t)\mathbb E[g^2]$, so the correction removes this initialisation bias at
+every $t$. For a time-varying gradient it is only a normalisation, not exact debiasing. A first step
+of $0.1\eta$ arises only when $v$ is corrected but $m$ is not
+($0.1g/|g|=0.1\operatorname{sign}(g)$); correcting neither gives $3.162\eta$, and correcting both
+gives about $\eta$.
 
 \section{Third example: computational and memory costs}
 
-\textbf{Memory.} SGD: one tensor of gradients. Momentum: one more. Adam: two more, i.e. three times the
-parameter memory in optimiser state. For a $7$B model in bfloat16 that is about $42$ GB of state
-before activations --- the reason Adam is the expensive choice.
+\textbf{Memory.} SGD: one tensor of gradients. Momentum: one more velocity buffer. Adam: two more
+state tensors $m$ and $v$. For a $7$B model in bfloat16 ($2$ bytes per value) one tensor is $14$ GB,
+so Adam's state is $28$ GB; counting parameters and gradients gives $56$ GB. The often-quoted
+$42$ GB is not the state alone: it is gradient plus $m$ plus $v$ (equivalently parameters plus $m$
+plus $v$). With an fp32 master copy and fp32 moments the ledger is $112$ GB before activations
+($14+14+28+28+28$), which does not fit an $80$ GB device; the bf16-only $56$ GB does.
 
-\textbf{Time.} All four cost one backward pass; the extra arithmetic is elementwise and negligible
-compared with matrix multiplication.
+\textbf{Time.} All four cost one backward pass. The extra optimiser arithmetic is elementwise,
+$O(P)$ per step for $P$ parameters, and negligible compared with forward and backward matrix
+multiplications, though Adam and AdamW are memory-bandwidth-bound because they read and write two
+state tensors per parameter.
 
 \textbf{Which to use.} Adam to get something working; SGD with momentum when you can afford a schedule
 and want the last percent; AdamW for anything pretrained.
@@ -91,9 +115,9 @@ the raw gradient, a smoothed one, a per-coordinate normalised one, or a normalis
 shrinkage.
 
 \begin{keybox}
-\textbf{The four rules.} SGD: $\hat g=g$. Momentum: $\hat g=v$, $v\leftarrow\beta v+g$. Adam:
-$\hat g=\hat m/\sqrt{\hat v+\epsilon}$. AdamW: Adam plus $-\eta\lambda w$ applied to the weight, not
-the gradient.
+\textbf{The four rules.} SGD: $\hat g=g$. Momentum: $\hat g=u$, $u\leftarrow\beta u+g$. Adam:
+$\hat g=\hat m/(\sqrt{\hat v}+\varepsilon)$. AdamW: Adam plus $-\eta\lambda w$ applied to the weight,
+not the gradient.
 \end{keybox}
 
 \textbf{Why it works.} Momentum averages out gradient noise and accelerates along consistent
@@ -110,8 +134,8 @@ when features have wildly different scales, and occasionally harmful when that s
 \textbf{Method} & \textbf{State} & \textbf{Step} & \textbf{Typical $\eta$}\\
 \midrule
 SGD & none & $-\eta g$ & $0.1$--$1$\\
-Momentum & $v$ & $-\eta v$ & $0.01$--$0.1$\\
-Adam & $m,v$ & $-\eta\hat m/\sqrt{\hat v+\epsilon}$ & $10^{-4}$--$10^{-3}$\\
+Momentum & $u$ & $-\eta u$ & $0.01$--$0.1$\\
+Adam & $m,v$ & $-\eta\hat m/(\sqrt{\hat v}+\varepsilon)$ & $10^{-4}$--$10^{-3}$\\
 AdamW & $m,v$ + decay & above $-\eta\lambda w$ & $10^{-4}$, $\lambda=0.01$--$0.1$\\
 \bottomrule
 \end{tabular}
@@ -124,7 +148,8 @@ AdamW & $m,v$ + decay & above $-\eta\lambda w$ & $10^{-4}$, $\lambda=0.01$--$0.1
   \exercise{With $g=1$, $\eta=0.1$, what is the SGD step?}{easy}
   \exercise{With $\beta=0.9$ and a constant gradient of $1$, what velocity does momentum reach after
   many steps, and how does the step compare with SGD?}{easy}
-  \exercise{Why does Adam's first step have size about $\eta$ regardless of $g$?}{medium}
+  \exercise{Why does Adam's first step have size about $\eta$ (but not exactly $\eta$) regardless of
+  $g$? Which partial correction produces a step of $0.1\eta$?}{medium}
   \exercise{A model trains with Adam but generalises slightly worse than with SGD. Give two explanations
   consistent with the formulas.}{medium}
   \exercise{Compute the AdamW update for $w=2$, $\eta=0.01$, $\hat m/\sqrt{\hat v}=0.5$, $\lambda=0.1$.}{hard}
@@ -133,9 +158,11 @@ AdamW & $m,v$ + decay & above $-\eta\lambda w$ & $10^{-4}$, $\lambda=0.01$--$0.1
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $w\leftarrow w-0.1$.
-  \item $v\to1/(1-0.9)=10$, so the step is ten times SGD's: $\eta$ must be correspondingly smaller.
-  \item Because $\hat m/\sqrt{\hat v}$ is a ratio of the same gradient, so it is dimensionless and of
-  order one; $\eta$ alone sets the size.
+  \item $u\to1/(1-0.9)=10$, so the step is ten times SGD's: $\eta$ must be correspondingly smaller.
+  \item With $\varepsilon=10^{-8}$ the first step is $\eta|g|/(|g|+\varepsilon)$, about $\eta$ for
+  $|g|\gg\varepsilon$, because at $\varepsilon=0$ the corrected ratio is exactly
+  $\operatorname{sign}(g)$: $m$ is proportional to $g$ and $\sqrt v$ to $|g|$. A step of $0.1\eta$
+  arises only when $v$ is corrected but $m$ is not; correcting neither gives $3.162\eta$.
   \item Adam's per-coordinate scaling can fit noise in rarely-active coordinates, and its implicit
   bias towards small updates differs from the explicit L2 of SGD; decoupled decay (AdamW) recovers most
   of the gap.
@@ -149,15 +176,18 @@ AdamW & $m,v$ + decay & above $-\eta\lambda w$ & $10^{-4}$, $\lambda=0.01$--$0.1
 \textbf{Four questions.} Is the loss averaged over the batch? Is the learning rate scaled with batch
 size? Is decay decoupled (AdamW) or in the gradient (Adam)? Is there a warmup?
 
-Warmup is not cosmetic: early gradients are large and Adam's variance estimate is based on very few
-samples.
+Warmup is not cosmetic: at small $t$ the corrected moments are ratios of noisy estimates, and early
+gradients in a large batch can agree strongly.
 \end{keybox}
 
 \vspace{0.2em}
 \begin{buildbox}
 \textbf{Implementation task (30 min).} \texttt{adam.py} --- your Adam, then the same run with \texttt{torch.optim.Adam}.\\[0.15em]
-\textbf{Verification:} parameters match to $10^{-6}$ over three steps; the first step equals $\eta$ exactly with $\beta_1=0.9$, $\beta_2=0.999$.\\[0.15em]
-\textbf{Failure symptom:} the first step is $0.1\eta$: bias correction is missing, so early steps are needlessly small.
+\textbf{Verification:} parameters match to $10^{-6}$ over three steps; the first step is
+$\eta|g|/(|g|+\varepsilon)$ (exactly $\eta$ only as $\varepsilon\to0$), and with $\beta_1=0.9$,
+$\beta_2=0.999$ the constant-gradient uncorrected ratio is $3.162$ at $t=1$ and peaks at $6.569$ at
+$t=12$, while the corrected ratio is exactly $\operatorname{sign}(g)$.\\[0.15em]
+\textbf{Failure symptom:} the first step is $3.162\eta$ (or $0.1\eta$ if only $v$ is corrected): bias correction is missing or half-applied, so early steps are too large.
 \end{buildbox}
 
 \end{document}

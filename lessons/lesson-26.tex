@@ -11,7 +11,7 @@
 \textbf{Problem.} You have eight weeks and about ten hours a week. What exactly do you do, in what order,
 and how do you know a week is finished?
 
-\subsection{Step 1: One topic per two weeks and one build per week}
+\subsection{Step 1: One pillar per two weeks and one build per week}
 
 \begin{center}
 \renewcommand{\arraystretch}{1.2}
@@ -20,18 +20,20 @@ and how do you know a week is finished?
 \toprule
 \textbf{Week} & \textbf{Learn} & \textbf{Build}\\
 \midrule
-1 & 3B1B linear algebra, MML Ch. 2--4 & multiply matrices by hand, check shapes\\
-2 & eigen, SVD (MML Ch. 4--6) & PCA on data you already have\\
+1 & 3B1B linear algebra, MML Ch. 2--3 & multiply matrices by hand, check shapes\\
+2 & eigen, SVD (Ch. 4), PCA (Ch. 10) & PCA on data you already have\\
 3 & 3B1B calculus, MML Ch. 5 & derivatives of a two-layer net on paper\\
 4 & chain rule, backprop & NumPy MLP on MNIST, no framework\\
-5 & Stat 110 Ch. 1--4 & sample and fit a distribution\\
+5 & Stat 110 Ch. 1--4, Ch. 7 & sample and fit a distribution\\
 6 & Stat 110 Ch. 5--8 & cross-entropy from scratch, match PyTorch\\
-7 & Boyd Ch. 1--5 & SGD, momentum, Adam, one diverging run\\
+7 & Boyd Ch. 1--5 (background) & SGD, momentum, Adam, one diverging run\\
 8 & regularisation, metrics & fine-tune a small open model\\
 \bottomrule
 \end{tabular}
 \end{center}
 \tabcap{1}{The build line is the checkpoint. If you cannot build it, the week is not done.}
+
+\textbf{Reading corrections.} Week 1 uses MML Ch.~2--3; Week 2 uses Ch.~4 (eigen, SVD) and Ch.~10 (PCA), not Ch.~4--6. Stat 110 Ch.~7 (joint distributions) aligns with \mbox{Lessons 14--15} in Week 5; Ch.~5--8 spans Week 6. Boyd Ch.~1--5 develops convexity and duality as background; the Adam update is derived in Lessons 19--20.
 
 \subsection{Step 2: Adjusting the schedule}
 
@@ -92,7 +94,7 @@ working engineer --- and it is the set that appears in real code.
 \begin{center}
 \renewcommand{\arraystretch}{1.3}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}ll@{}}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.68\linewidth}@{}}
 \toprule
 \textbf{Question} & \textbf{Answer}\\
 \midrule
@@ -102,9 +104,9 @@ working engineer --- and it is the set that appears in real code.
 4. Gradient & $(6-7)\cdot2=-2$\\
 5. Softmax + CE & $p-y$\\
 6. Bernoulli MLE & $0.7$\\
-7. KL & $0.511$ nats\\
-8. Stable step & $\eta<1$ since $L=2$\\
-9. Bias correction & the running averages start at zero, so the first steps are $1-\beta$ too large\\
+7. KL & $\mathrm{KL}(p\Vert q)=\ln(5/3)=0.510826$ nats; reverse $\mathrm{KL}(q\Vert p)=0.368064$\\
+8. Step & $0<\eta<1$ since $L=2$, so the stable supremum is $1$; $\eta=1$ is marginal (constant-amplitude oscillation); optimal $\eta^*=1/L=0.5$\\
+9. Bias correction & raw $m_t,v_t$ are biased low by factors $1-\beta_1^t$ and $1-\beta_2^t$; the uncorrected update is too large by $(1-\beta_1^t)/\sqrt{1-\beta_2^t}=3.162$ at $t=1$ and $6.528$ at $t=10$ ($\beta_1=0.9$, $\beta_2=0.999$)\\
 10. AUC vs ECE & good ranking, unsafe probabilities\\
 \bottomrule
 \end{tabular}

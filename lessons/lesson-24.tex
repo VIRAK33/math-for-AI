@@ -58,11 +58,27 @@ $0.5$.
 \textbf{Problem.} Lower the threshold so that recall rises to $0.95$. What happens to precision?
 
 \textbf{The trade-off.} Catching $57$ of $60$ positives means flagging many more examples; if the flag
-rate rises to $200$, precision falls to $57/200=0.285$.
+rate rises to $200$, precision falls to $57/200=0.285$. This is not automatic. Lowering the threshold
+adds examples from the entering band, so $\mathrm{TP}$ and $\mathrm{FP}$ cannot fall and recall is
+nondecreasing. If the current flags have $(\mathrm{TP},\mathrm{FP})$ and the entering band contains $a$
+positives and $b$ negatives, precision falls exactly when the entering band's positive fraction
+$a/(a+b)$ is below the current $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})$. Counterexample: the counts
+$(\mathrm{TP},\mathrm{FP},\mathrm{FN},\mathrm{TN})=(1,9,100,890)$ give precision $0.10$; adding $100$
+positives and no negatives gives
+$(101,9,0,890)$ and precision $101/110=0.918$.
 
-\textbf{The curve.} Sweeping the threshold traces the precision-recall curve, and its area --- or the area
-under the ROC curve --- summarises the model independently of one threshold. AUC $0.5$ is chance, $1.0$ is
-perfect ranking.
+\textbf{The curves.} Sweeping the threshold traces the ROC curve ($\mathrm{TPR}$ against $\mathrm{FPR}$) and the
+precision--recall (PR) curve. ROC-AUC is the pairwise ranking probability. Average precision (AP) is the
+step-weighted mean of precision at the positive ranks: if $\mathrm{PPV}@k$ is the precision when the
+$k$-th positive is reached in decreasing score order,
+\[
+  \mathrm{AP}=\frac{1}{P}\sum_{k:\,y_{(k)}=1}\mathrm{PPV}@k .
+\]
+It is not the trapezoidal area under linearly joined PR points and not ROC-AUC. For a synthetic ranking
+with $(40,10)$, $(17,133)$ and $(3,797)$ positive/negative examples in $(0.5,1]$, $(0.2,0.5]$ and
+$(0,0.2]$, scores evenly spaced within each band, ROC-AUC $=0.944592$, AP $=0.670902$, and the
+trapezoidal PR area $=0.649379$.
+No-skill values are $0.5$ for ROC-AUC and the prevalence $\pi=0.06$ (not $0.5$) for AP.
 
 \textbf{The choice.} The threshold is a business decision, not a property of the model. Pick it after
 you know the relative cost of the two errors.
@@ -81,20 +97,23 @@ observed frequency in each bin. Perfect calibration means the two coincide.
 
 \textbf{Why it matters.} A model can rank well (high AUC) and still be badly calibrated: usable for
 ordering, dangerous for decisions that use the probability itself, such as triage or pricing. Temperature
-scaling on a validation set fixes most of it.
+scaling replaces the logit $z$ by $z/T$, $T>0$, fitted by minimising validation log loss out of sample
+(never on the test set). Since $z\mapsto z/T$ is strictly increasing, ROC-AUC and AP are unchanged; it
+can fix only global monotone miscalibration, not class-conditional or non-monotone distortion, and it
+creates no discrimination gain. Recheck ECE and proper scores on held-out data.
 
 \section{Conceptual overview}
 
 \textbf{When to use it.} Before training: decide which error is expensive. After training: report the
 metric that matches that decision, with the threshold stated.
 
-\textbf{The idea.} Accuracy compresses the whole confusion matrix into one number and therefore hides
-which kind of error you are making. Precision, recall and calibration separate the two error types and
-the confidence, at the cost of needing several numbers.
+\textbf{The idea.} Accuracy compresses the whole table into one number and hides which error dominates.
+Precision, recall, AP and calibration separate error types and confidence.
 
 \begin{keybox}
 \textbf{The six.} Accuracy: share correct. Precision: TP/(TP+FP). Recall: TP/(TP+FN). F1: harmonic mean.
-ROC-AUC: ranking quality over all thresholds. Calibration: does $0.8$ mean $80\%$?
+ROC-AUC: pairwise ranking over all thresholds. AP: step-weighted precision at positives (no-skill $\pi$).
+Calibration: does $0.8$ mean $80\%$?
 \end{keybox}
 
 \textbf{Why it works.} Each metric is a ratio of two cells or a sum over thresholds, so each answers a
@@ -114,6 +133,7 @@ Precision & $TP/(TP+FP)$ & missed positives\\
 Recall & $TP/(TP+FN)$ & false alarms\\
 F1 & $2PR/(P+R)$ & true negatives\\
 AUC & area under TPR vs FPR & the threshold\\
+AP & $\frac{1}{P}\sum_{k:y_{(k)}=1}\mathrm{PPV}@k$ & true negatives\\
 ECE & weighted $|\text{acc}-\text{conf}|$ & ranking\\
 \bottomrule
 \end{tabular}
@@ -128,8 +148,8 @@ ECE & weighted $|\text{acc}-\text{conf}|$ & ranking\\
   accuracy, precision and recall.}{easy}
   \exercise{Why is the harmonic mean used for F1 rather than the arithmetic mean?}{medium}
   \exercise{A model has AUC $0.9$ and ECE $0.15$. What is it good for, and what is it not?}{medium}
-  \exercise{Explain why a lower threshold raises recall and lowers precision, using the confusion
-  matrix.}{hard}
+  \exercise{Explain why lowering the threshold raises recall but need not lower precision; give a
+  counterexample.}{hard}
 \end{practice}
 
 \begin{answerbox}
@@ -139,9 +159,13 @@ ECE & weighted $|\text{acc}-\text{conf}|$ & ranking\\
   \item The arithmetic mean of $1$ and $0.01$ is $0.505$, which hides that the model misses almost
   everything; the harmonic mean gives $0.02$.
   \item Good for ranking and triage ordering; not safe for decisions that read the probability directly,
-  such as setting a price or a dose.
+  such as setting a price or a dose. Temperature scaling on held-out data may improve global monotone
+  calibration; it leaves ROC-AUC and AP unchanged.
   \item Lowering the threshold moves examples from the "predicted negative" column to the positive one:
-  FN falls (recall rises) while FP rises (precision falls).
+  FN becomes TP, so recall rises. Precision falls only when the entering band's positive fraction is below
+  current precision: from $(1,9,100,890)$, adding $100$ positives and no negatives gives $(101,9,0,890)$
+  and precision $101/110=0.918$ (up from $0.10$). In the worked scenario the entering band is
+  $17/150=0.113<0.800$, so precision falls to $57/200=0.285$.
 \end{enumerate}
 \end{answerbox}
 
@@ -159,7 +183,8 @@ A result without the last three is a number, not evidence.
 \begin{buildbox}
 \textbf{Implementation task (30 min).} \texttt{metrics.py} --- confusion matrix $40/10/20/930$, then accuracy, precision, recall, F1.\\[0.15em]
 \textbf{Verification:} $0.97$, $0.80$, $0.667$, $0.727$.\\[0.15em]
-\textbf{Failure symptom:} F1 comes out $0.88$: you averaged precision and recall instead of using the harmonic mean.
+\textbf{Failure symptom:} $F_1$ comes out $0.88$: impossible here. Averaging $P=0.800$ and $R=0.667$
+gives $0.7333$, while the harmonic mean is $F_1=0.7273$; check $2PR/(P+R)$.
 \end{buildbox}
 
 \end{document}

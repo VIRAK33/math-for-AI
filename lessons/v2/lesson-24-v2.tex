@@ -1,0 +1,629 @@
+% lesson-24-v2.tex -- expanded v2 lesson: Evaluation Metrics
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{24}
+\emergencystretch=3em
+\setlength{\parskip}{0.24em}
+\linespread{1.15}
+\tolerance=2000
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\newcommand{\TP}{\mathrm{TP}}
+\newcommand{\FP}{\mathrm{FP}}
+\newcommand{\FN}{\mathrm{FN}}
+\newcommand{\TN}{\mathrm{TN}}
+\newcommand{\TPR}{\mathrm{TPR}}
+\newcommand{\FPR}{\mathrm{FPR}}
+\newcommand{\TNR}{\mathrm{TNR}}
+\newcommand{\PPV}{\mathrm{PPV}}
+\newcommand{\NPV}{\mathrm{NPV}}
+\newcommand{\Acc}{\mathrm{Acc}}
+\newcommand{\ECE}{\mathrm{ECE}}
+\newcommand{\BS}{\mathrm{BS}}
+\newcommand{\LL}{\mathrm{LL}}
+\DeclareMathOperator{\logit}{logit}
+\DeclareMathOperator{\softmax}{softmax}
+
+\begin{document}
+
+\concept{24}{Evaluation Metrics}{Classification metrics, calibration, and decision criteria}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 12--16 (probability, expectation, sampling variability) and Lessons
+17--18 (cross-entropy, negative log-likelihood, \mbox{KL} divergence).\\[0.2em]
+\textbf{Purpose.} To separate three questions that one accuracy number confuses: how well a score
+\emph{ranks} classes, whether its stated probabilities are \emph{calibrated}, and which
+\emph{decision} is optimal when errors have different costs.\\[0.2em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Build a confusion matrix and derive accuracy, recall, precision, specificity, NPV, balanced
+  accuracy and $F_1$, stating what each ignores.
+  \item Analyse threshold changes and prevalence dependence, and compute ROC-AUC and average precision
+  from a ranked list.
+  \item Define calibration, compute ECE, Brier score and log loss, prove that Brier and log loss are
+  proper, and explain temperature scaling.
+  \item Choose a cost-minimising threshold and attach a bootstrap interval to a test-set metric.
+  \item Reproduce the worked example and diagnose the standard errors by counter-calculation.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/lesson24-concept.pdf}
+  \caption{One table, two readings, and a movable threshold. (a) Truth fixes the row and the decision
+  fixes the column. (b) Scores above $t=0.60$ are flagged; with the twelve positives and negatives
+  shown, $\TP=7$, $\FN=5$, $\FP=4$, $\TN=8$. Lowering $t$ moves examples from $\FN$ to $\TP$ and
+  $\TN$ to $\FP$: recall rises, while precision depends on the mix that enters.}
+  \label{fig:lesson24-concept}
+\end{figure}
+
+A classifier is a score $s(x)$ plus a threshold $t$; predict positive when $s(x)\ge t$. Fixing $t$
+gives a $2\times2$ table with actual classes as rows and predicted classes as columns. Reading a row
+fixes the truth and measures how often that class is handled correctly: the actual-positive row gives
+recall, the actual-negative row specificity. Reading a column fixes the decision: the
+predicted-positive column gives precision, the predicted-negative column NPV. Accuracy mixes all four
+cells and weights the rows by their sizes.
+
+Figure~\ref{fig:lesson24-concept}(b) makes the threshold explicit. Moving $t$ left converts false
+negatives into true positives and true negatives into false positives, so recall cannot fall; precision
+depends on whether the entering examples are more positive than the existing flags. The three questions
+of this lesson are \emph{ranking} (are positives placed above negatives?), \emph{calibration} (does a
+stated $0.8$ mean an observed frequency of $0.8$?) and \emph{decision} (where should $t$ sit given the
+costs?). A model can rank well and be badly calibrated.
+
+\section{Concept and derivation}
+
+\subsection{The confusion matrix and its marginals}
+Let $y_i\in\{0,1\}$ be the true label and $\hat y_i\in\{0,1\}$ the prediction on $i=1,\dots,n$.
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & \textbf{predicted $+$} & \textbf{predicted $-$}\\
+\midrule
+actually $+$ & $\TP$ & $\FN$\\
+actually $-$ & $\FP$ & $\TN$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Write $P=\TP+\FN$, $N=\FP+\TN$, $n=P+N$, $\pi=P/n$ and $Q=\TP+\FP$ for the predicted-positive count.
+The cell rates are
+\begin{equation}\label{eq:24-rates}
+  \TPR=\frac{\TP}{P},\quad
+  \TNR=\frac{\TN}{N},\quad
+  \FPR=1-\TNR=\frac{\FP}{N},\quad
+  \PPV=\frac{\TP}{Q},\quad
+  \NPV=\frac{\TN}{\TN+\FN}.
+\end{equation}
+$\TPR$ is recall or sensitivity, $\TNR$ specificity, $\PPV$ precision. A $0/0$ ratio (precision when
+$Q=0$, recall when $P=0$) is undefined; report the event or an explicit convention.
+
+Accuracy decomposes by class:
+\begin{equation}\label{eq:24-accuracy}
+  \Acc=\frac{\TP+\TN}{n}=\pi\,\TPR+(1-\pi)\,\TNR.
+\end{equation}
+The first equality is counting; the second uses $\TP/n=\pi\,\TPR$ and $\TN/n=(1-\pi)\TNR$. An
+all-negative classifier scores $1-\pi$, so the gain from \eqref{eq:24-accuracy} is
+\begin{equation}\label{eq:24-gain}
+  \Acc-(1-\pi)=\pi\,\TPR-(1-\pi)\,\FPR=\frac{\TP-\FP}{n}.
+\end{equation}
+Balanced accuracy averages the two class recalls:
+\begin{equation}\label{eq:24-balanced}
+  \Acc_{\mathrm{bal}}=\tfrac12(\TPR+\TNR)=\tfrac12(1+\TPR-\FPR).
+\end{equation}
+It is the accuracy the same $\TPR$ and $\TNR$ would give on a balanced test set; chance is $0.5$.
+
+Precision is a column ratio and depends on prevalence. Substituting $\TP/n=\pi\TPR$ and
+$\FP/n=(1-\pi)\FPR$ gives Bayes' rule for the predicted-positive column:
+\begin{equation}\label{eq:24-ppv}
+  \PPV=\frac{\pi\,\TPR}{\pi\,\TPR+(1-\pi)\,\FPR},\qquad
+  \NPV=\frac{(1-\pi)\,\TNR}{(1-\pi)\,\TNR+\pi(1-\TPR)}.
+\end{equation}
+Thus high specificity can coexist with poor precision at low prevalence: the false-positive rate is
+multiplied by the larger factor $1-\pi$. $F_1$ is the harmonic mean of precision and recall:
+\begin{equation}\label{eq:24-f1}
+  F_1=\frac{2\,\PPV\,\TPR}{\PPV+\TPR}
+  =\frac{2\,\TP}{2\,\TP+\FP+\FN}
+  =\frac{2}{\PPV^{-1}+\TPR^{-1}}.
+\end{equation}
+$F_1$ reads only $\TP,\FP,\FN$: it ignores $\TN$ and is zero when either precision or recall is zero.
+
+\subsection{Thresholds, ROC and precision--recall}
+Flagging when $s_i\ge t$, lowering $t$ grows the flagged set: $\TP$ and $\FP$ cannot fall and
+$\FN$ and $\TN$ cannot rise, so recall is nondecreasing and specificity nonincreasing. Precision is not
+monotone in general. If the current counts are $(\TP,\FP)$
+and the entering band contains $a$ positives and $b$ negatives, then
+\begin{equation}\label{eq:24-band}
+  \frac{\TP+a}{\TP+\FP+a+b}\ \ge\ \frac{\TP}{\TP+\FP}
+  \quad\Longleftrightarrow\quad
+  \frac{a}{a+b}\ \ge\ \frac{\TP}{\TP+\FP}.
+\end{equation}
+Precision falls if and only if the entering band is strictly less pure than the current flags. If
+$p(s)=\Pr(Y=1\mid S=s)$ is nondecreasing, entering lower scores have $p(s)$ no larger than the old
+average, so precision is nonincreasing: this monotonicity, not an identity, makes ``lower threshold,
+lower precision'' true.
+
+The ROC curve plots $\TPR(t)$ against $\FPR(t)$ from $(0,0)$ to $(1,1)$. Its area is the pairwise
+ranking probability
+\begin{equation}\label{eq:24-auc}
+  \mathrm{AUC}=\Pr(S_+>S_-)+\tfrac12\Pr(S_+=S_-)
+  =\frac{\#\{(i,j):y_i=1,y_j=0,s_i>s_j\}+\tfrac12\#\{s_i=s_j\}}{PN}.
+\end{equation}
+Conditioning on a negative score turns the pair count into the integral of $\TPR$ over the negative
+distribution. AUC is invariant to strictly increasing score transforms; a random ranking has
+$\mathrm{AUC}=0.5$ and perfect separation $1$.
+
+The precision--recall (PR) curve plots precision against recall as $t$ falls. Its step-weighted average
+is average precision (AP): at the $k$-th positive in decreasing-score order, let $\PPV@k$ and $R@k$ be
+precision and recall; then
+\begin{equation}\label{eq:24-ap}
+  \mathrm{AP}=\frac{1}{P}\sum_{k:\,y_{(k)}=1}\PPV@k
+  =\sum_j (R_j-R_{j-1})\,P_j .
+\end{equation}
+It is not generally the trapezoidal area under linearly joined PR points. A random ranking has
+expected $\mathrm{AP}=\pi$, not $0.5$: the no-skill PR line is the prevalence. PR depends on prevalence
+through $1-\pi$; ROC is unchanged by class balance for fixed class-conditional score distributions.
+
+\subsection{Probabilities, calibration and proper scoring rules}
+A probabilistic classifier outputs $\hat p_i\in[0,1]$. It is calibrated if
+$\Pr(Y=1\mid \hat p=p)=p$ for every $p$ in its range. A reliability diagram plots observed frequency
+against mean predicted probability within bins; perfect calibration is the diagonal. With bins $B_m$,
+counts $n_m$, mean confidence $\mathrm{conf}_m$ and observed frequency $\mathrm{acc}_m$,
+\begin{equation}\label{eq:24-ece}
+  \ECE=\sum_m\frac{n_m}{n}\,\bigl|\mathrm{acc}_m-\mathrm{conf}_m\bigr|.
+\end{equation}
+ECE is a binned absolute gap; it depends on the bins, ignores resolution and within-bin ordering, and
+is not a proper score. Two proper alternatives are the Brier score and the log loss (mean binary
+cross-entropy):
+\begin{equation}\label{eq:24-scores}
+  \BS=\frac1n\sum_{i=1}^n(\hat p_i-y_i)^2,\qquad
+  \LL=-\frac1n\sum_{i=1}^n\Bigl[y_i\ln\hat p_i+(1-y_i)\ln(1-\hat p_i)\Bigr].
+\end{equation}
+A score $S(p,y)$ is proper if $\mathbb E_Y[S(p,Y)]$ with $Y\sim\mathrm{Bernoulli}(q)$ is minimised at
+$p=q$, and strictly proper if the minimiser is unique. For the Brier score,
+\begin{equation}\label{eq:24-proper}
+  q(1-p)^2+(1-q)p^2=q(1-q)+(p-q)^2,
+\end{equation}
+which is uniquely minimised at $p=q$. For log loss, $g(p)=-q\ln p-(1-q)\ln(1-p)$ has
+\begin{equation}\label{eq:24-ll}
+  g'(p)=\frac{p-q}{p(1-p)},\qquad
+  g''(p)=\frac{q}{p^2}+\frac{1-q}{(1-p)^2}>0\quad(0<p<1),
+\end{equation}
+so $p=q$ is its unique minimum. Brier lies in $[0,1]$ and log loss is unbounded; at the constant forecast $\pi$ their no-skill values
+are $\pi(1-\pi)$ and $H(\pi)$.
+
+Calibration and discrimination are independent: a constant $\hat p=\pi$ is calibrated (ECE $0$) but has
+AUC $0.5$, while a monotone distortion of a perfect ranking destroys calibration. Temperature scaling
+fits one scalar on a held-out validation set:
+\begin{equation}\label{eq:24-temp}
+  \hat p_T(x)=\sigma\!\left(\frac{z(x)}{T}\right),\qquad T>0,
+\end{equation}
+where $z$ is the logit (divide multiclass logits by $T$ before softmax). $T>1$ softens predictions,
+$T<1$ sharpens them. Since $z\mapsto z/T$ is strictly increasing, ranking, ROC-AUC and AP are unchanged. One scalar can remove monotone over- or under-confidence but cannot repair
+class-conditional or non-monotone miscalibration, nor create discrimination. $T$ is fitted by
+minimising validation log loss, never test loss.
+
+\subsection{Cost-sensitive decisions}
+Let $p$ be a calibrated probability; a false positive costs $c_{\FP}>0$, a false negative $c_{\FN}>0$,
+correct decisions cost zero. Predicting positive costs $(1-p)c_{\FP}$ in expectation, predicting
+negative $p\,c_{\FN}$. Predict positive when
+\begin{equation}\label{eq:24-threshold}
+  p\,c_{\FN}\ge(1-p)c_{\FP}
+  \quad\Longleftrightarrow\quad
+  p\ge\tau^*=\frac{c_{\FP}}{c_{\FP}+c_{\FN}}.
+\end{equation}
+With $c_{\FP}=1,c_{\FN}=9$, flag when $p\ge0.1$. For a hard rule at threshold $t$, the expected cost
+per example is
+\begin{equation}\label{eq:24-cost}
+  C(t)=\frac{c_{\FN}\FN(t)+c_{\FP}\FP(t)}{n}
+  =c_{\FN}\pi\bigl(1-\TPR(t)\bigr)+c_{\FP}(1-\pi)\,\FPR(t).
+\end{equation}
+For uncalibrated scores, replace $p$ by the estimated $\Pr(Y=1\mid S=s)$, or choose $t$ to minimise
+\eqref{eq:24-cost} on validation data. The threshold is a decision variable, not a property of the
+fitted model.
+
+\subsection{Finite test sets and bootstrap intervals}
+Every metric above is an estimate from a finite sample. Accuracy has standard error
+$\sqrt{\theta(1-\theta)/n}$; at $\hat\theta=0.97$ and $n=1000$ this is $0.00539$, giving the Wald
+interval $0.970\pm0.0106$, whereas recall $40/60$ has
+$\mathrm{SE}=\sqrt{(2/3)(1/3)/60}=0.0609$, roughly $[0.55,0.79]$. For nonlinear metrics use the nonparametric
+bootstrap: resample $n$ indices with replacement $B$ times and take the $2.5\%$ and $97.5\%$
+percentiles. The interval describes sampling variation from
+the given test set; it cannot repair a biased test set, leakage or a shift in prevalence.
+
+\begin{keybox}
+\textbf{Key statement.} Report the confusion matrix at a stated threshold, a ranking summary (ROC-AUC,
+and AP with its prevalence baseline) and a probability summary (reliability or ECE plus a proper score
+such as Brier or log loss). For calibrated probabilities with costs $c_{\FP},c_{\FN}$, predict positive
+exactly when $p\ge c_{\FP}/(c_{\FP}+c_{\FN})$.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A detector flags $50$ of $1000$ examples, $40$ of them correctly; $60$ examples are
+truly positive. (a) Build the confusion matrix. (b) Compute accuracy, recall, precision, specificity,
+NPV, balanced accuracy and $F_1$, compare accuracy with the all-negative baseline, and interpret.
+
+\subsection*{Step 1: The confusion matrix}
+$\TP=40$; since $50$ examples were flagged, $\FP=50-40=10$; among $60$ actual positives, $\FN=60-40=20$;
+the remainder are true negatives, $\TN=1000-50-20=930$. The margins are $P=60$, $N=940$, $n=1000$ and
+$Q=50$; the predicted-negative count is $950$ (Figure~\ref{fig:lesson24-worked}(a)).
+
+\subsection*{Step 2: Accuracy and the class-imbalance baseline}
+\[
+  \Acc=\frac{40+930}{1000}=0.970,\qquad
+  \Acc=0.06\cdot\frac{40}{60}+0.94\cdot\frac{930}{940}=0.04+0.93=0.970.
+\]
+An all-negative classifier scores $940/1000=0.940$, so the gain is three percentage points, matching
+$(40-10)/1000=0.030$ from \eqref{eq:24-gain}. It clears $930$ of $940$ negatives but finds only $40$
+of $60$ positives.
+
+\subsection*{Step 3: Row and column rates}
+From \eqref{eq:24-rates},
+\[
+  \TPR=\frac{40}{60}=\frac23=0.6667,\qquad
+  \TNR=\frac{930}{940}=\frac{93}{94}=0.9894,\qquad
+  \FPR=\frac{10}{940}=\frac1{94}=0.01064,
+\]
+\[
+  \PPV=\frac{40}{50}=\frac45=0.800,\qquad
+  \NPV=\frac{930}{950}=\frac{93}{95}=0.9789.
+\]
+Equation~\eqref{eq:24-ppv} checks precision independently:
+$\PPV=0.06(2/3)/[0.06(2/3)+0.94(1/94)]=0.04/(0.04+0.01)=0.800$, while
+\[
+  \Acc_{\mathrm{bal}}=\frac12\left(\frac23+\frac{93}{94}\right)=\frac{467}{564}=0.8280.
+\]
+The equal-class accuracy is $0.828$, not $0.970$: one positive in three is missed while $93$ of $94$
+negatives are cleared.
+
+\subsection*{Step 4: The harmonic mean $F_1$}
+\[
+  F_1=\frac{2\TP}{2\TP+\FP+\FN}=\frac{80}{110}=\frac8{11}=0.7273,
+  \qquad
+  \frac1{F_1}=\frac12\left(\frac1{0.8}+\frac1{2/3}\right)=\frac{11}{8}.
+\]
+The arithmetic mean would be $(0.8+0.6667)/2=0.7333$, exceeding $F_1$ by $0.0061$; the harmonic mean
+penalises the disparity between the two rates. Table~\ref{tab:lesson24-worked} collects the
+intermediates and Figure~\ref{fig:lesson24-worked} displays them.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth} >{\raggedright\arraybackslash}p{0.23\linewidth} >{\raggedright\arraybackslash}p{0.14\linewidth} >{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+    \toprule
+    \textbf{Metric} & \textbf{Fraction} & \textbf{Decimal} & \textbf{Reading}\\
+    \midrule
+    Accuracy & $970/1000$ & $0.9700$ & $0.030$ above the all-negative $0.940$\\
+    Recall (TPR) & $40/60=2/3$ & $0.6667$ & misses $20$ of $60$ positives\\
+    Precision (PPV) & $40/50$ & $0.8000$ & $10$ false alarms in $50$ flags\\
+    Specificity (TNR) & $930/940=93/94$ & $0.9894$ & clears $930$ of $940$ negatives\\
+    NPV & $930/950=93/95$ & $0.9789$ & $20$ missed positives in $950$ negative calls\\
+    Balanced acc. & $467/564$ & $0.8280$ & equal weight to the two recalls\\
+    $F_1$ & $80/110=8/11$ & $0.7273$ & harmonic mean, $0.0061$ below arithmetic $0.7333$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Every intermediate value for the worked example. All rates come from the four cells
+  $40,10,20,930$.}
+  \label{tab:lesson24-worked}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/lesson24-worked.pdf}
+  \caption{The worked example. (a) Cells and margins: $60$ positives, $940$ negatives, $50$ flags and
+  $950$ negative calls. (b) Six summaries: specificity $0.989$ but recall $0.667$; balanced accuracy
+  $0.828$ falls well below accuracy $0.970$, which sits $0.030$ above the all-negative baseline
+  $0.940$ (dashed).}
+  \label{fig:lesson24-worked}
+\end{figure}
+
+\subsection*{Step 5: Verify and interpret}
+\textbf{Checks.} The cells sum to $1000$ and both margins agree; \eqref{eq:24-accuracy} and
+\eqref{eq:24-ppv} reproduce accuracy and precision from the rates; $F_1$ agrees as $80/110$, as the
+harmonic mean and as the reciprocal identity. \textbf{Interpretation.} The detector flags $50$
+examples, four in five correctly, but misses one third of positives; its $0.970$ accuracy is only
+three points above the trivial all-negative rule because positives are rare. Whether the operating
+point is good depends on the cost of a missed positive, which the next section makes explicit.
+
+\section{Second example and limiting case}
+
+\subsection{Two operating points of one ranking}
+The worked example fixed a threshold; sweeping it needs scores. On $n=1000$ with $P=60$, $N=940$,
+place $(40\text{ positives},10\text{ negatives})$ in $(0.5,1]$, $(17,133)$ in $(0.2,0.5]$, and
+$(3,797)$ in $(0,0.2]$. Within a band $(a,b)$ containing $k$ class scores, set
+\begin{equation}\label{eq:24-scoresconstruct}
+  s_j=a+\left(j-\tfrac12\right)\frac{b-a}{k},\qquad j=1,\dots,k .
+\end{equation}
+The construction is chosen so that one ranking has the lesson's two tables as cuts: $t=0.5$ gives
+$(40,10,20,930)$ as before and $t=0.2$ gives $(57,143,3,797)$. Lowering the cut raises recall from
+$0.667$ to $0.950$ by adding $17$ positives and $133$ negatives: the earlier flag rate $200$ and
+precision $57/200=0.285$.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Quantity} & \textbf{$t=0.50$} & \textbf{$t=0.20$} & \textbf{Change}\\
+    \midrule
+    $\TP,\ \FP,\ \FN,\ \TN$ & $40,\ 10,\ 20,\ 930$ & $57,\ 143,\ 3,\ 797$ & $+17,\ +133,\ -17,\ -133$\\
+    Accuracy & $0.970$ & $0.854$ & $-0.116$\\
+    Precision & $0.800$ & $0.285$ & $-0.515$\\
+    Recall & $0.667$ & $0.950$ & $+0.283$\\
+    Specificity & $0.9894$ & $0.8479$ & $-0.1415$\\
+    $F_1$ & $0.7273$ & $0.4385$ & $-0.2888$\\
+    Balanced accuracy & $0.8280$ & $0.8989$ & $+0.0709$\\
+    Cost $(c_{\FN}=9,c_{\FP}=1)$ & $0.190$ & $0.170$ & $-0.020$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Two cuts of one ranking. The lower cut trades precision, $F_1$ and accuracy for recall and balanced accuracy; cost uses $(9\FN+\FP)/1000$ and improves from $0.190$ to $0.170$.}
+  \label{tab:lesson24-threshold}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/lesson24-threshold.pdf}
+  \caption{Score bands and threshold sweep. (a) Class-conditional densities in the three bands of \eqref{eq:24-scoresconstruct}. (b) Precision, recall and $F_1$ versus threshold; the dotted line is prevalence $0.06$. Marked cuts: $(0.800,0.667)$ at $t=0.5$ and $(0.285,0.950)$ at $t=0.2$. Recall cannot fall; precision falls when the entering band is less pure than the current flags.}
+  \label{fig:lesson24-threshold}
+\end{figure}
+
+Table~\ref{tab:lesson24-threshold} shows the consequences. From $t=0.5$ to $0.2$, precision falls by
+$0.515$, $F_1$ by $0.289$ and accuracy by $0.116$, while recall rises by $0.283$ and balanced accuracy
+by $0.071$; which summary looks best depends on which cells it weights. With $c_{\FN}=9,c_{\FP}=1$,
+\eqref{eq:24-cost} gives $(9\cdot20+10)/1000=0.190$ at $t=0.5$ and $(9\cdot3+143)/1000=0.170$ at
+$t=0.2$; the trivial rules cost $0.540$ and $0.940$. This compares two cuts only: choose a threshold by
+sweeping validation data and minimising \eqref{eq:24-cost}.
+
+\subsection{ROC-AUC versus average precision under imbalance}
+Equations \eqref{eq:24-auc} and \eqref{eq:24-ap} give $\mathrm{ROC}\text{-}\mathrm{AUC}=0.944592$ and
+$\mathrm{AP}=0.670902$ for the same scores, against no-skill values $0.5$ and $\pi=0.06$. Pairwise
+counting is exact; the trapezoidal PR area is $0.6494$, so ``area under the PR curve'' is neither AP
+nor ROC-AUC. At $t=0.2$, $\TPR=0.950$ and $\FPR=0.152$ put the ROC point near the upper-left corner,
+yet
+\[
+  \PPV=\frac{0.06\cdot0.950}{0.06\cdot0.950+0.94\cdot0.152}=0.285.
+\]
+The false-positive rate divides $143$ by $940$; precision divides the same $143$ by $200$ flags. With
+positives rare, a small FPR produces many more false alarms than true detections. ROC-AUC averages over all $56{,}400$ pairs and is dominated by easy ones; AP instead records the
+collapse, with the $40$ high-band positives contributing $0.543$, the $17$ middle-band positives
+$0.123$ and the $3$ low-band positives $0.006$. ROC answers a ranking question; PR at a usable recall
+answers the flag-budget question.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.91\linewidth]{figures/lesson24-roc-pr.pdf}
+  \caption{Same scores, two ranking summaries. ROC-AUC $=0.945$ (chance $0.5$); AP $=0.671$ (no-skill prevalence $0.060$). Below $t=0.5$, $143$ false positives swamp $57$ true positives, so precision collapses while ROC-AUC remains high.}
+  \label{fig:lesson24-roc-pr}
+\end{figure}
+
+\subsection{Calibration: a well-ranked but distorted probability scale}
+A ranking summary says nothing about whether probabilities are honest. Take ten strata
+$q=0.05,0.15,\dots,0.95$ with $100$ examples each, stratum $q$ containing exactly $100q$ positives
+($5,15,\dots,95$). An overconfident model reports
+$p_A=\sigma(2\logit q)$, so $\logit p_A=2\logit q$: $q=0.15$ becomes $0.0302$ and $q=0.95$ becomes
+$0.9972$. Its $T=2$ temperature-scaled version is $q$ itself. With five equal-width bins
+$[0,0.2),[0.2,0.4),\dots,[0.8,1]$, the counts are $300,100,200,100,300$, mean confidences
+$0.04432,0.22477,0.50000,0.77523,0.95568$ and observed frequencies $0.15,0.35,0.50,0.65,0.85$. Hence
+\[
+  \ECE(p_A)=0.3(0.10568)+0.1(0.12523)+0.2(0)+0.1(0.12523)+0.3(0.10568)=0.08845,
+\]
+while $q$ gives $0$; ten bins give $0.09826$, so the value is partly a reporting choice. The proper
+scores are unambiguous: $\BS(p_A)=0.178933$, $\BS(q)=0.167500$; $\LL(p_A)=0.576786$,
+$\LL(q)=0.503829$ nats. The $p_A$ and $q$ scores induce the
+same ordering, so ROC-AUC and AP coincide; only calibration differs.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.91\linewidth]{figures/lesson24-calibration.pdf}
+  \caption{Calibration and temperature scaling. (a) Reliability diagram: the raw model $p_A=\sigma(2\logit q)$ (coral) is over-extreme; the $T=2$ version (teal) equals $q$. ECE falls from $0.088$ to $0$. (b) Brier and log loss are both minimised at $T=2$.}
+  \label{fig:lesson24-calibration}
+\end{figure}
+
+\subsection{Limiting cases and sampling uncertainty}
+\textbf{Prevalence.} At fixed $\TPR$ and $\FPR>0$, $\pi\to0$ gives $\PPV\to0$, accuracy $\to\TNR$ and
+the all-negative baseline $\to1$; balanced accuracy and ROC-AUC are unchanged, while no-skill AP
+$=\pi\to0$.
+
+\textbf{Extreme thresholds.} Flagging all gives $\TPR=1$, $\TNR=0$, precision $=$ accuracy $=\pi$ and
+$F_1=2\pi/(1+\pi)$; flagging none gives accuracy $1-\pi$, balanced accuracy $0.5$, $F_1=0$ and
+undefined precision. At $\pi=0.06$ these are $0.06,0.1132$ and $0.94,0$.
+
+\textbf{Uncertainty.} Recall $40/60$ has Wald interval $[0.547,0.786]$, much wider than accuracy's
+$0.970\pm0.0106$. For the synthetic scores, the percentile bootstrap ($B=2000$, seed $2401$) gives
+\[
+  \begin{aligned}
+    \text{accuracy }0.970 &: [0.960,0.980], &\qquad
+    F_1\ 0.727 &: [0.630,0.815],\\
+    \text{ROC-AUC }0.945 &: [0.906,0.975], &\qquad
+    \mathrm{AP}\ 0.671 &: [0.544,0.794].
+  \end{aligned}
+\]
+AUC uses $56{,}400$ pairs while AP uses only $60$ positive ranks, hence the wider AP interval. These
+intervals condition on this test set and cannot repair bias, leakage or a shift in prevalence.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.11em]
+  \item \textbf{``Accuracy is enough; $97\%$ is a good model.''} \emph{Why tempting:} one high
+  number. \emph{Correction:} the all-negative baseline is $94\%$, so the gain is three points;
+  balanced accuracy is $0.828$ and recall $0.667$. \emph{Detection:} report the matrix, class sizes,
+  the majority-class baseline and both recalls.
+
+  \item \textbf{``The PR area is the ROC-AUC; AUC $0.5$ means no skill on every metric.''} \emph{Why
+  tempting:} both are called areas. \emph{Correction:} AP is the step-weighted mean precision
+  \eqref{eq:24-ap}; a no-skill PR curve sits at the prevalence $\pi$, not $0.5$. In
+  Figure~\ref{fig:lesson24-roc-pr}, ROC-AUC is $0.945$ while AP is $0.671$, and the trapezoidal PR area
+  is $0.649$. \emph{Detection:} name the summary and report its own no-skill value.
+
+  \item \textbf{``Lowering the threshold always lowers precision.''} \emph{Why tempting:} $\FP$ cannot
+  fall when more examples are flagged. \emph{Correction:} recall is always nondecreasing, but precision
+  falls only if the entering band is less pure than the current flags, as in \eqref{eq:24-band}. From
+  $(\TP,\FP)=(1,9)$ (precision $0.10$), adding $100$ positives and no negatives gives $(101,9)$ and
+  precision $0.918$. \emph{Detection:} compare the entering band's positive fraction with current
+  precision.
+
+  \item \textbf{``High AUC means the probabilities are trustworthy, and temperature scaling fixes
+  calibration.''} \emph{Why tempting:} both sound like a good model. \emph{Correction:} AUC is invariant
+  to strictly increasing score transforms and says nothing about the probability scale; temperature
+  scaling is monotone, so it changes ECE, Brier and log loss while leaving ROC-AUC and AP fixed
+  (Figure~\ref{fig:lesson24-calibration}). One parameter cannot repair class-conditional or
+  non-monotone miscalibration. \emph{Detection:} draw a reliability diagram and compute ECE before and
+  after on held-out data, not on the test set.
+
+  \item \textbf{``ECE is a proper score, so zero ECE means a good model.''} \emph{Why tempting:} zero
+  calibration error sounds ideal. \emph{Correction:} ECE is a binned absolute gap; it changes with the
+  bins ($0.088$ with five, $0.098$ with ten for the same $p_A$), ignores resolution and within-bin
+  ordering, and is not proper. The constant predictor $\pi$ has ECE $0$ and AUC $0.5$. \emph{Detection:}
+  report a reliability diagram, a proper score (Brier or log loss) and a ranking metric, against the
+  no-skill values $\pi(1-\pi)$ and $H(\pi)$.
+
+  \item \textbf{``$F_1$ is the average of precision and recall and is always the best single number.''}
+  \emph{Why tempting:} it lies between the two rates and is a conventional headline. \emph{Correction:}
+  $F_1$ is the \emph{harmonic} mean: in the worked example the arithmetic mean is $0.7333$ against
+  $F_1=0.7273$, while precision $1$ and recall $0.01$ give $F_1=0.0198$, not $0.505$. $F_1$ ignores
+  $\TN$ and depends on the threshold and prevalence; at $t=0.2$ it falls to $0.4385$. \emph{Detection:}
+  check $1/F_1=\tfrac12(1/\PPV+1/\TPR)$ and report the matrix and threshold.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A detector gives $\TP=8,\FP=2,\FN=4,\TN=86$. Compute accuracy, precision, recall,
+  specificity, balanced accuracy and $F_1$, and give the all-negative accuracy and the gain over it.}{easy}
+
+  \exercise{A model always predicts negative on $1000$ examples with $3\%$ positives. Give its
+  confusion matrix and compute accuracy, precision (discuss the $0/0$ case), recall, specificity,
+  balanced accuracy and $F_1$. Why is accuracy misleading?}{easy}
+
+  \exercise{At threshold $t$ a detector has $\TP=40,\FP=10,\FN=20,\TN=930$; the next lower band has
+  $17$ positives and $133$ negatives. (a) Form the new matrix and compute accuracy, precision, recall,
+  specificity, $F_1$ and balanced accuracy. (b) Which rate is guaranteed monotone as the threshold
+  falls? Give a counterexample where precision rises, and state when it must fall.}{medium}
+
+  \exercise{A model has $\TPR=0.90$ and $\FPR=0.05$. Using
+  $\PPV=\pi\TPR/[\pi\TPR+(1-\pi)\FPR]$, compute precision, accuracy and the all-negative baseline at
+  $\pi=0.5,0.1,0.01$. What stays constant, and what does the comparison show?}{medium}
+
+  \exercise{One hundred predictions fall in four bins $(n_m,\mathrm{conf}_m,\mathrm{acc}_m)$:
+  $(40,0.20,0.10)$, $(30,0.60,0.50)$, $(20,0.80,0.75)$ and $(10,0.95,0.90)$. Assuming every
+  prediction in a bin equals its confidence, compute ECE, Brier score and log loss. Which are proper?
+  What do the results say?}{medium}
+
+  \exercise{(a) Show the Brier score is proper: for $Y\sim\mathrm{Bernoulli}(q)$,
+  $\mathbb E[(p-Y)^2]=q(1-q)+(p-q)^2$. (b) Show log loss is strictly proper by differentiating
+  $g(p)=-q\ln p-(1-q)\ln(1-p)$. (c) A calibrated model outputs $p$; false positives cost
+  $c_{\FP}=1$ and false negatives $c_{\FN}=9$. Derive the optimal threshold and decide for
+  $p=0.08,0.10,0.15$, with expected costs.}{hard}
+
+  \exercise{A ranking of ten examples, from highest to lowest score, has labels
+  $1,0,1,0,1,0,0,1,0,0$. (a) Compute ROC-AUC by pairwise counting and AP by the step formula. (b) Find
+  the best accuracy over all thresholds and compare it with the all-positive and all-negative
+  baselines. (c) A report says ``AUC $=0.708$ is high, AP equals the ROC area, and accuracy $0.7$
+  beats the $0.5$ baseline.'' Identify each error. (d) Another model has AUC $0.90$ and ECE $0.15$:
+  what is it useful for and what needs repair?}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item Here $n=8+2+4+86=100$, $P=12$, $N=88$. Accuracy $94/100=0.940$; precision $8/10=0.800$;
+  recall $8/12=2/3=0.6667$; specificity $86/88=43/44=0.9773$; balanced accuracy
+  $\tfrac12(2/3+43/44)=217/264=0.8220$; $F_1=16/22=8/11=0.7273$; NPV $86/90=0.9556$. The
+  all-negative accuracy is $88/100=0.880$, so the gain is $0.060=(8-2)/100$, matching
+  \eqref{eq:24-gain}. The arithmetic mean $0.7333$ exceeds $F_1$ by $0.0061$.
+
+  \item With $P=30$ and $N=970$, always-negative gives $\TP=0,\FP=0,\FN=30,\TN=970$: accuracy
+  $970/1000=0.970$, recall $0$, specificity $1$, balanced accuracy $0.5$ and $F_1=0$. Precision is
+  $0/0$, undefined: the model never flags anything, so report the event or a stated $0$ convention.
+  Accuracy equals $1-\pi$ and would look excellent with no discrimination ($\mathrm{AUC}=0.5$); its
+  gain over the all-negative baseline is zero, which balanced accuracy makes visible.
+
+  \item (a) Adding $17$ positives and $133$ negatives gives $\TP=57,\FP=143,\FN=3,\TN=797$. Then
+  accuracy $=854/1000=0.854$; precision $=57/200=0.285$; recall $=57/60=0.950$; specificity
+  $=797/940=0.8479$; $F_1=114/260=57/130=0.4385$; balanced accuracy
+  $=\tfrac12(0.950+0.8479)=0.8989$.
+  (b) As $t$ falls the flagged set only grows, so no $\TP$ is lost and recall cannot decrease. By
+  \eqref{eq:24-band}, precision rises if the entering band's positive fraction exceeds current
+  precision. From $\TP=1,\FP=9,\FN=100,\TN=890$ (precision $0.10$), adding $100$ positives and no
+  negatives gives $\TP=101,\FP=9,\FN=0,\TN=890$, precision $101/110=0.918$. Precision must fall weakly
+  when $p(s)=\Pr(Y=1\mid S=s)$ is nondecreasing: entering lower scores then have $p(s)$ no greater
+  than the old average.
+
+  \item With $\TPR=0.9$, $\FPR=0.05$, $\TNR=0.95$,
+  $\PPV(\pi)=0.9\pi/[0.9\pi+0.05(1-\pi)]$ and $\Acc(\pi)=0.95-0.05\pi$.
+  For $\pi=0.5$: $\PPV=18/19=0.9474$, $\Acc=0.925$, baseline $0.5$.
+  For $\pi=0.1$: $\PPV=2/3=0.6667$, $\Acc=0.945$, baseline $0.9$.
+  For $\pi=0.01$: $\PPV=2/13=0.1538$, $\Acc=0.9495$, baseline $0.99$.
+  Balanced accuracy $=0.925$ throughout, as are $\TPR$, $\TNR$ and ROC-AUC, because the
+  class-conditional distributions are fixed. Precision collapses from $0.947$ to $0.154$; accuracy
+  approaches the all-negative baseline and at $\pi=0.01$ falls below it. Thus precision and accuracy
+  are prevalence-dependent; balanced accuracy and ROC-AUC measure discrimination, AP the low-prevalence
+  flag budget.
+
+  \item With weights $(0.4,0.3,0.2,0.1)$,
+  $\ECE=0.4(0.10)+0.3(0.10)+0.2(0.05)+0.1(0.05)=0.085$. Within a bin the forecast is constant and
+  \eqref{eq:24-proper} gives $\mathbb E[(p-Y)^2\mid m]=(\mathrm{conf}_m-\mathrm{acc}_m)^2+
+  \mathrm{acc}_m(1-\mathrm{acc}_m)$; the four values are $0.10,0.26,0.19,0.0925$, so
+  $\BS=0.16525$. The bin log losses $0.36177,0.71356,0.56972,0.34574$ give $\LL=0.50729$ nats. Brier
+  and log loss are proper; ECE is not. Every bin has $\mathrm{conf}_m>\mathrm{acc}_m$: mean forecast
+  $0.515$ against observed $0.43$. It still beats the no-skill $0.43$ (Brier $0.2451$; log loss $H(0.43)=0.6833$). Recalibrate
+  on validation data, not by choosing bins.
+
+  \item (a) For $Y\sim\mathrm{Bernoulli}(q)$,
+  $\mathbb E[(p-Y)^2]=q(1-p)^2+(1-q)p^2=q(1-q)+(p-q)^2$: the first term is fixed and the second is
+  nonnegative with unique zero at $p=q$. (b) $g'(p)=(p-q)/[p(1-p)]$ is negative for $p<q$, positive
+  for $p>q$, zero at $p=q$; $g''(p)=q/p^2+(1-q)/(1-p)^2>0$ on $(0,1)$, so $p=q$ is the unique
+  minimum. (c) Predicting positive costs $1-p$; predicting negative costs $9p$. Predict positive when
+  $9p\ge1-p$, i.e.\ $p\ge0.1=c_{\FP}/(c_{\FP}+c_{\FN})$. At $p=0.08$ the costs are $0.92$ versus
+  $0.72$, so predict negative; at $p=0.10$ both are $0.90$ (tie); at $p=0.15$ they are $0.85$ versus
+  $1.35$, so predict positive. For a raw score, estimate $\Pr(Y=1\mid S=s)$ or tune on validation.
+
+  \item (a) The positive scores are $0.95$, $0.85$, $0.70$, $0.40$, and the negative scores are
+  $0.90$, $0.75$, $0.60$, $0.50$, $0.30$, $0.20$. The numbers of negatives below the positives are
+  $6,5,4,2$, giving $\mathrm{AUC}=17/24=0.70833$. In decreasing score order the labels are $1,0,1,0,1,0,0,1,0,0$;
+  precisions at the four positive ranks are $1,\ 2/3,\ 3/5,\ 1/2$, so
+  $\mathrm{AP}=\tfrac14(83/30)=83/120=0.69167$. The trapezoidal PR area is $0.3994$, not $0.6917$.
+  (b) All-negative accuracy is $0.600$, all-positive $0.400$. At $t=0.4$, the top four labels
+  $1,0,1,0$ give $\TP=2,\FP=2,\FN=2,\TN=4$ and accuracy $0.600$; at $t=0.9$ it is $0.600$, at $t=0.5$
+  $0.500$, at $t=0.2$ $0.400$. The best accuracy is therefore $0.600$, equal to the all-negative
+  baseline, not $0.700$.
+  (c) AUC $=0.708$ is modest, not high; AP $=0.692$ is not the ROC area (here $0.708$; in
+  Figure~\ref{fig:lesson24-roc-pr} they are far apart, and their no-skill values are $\pi=0.4$ and
+  $0.5$); no threshold reaches accuracy $0.7$; and the quoted $0.5$ baseline is neither the
+  all-positive accuracy ($0.400$) nor the all-negative baseline ($0.600$). Report the matrix, threshold,
+  prevalence, AP $=0.692$ against $0.4$, and AUC $=0.708$ against $0.5$.
+  (d) AUC $0.90$ means good ranking: useful for ordering, queueing or shortlisting. ECE $0.15$ means
+  the probabilities are badly calibrated and unsafe for pricing, dosing or triage thresholds. Fit a monotone recalibration map (temperature, Platt or isotonic) on held-out validation data, then
+  recheck reliability, ECE, Brier and log loss; ranking is unchanged. Report miscalibrated subgroups
+  separately.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Probability and sampling (12--16) and cross-entropy/KL (17--18)
+$\to$ \textbf{confusion matrix} at threshold $t$ $\to$ \textbf{ranking} (ROC-AUC, AP),
+\textbf{probabilities} (ECE, Brier, log loss), \textbf{decision} (costs) and \textbf{uncertainty}
+(bootstrap) $\to$ model comparison, deployment monitoring and capstone evaluation (25--31).
+
+\noindent\textbf{Completion checklist.} Explain Figure~\ref{fig:lesson24-concept} and each cell's
+contribution; derive \eqref{eq:24-accuracy},
+\eqref{eq:24-ppv}, \eqref{eq:24-f1} and precision monotonicity; reproduce the worked example and
+compute ROC-AUC and AP; explain calibration, proper scores and costs; pass the Lesson~24 check and
+solve Exercise~7.
+
+\end{document}

@@ -1,0 +1,722 @@
+% lesson-20-v2.tex -- expanded v2 lesson: Gradient Methods: SGD, Momentum, Adam, AdamW
+% Numerical figures: figures/make_lesson20.py (four vector PDFs, deterministic).
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{20}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\emergencystretch=2em
+\setlength{\parskip}{0.07em}
+\linespread{1.045}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\begin{document}
+
+\concept{20}{Gradient Methods: SGD, Momentum, Adam, AdamW}{Optimisation algorithms and their update rules}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 09 (the gradient as a backward pass), Lesson 19 (gradient descent,
+the step-size bound $\eta<2/L$ and the stochastic noise floor), and expectation and variance.\\[0.2em]
+\textbf{Purpose.} Every optimiser here has the same outer loop $w_{t+1}=w_t-\eta_t d_t$ and differs
+only in how the direction $d_t$ is formed. Deriving those directions makes the memory cost, the
+typical learning rates and the failure modes predictable rather than folklore.\\[0.2em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Derive the SGD, momentum, Nesterov, Adam and AdamW updates and state their assumptions.
+  \item Explain the bias-corrected moments, bound Adam's update, and distinguish decoupled from $L^2$ decay.
+  \item Reproduce the two-step worked example, the bias transient and the 7B memory ledger.
+  \item Predict batch-noise, step-size and schedule effects, diagnose common errors and choose hyperparameters.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+Figure~\ref{fig:lesson20-concept} shows five iterations on the same ill-conditioned quadratic
+\[
+f(w_1,w_2)=\tfrac12\bigl[(w_1-0.8)^2+100\,(w_2+0.6)^2\bigr],
+\qquad w^\star=(0.8,-0.6),\qquad \kappa=100,
+\]
+started from $(-1.4,1.2)$. The narrow valley runs almost parallel to $w_1$, so the two coordinates
+have very different curvature. Each method uses a step size matched to its own rule (listed in the
+caption): the figure is a controlled comparison of \emph{geometry}, not a benchmark.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/lesson20-concept.pdf}
+\caption{Five update rules on one $\kappa=100$ valley, 120 steps. Left: SGD ($\eta=0.015$) zigzags
+across the steep $w_2$ direction and crawls along $w_1$; momentum ($\eta=0.02$, $\beta=0.9$) builds
+velocity along the valley but overshoots across it; Nesterov ($\eta=0.01$) evaluates the gradient
+ahead and damps that overshoot; Adam ($\eta=0.05$) rescales each coordinate and moves almost
+isotropically; AdamW ($\eta=0.05$, $\lambda=0.1$) adds a pull towards the origin, so its endpoint
+($0.741$) is biased away from $w^\star$. Right: distance along the flat coordinate on a log scale.
+Momentum and Nesterov converge fastest here, but their curves oscillate because their linear
+iterations have complex eigenvalues; Adam's signed steps do not shrink with the gradient.}
+\label{fig:lesson20-concept}
+\end{figure}
+
+SGD follows the current gradient, which points down the steep wall; it crosses the valley and
+repeats. Momentum averages past gradients into a velocity that carries the iterate along the valley
+floor but overshoots in $w_2$; Nesterov evaluates the gradient where the momentum would carry the
+iterate and turns earlier. Adam divides each coordinate's smoothed gradient by the root of its
+smoothed square, so the coordinates move at comparable speeds, while AdamW adds $-\eta\lambda w_t$
+directly to the weight and pulls the endpoint towards the origin. Two questions follow:
+\emph{direction} (what state is stored and what it averages) and \emph{magnitude} ($\eta$ means
+different things for different rules: SGD's step is proportional to $|g|$, momentum's to $|u|$,
+Adam's about $\eta$ per coordinate).
+
+\section{Concept and derivation}
+
+\subsection{Setting, notation and assumptions}
+
+Let $f:\R^d\to\R$ be the training objective, $w_t$ the parameters after $t-1$ updates and $B_t$ a
+minibatch. Define
+\begin{equation}
+g_t=\frac{1}{|B_t|}\sum_{i\in B_t}\nabla \ell(w_t;x_i),
+\qquad
+\nabla f(w_t)=\E_{x\sim\mathcal D}\bigl[\nabla\ell(w_t;x)\bigr].
+\label{eq:gradient}
+\end{equation}
+All vector operations are \emph{elementwise}. We use $u_t$ for the momentum velocity and
+$m_t,v_t$ for Adam's moments; $v$ is never a velocity. We assume: (A1) $\E[g_t\mid w_t]=\nabla f(w_t)$,
+which holds for i.i.d.\ sampling but not automatically for dropout or non-stationary streams;
+(A2) $\operatorname{Cov}(g_t\mid w_t)\preceq(\sigma^2/B_t)I$ in the scalar analysis;
+(A3) $\ell$ is continuously differentiable, and quadratic stability statements use a curvature
+$\lambda>0$; (A4) $\eta_t>0$, $\beta,\beta_1,\beta_2\in[0,1)$, $\lambda\ge0$ and $\varepsilon>0$.
+We set $\varepsilon=0$ only where an exact hand value is wanted.
+
+\subsection{Stochastic gradient descent and batch noise}
+
+SGD uses the current minibatch gradient and nothing else:
+\begin{equation}
+w_{t+1}=w_t-\eta_t\,g_t.
+\label{eq:sgd}
+\end{equation}
+It is unbiased by (A1), so $\E[w_{t+1}\mid w_t]=w_t-\eta_t\nabla f(w_t)$: on average it is exactly
+gradient descent. For the scalar quadratic $f(w)=\tfrac12\lambda(w-w^\star)^2$ and a noisy gradient
+$g_t=\lambda e_t+\xi_t$ with $e_t=w_t-w^\star$, $\E[\xi_t]=0$ and
+$\operatorname{Var}(\xi_t)=\sigma^2/B$, we have $e_{t+1}=(1-\eta\lambda)e_t-\eta\xi_t$. Iterating
+$V_{t+1}=(1-\eta\lambda)^2V_t+\eta^2\sigma^2/B$ gives
+\begin{equation}
+V_\infty=\frac{\eta\sigma^2}{\lambda B\,(2-\eta\lambda)},\qquad
+\rho_{\rm noise}=\sqrt{\frac{\eta\sigma^2}{\lambda B(2-\eta\lambda)}}.
+\label{eq:noisefloor}
+\end{equation}
+For $0<\eta\lambda<2$ the iterates settle in a \emph{noise ball} of radius $\rho_{\rm noise}$:
+a constant step size does not converge to $w^\star$ but to a neighbourhood whose radius shrinks
+with $\eta$ and $B$. Diminishing step sizes with $\sum_t\eta_t=\infty$ and $\sum_t\eta_t^2<\infty$
+give exact convergence; cosine schedules are a finite-horizon substitute.
+
+Equation~\eqref{eq:noisefloor} explains batch-size scaling. With $\eta$ fixed and $B$ multiplied by
+$k$, the noise radius falls by $\sqrt k$ but per-step drift is unchanged, so progress per step is
+unchanged while each step costs $k$ times as many examples. If $\eta$ is also multiplied by $k$,
+the leading small-$\eta$ variance $\eta\sigma^2/(2\lambda B)$ is unchanged and per-step drift
+grows by $k$: this is the \emph{linear scaling rule}. It is a small-$\eta$ approximation, and the
+denominator $2-\eta\lambda$ shows that the noise floor rises as $k\eta$ approaches the stability
+limit $2/\lambda$. Warmup and a short trial run are therefore part of the rule. The rule does not
+transfer unchanged to Adam, whose update magnitude is normalised.
+
+\subsection{Momentum and Nesterov acceleration}
+
+Momentum replaces the gradient by an exponentially weighted velocity:
+\begin{equation}
+u_t=\beta u_{t-1}+g_t,\qquad u_0=0,\qquad w_{t+1}=w_t-\eta u_t.
+\label{eq:momentum}
+\end{equation}
+The equivalent exponential-moving-average convention multiplies the gradient by $1-\beta$ in the
+velocity update and is the same method with $\eta$ rescaled by $1-\beta$. PyTorch's SGD with
+momentum matches \eqref{eq:momentum}: its buffer starts at $g_1$, which is also $u_1=g_1$ here.
+Eliminating $u$ gives the heavy-ball form
+\begin{equation}
+w_{t+1}=w_t+\beta\,(w_t-w_{t-1})-\eta\,g_t,
+\qquad
+u_t=\sum_{k=1}^{t}\beta^{t-k}g_k .
+\label{eq:heavyball}
+\end{equation}
+For a constant gradient $u_t=g(1-\beta^t)/(1-\beta)\to g/(1-\beta)$: the velocity has a memory of
+about $1/(1-\beta)$ steps and the eventual step is $\eta/(1-\beta)$ times the SGD step. With
+$\beta=0.9$ that factor is $10$, so momentum's typical $\eta$ is smaller by roughly the same
+factor if the effective step is preserved. On a noisy problem the velocity averages the noise
+with $\sum_{k\ge0}\beta^{2k}=1/(1-\beta^2)$: a long memory lowers the variance of the direction
+but slows its response to a changed gradient.
+
+For a quadratic of curvature $\lambda$, $e_t=w_t-w^\star$ satisfies
+\begin{equation}
+e_{t+1}-(1+\beta-\eta\lambda)e_t+\beta e_{t-1}=0,
+\qquad
+r^2-(1+\beta-\eta\lambda)r+\beta=0.
+\label{eq:momentumchar}
+\end{equation}
+The Jury conditions for stability reduce to $0<\eta\lambda<2(1+\beta)$. Choosing
+$\beta=(\sqrt\kappa-1)^2/(\sqrt\kappa+1)^2$ and
+$\eta=4/(\sqrt{\lambda_{\max}}+\sqrt{\lambda_{\min}})^2$ gives
+\begin{equation}
+\rho_{\rm HB}=\frac{\sqrt\kappa-1}{\sqrt\kappa+1},
+\qquad \kappa=\frac{\lambda_{\max}}{\lambda_{\min}},
+\label{eq:hbrate}
+\end{equation}
+against $\rho_{\rm GD}=(\kappa-1)/(\kappa+1)$ for gradient descent (Lesson~21); for $\kappa=100$,
+$\rho_{\rm GD}\approx0.980$ but $\rho_{\rm HB}=9/11\approx0.818$.
+
+\textbf{Nesterov accelerated gradient (NAG)} keeps the velocity but evaluates the gradient at a
+lookahead point:
+\begin{equation}
+y_t=w_t-\eta\beta u_{t-1},\qquad
+u_t=\beta u_{t-1}+\nabla f(y_t),\qquad
+w_{t+1}=w_t-\eta u_t.
+\label{eq:nesterov}
+\end{equation}
+Equivalently $y_t=w_t+\beta(w_t-w_{t-1})$: the iterate looks ahead by the momentum displacement and
+the gradient corrects the \emph{lookahead}. When the gradient is constant, $y_t$ does not change
+it and NAG coincides exactly with momentum; the difference appears only through curvature. For a
+quadratic,
+\begin{equation}
+r^2-(1+\beta)(1-\eta\lambda)r+\beta(1-\eta\lambda)=0,
+\label{eq:nesterovchar}
+\end{equation}
+with stability interval $0<\eta\lambda<1+1/(1+2\beta)$. For $\beta=0.9$ the upper bound is about
+$1.357$, compared with $3.8$ for heavy-ball: NAG's lookahead needs a smaller step on a quadratic
+of the same curvature. For smooth convex objectives, suitable Nesterov schedules have an
+$O(1/t^2)$ objective gap, faster than the $O(1/t)$ worst-case rate of plain gradient descent.
+
+\subsection{Adam: bias-corrected moments and update bounds}
+
+Adam maintains a first moment $m_t$ and a second moment $v_t$, corrects both for their zero
+initialisation, and divides one by the root of the other:
+\begin{align}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t, & m_0&=0, \label{eq:adamm}\\
+v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2, & v_0&=0, \label{eq:adamv}\\
+\hat m_t&=\frac{m_t}{1-\beta_1^t},\qquad
+\hat v_t=\frac{v_t}{1-\beta_2^t}, &
+w_{t+1}&=w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}. \label{eq:adamupdate}
+\end{align}
+Unrolling gives $m_t=(1-\beta_1)\sum_{k=1}^{t}\beta_1^{t-k}g_k$ and
+$v_t=(1-\beta_2)\sum_{k=1}^{t}\beta_2^{t-k}g_k^2$. If the gradient is stationary in distribution,
+$\E[m_t]=(1-\beta_1^t)\E[g]$ and $\E[v_t]=(1-\beta_2^t)\E[g^2]$, so $\hat m_t$ and $\hat v_t$ are
+unbiased for those moments at every $t$. For a constant gradient $g$ the corrected ratio is
+\begin{equation}
+\frac{\hat m_t}{\sqrt{\hat v_t}}
+=\frac{g(1-\beta_1^t)/(1-\beta_1^t)}{\sqrt{g^2(1-\beta_2^t)/(1-\beta_2^t)}}
+=\sign(g)
+\quad(\varepsilon=0),
+\label{eq:adamconst}
+\end{equation}
+so for $g=2$ and $\eta=0.1$ Adam takes a step of exactly $0.1$ at every step, as the worked
+example shows. With $\varepsilon>0$ the first step is $\eta g/(|g|+\varepsilon)$, slightly less
+than $\eta$. The ratio is dimensionless and $\eta$ alone sets the scale.
+
+\textbf{Scale invariance.} Multiplying coordinate $i$'s gradient by a positive constant $c_i$
+multiplies $m_{t,i}$ by $c_i$ and $v_{t,i}$ by $c_i^2$, so the ratio is unchanged (for
+$\varepsilon=0$). Adam is invariant to per-coordinate units and to the overall gradient magnitude,
+up to sign.
+
+\textbf{Update bound.} The conclusion that Adam's step is always at most $\eta$ is correct when
+$\beta_1=\beta_2$, but not for the default $\beta_1=0.9$, $\beta_2=0.999$. Define
+\[
+p_k=\frac{(1-\beta_1)\beta_1^{t-k}}{1-\beta_1^t},\qquad
+q_k=\frac{(1-\beta_2)\beta_2^{t-k}}{1-\beta_2^t},\qquad
+\sum_{k=1}^t p_k=\sum_{k=1}^t q_k=1 .
+\]
+Then $\hat m_t=\sum_k p_kg_k$ and $\hat v_t=\sum_k q_kg_k^2$, and Cauchy--Schwarz gives
+\begin{equation}
+|\hat m_t|
+=\Bigl|\sum_k\frac{p_k}{\sqrt{q_k}}\,\sqrt{q_k}\,g_k\Bigr|
+\le\sqrt{\sum_{k=1}^t\frac{p_k^2}{q_k}}\;\sqrt{\hat v_t},
+\qquad
+B_t^2:=\sum_{k=1}^t\frac{p_k^2}{q_k}.
+\label{eq:adambound}
+\end{equation}
+Hence $|\Delta w_{t,i}|\le\eta B_t$ (strictly less with $\varepsilon>0$). If
+$\beta_1=\beta_2=\beta$ then $p_k=q_k$ and $B_t=1$. For $\beta_1\ne\beta_2$,
+\begin{equation}
+B_t^2=\frac{(1-\beta_1)^2(1-\beta_2^t)}{(1-\beta_2)(1-\beta_1^t)^2}\cdot
+\frac{1-r^t}{1-r},\qquad r=\frac{\beta_1^2}{\beta_2}.
+\label{eq:boundclosed}
+\end{equation}
+For the default values $B_1=1$, $B_{1000}\approx5.781$ and $B_t\to7.270$. The bound is tight for
+each fixed $t$ (attained by a geometrically decreasing gradient history
+$g_k\propto(\beta_1/\beta_2)^{t-k}$), but a constant gradient gives ratio $1$. Steps several times
+larger than $\eta$ are possible, which is one reason Adam can be unstable at large learning rates
+and why $\beta_2$ is sometimes lowered to $0.95$--$0.98$ for large batches.
+
+\subsection{AdamW: decoupled weight decay}
+
+Weight decay adds $\tfrac12\lambda\|w\|^2$ to the objective. The classical way to combine it with
+Adam adds its gradient $\lambda w_t$ before the moment updates:
+\begin{equation}
+g_t^{\rm L2}=g_t+\lambda w_t,\qquad
+m_t=\beta_1m_{t-1}+(1-\beta_1)g_t^{\rm L2},\qquad
+v_t=\beta_2v_{t-1}+(1-\beta_2)(g_t^{\rm L2})^2,
+\label{eq:l2adam}
+\end{equation}
+followed by \eqref{eq:adamupdate}. The decay contribution is then approximately
+$-\eta\lambda w_{t,i}/\sqrt{\hat v_{t,i}}$: it is divided by the same coordinate-dependent scale as
+the gradient, so a coordinate with a small second moment is decayed much more strongly. The decay
+also changes $m_t$ and $v_t$. This is \emph{coupled} weight decay, the \texttt{weight\_decay}
+argument of Adam in PyTorch. AdamW decouples the operations:
+\begin{equation}
+w_{t+1}=w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}-\eta\lambda w_t
+=(1-\eta\lambda)w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}.
+\label{eq:adamw}
+\end{equation}
+The decay is a uniform multiplicative shrinkage, independent of the gradient scale and the
+second-moment estimate. With zero gradient $w_T=(1-\eta\lambda)^Tw_0$, so the half-life is
+\begin{equation}
+T_{1/2}=\frac{\ln2}{-\ln(1-\eta\lambda)}\approx\frac{\ln2}{\eta\lambda}.
+\label{eq:halflife}
+\end{equation}
+For $\eta=0.1$, $\lambda=0.01$ this gives $\eta\lambda=0.001$, $T_{1/2}\approx692.8$ steps and
+$0.999^{10^5}\approx3.54\times10^{-44}$ after $10^5$ steps. AdamW adds no state tensor: $\lambda$
+is a scalar. The coupled moments contain $w_t$, so the two updates differ by more than the decay term alone;
+they coincide only if $\sqrt{\hat v_{t,i}}$ is the same constant for every coordinate.
+
+\begin{keybox}
+\textbf{Key statement.} All four methods have the form $w_{t+1}=w_t-\eta d_t$. SGD uses
+$d_t=g_t$. Momentum uses $d_t=u_t$ with $u_t=\beta u_{t-1}+g_t$, giving an effective step
+$\eta/(1-\beta)$ for a constant gradient; Nesterov evaluates the gradient at
+$w_t-\eta\beta u_{t-1}$ instead of at $w_t$. Adam uses
+$d_t=\hat m_t/(\sqrt{\hat v_t}+\varepsilon)$ with the moments and corrections above; its step is
+at most $\eta$ when $\beta_1=\beta_2$, and bounded by $\eta B_t$ in general ($B_t\to7.270$ for the
+defaults). AdamW adds the decoupled decay $-\eta\lambda w_t$ to the weight, not the gradient: a
+uniform shrinkage $(1-\eta\lambda)$ per step and no extra tensor.
+\end{keybox}
+
+\subsection{Step-size scaling, schedules and hyperparameter choices}
+
+The numbers in Table~\ref{tab:lesson20-rules} are starting points for transformers, not universal
+constants. For a constant gradient of size $|g|$ the per-step displacement is $\eta|g|$ for SGD,
+$\eta|g|/(1-\beta)$ for momentum and about $\eta$ per coordinate for Adam; thus $\eta=0.1$ for
+SGD, $\eta=0.01$ for momentum with $\beta=0.9$ and $\eta=10^{-3}$ for Adam are not comparable
+numbers. When switching optimiser, compare the observed update norm $\|\Delta w\|$ and the
+update-to-weight ratio, not $\eta$ alone.
+
+For batch size, Section~2.2 showed that multiplying $B$ by $k$ and $\eta$ by $k$ matches the drift
+of $k$ small SGD steps to one large step and preserves the leading-order noise variance, but the
+floor grows with $k\eta\lambda$ and diverges at the stability limit. Linear scaling is a useful
+starting rule for SGD with momentum in the small-$\eta$ regime; for Adam it is not implied by the
+rule, so a short learning-rate sweep at the target batch size is the reliable test.
+
+A linear warmup over $T_w$ steps followed by cosine decay is a common default:
+\begin{equation}
+\eta_t=
+\begin{cases}
+\eta_{\rm peak}\,t/T_w, & t\le T_w,\\[1pt]
+\eta_{\min}+\tfrac12(\eta_{\rm peak}-\eta_{\min})
+\Bigl[1+\cos\Bigl(\pi\,\dfrac{t-T_w}{T-T_w}\Bigr)\Bigr], & T_w<t\le T,
+\end{cases}
+\label{eq:cosine}
+\end{equation}
+where $T$ is the total number of steps. Warmup matters because at small $t$ the corrected Adam
+moments are ratios of noisy estimates, and early gradients in a large batch can agree strongly.
+Typical transformer values are a peak learning rate of order $10^{-4}$--$10^{-3}$ for AdamW, warmup
+of $1$--$5\%$ of steps, cosine decay to about $10\%$ of the peak, gradient-norm clipping at $1.0$,
+and $\lambda$ of order $0.01$--$0.1$.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}L{0.14\linewidth} L{0.35\linewidth} L{0.41\linewidth}@{}}
+\toprule
+\textbf{Method} & \textbf{Direction $d_t$ and state} & \textbf{Typical transformer values and caveat}\\
+\midrule
+SGD & $g_t$; no state & $\eta=0.1$--$1$ with momentum $0.9$; $\eta$ is tied to curvature and batch size\\
+Momentum / Nesterov & $u_t$; one state; Nesterov uses the lookahead in \eqref{eq:nesterov} & $\eta=0.01$--$0.1$, $\beta=0.9$; effective step $\times1/(1-\beta)$; Nesterov needs smaller $\eta$ on stiff quadratics\\
+Adam & $\hat m_t/(\sqrt{\hat v_t}+\varepsilon)$; two states $m,v$ & $\eta=10^{-4}$--$10^{-3}$, $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=10^{-8}$; step not bounded by $\eta$ if $\beta_1\ne\beta_2$\\
+AdamW & Adam direction $+\,\lambda w_t$ (decoupled); two states $m,v$ & $\eta$ as Adam, $\lambda=0.01$--$0.1$; decay uniform in $w$, not preconditioned\\
+\bottomrule
+\end{tabular}
+\caption{The update rules and typical transformer ranges. The state column counts
+parameter-sized tensors beyond the gradient; AdamW adds no tensor for decay. Learning rates are
+not comparable across rows because the update maps differ.}
+\label{tab:lesson20-rules}
+\end{table}
+
+\subsection{Computational and memory costs}
+
+Let $P$ be the number of parameters. Parameters and gradients are present for every method; the
+optimiser adds no state for SGD, one velocity buffer for momentum, and two buffers ($m$ and $v$)
+for Adam and AdamW, while $\lambda$ is a scalar. The extra arithmetic is elementwise and costs
+$O(P)$ per step (roughly $2$, $4$, $10$ and $12$ operations per parameter for SGD, momentum, Adam
+and AdamW), whereas forward and backward matrix multiplications cost $O(PN)$ for a batch of $N$
+tokens; the optimiser is therefore a small fraction for typical language-model batches, but Adam
+and AdamW are memory-bandwidth-bound because they read and write two state tensors per parameter
+per step. Activations depend on batch size, sequence length, depth and width and are reduced by
+gradient checkpointing at the cost of recomputation. Section~4.4 quantifies the 7B ledger.
+
+\section{Worked example}
+
+\textbf{Problem.} A single weight sits at $w_0=1$, receives the gradient $g=2$ for two consecutive
+steps, and the learning rate is $\eta=0.1$. Trace two steps of SGD, momentum, Nesterov, Adam and
+AdamW with $\beta=0.9$, $\beta_1=0.9$, $\beta_2=0.999$ and $\lambda=0.01$. Use $\varepsilon=0$ in
+the hand arithmetic; the check's $\varepsilon=10^{-8}$ changes only the last digits.
+
+\textbf{Step 1: objects and conventions.} The gradient is constant, $g_1=g_2=2$, so
+$g(y_t)=2$ at every lookahead point; Nesterov will reproduce momentum. The velocity starts at
+$u_0=0$ and the Adam moments at $m_0=v_0=0$. The AdamW update is
+$w_{t+1}=w_t-\eta\hat m_t/\sqrt{\hat v_t}-\eta\lambda w_t$, with the decay evaluated at the old
+weight $w_t$. With $\varepsilon=10^{-8}$ and $g=2$, the Adam ratio is
+$2/(2+10^{-8})=1-5\times10^{-9}$, so the displayed values change only in the ninth decimal.
+
+\textbf{Step 2: the ledger.} Tables~\ref{tab:lesson20-nonadam} and~\ref{tab:lesson20-adam} list
+every intermediate value; Figure~\ref{fig:lesson20-procedure} arranges the same computation as a
+flow. In Table~\ref{tab:lesson20-adam} the ratio is $2/\sqrt4=1$ at both steps, so
+$w_1=1-0.1=0.9$ and $w_2=0.9-0.1=0.8$. AdamW uses the same moments: at $t=1$ the decay is
+$0.1\cdot0.01\cdot1=0.001$, giving $w_1=1-0.1-0.001=0.899$; at $t=2$ it is
+$0.1\cdot0.01\cdot0.899=0.000899$, giving $w_2=0.899-0.1-0.000899=0.798101$.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}l L{0.40\linewidth} L{0.43\linewidth}@{}}
+\toprule
+\textbf{Method} & \textbf{Step 1 ($t=1$)} & \textbf{Step 2 ($t=2$)}\\
+\midrule
+SGD & $g_1=2$; $w_1=1-0.1(2)=0.8$ & $g_2=2$; $w_2=0.8-0.1(2)=0.6$\\
+Momentum & $u_1=0.9(0)+2=2$; $w_1=1-0.1(2)=0.8$ & $u_2=0.9(2)+2=3.8$; $w_2=0.8-0.1(3.8)=0.42$\\
+Nesterov & $y_1=1$, $g(y_1)=2$; $u_1=2$; $w_1=0.8$ & $y_2=0.62$, $g(y_2)=2$; $u_2=3.8$; $w_2=0.42$\\
+\bottomrule
+\end{tabular}
+\caption{The non-Adam lanes of the two-step ledger. Nesterov coincides with momentum because the
+gradient is constant; the second-step lookahead $y_2=0.62$ still evaluates the same $g=2$.}
+\label{tab:lesson20-nonadam}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}c c c c c c c c@{}}
+\toprule
+$t$ & $m_t$ & $v_t$ & $\hat m_t$ & $\hat v_t$ & $\hat m_t/\sqrt{\hat v_t}$ & $w_t$ (Adam) & $w_t$ (AdamW)\\
+\midrule
+1 & $0.2$ & $0.004$ & $2$ & $4$ & $1$ & $0.9$ & $0.899$\\
+2 & $0.38$ & $0.007996$ & $2$ & $4$ & $1$ & $0.8$ & $0.798101$\\
+\bottomrule
+\end{tabular}
+\caption{The Adam and AdamW ledger. The moments are identical in the two methods; AdamW changes
+only the weight update through the decay terms $0.001$ and $0.000899$. The bias-corrected ratio is
+$1$ at both steps because the gradient is constant.}
+\label{tab:lesson20-adam}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  lane/.style={draw=steel!55, rounded corners=4pt, fill=white, align=left, inner sep=4pt, text width=0.43\linewidth},
+  arr/.style={->, draw=steel, line width=0.85pt}
+]
+\node[lane, fill=cellblue, draw=navy!50] (a) at (-3.55,1.15) {\textbf{SGD}\\ $w_1=1-0.1\cdot2=0.8$\\ $w_2=0.8-0.1\cdot2=0.6$};
+\node[lane, fill=cellred, draw=misred!50] (b) at (3.55,1.05) {\textbf{Momentum / Nesterov}\\ $u_1=0.9\cdot0+2=2$, $w_1=0.8$\\ $u_2=0.9\cdot2+2=3.8$, $w_2=0.42$};
+\node[lane, fill=cellgold, draw=amberrule!55] (c) at (-3.55,-1.55) {\textbf{Adam}\\ $m_1=0.2$, $v_1=0.004$; $\hat m_1=2$, $\hat v_1=4$\\ $w_1=1-0.1\cdot2/\sqrt4=0.9$\\ $m_2=0.38$, $v_2=0.007996$; $\hat m_2=2$, $\hat v_2=4$\\ $w_2=0.9-0.1=0.8$};
+\node[lane, fill=cellpurple, draw=purple!55] (d) at (3.55,-1.55) {\textbf{AdamW}\\ $w_1=1-0.1-0.1\cdot0.01\cdot1=0.899$\\ $w_2=0.899-0.1-0.1\cdot0.01\cdot0.899$\\ $\phantom{w_2}=0.798101$};
+\draw[arr] (a.south) -- (c.north);
+\draw[arr] (b.south) -- (d.north);
+\end{tikzpicture}
+\caption{The two-step worked example as a flow, with common data $w_0=1$, $g_1=g_2=2$,
+$\eta=0.1$, $\beta=0.9$, $\beta_1=0.9$, $\beta_2=0.999$, $\lambda=0.01$ and $\varepsilon=0$ in
+hand arithmetic. All lanes start from the same $w_0$ and gradient; the state kept between steps is
+the only difference. The top row is step~1 and the bottom row step~2. Adam and AdamW share the same
+moments, while AdamW's decay is applied to the weight.}
+\label{fig:lesson20-procedure}
+\end{figure}
+
+\textbf{Step 3: interpret and verify.} The order is SGD $0.6$, momentum/Nesterov $0.42$, Adam
+$0.8$, AdamW $0.798101$. Momentum is furthest along because the equal gradients accumulate: its
+velocity rises from $2$ to $3.8$ and its second displacement is $0.38$. Adam's corrected ratio
+stays at $1$, so both displacements are exactly $0.1$; the correction is doing real work even at
+$t=2$ because the raw moments are still underestimated. AdamW is slightly behind Adam because the
+decay contributes $0.001$ and then $0.000899$. Direct substitution confirms $m_2=0.38$,
+$v_2=0.007996$ and $0.007996/0.001999=4$; the identity \eqref{eq:adamconst} predicts ratio $1$; and
+a NumPy implementation with $\varepsilon=10^{-8}$ matches \texttt{torch.optim.Adam} on the check's
+sequence $g=(1,0.5,2)$ with $\eta=0.01$ to $10^{-6}$ (the original \texttt{s20.py} is unchanged).
+
+\section{Second example and limiting case}
+
+\subsection{Bias correction: a transient, not merely a first-step fix}
+
+The first-step calculation at $t=1$ is correct: with $m_1=0.1g$ and $v_1=0.001g^2$ the uncorrected ratio
+is $0.1/\sqrt{0.001}=3.162$ times $\sign(g)$, independent of $\eta$ and $|g|$. What the first step
+does not show is that the uncorrected ratio keeps growing. For a constant gradient $g$,
+\[
+m_t=g\,(1-\beta_1^t),\qquad v_t=g^2\,(1-\beta_2^t),\qquad
+\frac{m_t}{\sqrt{v_t}}=\sign(g)\,\frac{1-\beta_1^t}{\sqrt{1-\beta_2^t}} .
+\]
+Because $\beta_1=0.9$ catches up much faster than $\sqrt{v_t}$ (governed by $\beta_2=0.999$), the
+uncorrected ratio is $3.162$ at $t=1$, $4.250$ at $t=2$, $6.528$ at $t=10$, reaches a maximum of
+$6.569$ at $t=12$, and only then decays to $1$. The corrected ratio is exactly $1$ at every step.
+Bias correction is therefore not protecting early steps from being too \emph{small}; without it
+they are too \emph{large}, by an amount that peaks twelve steps in for this gradient.
+Figure~\ref{fig:lesson20-bias}(a) plots the transient. An implementation diagnostic that attributes
+a first step of $0.1\eta$ to missing bias correction is wrong for a different reason:
+omitting both corrections gives $3.162\eta$, and $0.1\eta$ arises only from correcting $v$ while
+leaving $m$ uncorrected. For a drifting gradient the correction is only a normalisation, not an
+exact debiasing, which is why warmup and moderate $\beta_2$ matter.
+
+The same weights determine the update bound. Figure~\ref{fig:lesson20-bias}(b) plots $B_t$ from
+\eqref{eq:boundclosed}: it is $1$ at $t=1$, stays near $1$ for a few tens of steps, then rises
+towards $7.270$ as the second-moment average remembers older, larger gradients. The bound is
+attained by a gradient sequence with $g_k\propto(\beta_1/\beta_2)^{t-k}$, so it is not loose; for
+a constant gradient the actual ratio is $1$. A useful diagnostic when a run diverges at a
+seemingly small learning rate is the distribution of $|\hat m_{t,i}|/\sqrt{\hat v_{t,i}}$: if it
+is above $1$ for many coordinates, Adam is taking steps larger than $\eta$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/lesson20-bias.pdf}
+\caption{Bias correction and the update bound. (a) For a constant gradient $g=1$ with
+$\beta_1=0.9$, $\beta_2=0.999$, the uncorrected ratio $m_t/\sqrt{v_t}$ is $3.162$ at $t=1$ and
+peaks at $6.569$ at $t=12$ before returning to $1$; the bias-corrected ratio
+$\hat m_t/\sqrt{\hat v_t}$ is exactly $1$ at every step. (b) The tight worst-case bound $B_t$ on
+$|\hat m_t|/\sqrt{\hat v_t}$: it is $1$ at $t=1$, $5.781$ at $t=1000$ and tends to $7.270$. When
+$\beta_1=\beta_2$ the bound is identically $1$; the larger bound is a consequence of the two
+different averaging windows, not of numerical error.}
+\label{fig:lesson20-bias}
+\end{figure}
+
+\subsection{Decoupled decay versus coupled $L^2$: a numerical contrast}
+
+Take $w=2$, $\eta=0.01$, $\lambda=0.1$ and suppose the adaptive ratio is
+$\hat m/\sqrt{\hat v}=0.5$ for three coordinates whose second-moment scales $\sqrt{\hat v}$ are
+$0.01$, $1$ and $10$. AdamW applies the same decay $\eta\lambda w=0.01\cdot0.1\cdot2=0.002$ to
+all three; with the adaptive term $\eta\cdot0.5=0.005$ its new weight is
+$2-0.005-0.002=1.993$ in every coordinate. To first order, coupled $L^2$ Adam applies the decay
+contribution $\eta\lambda w/\sqrt{\hat v}=0.002/\sqrt{\hat v}$, which is $0.2$, $0.002$ and
+$0.0002$ respectively; holding the adaptive term fixed at $0.005$ for a one-step comparison gives
+weights $1.795$, $1.993$ and $1.9948$. The coupled decay is $100$ times stronger on the
+small-scale coordinate and ten times weaker on the large-scale one, for the same nominal $\lambda$;
+the decoupled decay is uniform. This is the mechanism behind the recommendation to use AdamW for
+pretrained models: the amount of shrinkage should not depend on the current gradient scale. In
+AdamW the decay alone has half-life \eqref{eq:halflife}; for $\eta=0.1$, $\lambda=0.01$
+($\eta\lambda=0.001$) the half-life is $692.8$ steps and a zero-gradient weight is multiplied by
+$0.999^{10^5}\approx3.54\times10^{-44}$ after $10^5$ steps. With bounded gradients and
+$\eta\lambda\in(0,2)$ the decay keeps $\|w\|$ bounded on the timescale $1/(\eta\lambda)$,
+so the norm remains bounded.
+
+\subsection{Batch noise, step-size scaling and a noisy step-size response}
+
+Figure~\ref{fig:lesson20-stepsize}(a) uses \eqref{eq:noisefloor} with $\lambda=\sigma^2=1$ and
+baseline $\eta_0=0.01$. At fixed $\eta=0.01$ the stationary error standard deviation falls as
+$B^{-1/2}$: it is $0.0709$ at $B=1$, $0.0224$ at $B=10$, $0.00709$ at $B=100$ and $0.00224$ at
+$B=1000$. Under linear scaling $\eta=\eta_0B$ (capped at $\eta=1.9$ for stability) the floor is
+approximately constant at first and then rises: it is $0.0709$, $0.0725$, $0.1000$ and $0.1378$ at
+those batch sizes. The leading small-$\eta$ prediction is unchanged, but the exact denominator
+$2-\eta\lambda$ approaches zero. Square-root scaling $\eta=\eta_0\sqrt B$ gives a slower fall,
+$B^{-1/4}$ in the small-$\eta$ regime. More batch at fixed $\eta$ buys a smaller noise ball but
+not faster per-step progress, while linear scaling buys faster progress at the cost of a larger
+terminal ball once $\eta$ is appreciable. Panel (b) makes the same point empirically for a noisy
+scalar quadratic $f(w)=\tfrac12(w-0.8)^2$ with gradient noise $\mathcal N(0,1)$ and a minibatch of
+size one. For each step size it averages the loss over the last 20 of 100 steps and over 12 fixed
+seeds. SGD's best step size is about $0.037$, Adam's about $0.047$, but momentum's is about
+$0.0029$: momentum averages the noise with a long memory and therefore needs a much smaller step
+to reach the same terminal loss. Adam's normalisation makes its curve broad and forgiving over a
+range of $\eta$, at the price of a terminal loss that rises slowly with $\eta$ because its signed
+steps do not shrink with the gradient.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/lesson20-stepsize.pdf}
+\caption{Batch noise and step-size response. (a) Stationary error standard deviation from
+\eqref{eq:noisefloor} for $\lambda=\sigma^2=1$ and $\eta_0=0.01$. Fixed $\eta$ shrinks the floor
+as $B^{-1/2}$; linear scaling $\eta=0.01B$ keeps the leading-order floor at the baseline $0.0709$
+while $\eta$ is small but the exact floor rises towards the stability limit (the curve is capped
+at $\eta=1.9$); square-root scaling falls as $B^{-1/4}$. (b) Noisy scalar quadratic
+$f=\tfrac12(w-0.8)^2$, 100 steps, average of the last 20 steps and 12 fixed seeds. The usable step
+size is set by the update rule: momentum's optimal $\eta$ is about $0.0029$, an order of magnitude
+below SGD's $0.037$ and Adam's $0.047$, because its velocity accumulates gradient noise.}
+\label{fig:lesson20-stepsize}
+\end{figure}
+
+\subsection{Computational and memory costs at 7B scale}
+
+For a 7B-parameter model in bf16 ($b=2$), one tensor is $7\times10^9\times2$ bytes $=14$ GB
+(decimal, $1$ GB $=10^9$ bytes). Adam and AdamW store $m$ and $v$, so their optimiser state is
+$28$ GB; counting the parameters and gradients gives $56$ GB. A frequently quoted $42$ GB is
+gradient plus $m$ plus $v$ (equivalently parameters plus $m$ plus $v$), not the state alone, and
+``three times the parameter memory'' counts a non-state tensor. Under the mixed-precision convention usual
+on modern accelerators (fp32 master weights, fp32 moments), the same bookkeeping gives $112$ GB
+before activations, which does not fit an 80 GB device; the bf16-only ledger fits with $24$ GB
+left for activations and workspace. Figure~\ref{fig:lesson20-cost} displays both conventions.
+Remedies include sharding state and gradients across devices (ZeRO/FSDP), lower-precision or 8-bit
+moments, gradient checkpointing (which reduces activations but not state), and smaller batches,
+each trading communication, accuracy or computation for memory.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/lesson20-cost.pdf}
+\caption{Optimiser state for a 7B-parameter model. (a) bf16 parameters, gradients and state:
+$28$, $42$, $56$ and $56$ GB for SGD, momentum, Adam and AdamW. Adam and AdamW each store two
+parameter-sized moments; AdamW adds no tensor for decay. (b) With an fp32 master copy and fp32
+moments the totals are $56$, $84$, $112$ and $112$ GB before activations. The dashed line marks an
+80 GB device: the bf16-only ledger fits, the mixed-precision Adam/AdamW ledger does not.}
+\label{fig:lesson20-cost}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{``Bias correction only fixes a tiny first step; without it the first step is $0.1\eta$.''}
+  \emph{Why tempting:} the raw moments start small ($m_1=0.1g$, $v_1=0.001g^2$) and the correction
+  divides by small numbers. \emph{Correction:} omitting both corrections makes the first step
+  $3.162\eta$, larger than intended, and for a constant gradient the uncorrected ratio peaks at
+  $6.569$ at $t=12$. A first step of $0.1\eta$ arises only from correcting $v$ but not $m$.
+  \emph{Detection:} evaluate $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$ at $t=1$ and $t=12$; compare the
+  first step with $\eta\sign(g)$.
+  \item \textbf{``Adam's update is always bounded by $\eta$, because $|\hat m|/\sqrt{\hat v}\le1$.''}
+  \emph{Why tempting:} the ratio of a first moment to a root second moment looks like a normalised
+  average, and it is bounded by one when the weights agree. \emph{Correction:} with
+  $\beta_1=0.9$, $\beta_2=0.999$ the weights differ; the tight bound is
+  $B_t=\sqrt{\sum_kp_k^2/q_k}$, rising from $1$ to $7.270$. A step can be several times $\eta$ on
+  a suitable gradient history (with $\varepsilon>0$ it is smaller). \emph{Detection:} compute
+  $B_{1000}\approx5.781$ or inspect $|\hat m_i|/\sqrt{\hat v_i}$ on real batches.
+  \item \textbf{``AdamW is just Adam with $L^2$ weight decay.''}
+  \emph{Why tempting:} both add a term proportional to $\lambda w$ to the optimiser. \emph{Correction:}
+  coupled decay enters $g_t$, hence $m_t$ and $v_t$, and its effective strength is
+  $\eta\lambda w_i/\sqrt{\hat v_i}$, which is coordinate-dependent; AdamW applies
+  $-\eta\lambda w_i$ directly, a uniform shrinkage $(1-\eta\lambda)$ per step. \emph{Detection:}
+  compare the decay terms for $\sqrt{\hat v}=0.01$ and $10$: coupled gives $0.2$ versus $0.0002$
+  in the example above, AdamW gives $0.002$ for both; check which \texttt{weight\_decay}
+  implementation the code calls.
+  \item \textbf{``Momentum's $\beta$ is a learning rate, and a larger $\beta$ always trains faster.''}
+  \emph{Why tempting:} for a constant gradient the steady step is $\eta/(1-\beta)$, which grows with
+  $\beta$. \emph{Correction:} $\beta$ sets the memory horizon, not the step scale; increasing
+  $\beta$ without reducing $\eta$ multiplies the effective step and can violate
+  $0<\eta\lambda<2(1+\beta)$. On noisy problems the velocity also accumulates noise, so the
+  optimal $\eta$ falls (Figure~\ref{fig:lesson20-stepsize}(b)). \emph{Detection:} compare
+  $\eta/(1-\beta)$ before and after changing $\beta$; run a small step-size sweep and watch for
+  oscillation.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{With $g=1$ and $\eta=0.1$, what is the SGD step? Starting from $w=2$, where does the
+  weight land?}{easy}
+  \exercise{With $\beta=0.9$ and a constant gradient $g=1$, what velocity does momentum reach after
+  many steps, and how does its step compare with SGD's? What $\eta$ gives the same steady step as
+  SGD with $\eta=0.1$?}{easy}
+  \exercise{(a) Explain why Adam's first step has size about $\eta$ regardless of $g$. (b) For
+  $g=1$, $\beta_1=0.9$ and $\beta_2=0.999$, compute $m_t$, $v_t$, $\hat m_t$, $\hat v_t$ and the
+  normalised ratio at $t=1$ and $t=2$, both with and without bias correction. (c) Which is larger:
+  the uncorrected or the corrected first step?}{medium}
+  \exercise{A model trained with Adam generalises slightly worse than the same model trained with
+  SGD plus momentum. Give two explanations consistent with the update rules, and state one
+  intervention that tests each.}{medium}
+  \exercise{(a) Compute the AdamW update for $w=2$, $\eta=0.01$,
+  $\hat m/\sqrt{\hat v}=0.5$ and $\lambda=0.1$. (b) Holding the adaptive term fixed at $0.005$,
+  compare AdamW's decay with a coupled-$L^2$ Adam decay at $w=2$ for coordinates with
+  $\sqrt{\hat v}=0.01$, $1$ and $10$. What does the contrast imply for pretrained models?}{medium}
+  \exercise{A student's Adam derivation for $w_0=1$, $g_1=g_2=2$, $\eta=0.1$, $\beta_1=0.9$,
+  $\beta_2=0.999$ reads:
+  \[
+  m_1=0.9\cdot0+2=2,\quad v_1=0.999\cdot0+4=4,\quad
+  \hat m_1=\frac{2}{1-0.9}=20,\quad \hat v_1=\frac{4}{1-0.999}=4000,
+  \]
+  \[
+  w_1=1-0.1\cdot\frac{20}{\sqrt{4000}}=0.9684.
+  \]
+  They add: ``Without bias correction the first step would be $0.1\cdot2/2=0.1$, which is too
+  small, so bias correction is essential.'' Identify every error, give the correct two-step
+  Adam values, and assess the conclusion.}{hard}
+  \exercise{(a) A 7B-parameter model is trained in bf16 with AdamW. Compute the memory for
+  parameters, gradients, $m$ and $v$. (b) Repeat with an fp32 master copy and fp32 moments.
+  (c) Do these fit an 80 GB accelerator before activations? (d) A bf16-only run on that device has
+  a training loss flat at $2.1$, gradient norm $0.03$, update-to-weight ratio $10^{-5}$ and a peak
+  learning rate of $10^{-5}$. Name the most likely cause and two measurements or interventions.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item The SGD rule is $w\leftarrow w-\eta g$. With $g=1$ and $\eta=0.1$ the step is $-0.1$; from
+  $w=2$ the weight becomes $2-0.1\cdot1=1.9$. The gradient is positive, so descent moves left.
+  \item Unrolling $u_t=\beta u_{t-1}+g$ with $u_0=0$ gives
+  $u_t=g(1-\beta^t)/(1-\beta)$. For $g=1$ and $\beta=0.9$, $u_t=10(1-0.9^t)\to10$, so the
+  momentum step is $\eta u_t\to10\eta$, ten times SGD's. To match SGD's steady step with
+  $\eta_{\rm SGD}=0.1$, solve $10\eta_{\rm mom}=0.1$, giving $\eta_{\rm mom}=0.01$; this is why
+  momentum's typical learning rate is about ten times smaller.
+  \item (a) With $\varepsilon=0$ and a constant or first-step gradient, $\hat m_1=g$ and
+  $\hat v_1=g^2$, so $\hat m_1/\sqrt{\hat v_1}=\sign(g)$ and the displacement is $\eta$; with
+  $\varepsilon>0$ it is $\eta|g|/(|g|+\varepsilon)$. (b) For $g=1$: $m_1=0.1$, $v_1=0.001$,
+  $\hat m_1=\hat v_1=1$, corrected ratio $1$, uncorrected $0.1/\sqrt{0.001}=3.162$. At $t=2$:
+  $m_2=0.9\cdot0.1+0.1=0.19$, $v_2=0.999\cdot0.001+0.001=0.001999$, $\hat m_2=\hat v_2=1$,
+  corrected ratio $1$, uncorrected $0.19/\sqrt{0.001999}=4.250$. (c) The uncorrected first step is
+  larger; the uncorrected ratio grows to $6.569$ at $t=12$ for a constant gradient.
+  \item Two mechanisms follow from the update rules. (i) Adam divides each coordinate by its own
+  second-moment scale, so a rarely active coordinate with small $\sqrt{\hat v_i}$ receives a
+  full-sized step $\sim\eta$ whenever it fires; this can fit noise in rare features and weaken the
+  implicit regularisation of SGD's gradient-scale updates. (ii) Coupled $L^2$ decay is
+  preconditioned by $\sqrt{\hat v_i}$ and changes $m$ and $v$, whereas AdamW's decay is a uniform
+  contraction; the two select different weights. Test (i) by comparing validation loss with an
+  explicit regulariser or a larger batch; test (ii) by rerunning AdamW with the same
+  $\eta,\lambda$ and comparing weight norms and the train--validation gap. A controlled ablation
+  is needed because the mechanisms are not exclusive.
+  \item (a) $w'=2-0.01\cdot0.5-0.01\cdot0.1\cdot2=2-0.005-0.002=1.993$. (b) AdamW's decay is
+  $\eta\lambda w=0.002$ for every coordinate, so with the adaptive term fixed at $0.005$ its weight
+  is $1.993$ everywhere. The coupled decay is $0.002/\sqrt{\hat v}=0.2,0.002,0.0002$ for
+  $\sqrt{\hat v}=0.01,1,10$, giving one-step weights $1.795,1.993,1.9948$. The nominal $\lambda$
+  is the same, but coupled decay is $100$ times stronger on the small-second-moment coordinate and
+  ten times weaker on the large one; AdamW's uniform shrinkage is why it is the standard choice
+  for pretrained models.
+  \item The first error is the missing $(1-\beta_1)$ and $(1-\beta_2)$ factors: correctly
+  $m_1=0.9\cdot0+0.1\cdot2=0.2$ and $v_1=0.999\cdot0+0.001\cdot4=0.004$. The student's $m_1=2$,
+  $v_1=4$ make the corrected moments too large by factors $10$ and $1000$; correctly
+  $\hat m_1=0.2/0.1=2$ and $\hat v_1=0.004/0.001=4$, so the ratio is $1$ and $w_1=0.9$, not
+  $0.9684$. The second error is the comparison: with correct moments the uncorrected ratio is
+  $0.2/\sqrt{0.004}=3.162$, so the uncorrected step is larger, not smaller; the student's
+  $0.1\cdot2/2=0.1$ uses their wrong moments. At $t=2$, $m_2=0.9\cdot0.2+0.1\cdot2=0.38$,
+  $v_2=0.999\cdot0.004+0.001\cdot4=0.007996$, $\hat m_2=0.38/0.19=2$,
+  $\hat v_2=0.007996/0.001999=4$, so $w_2=0.8$. The conclusion is true but for the opposite
+  reason: bias correction removes an over-large early step.
+  \item (a) One bf16 tensor is $7\times10^9\times2=14$ GB, so parameters, gradients, $m$ and $v$
+  total $56$ GB; the optimiser state alone is $28$ GB. (b) With an fp32 master copy ($28$ GB) and
+  fp32 moments ($28$ GB each) the total is $14+14+28+28+28=112$ GB. (c) The bf16-only recipe fits
+  an 80 GB device with $24$ GB left; the mixed-precision recipe does not. (d) The gradient norm is
+  healthy, so this is not vanishing gradients. A peak $\eta=10^{-5}$ is two orders of magnitude
+  below the usual AdamW range, and the update-to-weight ratio $10^{-5}$ is consistent with $\eta$
+  being too small. Increase $\eta$ (for example tenfold) with the same warmup and monitor update
+  norm, update-to-weight ratio and validation loss; alternatively run a short learning-rate sweep
+  or check the second-moment statistics to confirm that the flat loss is not a plateau or data
+  issue. If the loss spikes instead, reduce $\eta$ and inspect clipping and batch anomalies.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\textbf{Concept map.} Lesson 09 (the gradient as a backward pass) and Lesson 19 (gradient descent,
+step-size stability and the noise floor) supply the ingredients; this lesson adds the state that
+turns the gradient into a direction and the scaling that turns it into a step. It leads to Lesson
+21 (curvature and Newton-type steps), Lesson 22 (regularisation), Lesson 25 (compute and memory),
+and Lesson 29 (training with clipped AdamW steps and schedules).
+
+\noindent\textbf{Lesson check.} The original check \texttt{build/checks/s20.py} is unchanged and
+passes: NumPy Adam with $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=10^{-8}$ matches
+\texttt{torch.optim.Adam} over $g=(1,0.5,2)$ with $\eta=0.01$ to $10^{-6}$, and one step from zero
+with $g=1$, $\eta=1$ gives $w=-0.99999999$ (within the check's $10^{-3}$ of $-1$).
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item Explain Figure~\ref{fig:lesson20-concept} and state the four update rules.
+  \item Derive the bias-corrected ratio, the bound $B_t$ and the Adam/AdamW difference.
+  \item Reproduce the worked example, the bias transient and the 7B memory ledger.
+  \item Diagnose a wrong Adam implementation and repair it.
+  \item Choose a step size, justify batch scaling, and pass the check.
+\end{enumerate}
+\end{keybox}
+
+\emph{Reproducibility.} The figure script \texttt{make\_lesson20.py} asserts every quoted value.
+
+\end{document}

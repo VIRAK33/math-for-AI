@@ -8,45 +8,75 @@
 
 \section{Motivating example}
 
-\textbf{Problem.} A decoder-only model has $d=768$, $12$ layers, $12$ heads, vocabulary $50{,}000$, and
-is trained with batch $B=8$ on sequences of length $T=512$. Count the parameters, the tokens per step,
-and the rough compute per step.
+\textbf{Problem.} A bias-free, tied decoder-only model has $d=768$, $L=12$ layers, $h=12$ heads
+($d_h=64$), vocabulary $V=50{,}000$, MLP width $4d$, batch $B=8$ and sequence length $T=512$. It
+trains in mixed precision: bf16 weights, activations and gradients; fp32 master, Adam moments and
+logits. Count parameters, tokens, compute and memory; size a $20$-tokens-per-parameter run.
 
-\subsection{Step 1: Parameters per block}
+\subsection{Step 1: Parameters}
 
 Per layer, with the usual transformer block:
 \[
-\underbrace{4d^2}_{Q,K,V,O}=2.36\text{M}
-\;+\;\underbrace{2\cdot4d^2}_{\text{MLP}}=4.72\text{M}
-\;\approx\;7.08\text{M}.
+\underbrace{4d^2}_{Q,K,V,O}=2{,}359{,}296
+\;+\;\underbrace{2\cdot4d^2}_{\text{MLP}}=4{,}718{,}592
+\;=\;7{,}077{,}888.
 \]
-Twelve layers give $84.9$M; the embedding and output matrices give $50{,}000\times768=38.4$M, or $19.2$M
-if the weights are tied. Total: about $104$M parameters.
+Twelve layers give $12Ld^2=84{,}934{,}656$ ($84.9$M). The embedding table $E$ has
+$Vd=50{,}000\times768=38{,}400{,}000$ ($38.4$M). Tying shares one table between input and output:
+the untied pair $2Vd=76.8$M becomes $Vd=38.4$M, so tying halves the pair $2Vd\to Vd$, not the table.
+Thus
+\[
+N_{\text{tied}}=12Ld^2+Vd=84{,}934{,}656+38{,}400{,}000=123{,}334{,}656\ (123.33\text{M}),
+\]
+while an untied head adds a second table, giving $N_{\text{untied}}=161{,}734{,}656$ ($161.73$M).
+Biases and LayerNorms add $13Ld+2d+V=171{,}344$ ($0.14\%$), omitted below.
 
-\subsection{Step 2: Tokens per step}
+\subsection{Step 2: Tokens and training budget}
 
 \[
 B\times T=8\times512=4096\ \text{tokens per optimisation step}.
 \]
-At $104$M parameters the rule of thumb $20$ tokens per parameter suggests roughly $2$ billion tokens for
-a well-trained model --- about $500$ thousand steps at this batch size.
+At $20$ tokens per parameter, $20N=20\times123{,}334{,}656=2{,}466{,}693{,}120$ tokens ($2.467$B),
+or $2{,}466{,}693{,}120/4096=602{,}220$ steps at this batch size. Linear maps cost $6N$ FLOPs per
+token, so the run needs $20N\cdot6N=120N^2\approx1.825\times10^{18}$ linear FLOPs: $5.07$\,h at
+$10^{14}$ FLOPs/s before attention and stalls.
 
 \subsection{Step 3: Compute per step}
 
-The standard estimate is $6$ FLOPs per parameter per token (forward plus backward, two multiply-adds
-each):
+Linear maps cost $6$ FLOPs per parameter per token: two forward and four backward (one forward
+multiply--accumulate and two backward ones, two FLOPs each). Hence $6N=740{,}007{,}936$ FLOPs per
+token and, over $4096$ tokens,
 \[
-6\times104\times10^{6}\times4096\approx2.6\times10^{12}\ \text{FLOPs per step}.
+6N\cdot BT=6\times123{,}334{,}656\times4096=3{,}031{,}072{,}505{,}856\approx3.031\times10^{12}
+\ \text{FLOPs}.
 \]
-On a device doing $10^{14}$ FLOPs per second in practice, that is about $26$ ms per step before any
-memory stalls --- which is why real throughput is usually two to five times worse.
+Attention adds $12LdT$ FLOPs per token, or
+$12\times12\times768\times512\times4096=231{,}928{,}233{,}984\approx0.232\times10^{12}$ FLOPs per
+step ($7.65\%$ of linear). The total is
+\[
+C_{\text{step}}=3{,}031{,}072{,}505{,}856+231{,}928{,}233{,}984
+=3{,}263{,}000{,}739{,}840\approx3.263\times10^{12}\ \text{FLOPs}.
+\]
+At $10^{14}$ FLOPs/s the ideal time is $32.63$\,ms. Attention overtakes linear work at
+$T^*=N/(2Ld)=123{,}334{,}656/(2\times12\times768)=6{,}691$, so $6N$ alone is not exact at $T=512$.
 
 \subsection{Step 4: Memory as the primary constraint}
 
-Weights: $104$M $\times2$ bytes (bfloat16) $\approx208$ MB. Adam state: twice that in float32,
-$\approx832$ MB. Activations for $12$ layers at $4096$ tokens with $d=768$: roughly
-$12\times4096\times768\times2$ bytes per stored tensor, tens of GB for a full backward pass --- the reason
-gradient checkpointing exists.
+Mixed-precision Adam keeps: bf16 weights $2N=246.7$\,MB; an fp32 master $4N=493.3$\,MB; bf16
+gradients $2N=246.7$\,MB; and two fp32 moments $8N=986.7$\,MB. The full training state is
+$16N=1{,}973{,}354{,}496$ bytes $=1.973$\,GB; pure fp32 also uses $16N$ bytes because the master
+cancels the bf16 weight saving.
+Forward retains $19d+hT$ elements per token-layer: $19d=14{,}592$ stored tensors plus $hT=6{,}144$
+materialised attention scores, totalling $20{,}736=27d$. At bf16, activations are
+\begin{align*}
+M_{\text{act}}&=12\times4096\times20{,}736\times2\\
+&=2{,}038{,}431{,}744\ \text{bytes}=2.038\ \text{GB}.
+\end{align*}
+fp32 logits add $BTV\cdot4=4096\times50{,}000\times4=819{,}200{,}000$ bytes $=0.819$\,GB, and the
+final LayerNorm hidden state adds $2BTd=6{,}291{,}456$ bytes $=0.006$\,GB. The peak is
+$1.973+2.038+0.819+0.006=4.837$\,GB ($4{,}837{,}277{,}696$ bytes). Only larger batches require
+much more: at $B=64$ the transient terms scale eightfold, giving
+$1.973+8\times2.864=24.885$\,GB, which is why gradient checkpointing exists.
 
 \section{Second example: the training loop}
 
@@ -64,61 +94,58 @@ for x, y in loader:\\
 \end{center}
 \tabcap{1}{Everything else --- schedules, clipping, logging, checkpointing --- wraps these five lines.}
 
-\textbf{Where each lesson sits.} \texttt{model(x)} uses Lessons 1--6 (shapes, dot products); the loss
-uses 13--18; \texttt{backward()} uses 7--11; \texttt{step()} uses 19--21; the schedule and clipping use
-22--23.
+\textbf{Where each lesson sits.} \texttt{model(x)}: Lessons 1--6; loss: 13--18;
+\texttt{backward()}: 7--11; \texttt{step()}: 19--21; schedules and clipping: 22--23.
 
+\newpage
 \section{Third example: interpreting a training log}
 
-\textbf{Problem.} A run shows: step loss $4.1\to3.4\to3.35$, gradient norm $8\to2\to0.4$, validation loss
-flat. What is happening?
+\textbf{Problem.} A run shows: step loss $4.1\to3.4\to3.35$, gradient norm $8\to2\to0.4$, validation
+loss flat. What is happening?
 
-\textbf{The reading.} Training loss is falling and the gradient norm is shrinking: the model is fitting
-the training data and approaching a stationary region. Validation is flat, so the improvement is not
-transferring.
-
-\textbf{The candidates.} Too little data for the capacity, a leaking feature that exists only in the
-training split, or a validation set from a different distribution.
-
-\textbf{What not to do.} Lower the learning rate. It will slow the descent without changing the gap.
+\textbf{The reading.} Training loss is falling and the gradient norm is shrinking: the model fits
+the training data and approaches a stationary region, but flat validation loss means the improvement
+does not transfer. The candidates are too little data for the capacity (overfitting), a feature
+leaking the target only in training, or a validation set from another distribution. Check a larger
+validation set, audit the features, and match the split by period or source. Do not lower the
+learning rate: it slows descent without closing the gap.
 
 \section{Conceptual overview}
 
-\textbf{When to use it.} When sizing a model, estimating a training budget, or deciding whether a run is
-behind schedule rather than broken.
-
-\textbf{The idea.} Parameters set memory, tokens set compute, and the ratio between them sets quality.
-Almost every practical decision about a training run is one of these three numbers, and each is
-computable on paper before a GPU is touched.
+\textbf{When to use it.} Size a model, estimate a training budget, or decide whether a run is behind
+schedule rather than broken: parameters set memory, tokens set compute, and their ratio sets
+quality, all computable on paper before a GPU is touched.
 
 \begin{keybox}
-\textbf{Three rules of thumb.} Parameters per block $\approx12d^2$. Compute per step $\approx6NT$ FLOPs
-for $N$ parameters and $T$ tokens. Train on roughly $20$ tokens per parameter for a from-scratch model,
-far fewer when fine-tuning.
+\textbf{Four rules of thumb.} Parameters per block $\approx12d^2$, so a tied model has
+$N\approx12Ld^2+Vd$. Compute per step $\approx BT(6N+12LdT)$ FLOPs (linear plus attention);
+mixed-precision Adam state is $16N$ bytes. Train on roughly $20$ tokens per parameter for a
+from-scratch model, far fewer when fine-tuning.
 \end{keybox}
-
-\textbf{Why it works.} The $12d^2$ counts four attention matrices and two MLP matrices of size $4d\times
-d$; the $6$ counts one forward multiply-add and two backward ones per parameter per token. Both are
-consequences of the shapes in Lesson 1, not empirical constants.
 
 \section{Summary of formulas}
 
 \begin{center}
-\renewcommand{\arraystretch}{1.3}
+\renewcommand{\arraystretch}{1.22}
 \begin{tabular}{@{}ll@{}}
 \toprule
 \textbf{Quantity} & \textbf{Estimate}\\
 \midrule
 Parameters per block & $12d^2$\\
-Total parameters & $12\,L\,d^2+Vd$\\
+Total parameters (tied) & $12Ld^2+Vd$ \quad (untied: $+Vd$)\\
 Tokens per step & $B\cdot T$\\
-FLOPs per step & $6\,N\cdot B\cdot T$\\
+Linear FLOPs per step & $6N\cdot BT$\\
+Attention FLOPs per step & $12LdT\cdot BT$\\
 Training tokens & $\approx20N$\\
 Weights in bfloat16 & $2N$ bytes\\
+Mixed-precision Adam state & $16N$ bytes\\
+Activations (scores stored) & $2L\cdot BT(19d+hT)$ bytes\\
+Peak memory (central) & $16N+2LBT(19d+hT)+4BTV+2BTd$ bytes\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{2}{Four lines that let you size a run before writing any code.}
+\tabcap{2}{The budget in one table: bf16 activations and final LayerNorm state, fp32 logits and
+training state, stored attention probabilities, decimal units.}
 
 \section{Practice exercises}
 
@@ -138,8 +165,9 @@ Weights in bfloat16 & $2N$ bytes\\
   \item $6\times10^{7}\times2048=1.23\times10^{11}$ FLOPs.
   \item $1.23\times10^{11}/5\times10^{13}=2.5$ ms per step, so $10^5$ steps take about $250$ s of pure
   compute; real time will be several times that.
-  \item Activations scale with $B\times T\times d\times L$ and must be kept for the backward pass, while
-  weights are fixed; doubling the batch doubles activation memory, not weight memory.
+  \item Activations scale with $B\times T\times(19d+hT)\times L$ and must be kept for the backward
+  pass, while the $16N$ state is fixed; doubling the batch doubles the activations and logits (and
+  soon the $hT$ term as $T$ grows), not the weight memory.
   \item Overfitting (check a larger validation set and whether the gap grows monotonically) or a
   distribution shift (check whether the validation split is drawn from the same period).
 \end{enumerate}
@@ -154,8 +182,8 @@ expected wall-clock. If any of the six is a guess, the run will surprise you ---
 
 \vspace{0.2em}
 \begin{buildbox}
-\textbf{Implementation task (30 min).} \texttt{train.py} --- count your model's parameters and FLOPs, print both before training.\\[0.15em]
-\textbf{Verification:} parameter count within $5\%$ of your hand count; tokens per step $=B\cdot T$.\\[0.15em]
+\textbf{Implementation task (30 min).} \texttt{train.py} --- count your model's parameters, FLOPs and peak memory, and print them before training.\\[0.15em]
+\textbf{Verification:} parameter count within $5\%$ of your hand count; tokens per step $=B\cdot T$; linear FLOPs $=6N\cdot BT$ (add attention).\\[0.15em]
 \textbf{Failure symptom:} the count is exactly double: the embedding matrix is counted twice, once as input and once as output when weights are tied.
 \end{buildbox}
 

@@ -1,0 +1,405 @@
+% lesson-23-v2.tex -- expanded v2 lesson: Numerical Stability
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{23}
+\emergencystretch=2em
+\setlength{\parskip}{0.32em}
+\linespread{1.19}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{3pt plus 1pt}
+\setlength{\belowdisplayshortskip}{4pt plus 1pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\concept{23}{Numerical Stability}{Techniques for finite, reliable computation}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 06 (softmax and shift invariance), Lessons 08--11 (chain rule, backpropagation, softmax and normalisation layers), Lessons 17--20 (cross-entropy, likelihood, gradient descent and Adam).\\[0.2em]
+\textbf{Purpose.} Real arithmetic is exact on an infinite range; machine arithmetic is neither. This lesson separates a formula from its execution and develops the rewrites, bounds and diagnostics that keep intermediates finite and accurate.\\[0.2em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.04em]
+  \item State the floating-point model (significand, exponent, unit roundoff $u$), the range thresholds and the cancellation condition number.
+  \item Derive stable softmax, log-sum-exp, log-softmax, sigmoid, softplus and binary cross-entropy, stating their assumptions.
+  \item Reproduce the worked example at $z=(1000,1001,999)$, the S23 two-logit check, the log-domain values and a gradient check.
+  \item Analyse variance cancellation, gradient clipping, finite-difference steps, epsilon placement and mixed-precision limits.
+  \item Diagnose a non-finite or silently inaccurate computation with dtype-aware probes and design a pre-flight check.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+Floating-point numbers occupy a finite window of magnitudes with non-uniform spacing: dense near $1$, sparse far from it. Figure~\ref{fig:lesson23-concept}(a) draws this window for float64 and float32 on a logarithmic axis: blue is the normal range, amber the subnormals, and the diamond the largest finite value $\Omega$. The value $e^{1000}\approx1.97\times10^{434}$ lies beyond both diamonds, so the naive softmax route leaves the range before the denominator exists: in both formats $\exp(1000)=+\infty$, the sum is $+\infty$, and every weight is $\infty/\infty=\mathrm{NaN}$.
+
+The same vector can be computed along a second route. Subtracting $m=\max_i z_i=1001$ gives $z-m=(-1,0,-2)$; Figure~\ref{fig:lesson23-concept}(b) shows that the exponentials and their sum then lie in $[0.135,1.503]$. The shift is exact: $\operatorname{softmax}(z)=\operatorname{softmax}(z-c\mathbf{1})$ for every real $c$, since $e^{-c}$ cancels. It moves the computation from the edge of the exponent window to the crowded region near $1$, where relative precision is best. Underflow is the mirror image: $\exp(-1000)$ rounds to $0$ in float64, yet its log-probability $-1000$ is representable. Stability chooses, from equivalent formulas, one whose intermediates fit.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson23-concept.pdf}
+  \caption{The finite window and the shift that stays inside it. (a)~Normal numbers (blue), subnormals (amber) and the largest finite value (diamond) for float64 and float32; $e^{1000}\approx10^{434}$ is in the overflow region of both. (b)~After subtracting $m=1001$, the shifted exponentials and their sum $S$ lie in $[0.135,1.503]$.}
+  \label{fig:lesson23-concept}
+\end{figure}
+
+\section{Concept and derivation}
+
+\subsection{Floating point, range and cancellation}
+
+Write a normal positive float as $x=m\,2^{e}$ with $1\le m<2$ and a $p$-bit significand (including the implicit bit). The spacing at $1$ is $\epsilon=2^{1-p}=2u$, where the unit roundoff is
+\begin{equation}
+  u=2^{-p},\qquad \mathrm{fl}(x)=x(1+\delta),\quad |\delta|\le u,
+  \label{eq:23-float}
+\end{equation}
+and $\mathrm{fl}(x\mathbin{\mathrm{op}}y)=(x\mathbin{\mathrm{op}}y)(1+\delta)$ with $|\delta|\le u$ whenever the exact result is normal. Relative error is bounded independently of magnitude; absolute error grows with it. Table~\ref{tab:lesson23-formats} lists the formats used in deep learning.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \setlength{\tabcolsep}{4.2pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    \textbf{Format} & $p$ & $u=2^{-p}$ & $\epsilon=2u$ & $\Omega$ (max) & min normal & min subnormal\\
+    \midrule
+    float16  & 11 & $4.88\times10^{-4}$ & $9.77\times10^{-4}$ & $6.55\times10^{4}$  & $6.10\times10^{-5}$ & $5.96\times10^{-8}$\\
+    bfloat16 & 8  & $3.91\times10^{-3}$ & $7.81\times10^{-3}$ & $3.39\times10^{38}$ & $1.18\times10^{-38}$ & $9.18\times10^{-41}$\\
+    float32  & 24 & $5.96\times10^{-8}$ & $1.19\times10^{-7}$ & $3.40\times10^{38}$ & $1.18\times10^{-38}$ & $1.40\times10^{-45}$\\
+    float64  & 53 & $1.11\times10^{-16}$ & $2.22\times10^{-16}$ & $1.80\times10^{308}$ & $2.23\times10^{-308}$ & $4.94\times10^{-324}$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Precision and range. $p$ counts the implicit leading bit; $u=2^{-p}$ is the unit roundoff; $\epsilon=2u$ is the spacing at $1$ (NumPy's \texttt{eps}); $\Omega$ is the largest finite value.}
+  \label{tab:lesson23-formats}
+\end{table}
+
+Above $\Omega$ values overflow to $\pm\infty$; below half the smallest subnormal they round to $0$. Thus $\exp(x)$ overflows for $x>\ln\Omega$ ($11.09$, $88.72$, $709.78$ in float16, bfloat16/float32, float64) and rounds to zero for $x<\ln(\text{half min subnormal})$ ($-17.33$, $-92.88$, $-103.28$, $-744.44$). float64's range is no licence for carelessness: logits of order $10^{3}$ occur in badly scaled attention, and products underflow far earlier.
+
+\textbf{Cancellation.} If $\hat x,\hat y$ carry relative errors at most $u$, then
+\begin{equation}
+  \frac{|\mathrm{fl}(\hat x-\hat y)-(\hat x-\hat y)|}{|\hat x-\hat y|}
+  \le u\,\frac{|x|+|y|}{|x-y|}
+  =:u\,\kappa_{\mathrm{sub}},\qquad \kappa_{\mathrm{sub}}=\frac{|x|+|y|}{|x-y|}.
+  \label{eq:23-cancel}
+\end{equation}
+For $x\approx y$, $\kappa_{\mathrm{sub}}$ is unbounded even though the subtraction is exact under Sterbenz's condition ($y/2\le x\le2y$ for positive $x,y$): the loss is amplification of rounding already in $x$ and $y$. The same pattern occurs in $E[X^{2}]-\mu^{2}$, finite differences and $\operatorname{LSE}(z)-z_y$ with a large common offset. For sums, $\bigl|\mathrm{fl}(\sum_i a_i)-\sum_i a_i\bigr|\le\gamma_n\sum_i|a_i|$ with $\gamma_n=nu/(1-nu)$; long reductions in low precision should be accumulated in a wider type or pairwise.
+
+\subsection{Stable softmax, log-sum-exp and the log domain}
+
+For $z\in\mathbb{R}^{K}$ let $m=\max_j z_j$, $d_i=z_i-m$, $e_i=e^{d_i}$ and $S=\sum_j e_j$. Multiplying numerator and denominator by $e^{-c}$ gives
+\begin{equation}
+  \operatorname{softmax}(z)_i=\frac{e^{z_i}}{\sum_j e^{z_j}}
+  =\frac{e^{z_i-c}}{\sum_j e^{z_j-c}}
+  =\operatorname{softmax}(z-c\mathbf{1})_i,\qquad c\in\mathbb{R}.
+  \label{eq:23-softmax}
+\end{equation}
+With $c=m$ we have $d_i\le0$, $0\le e_i\le1$, $1\le S\le K$ and $p_i=e_i/S\in[0,1]$ with $\sum_i p_i=1$; no intermediate can overflow for finite $z$. If $z$ contains $\pm\infty$ or NaN, shifting cannot repair it ($\infty-\infty=\mathrm{NaN}$): validate or mask first. Underflow is harmless for probabilities ($e_i=0$ has true share at most half the min subnormal, negligible against $S\ge1$) but not for log-probabilities. The log-sum-exp and log-softmax satisfy
+\begin{equation}
+  \operatorname{LSE}(z):=\ln\sum_{j=1}^{K}e^{z_j}
+  =m+\ln S,\qquad m\le\operatorname{LSE}(z)\le m+\ln K,
+  \label{eq:23-lse}
+\end{equation}
+\begin{equation}
+  \log p_i=(z_i-m)-\ln S=z_i-\operatorname{LSE}(z),
+  \label{eq:23-logsoftmax}
+\end{equation}
+and \eqref{eq:23-logsoftmax} is finite for every finite $z$, even when $p_i$ underflows: for $z=(0,-1000)$ in float64, $p=(1,0)$ but $\log p=(0,-1000)$. Compute it as $(z_i-m)-\ln S$, not by taking $\ln$ of $p_i$ and not by subtracting $z_i$ from a large rounded $\operatorname{LSE}$; the dependence on $m$ cancels, so $m$ may be treated as a constant. In the log domain, products become sums and
+$\log(e^{a}+e^{b})=\max(a,b)+\log1p(e^{-|a-b|})$; for example $0.5^{2000}$ underflows in float64 whereas $\sum_{i=1}^{2000}\ln0.5=-1386.294$ is finite.
+
+\subsection{Stable sigmoid, softplus and binary cross-entropy}
+
+With $\operatorname{softplus}(x)=\ln(1+e^{x})$ and $\sigma(x)=1/(1+e^{-x})$,
+\begin{equation}
+  \operatorname{softplus}(x)
+  =\max(x,0)+\ln\!\bigl(1+e^{-|x|}\bigr)
+  =\max(x,0)+\log1p\!\bigl(e^{-|x|}\bigr),
+  \label{eq:23-softplus}
+\end{equation}
+because $\ln(1+e^{x})=x+\ln(1+e^{-x})$ for $x\ge0$ and is already $\ln(1+e^{x})$ for $x<0$. For sigmoid, multiply $1/(1+e^{-x})$ by $e^{x}/e^{x}$ for $x<0$:
+\begin{equation}
+  \sigma(x)=
+  \begin{cases}
+    \dfrac{1}{1+e^{-x}}, & x\ge0,\\[1.0ex]
+    \dfrac{e^{x}}{1+e^{x}}, & x<0,
+  \end{cases}
+  \qquad\text{equivalently}\qquad
+  \sigma(x)=e^{-\operatorname{softplus}(-x)}.
+  \label{eq:23-sigmoid}
+\end{equation}
+Each branch has a non-positive exponential argument, so no overflow is possible. The identical complement $1-\sigma(-x)=1-1/(1+e^{x})$ loses accuracy by subtraction when $\sigma(x)$ is small: in float32 at $x=-20$ it returns $0$ instead of $2.06\times10^{-9}$. Likewise $\log(1+t)$ returns $0$ once $t<u/2$, whereas $\log1p(t)$ keeps relative accuracy: at $t=e^{-20}$ in float32, $0$ versus $2.061\times10^{-9}$ (Figure~\ref{fig:lesson23-activations}).
+
+\textbf{Binary cross-entropy with logits.} Using $\ln\sigma(z)=-\operatorname{softplus}(-z)$ and $\ln(1-\sigma(z))=-\operatorname{softplus}(z)$,
+\begin{equation}
+  \mathrm{BCE}(y,z)
+  =-y\ln\sigma(z)-(1-y)\ln(1-\sigma(z))
+  =\operatorname{softplus}(z)-yz
+  =\max(z,0)-yz+\log1p\!\bigl(e^{-|z|}\bigr),
+  \label{eq:23-bce}
+\end{equation}
+with $\partial\,\mathrm{BCE}/\partial z=\sigma(z)-y$. For $y=1,z=-1000$ it gives loss $1000$, gradient $\approx-1$, whereas $p=\sigma(-1000)=0$ and then $-\ln p$ gives $+\infty$. For $K$ classes, $-\log p_y=\operatorname{LSE}(z)-z_y=(m-z_y)+\ln S$ with $m-z_y\ge0$ and $\ln S\in[0,\ln K]$, and gradient $p-e_y$ (Lesson 17).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/lesson23-activations.pdf}
+  \caption{Where the naive formulas lose accuracy. (a)~In float32 the complement $1-1/(1+e^{x})$ cancels and returns $0$ from $x\approx-17.3$; the direct and branched forms stay at the rounding floor $u$ until the exponential itself overflows. (b)~The softplus correction $\log(1+e^{-t})$: naive $\log(1+t)$ returns $0$ for float32 once $t>17.3$ and for float64 once $t>36.7$; $\log1p$ keeps relative error near $u$.}
+  \label{fig:lesson23-activations}
+\end{figure}
+
+\subsection{Variance, normalisation and epsilon placement}
+
+The identity $\operatorname{Var}(X)=E[X^{2}]-\mu^{2}$ is exact but numerically dangerous. Writing $x_i=M+d_i$ with $\operatorname{Var}(d)=\sigma^{2}$ and large $M$, the two terms are $M^{2}+2M\bar d+\overline{d^{2}}$ and $(M+\bar d)^{2}$, whose difference is $\sigma^{2}$; the relative error of the naive formula is about
+\begin{equation}
+  u\,\frac{E[X^{2}]+\mu^{2}}{\sigma^{2}}\approx u\,\frac{2M^{2}}{\sigma^{2}},
+  \label{eq:23-variance}
+\end{equation}
+which exceeds $1$ once $M\gtrsim\sigma/\sqrt{2u}$, and the result can even be negative. The centred two-pass estimator
+\begin{equation}
+  \hat\mu=\frac1n\sum_{i=1}^{n}x_i,\qquad
+  \hat v=\frac1n\sum_{i=1}^{n}(x_i-\hat\mu)^{2}\ \ge0
+  \label{eq:23-twopass}
+\end{equation}
+never subtracts large squares. Welford's one-pass recursion $\mu_k=\mu_{k-1}+(x_k-\mu_{k-1})/k$, $S_k=S_{k-1}+(x_k-\mu_{k-1})(x_k-\mu_k)$ maintains the same centred sum with updates of the scale of the spread. Figure~\ref{fig:lesson23-variance} compares the routes: at $M=10^4$ in float32 the naive formula returns $-8.0$ for a true variance of $1.25$ while two-pass returns $1.25$; in float64, $M=10^{8}$ gives $2.0$ versus $1.25$; in float16 at $M=130$ the naive sum of squares overflows ($65504$) while two-pass remains $1.25$.
+
+Normalisation layers inherit this analysis: layer normalisation forms $(x-\mu)/\sqrt{\sigma^{2}+\varepsilon}$ and RMS normalisation $x/\sqrt{\operatorname{mean}(x^{2})+\varepsilon}$. Here $\varepsilon$ is a variance floor, not a generic remedy. Prefer an identity (shift, $\log1p$, centred variance) where one exists; where a floor is unavoidable, put it inside the square root, scale it to the dtype and typical variance, and reduce in float32 for float16 inputs: $\varepsilon=10^{-8}$ rounds to $0$ in float16, while $\ln(p+\varepsilon)$ biases the loss and hides underflow, unlike log-softmax.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/lesson23-variance.pdf}
+  \caption{Catastrophic cancellation in $E[X^{2}]-\mu^{2}$ for $x_i=M+(1,2,3,4)$, true variance $1.25$. (a)~Naive relative error follows the $uM^{2}/\mathrm{Var}$ envelope (dashed); two-pass stays at or below the rounding floors $u_{32}$ and $u_{64}$ (dotted). (b)~In float16 the naive estimate is $0$ for $M=50,\ldots,120$ and $+\infty$ from $M=130$ when the sum of squares exceeds $65504$; two-pass remains $1.25$.}
+  \label{fig:lesson23-variance}
+\end{figure}
+
+\subsection{Clipping, finite differences and mixed precision}
+
+\textbf{Gradient clipping.} By global norm,
+\begin{equation}
+  \operatorname{clip}_c(g)=g\,\min\!\left(1,\frac{c}{\|g\|_2}\right),
+  \qquad \|g\|_2=\sqrt{\sum_i g_i^{2}}.
+  \label{eq:23-clip}
+\end{equation}
+If $\|g\|_2\le c$ nothing changes; otherwise the result has norm $c$ and the same direction as $g$. It is the Euclidean projection onto the closed ball of radius $c$; per-coordinate clipping lacks direction preservation (clipping $(30,40)$ per coordinate at $c=5$ gives $(5,5)$, global clipping gives $(3,4)$). Squaring overflows float32 for $|g_i|>1.84\times10^{19}$ and float16 for $|g_i|>255.9$. With $a=\max_i|g_i|$,
+\begin{equation}
+  \|g\|_2=a\sqrt{\sum_i\left(\frac{g_i}{a}\right)^{2}},
+  \qquad a\le\|g\|_2\le a\sqrt{n}\quad(a>0);
+  \label{eq:23-norm}
+\end{equation}
+the scaled sum lies in $[1,n]$ and cannot overflow, so the product overflows only if the true norm does (Section~\ref{sec:23-second} works the example $g=(3\times10^{20},4\times10^{20},0)$). Clip before the optimiser step and, under loss scaling, after unscaling; log the unclipped norm and clip fraction. A fraction near one means clipping is masking an upstream problem (rate, outlier batch, initialisation, loss scale), not stabilising it.
+
+\textbf{Finite differences.} For step $h$,
+\begin{equation}
+  D(h)=\frac{f(w+h)-f(w-h)}{2h}=f'(w)+\frac{h^{2}}{6}f'''(w)+O(h^{4}),
+  \label{eq:23-fdcentral}
+\end{equation}
+while the forward difference $D_+(h)=[f(w+h)-f(w)]/h$ has a term $h f''(w)/2$. Each value carries rounding error of order $\varepsilon_f\approx u|f(w)|$, so the central error is about $h^{2}|f'''|/6+\varepsilon_f/h$ and the forward error about $h|f''|/2+2\varepsilon_f/h$. Balancing them gives
+\begin{equation}
+  h^{*}_{\mathrm{central}}\approx\left(\frac{6\varepsilon_f}{|f'''(w)|}\right)^{1/3},
+  \qquad
+  h^{*}_{\mathrm{forward}}\approx2\sqrt{\frac{\varepsilon_f}{|f''(w)|}},
+  \label{eq:23-fdopt}
+\end{equation}
+with best errors $O(u^{2/3})$ and $O(\sqrt u)$: the familiar $h\approx\sqrt u$ rule is the \emph{forward}-difference rule. Section~\ref{sec:23-second} verifies both scalings on $f(w)=w^{3}$ at $w=2$; a float32 central step of $10^{-9}$ returns exactly $0$ because $2\pm h$ round to the same float. Gradient checks use float64, several $h$ to reveal the V-shape, and avoid non-differentiable points; they never run in float16 or bfloat16.
+
+\textbf{Mixed precision.} (a)~Keep float32 copies of weights and optimiser states; cast activations for matrix products and accumulate in float32. (b)~Reduce losses, softmax denominators, log-sum-exp, variances and norms in float32: in float16 the sum of four squares at $x\approx130$ overflows $65504$ although the variance is $1.25$. (c)~Keep logits in float32 through the shift: in float16 the spacing at $10000$ is $8$, so $(10000,10001,9999)$ collapses to one value and softmax becomes uniform; float16 also overflows $\exp(x)$ at $x>11.09$. (d)~Scale the float16 loss by a power of two such as $S=2^{15}$ so gradients of order $10^{-7}$ become normal, unscale before clipping, check finiteness and skip non-finite steps. bfloat16 keeps float32's range but $u=3.91\times10^{-3}$ and still needs float32 accumulation. (e)~Verify in float32 or float64; TF32 matmuls truncate inputs to a 10-bit mantissa and are not a reference.
+
+\subsection{Numerical stability diagnostics}
+
+A finite wrong answer is more dangerous than a NaN because it is silent. Probe in this order. (i)~NaN at step~1: print the first non-finite intermediate and compare $\max|z|$ with $\ln\Omega$; shift by $m$ and move BCE/log-softmax to the log domain. (ii)~An infinite gradient norm: compare $|g|_{\max}$ with $\sqrt{\Omega}$ ($1.84\times10^{19}$ in float32, $255.9$ in float16) and use \eqref{eq:23-norm}. (iii)~A finite but wrong value, negative variance or failed gradient check: compare naive with two-pass, float32 with float64, and central differences across $h$. (iv)~Zero probabilities or $\log p=-\infty$: keep log probabilities and never form $p$ and then $\ln p$. (v)~A stuck loss: inspect activation ranges, saturation, gradient norms and logit span before changing the optimiser.
+
+\begin{keybox}
+\textbf{Key statement.} Machine arithmetic has finite range and fixed relative precision $u$. A stable computation evaluates the same function while keeping every intermediate in range and every cancellation harmless: shift logits by their maximum, work with log-probabilities, use $\log1p$ and branched sigmoid/softplus, centre variances before squaring, scale gradient norms by their largest entry, match the finite-difference step to the formula and $u$, and keep logits, reductions and master weights in a sufficiently wide dtype.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A three-class softmax receives $z=(1000,1001,999)$. (a)~Show the failure of $e^{z_i}/\sum_j e^{z_j}$. (b)~Compute the weights through the maximum shift. (c)~Compute $\operatorname{LSE}(z)$, the log-softmax and the cross-entropy for a one-hot label on class~3. (d)~Verify the two-logit case $z=(1000,1001)$ used by the S23 check. (e)~Check the cross-entropy gradient by finite differences.
+
+\subsection*{Steps 1--2: Objects and the naive route}
+
+Here $K=3$, $m=\max_i z_i=1001$, $d_i=z_i-m$, $e_i=e^{d_i}$, $S=\sum_ie_i$, $p_i=e_i/S$ and $\ell_i=\log p_i=(z_i-m)-\ln S$. Naively, $\exp(1000)=+\infty$ in float32 \emph{and} float64 because $1000>709.78=\ln\Omega_{64}$. Every numerator and the denominator are $+\infty$, so $p_i=\infty/\infty=\mathrm{NaN}$. Nothing is wrong with the real-valued expression; its intermediates leave the finite range.
+
+\subsection*{Step 3: Shift, exponentiate, normalise}
+
+With $m=1001$,
+\[
+d=z-m=(-1,\,0,\,-2),\qquad
+e^{d}=(0.367879,\,1.000000,\,0.135335),
+\]
+\[
+S=0.367879+1.000000+0.135335=1.5032147244,
+\]
+\[
+p=\frac{e^{d}}{S}=(0.244728,\,0.665241,\,0.090031).
+\]
+The weights sum to $1$ to machine precision, $S\le K=3$, and every exponential has argument at most $0$. Table~\ref{tab:lesson23-worked} records the ledger and Figure~\ref{fig:lesson23-procedure} the three routes.
+
+\subsection*{Step 4: Log domain}
+
+$\ln S=\ln(1.5032147244)=0.4076059644$, so $\operatorname{LSE}(z)=m+\ln S=1001.4076059644$. For class~3 ($z_3=999$),
+\[
+L=\operatorname{LSE}(z)-z_3=(1001-999)+\ln S=2.4076059644\ \text{nats}.
+\]
+The log-softmax is $\ell=d-\ln S=(-1.407606,-0.407606,-2.407606)$, whose exponential is $p$. With a common offset of $10^{6}$ in float32, the rounded $\operatorname{LSE}$ yields $(-1.4375,-0.4375,-2.4375)$ instead of $(-1.407606,-0.407606,-2.407606)$; $(z_i-m)-\ln S$ avoids this.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    \textbf{Class} & $z_i$ & $d_i=z_i-m$ & $e^{d_i}$ & $p_i=e^{d_i}/S$ & $\ell_i=(z_i-m)-\ln S$\\
+    \midrule
+    1 & $1000$ & $-1$ & $0.367879$ & $0.244728$ & $-1.407606$\\
+    2 & $1001$ & $0$  & $1.000000$ & $0.665241$ & $-0.407606$\\
+    3 & $999$  & $-2$ & $0.135335$ & $0.090031$ & $-2.407606$\\
+    \midrule
+    \textbf{Sum} & --- & --- & $S=1.503215$ & $1.000000$ & ---\\
+    \bottomrule
+  \end{tabular}
+  \caption{Stable softmax ledger for $z=(1000,1001,999)$. Naively $\exp(z)=(\infty,\infty,\infty)$, $S=\infty$ and $p=(\mathrm{NaN},\mathrm{NaN},\mathrm{NaN})$. Here $\operatorname{LSE}(z)=1001.407606$ and the class-3 cross-entropy is $2.407606$ nats.}
+  \label{tab:lesson23-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    bx/.style={draw=steel!70, rounded corners=2.5pt, fill=white, align=center, inner sep=3pt, minimum height=8mm},
+    naive/.style={draw=misred!65, rounded corners=2.5pt, fill=misfill, align=center, inner sep=3pt, minimum height=8mm},
+    logd/.style={draw=amberrule!70, rounded corners=2.5pt, fill=amberfill, align=center, inner sep=3pt, minimum height=8mm},
+    ar/.style={-{Stealth[length=1.5mm]}, draw=linegray, line width=0.7pt},
+    hd/.style={anchor=west, font=\small\bfseries, inner sep=1pt}
+  ]
+    \node[hd, text=misred] at (-7.75,1.05) {1\quad Naive};
+    \node[naive] (n1) at (-4.05,0.90) {$\exp(z)=(\infty,\infty,\infty)$};
+    \node[naive, right=5mm of n1] (n2) {$S=\infty$};
+    \node[naive, right=5mm of n2] (n3) {$p=\infty/\infty=\mathrm{NaN}$};
+    \draw[ar] (n1) -- (n2); \draw[ar] (n2) -- (n3);
+
+    \node[hd, text=steel] at (-7.75,-0.25) {2\quad Stable};
+    \node[bx] (s1) at (-5.85,-0.40) {$m=\max z=1001$};
+    \node[bx, right=2.2mm of s1] (s2) {$d=z-m$\\$=(-1,0,-2)$};
+    \node[bx, right=2.2mm of s2] (s3) {$e^{d}=$\\$(0.3679,1,0.1353)$};
+    \node[bx, right=2.2mm of s3] (s4) {$S=1.5032$};
+    \node[bx, right=2.2mm of s4] (s5) {$p=e^{d}/S$\\$(0.2447,0.6652,0.0900)$};
+    \draw[ar] (s1) -- (s2); \draw[ar] (s2) -- (s3);
+    \draw[ar] (s3) -- (s4); \draw[ar] (s4) -- (s5);
+
+    \node[hd, text=amberrule] at (-7.75,-1.45) {3\quad Log domain};
+    \node[logd] (l1) at (-5.2,-1.60) {$\ln S=0.4076$};
+    \node[logd, right=4mm of l1] (l2) {$\operatorname{LSE}=m+\ln S=1001.4076$};
+    \node[logd, right=4mm of l2] (l3) {$\ell=z-\operatorname{LSE}$\\$(-1.4076,-0.4076,-2.4076)$};
+    \node[logd, right=4mm of l3] (l4) {$L(y=3)$\\$=2.4076$};
+    \draw[ar] (l1) -- (l2); \draw[ar] (l2) -- (l3); \draw[ar] (l3) -- (l4);
+  \end{tikzpicture}
+  \caption{Three routes for the same logits: the naive route overflows before dividing; the shifted route keeps every intermediate in $[0.135,3]$; the log-domain route returns finite log-probabilities.}
+  \label{fig:lesson23-procedure}
+\end{figure}
+
+\subsection*{Step 5: Independent checks}
+
+\textbf{(a) Identities.} $\sum_ip_i=1$; $e^{\ell_i}=p_i$; $\operatorname{LSE}(z)-m=\ln S=0.407606$. \textbf{(b) S23 case.} For $z=(1000,1001)$ the naive route gives $\exp(z)=(\infty,\infty)$ and $(\mathrm{NaN},\mathrm{NaN})$ in float64. With $m=1001$, $d=(-1,0)$, $e^d=(0.367879,1)$, $S=1.367879$ and $p=(0.268941,0.731059)$, which rounds to the required $(0.269,0.731)$. \textbf{(c) Gradient.} For $L=\operatorname{LSE}(z)-z_3$, $\partial L/\partial z=p-e_3=(0.244728,0.665241,-0.909969)$, summing to zero; central differences with $h=10^{-5}$ in float64 give $(0.2447284704,0.6652409541,-0.9099694245)$, differing by at most $2.3\times10^{-9}$.
+
+\section{Second example and limiting case}\label{sec:23-second}
+
+The worked example stayed inside one softmax. We now stress the three remaining failure modes of a float32 training step: finite-difference verification, gradient clipping with a norm that overflows before clipping, and mixed precision. The exact mathematics is unchanged in each; the execution is not.
+
+\subsection{Finite-difference check of $f(w)=w^3$ at $w=2$}
+
+Analytically $f'(2)=12$. With $h=10^{-5}$ in float64,
+\[
+\frac{(2+h)^{3}-(2-h)^{3}}{2h}
+=\frac{8.000120000600001-7.999879999400001}{0.00002}
+=12.0000000002,
+\]
+an error of $2.1\times10^{-10}$, including the $h^{2}$ truncation term. Figure~\ref{fig:lesson23-numerics}(a) plots the errors across $h$. The float32 error is smallest near $h\approx10^{-2}$, not $10^{-4}$ or $10^{-8}$, consistent with $h^{*}\approx7.8\times10^{-3}$ from \eqref{eq:23-fdopt}; in float64 it grows again below $10^{-5}$ ($1.17\times10^{-7}$ at $10^{-8}$ and $9.93\times10^{-7}$ at $10^{-9}$). In float32 at $h=10^{-8}$ or $10^{-9}$ the arguments $2\pm h$ round to $2.0$ because the spacing at $2$ is $2.38\times10^{-7}$, so the numerator is exactly $0$ and the estimate is $0$, not noise.
+
+
+
+\subsection{Gradient clipping with an overflowing norm}
+
+For $g=(30,40)$ and $c=5$, $\|g\|_2=50>5$, so the scale is $5/50=0.1$ and the clipped gradient is $(3,4)$, of norm $5$. For $c=1$ the scale is $1/50=0.02$ and the result is $(0.6,0.8)$, of norm $1$; this is the v1 case with norm $50$ and clip value $1$. Now take $g=(3\times10^{20},4\times10^{20},0)$ in float32 and clip at $c=1$. Direct squaring gives $9\times10^{40}$ and $1.6\times10^{41}$, above $3.40\times10^{38}$, so the norm is $+\infty$ and the scale $c/\infty$ is $0$ (or NaN if $\infty/\infty$ is formed): the update vanishes or becomes non-finite. The scaled norm \eqref{eq:23-norm} uses $a=4\times10^{20}$, $(g/a)=(0.75,1,0)$ and returns $5\times10^{20}$; multiplying by $c/\|g\|_2=2\times10^{-21}$ gives $(0.6,0.8,0)$. Figure~\ref{fig:lesson23-numerics}(b) shows the flat clipped norm with fixed direction.
+
+\subsection{Variance cancellation and the mixed-precision limit}
+
+At $M=10^4$ in float32, $E[X^{2}]$ rounds to $100050000$ and $\hat\mu^{2}$ to $100050008$, so the naive variance is $-8.0$ (two-pass $1.25$). In float64 the failure moves to $M=10^8$ (naive $2.0$ instead of $1.25$): the wider type postpones cancellation, it does not remove it. In float16 at $M=100$ the naive result is $0$, and at $M=130$ the float16 sum of squares overflows ($65504$) while two-pass remains $1.25$ because it squares only the small residuals (Figure~\ref{fig:lesson23-variance}).
+
+Mixed precision adds two traps. First, cast only after the stability transform: in float16 the spacing at $10000$ is $8$, so $(10000,10001,9999)$ collapses to one value before softmax; keep logits in float32 through the shift. Second, small float16 gradients underflow: the minimum normal is $6.10\times10^{-5}$, so $10^{-7}$ is subnormal and loses most bits; loss scaling by $S=2^{15}=32768$ gives $3.28\times10^{-3}$, a normal value. The optimiser unscales before clipping and stepping, checks finiteness and skips non-finite steps.
+
+\textbf{Limiting cases.} As the logit span grows, probabilities underflow from the maximum outwards while log-softmax stays finite; as $\sigma^{2}\to0$, $\varepsilon$ sets the normalised scale and gradient; as $c\to0$ clipping kills updates and as $c\to\infty$ it does nothing; as $h\to0$ the central difference eventually returns $0$, while large $h$ leaves truncation in charge; and as $u$ increases both the exponent and accuracy windows shrink, so thresholds must be recomputed for the dtype.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/lesson23-numerics.pdf}
+  \caption{Numbers under stress. (a)~Central-difference error for $f(w)=w^{3}$ at $w=2$ in float32 and float64, with the forward difference in float64 for comparison: each central curve is a V with truncation $\propto h^{2}$ and rounding $\propto u/h$, minimised near $h^{*}_{64}\approx9.6\times10^{-6}$ and $h^{*}_{32}\approx7.8\times10^{-3}$. (b)~Global norm clipping for $c=1$ and $c=5$: the clipped norm is $\min(\|g\|_2,c)$, so norm $50$ maps to $1$ or $5$ with direction preserved.}
+  \label{fig:lesson23-numerics}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.06em]
+  \item \textbf{``Subtracting the maximum changes softmax, and autodiff must differentiate through it.''} \emph{Why tempting:} $m$ appears in the formula and depends on $z$. \emph{Correction and detection:} \eqref{eq:23-softmax} shows $\operatorname{softmax}(z-m\mathbf{1})=\operatorname{softmax}(z)$ exactly; the Jacobian annihilates the shift direction, so stop-gradient on $m$ gives the same gradient. Compare stable and unshifted outputs and check that finite-difference Jacobian rows sum to zero. A shift repairs only finite overflow: mask or validate $\pm\infty$/NaN first.
+  \item \textbf{``If no NaN or Inf appears, the result is accurate.''} \emph{Why tempting:} the output is finite and the loss looks smooth. \emph{Correction and detection:} cancellation, underflow and a bad step give plausible finite values: naive variance $-8.0$ at $M=10^{4}$, the complement sigmoid $0$ at $x=-20$, and a float32 central difference at $h=10^{-9}$ gives $0$. Compare naive with two-pass, float32 with float64, and identity residuals; sweep $h$ or $M$ and watch for scaling or a plateau.
+  \item \textbf{``Gradient clipping cures exploding gradients.''} \emph{Why tempting:} the loss stops jumping once clipping is enabled. \emph{Correction and detection:} clipping bounds the global update norm and preserves direction, but if nearly every step clips it only slows training and hides the cause (learning rate, outlier batch, initialisation, loss scale). Per-coordinate clipping changes direction: $g=(30,40)$ at $c=5$ becomes $(5,5)$, global clipping gives $(3,4)$. Log the unclipped norm and clip fraction; investigate a fraction near one.
+  \item \textbf{``Casting to float16 or bfloat16 is just float32 but faster.''} \emph{Why tempting:} the code runs and most steps look identical. \emph{Correction and detection:} float16 has maximum $65504$, minimum normal $6.10\times10^{-5}$ and $\exp$ overflow at $x>11.09$; bfloat16 keeps float32's range but has only eight significand bits ($u=3.91\times10^{-3}$). Logits $(10000,10001,9999)$ collapse to one float16 value before softmax, and float16 reductions overflow at $x\approx130$ while the variance is $1.25$. Keep float32 masters and reductions, keep logits in float32 through the shift, scale the float16 loss, unscale before clipping, and verify with a wider oracle.
+  \item \textbf{``For central differences, use $h\approx\sqrt{\epsilon_{\mathrm{mach}}}$ or smaller.''} \emph{Why tempting:} the $\sqrt\epsilon$ rule is widely quoted for gradient checks. \emph{Correction and detection:} it is the forward-difference rule (error $h|f''|/2+\varepsilon_f/h$); the central error is $h^{2}|f'''|/6+\varepsilon_f/h$, optimised at $h\approx(6\varepsilon_f/|f'''|)^{1/3}$. For $f=w^{3}$ at $2$ in float64, $h=10^{-5}$ gives error $2.1\times10^{-10}$ while $10^{-8}$ gives $1.2\times10^{-7}$; in float32, $10^{-9}$ returns $0$. Sweep $h$ on a log scale for the V-shape.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Shift invariance and the S23 check. (a)~Compute $\operatorname{softmax}(2,2,2)$ and $\operatorname{softmax}(0,0,0)$; why equal? (b)~For $z=(1000,1001)$ in float64, state the first non-finite intermediate and final output of the naive route, compute the shifted weights, and confirm the S23 values $(0.2689,0.7311)$.}{easy}
+
+  \exercise{Log-sum-exp and log-softmax. (a)~Compute $\operatorname{LSE}(0,0)$ directly and with the maximum shift. (b)~Compute $\operatorname{LSE}(1000,1001,999)$ and the log-softmax. (c)~Why is the log-softmax of $(0,-1000)$ finite in float64 when the softmax has a zero entry?}{easy}
+
+  \exercise{Gradient clipping and its scale. (a)~For $g=(30,40)$ and $c=5$, compute $\|g\|_2$, the scale, the clipped vector and its norm. (b)~Repeat for $\|g\|_2=50$ and $c=1$. (c)~For $((30,0),(0,40))$, compare global clipping at $c=5$ with clipping each tensor to norm $5$; which preserves direction? (d)~Why log the unclipped norm and clip fraction?}{medium}
+
+  \exercise{The finite-difference step in float32. For $f(w)=w^{3}$ at $w=2$ (analytic $12$), a student uses central differences in float32 with $h=10^{-12}$ and then $h=10^{-9}$. (a)~What does each return, and why? (b)~Write the two error terms and use the spacing at $2$. (c)~Estimate the optimal step in float32 and compare with the measured best near $10^{-2}$; why is the square-root rule inappropriate?}{medium}
+
+  \exercise{Variance at a large offset. Store $x=(10001,10002,10003,10004)$ in float32, and the same centred numbers offset by $M=100$ or $130$ in float16. (a)~Give the exact mean and variance. (b)~Evaluate $E[X^{2}]-\mu^{2}$ and two-pass variance in float32. (c)~Repeat in float16 for $M=100$ and $130$. (d)~Use \eqref{eq:23-variance} to estimate where the float32 naive formula fails.}{medium}
+
+  \exercise{Diagnose the snippets. For each, give an input, the wrong output, the first failure and the repair. (a)~Subtract the maximum \emph{after} computing $\exp(z)/\sum_j\exp(z_j)$ for $z=(1000,1001,999)$. (b)~In float32 evaluate $\ln(1+e^{-20})$ as \texttt{log(1+exp(-20))}. (c)~In float32 compute $E[X^{2}]-\mu^{2}$ for $x=10^{4}+(1,2,3,4)$. (d)~In float32 compute $\sqrt{\sum_i g_i^{2}}$ for $g=(3\times10^{20},4\times10^{20},0)$ and clip at $c=1$. (e)~Cast logits $(10000,10001,9999)$ to float16 before softmax. (f)~A loss is NaN from step one: list four probes, in order, that locate the first failure.}{hard}
+
+  \exercise{Design a finite-precision training protocol. (a)~Derive $\|g\|_2=a\sqrt{\sum_i(g_i/a)^{2}}$ for $a=\max_i|g_i|>0$, with $a\le\|g\|_2\le a\sqrt n$, and handle $a=0$. (b)~For $g=(3\times10^{20},4\times10^{20},0)$ in float32, compute the naive norm, scaled norm and gradient clipped at $c=1$; compare with per-coordinate clipping. (c)~A float16 gradient component is $10^{-7}$ and the loss scale is $S=2^{15}$: show that scaling makes it normal, and state when to unscale relative to clipping and the step. (d)~Give a five-point pre-flight diagnostic for a mixed-precision run.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{Shift invariance and the S23 check.} (a)~Both give $(1/3,1/3,1/3)$: a common shift multiplies numerator and denominator by the same $e^{c}$. (b)~$e^{1000}=e^{1001}=+\infty$ in float64 (threshold $709.78$), so $S=\infty$ and $p=(\mathrm{NaN},\mathrm{NaN})$. With $m=1001$, $d=(-1,0)$, $e^{d}=(0.367879,1)$, $S=1.367879$ and $p=(0.268941,0.731059)$, which sums to $1$ and rounds to the S23 targets.
+  \item \textbf{Log-sum-exp and log-softmax.} (a)~$\ln(1+1)=\ln2=0.693147$; the shifted formula with $m=0$ gives the same. (b)~$m=1001$, $d=(-1,0,-2)$, $S=1.5032147244$, $\ln S=0.4076059644$; hence $\operatorname{LSE}=1001.407606$ and log-softmax $d-\ln S=(-1.407606,-0.407606,-2.407606)$, whose exponential is $p$. (c)~For $(0,-1000)$, $e^{-1000}\approx5.08\times10^{-435}$ underflows to $0$ (min subnormal $4.94\times10^{-324}$), so $p=(1,0)$; $\ln S=0$ leaves log-softmax $(0,-1000)$ finite.
+  \item \textbf{Gradient clipping and its scale.} (a)~$\|g\|_2=50>5$, scale $0.1$, clipped vector $(3,4)$ of norm $5$. (b)~$c=1$: scale $0.02$, vector $(0.6,0.8)$, norm $1$; direction unchanged. (c)~Global clipping scales both tensors by $0.1$, giving $(3,0)$, $(0,4)$, norm $5$, direction $(0.6,0.8)$; per-tensor clipping gives $(5,0)$, $(0,5)$, norm $\sqrt{50}\approx7.07$, direction $(1/\sqrt2,1/\sqrt2)$. Only global clipping preserves direction. (d)~The unclipped norm separates an outlier from a persistently large norm; a clip fraction near one masks the cause (rate, data outliers, initialisation, loss scale).
+  \item \textbf{The finite-difference step in float32.} (a)~Both return $0$: the spacing at $2$ is $2.38\times10^{-7}$ (half $1.19\times10^{-7}$), so $2\pm h$ round to $2.0$ and the numerator is $0$. (b)~Truncation is $h^{2}$; rounding is at most $\varepsilon_f/h$ with $\varepsilon_f\approx8u\approx4.8\times10^{-7}$, giving $h^{2}+4.8\times10^{-7}/h$. At $h=10^{-2}$ this is $1.6\times10^{-4}$, matching the measured $8.4\times10^{-5}$. (c)~The minimum gives $h^{*}=(8u)^{1/3}\approx7.8\times10^{-3}$, consistent with the measured best near $10^{-2}$. The $\sqrt u$ rule balances the forward error $h|f''|/2+2\varepsilon_f/h$, not the central one.
+  \item \textbf{Variance at a large offset.} (a)~Mean $10002.5$, $\sum(x_i-\hat\mu)^{2}=5$, variance $1.25$ at every offset. (b)~Float32: $E[X^{2}]=100050000$, $\hat\mu^{2}=100050008$, naive $-8.0$, two-pass $1.25$. (c)~Float16 at $M=100$: both terms $10504$, naive $0.0$; at $M=130$ the sum of squares exceeds $65504$ and naive gives $\infty$; two-pass returns $1.25$ in both cases. (d)~$u(2M^{2}/\sigma^{2})=1$ gives $M\approx\sqrt{\sigma^{2}/(2u)}\approx3.2\times10^{3}$, so float32 is unreliable by $10^{4}$; float64 moves the threshold to about $7.5\times10^{7}$, matching failure at $10^{8}$.
+  \item \textbf{Diagnose the snippets.} (a)~$e^{1000}=+\infty$, so naive division gives $(\mathrm{NaN},\mathrm{NaN},\mathrm{NaN})$; shift first: $p=e^{z-m}/S=(0.244728,0.665241,0.090031)$. (b)~$1+e^{-20}$ rounds to $1$ in float32, so the log is $0$; $\log1p(e^{-20})=2.061\times10^{-9}$. (c)~$100050000-100050008=-8.0$ instead of $1.25$; use two-pass or Welford. (d)~Squares $9\times10^{40}$ and $1.6\times10^{41}$ exceed $3.4\times10^{38}$; the scaled norm is $5\times10^{20}$ and clipping at $c=1$ gives $(0.6,0.8,0)$. (e)~The float16 spacing at $10000$ is $8$, so all logits round to $10000$ and softmax is $(1/3,1/3,1/3)$; keep logits and shift in float32. (f)~In order: loss inputs ($\max|z|$ vs $\ln\Omega$, $\ln0$, $0/0$, $\inf-\inf$); data/normalisation (zero variance or norm, empty batch); dtype/reductions (overflow, loss scaling, unscaled gradients); hyperparameters (rate, weight scale, loss scale); hooks locate the first non-finite module.
+  \item \textbf{Design a finite-precision training protocol.} (a)~With $a=\max_i|g_i|>0$, $g/a$ has entries in $[-1,1]$ and one of magnitude $1$, so $1\le\sum(g_i/a)^{2}\le n$ and $a\le\|g\|_2\le a\sqrt n$; if $a=0$, $\|g\|_2=0$. The scaled sum cannot overflow. (b)~Naive squaring overflows ($9\times10^{40}$, $1.6\times10^{41}>3.40\times10^{38}$); the scaled norm is $5\times10^{20}$, the scale $2\times10^{-21}$, and the clipped gradient $(0.6,0.8,0)$. Per-coordinate clipping gives $(1,1,0)$ of norm $\sqrt2$, changing the direction; global clipping is the radial projection. (c)~$10^{-7}$ is subnormal (minimum normal $6.10\times10^{-5}$); with $S=32768$ it becomes $3.28\times10^{-3}$, normal. Unscale before clipping so $c$ applies to true gradients, then clip, check finiteness and update; skip non-finite steps. (d)~(1)~assert finiteness of loss, parameters and gradients; (2)~check dtype range ($\max|z|$ vs $\ln\Omega$, sums of squares vs $\Omega$); (3)~use the stable norm and log unclipped norm, clipped norm and clip fraction; (4)~compare one step in float32/float64 and run a float64 central-difference check; (5)~check two-pass variance $\ge0$, finite log-softmax, $\sum_ip_i=1$, and monitor zero probabilities and update/parameter ratio.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+Prerequisites: softmax and shift (06), derivatives (08--11), cross-entropy (17--18), optimisers (19--20). Later uses: attention logits and masking (06, 28), normalisation (11), step-size and gradient checks (09, 19, 21), mixed precision (25), held-out log-probability evaluation (24, 29--31).
+
+\begin{center}
+\begin{tikzpicture}[
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.85cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[core] (fp)  at (1.55,0) {\textbf{Floating point}\\range, $u$, cancellation};
+  \node[core] (rew) at (5.15,0) {\textbf{Stable rewrites}\\shift, $\log1p$, LSE, two-pass};
+  \node[core] (eps) at (8.75,0) {\textbf{Control}\\$\varepsilon$ floor, norm clip, FD step};
+  \node[core] (dia) at (12.55,0) {\textbf{Diagnostics}\\oracle, residuals, clip fraction};
+  \draw[ar] (fp) -- (rew); \draw[ar] (rew) -- (eps); \draw[ar] (eps) -- (dia);
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=3pt,bottom=3pt]
+\textbf{Implementation check (S23).} \texttt{softmax} on $z=(1000,1001)$ gives \texttt{nan} without the shift and $[0.269,0.731]$ with it. \textbf{Checklist:} \textbf{1.} explain Figures~\ref{fig:lesson23-concept} and \ref{fig:lesson23-procedure} and the key statement; \textbf{2.} reproduce \eqref{eq:23-softmax}--\eqref{eq:23-norm} with assumptions and limits; \textbf{3.} compute the worked example, S23 check and finite-difference check; \textbf{4.} diagnose the five misconceptions; \textbf{5.} pass S23 and solve Exercise~7 for a new gradient and dtype.
+\end{keybox}
+
+\emph{Reproducibility:} the script \texttt{make\_lesson23.py} generates Figures~\ref{fig:lesson23-concept}, \ref{fig:lesson23-activations}, \ref{fig:lesson23-variance} and \ref{fig:lesson23-numerics} with built-in assertions; Figure~\ref{fig:lesson23-procedure} is TikZ.
+
+\end{document}

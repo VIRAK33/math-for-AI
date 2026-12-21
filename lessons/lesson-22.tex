@@ -14,8 +14,8 @@ perfectly. What does ridge regression do, and by how much does it change the sol
 \subsection{Step 1: The unregularised solution is not unique}
 
 With more features than examples, the normal equations $X^\top Xw=X^\top y$ have infinitely many
-solutions, because $X^\top X$ is singular. The pseudo-inverse picks the one with the smallest norm, but
-that is a convention, not a statistical choice.
+solutions, because $X^\top X$ is singular. The pseudo-inverse picks the minimum-norm one; it is the
+$\lambda\to0^+$ limit of ridge, a tie-breaking prior rather than a neutral default.
 
 \subsection{Step 2: Add a penalty to obtain a strictly convex problem}
 
@@ -44,18 +44,22 @@ three orders of magnitude wide, and the curve of validation loss against $\lambd
 
 \section{Second example: weight decay in a neural network}
 
-\textbf{Problem.} A weight is $w=1$, the data gradient is $2$, and $\lambda=0.1$. What does the update
-look like with and without decoupled decay?
+\textbf{Problem.} A weight is $w=1$, the data gradient is $2$, $\lambda=0.1$ and $\eta=0.1$. Compare
+one coupled versus decoupled update and check the penalty convention.
 
-\textbf{In the gradient.} $g=2+2\lambda w=2.2$, so the step is $10\%$ larger than the data term alone.
+\textbf{In the gradient.} For the consistent penalty $(\lambda/2)w^2$, $g=2+\lambda w=2.1$ ($5\%$
+larger than data alone), giving $w'=1-0.1(2.1)=0.79$. For a $\lambda w^2$ penalty, $g=2+2\lambda w=2.2$
+and $w'=0.78$.
 
-\textbf{Decoupled.} $w\leftarrow w-\eta\cdot2-\eta\lambda w$: the shrinkage is applied to the weight
-regardless of the gradient's size.
+\textbf{Decoupled.} The matching decay for $(\lambda/2)w^2$ is $w'=w-\eta\cdot2-\eta\lambda w=0.79$;
+for $\lambda w^2$ it is $w'=w-\eta\cdot2-2\eta\lambda w=0.78$. With coefficients matched, plain SGD
+gives the same step whether the penalty enters the gradient or is decoupled; mixing $2\lambda w$ with
+$\eta\lambda w$ is a factor-of-two error.
 
 \textbf{Why the difference matters.} With adaptive optimisers the gradient is divided by its own scale,
-so an L2 term added to the gradient is effectively rescaled per coordinate and stops being a uniform
-shrinkage. AdamW fixes this by taking decay out of the gradient, which is why it generalises better for
-transformers.
+so a penalty inside the gradient is rescaled per coordinate; AdamW multiplies the weight by
+$(1-\eta\lambda)$ separately. AdamW often helps transformers in practice, but that is an empirical
+tendency, not a theorem.
 
 \section{Third example: dropout as an implicit ensemble}
 
@@ -68,9 +72,12 @@ output is $(1-p)a$.
 \textbf{Inference.} All units are kept, giving expectation $a$ --- a factor $1/(1-p)$ too large. Scaling by
 $1-p$ (or scaling during training by $1/(1-p)$) restores the mean.
 
-\textbf{The interpretation.} Dropout trains an exponential number of subnetworks sharing weights and
-averages them at test time; the scaling is the cheapest approximation to that average. This is why it
-regularises: no single unit can rely on another being present.
+\textbf{Ensemble caveat.} Dropout samples thinned subnetworks sharing weights, but scaling preserves
+only the first moment, not the exact average: for a nonlinear map $g$,
+$\mathbb{E}_m[g(\tilde a)]\ne g(\mathbb{E}_m[\tilde a])$. On an eight-unit $\tanh$ toy at $p=0.5$,
+exact enumeration of $2^8$ masks averages $0.876915$, whereas scaled inference gives $0.929243$.
+Scaling is a cheap approximation---good at small $p$, poor at large $p$---and still regularises because
+no unit can rely on another being present.
 
 \section{Conceptual overview}
 
@@ -82,56 +89,69 @@ can mean small weights (L2), sparse weights (L1), fewer effective units (dropout
 (early stopping) --- four spellings of the same bet.
 
 \begin{keybox}
-\textbf{Four regularisers.} L2: $+\lambda\|w\|^2$, shrinks everything smoothly. L1: $+\lambda\|w\|_1$,
-sets entries exactly to zero. Dropout: random masking with rescaling. Early stopping: stop when
-validation loss rises, equivalent to a constraint on distance from initialisation.
+\textbf{Four regularisers.} L2: $+\lambda\|w\|^2$, smooth shrinkage; an exact zero occurs only if a
+coordinate's data gradient vanishes there (orthogonal design), not as generic sparsity. L1:
+$+\lambda\|w\|_1$ (unhalved), soft-thresholding to zero for $|b_j|\le\lambda/2$ under an
+orthonormal/scalar design. Dropout: random masking with rescaling. Early stopping: stop when validation
+loss rises; a spectral filter on the optimisation path, not a shrinking ball around initialisation.
 \end{keybox}
 
 \textbf{Why it works.} Each one restricts the hypothesis class. A restricted class can fit the training
-data less well but has less room to fit noise, so the gap between training and test loss shrinks. The
-bias-variance trade-off is not a metaphor: it is the same decomposition, and $\lambda$ moves you along
-it.
+data less well but has less room to fit noise, so the gap between training and test loss shrinks.
+The exact identity $\mathbb{E}[(y-f_S(x))^2]=\sigma^2+\text{bias}^2+\text{variance}$ holds only for
+squared loss at fixed $x$; for $0$--$1$ loss or cross-entropy the tension remains, but no pointwise
+identity holds.
 
 \section{Summary of formulas}
 
 \begin{center}
-\renewcommand{\arraystretch}{1.3}
+\renewcommand{\arraystretch}{1.25}
 \begin{tabular}{@{}ll@{}}
 \toprule
 \textbf{Method} & \textbf{Effect}\\
 \midrule
 Ridge closed form & $w=(X^\top X+\lambda I)^{-1}X^\top y$\\
-Ridge shrinkage & $\sigma_i^2/(\sigma_i^2+\lambda)$ per direction\\
-L1 & soft-threshold: $\operatorname{sign}(w)\max(|w|-\lambda,0)$\\
-Dropout expectation & multiply by $(1-p)$ at inference\\
-Early stopping & $\approx$ L2 with $\lambda\propto1/t$\\
+Ridge shrinkage & $s_i/(s_i+\lambda)$ per direction, $s_i=\sigma_i^2$\\
+L1 (unhalved, orthonormal design) & soft-threshold: $\operatorname{sign}(b)\max(|b|-\lambda/2,0)$\\
+Dropout expectation & multiply by $(1-p)$ at inference (first moment only)\\
+Early stopping & GD filter $1-(1-\eta s_i)^t$; $\approx$ ridge with $\lambda\approx1/(\eta t)$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{The last line is exact for a quadratic loss with gradient descent from zero.}
+\tabcap{1}{The L1 threshold is $\lambda/2$ for $\|Xw-y\|^2+\lambda\|w\|_1$ and $\lambda$ for the halved
+objective. Early stopping matches ridge exactly only when all nonzero $s_i$ are equal; $\lambda\approx1/(\eta t)$
+is a small-step approximation.}
 
 \section{Practice exercises}
 
 \begin{practice}
   \exercise{For one feature with $\sigma^2=9$ and $\lambda=3$, what fraction of the coefficient
   survives?}{easy}
-  \exercise{Why does L2 never set a coefficient exactly to zero while L1 does?}{easy}
+  \exercise{Why does L2 shrink without generic sparsity, while L1 sets a range of coefficients exactly to zero?}{easy}
   \exercise{With dropout $p=0.2$, by what factor are activations scaled at inference?}{easy}
   \exercise{A model has training loss $0.01$ and validation loss $0.9$. Name three fixes and the
   mechanism of each.}{medium}
-  \exercise{Why is early stopping equivalent to L2 for a quadratic loss?}{hard}
+  \exercise{Why is early stopping only approximately L2 for a quadratic loss? Give the filter, an example, and the behaviour of iterates.}{hard}
 \end{practice}
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $9/(9+3)=0.75$.
-  \item The L2 penalty's gradient $2\lambda w$ vanishes as $w\to0$, so the optimum approaches zero but
-  never reaches it; the L1 subgradient is constant, so it can cancel the data gradient exactly.
+  \item Under an orthogonal design L2 gives $w_j=b_j/(s_j+\lambda)$, so a coefficient is exactly zero
+  only if $b_j=0$ (its data gradient vanishes at zero)---a coincidence, not generic sparsity. For the
+  unhalved L1 objective with an orthonormal/scalar design, the threshold is $\lambda/2$, not $\lambda$:
+  with $b=(2,-0.3,0.3)$, $\lambda=0.8$ gives $(1.6,0,0)$; thresholding at $\lambda$ gives $(1.2,0,0)$,
+  which solves the halved objective $\frac12\|Xw-y\|^2+\lambda\|w\|_1$. Generic correlated designs have
+  no one-line closed form.
   \item Multiply by $1-p=0.8$.
   \item More data (less noise to fit), weight decay (smaller hypothesis class), dropout (no co-adaptation)
   --- all three reduce the effective capacity.
-  \item Gradient descent from $w=0$ after $t$ steps with step $\eta$ has $w_t$ confined to a ball whose
-  radius shrinks like $1/(\eta t)$, the same constraint ridge imposes with $\lambda\propto1/t$.
+  \item For $J=\frac12\|Xw-y\|^2$, gradient descent from $w_0=0$ gives
+  $w_{t,i}=[1-(1-\eta s_i)^t]\hat w_i$, the spectral filter $1-(1-\eta s_i)^t$; ridge gives
+  $s_i/(s_i+\lambda)$. With $s=(9,4,1)$, $\eta=0.05$, $t=20$ the filters are
+  $(0.99999358,0.98847078,0.64151408)$, not ridge's $(0.9,0.8,0.5)$ at $\lambda=1$. They match exactly
+  only when all nonzero $s_i$ are equal; $\lambda\approx1/(\eta t)$ is a small-step approximation, not an
+  identity. Iterates grow from $0$ toward least squares, so they do not form a shrinking ball.
 \end{enumerate}
 \end{answerbox}
 

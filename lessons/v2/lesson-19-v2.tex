@@ -1,0 +1,379 @@
+% lesson-19-v2.tex -- expanded v2 lesson: Gradient Descent
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{19}
+\emergencystretch=2em
+\setlength{\parskip}{0.27em}
+\linespread{1.20}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{3pt plus 1pt}
+\setlength{\belowdisplayshortskip}{4pt plus 1pt}
+
+\begin{document}
+
+\concept{19}{Gradient Descent}{Gradient-based updates and learning-rate stability}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 04 (quadratic forms and their eigenvalues); Lessons 07--09 (gradients and one-parameter updates); Lessons 12 and 16 (expectation and variance).\\[0.24em]
+\textbf{Purpose.} To derive gradient descent from a local linear model, solve its exact quadratic behaviour, and predict stability, optimal step size, convergence speed and the noise floor of stochastic updates.\\[0.24em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.05em]
+  \item Distinguish the gradient's \emph{direction} from the step's \emph{distance}, and derive the local Taylor descent condition and the exact quadratic mode factors.
+  \item Obtain the stability interval $0<\eta<2/L$, the minimax step $\eta^*=2/(\mu+L)$ and the condition-number rate from the curvature spectrum.
+  \item Compute complete iterates for $f(w)=(w-3)^2$ at $\eta=0.1,1,1.1$, verify stopping counts and reproduce the original \texttt{s19} regime check.
+  \item Analyse an anisotropic bowl and derive the stationary expected excess loss of constant-step stochastic gradient descent (SGD), including its batch dependence.
+  \item Diagnose sign, step-size, conditioning, stopping-count and noise-floor errors by explicit calculation.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/lesson19-concept.pdf}
+  \caption{Direction is local; progress is global. (a) At $w_0=0$ the slope $g_0=-6$ is negative, $-\eta g_0=+0.6$ points right, and the tangent predicts $5.40$ whereas the true loss is $5.76$; the gap $0.36$ is quadratic curvature. (b) On $f=\tfrac12(w_1^2+10w_2^2)$ the negative gradient at $(1,1)$ is $(-1,-10)$, not the error direction $(-1,-1)$. With $\eta=0.1$, $w_2$ is killed in one step while $w_1$ only contracts by $0.9$.}
+  \label{fig:lesson19-concept}
+\end{figure}
+
+Figure~\ref{fig:lesson19-concept}(a) separates slope from step. The gradient $g_0=-6$ says the loss falls six units per unit move at $w_0=0$; the learning rate $\eta=0.1$ supplies the distance, giving $\Delta w=-\eta g_0=+0.6$. The tangent predicts $9-0.1(36)=5.40$, while the curved bowl lands at $f(0.6)=5.76$; the gap $0.36$ is the second-order curvature term. Too small an $\eta$ wastes available decrease, whereas too large an $\eta$ trusts the linear model beyond its range.
+
+Figure~\ref{fig:lesson19-concept}(b) adds direction. The negative gradient is orthogonal to the level set, not aimed at the minimiser. With one direction ten times stiffer, the step is dominated by the stiff coordinate: $\eta=0.1$ makes $1-10\eta=0$, killing $w_2$, while $w_1$ retains factor $0.9$ and creeps towards $w^*=0$. Curvature thus sets both how large a step may be and how long progress takes.
+
+\section{Concept and derivation}
+
+\subsection{Direction, distance and the local quadratic model}
+
+Let $f:\mathbb R^d\to\mathbb R$ be differentiable at $w\in\mathbb R^d$, with gradient $g=\nabla f(w)$ treated as a column vector. Gradient descent is
+\begin{equation}\label{eq:19-update}
+  w_{k+1}=w_k-\eta_k\,g_k,\qquad g_k=\nabla f(w_k),\qquad \eta_k>0.
+\end{equation}
+Here $w_k,g_k\in\mathbb R^d$ and $\eta_k$ is a scalar learning rate with units parameter$^2$ per loss, so $\eta_k g_k$ has parameter units.
+
+For any unit vector $v$, the directional derivative is $g^\top v$. Cauchy--Schwarz gives $g^\top v\ge-\|g\|\|v\|=-\|g\|$, with equality at $v=-g/\|g\|$ when $g\ne0$. Thus $-\nabla f(w)$ is the \emph{steepest descent direction} for the Euclidean norm; the step length is $\eta\|g\|$. The first-order Taylor expansion in that direction is
+\begin{equation}\label{eq:19-taylor}
+  f(w-\eta g)=f(w)-\eta\|g\|^2+\frac{\eta^2}{2}\,g^\top H(w)g+o(\eta^2\|g\|^2),
+\end{equation}
+where $H(w)$ is the Hessian. For small enough $\eta>0$ the first term wins whenever $g\ne0$, so the update decreases $f$. Keeping the quadratic term, the model decreases when
+\[
+  -\eta\|g\|^2+\frac{\eta^2}{2}\,g^\top H(w)g<0.
+\]
+If the directional curvature $q=g^\top H(w)g$ is positive, this means $\eta<2\|g\|^2/q$; if $q\le0$, the quadratic model decreases for every $\eta>0$. This is a local, one-direction test, not a global stability theorem; implementations add a line search or an adaptive step. Moreover, $g=0$ makes the update stationary, so gradient descent converges to stationary points, not necessarily minima (Lesson 21).
+
+\subsection{Exact solution on a quadratic bowl}
+
+Let $A=A^\top\succ0$ and
+\begin{equation}\label{eq:19-quadratic}
+  f(w)=f^*+\frac12(w-w^*)^\top A(w-w^*),\qquad g(w)=A(w-w^*).
+\end{equation}
+Writing $e_k=w_k-w^*$, the update \eqref{eq:19-update} becomes the linear recursion
+\[
+  e_{k+1}=e_k-\eta A e_k=(I-\eta A)e_k.
+\]
+Since $A$ is real symmetric, the spectral theorem gives an orthonormal eigenbasis $A u_i=\lambda_i u_i$ with $\lambda_i>0$. Expanding the initial error as $e_0=\sum_i c_i u_i$, $c_i=u_i^\top e_0$, and applying $(I-\eta A)u_i=(1-\eta\lambda_i)u_i$ repeatedly gives
+\begin{equation}\label{eq:19-modes}
+  e_k=\sum_{i=1}^d (1-\eta\lambda_i)^k\,c_i\,\frac{u_i}{\|u_i\|},
+  \qquad
+  f(w_k)-f^*=\frac12\sum_{i=1}^d \lambda_i(1-\eta\lambda_i)^{2k}\,c_i^2
+\end{equation}
+after rescaling the orthonormal vectors to unit length. The modes evolve independently: mode $i$ is multiplied by $r_i=1-\eta\lambda_i$ at every step. A negative factor means the error changes sign and the iterate crosses the minimum; it is oscillation, not divergence, provided $|r_i|<1$.
+
+Every mode decays iff $|1-\eta\lambda_i|<1$, equivalently $0<\eta\lambda_i<2$. With
+\[
+  \mu=\lambda_{\min}>0,\qquad L=\lambda_{\max},\qquad \kappa=\frac{L}{\mu}\ge1,
+\]
+the stability condition is
+\begin{equation}\label{eq:19-stable}
+  \boxed{\,0<\eta<\frac{2}{L}\,}.
+\end{equation}
+At $\eta=0$ nothing moves; at $\eta=1/L$ one mode is eliminated in one step; at $\eta=2/L$ the stiffest factor is $-1$, so it oscillates with undiminished amplitude and does not converge; for $\eta>2/L$ that mode grows. A zero eigenvalue always has factor $1$: no positive step contracts a flat direction.
+
+\subsection{Optimal step, condition number and iteration counts}
+
+On the stable interval, the worst-case per-step error multiplier is
+\begin{equation}\label{eq:19-rho}
+  \rho(\eta)=\max_{1\le i\le d}|1-\eta\lambda_i|
+  =\max\{|1-\eta\mu|,\ |1-\eta L|\}.
+\end{equation}
+The last equality holds because $|1-\eta\lambda|$ is convex in $\lambda$, so its maximum over $[\mu,L]$ is attained at an endpoint. Minimising this maximum equalises the two endpoint magnitudes:
+\[
+  1-\eta^*\mu=\eta^*L-1
+  \quad\Longrightarrow\quad
+  \eta^*=\frac{2}{\mu+L},\qquad
+  \rho^*=\frac{L-\mu}{L+\mu}=\frac{\kappa-1}{\kappa+1}.
+\]
+At $\eta^*$ the slow factor is $+(\kappa-1)/(\kappa+1)$ and the stiff factor is $-(\kappa-1)/(\kappa+1)$. For a single curvature, $\eta^*=1/L$, $\rho^*=0$ and one step is exact. For a spectrum, $\eta=1/L$ annihilates the stiff mode but leaves the slow mode with factor $1-1/\kappa$, close to $1$ when $\kappa$ is large; $\eta=2/L$ lies on the boundary, not inside it.
+
+The bound $\rho^{*k}\le \varepsilon$ on the worst-case relative error requires
+\begin{equation}\label{eq:19-count}
+  k\ge \frac{\ln(1/\varepsilon)}{\ln(1/\rho^*)}
+  =\frac{\ln(1/\varepsilon)}{\ln\!\big((\kappa+1)/(\kappa-1)\big)}.
+\end{equation}
+For $\kappa\gg1$, $\ln(1/\rho^*)\approx 2/\kappa$, so
+\[
+  k\approx \frac{\kappa}{2}\ln\frac1\varepsilon.
+\]
+Accuracy enters logarithmically, conditioning linearly. Worst-case error $10^{-3}$ requires $10$, $35$, $346$ and $3454$ steps at $\kappa=3,10,100,1000$, respectively (Figure~\ref{fig:lesson19-conditioning}(c)). If the initial error has no slow component the observed rate is faster. Preconditioning, standardising features and normalising activations can reduce $\kappa$; the ratio of diagonal entries is not a basis-invariant substitute for the eigenvalue ratio.
+
+\subsection{Stochastic gradients: an accumulated noise floor}
+
+In machine learning the gradient is usually estimated from a minibatch:
+\begin{equation}\label{eq:19-noise-update}
+  g_k=\nabla f(w_k)+\xi_k,\qquad
+  \mathbb E[\xi_k]=0,\qquad
+  \operatorname{Cov}(\xi_k)=\sigma^2 I,
+\end{equation}
+with $\xi_k$ independent across steps. Consider the local one-dimensional quadratic $f(w)=\tfrac12\mu w^2$ and a constant step. Then
+\begin{equation}\label{eq:19-variance}
+  w_{k+1}=a w_k-\eta\xi_k,\qquad a=1-\eta\mu.
+\end{equation}
+The deterministic recursion is stable when $|a|<1$, i.e.\ $0<\eta<2/\mu$. At stationarity $\mathbb E[w]=0$; if $v=\mathbb E[w^2]$, taking variances gives $v=a^2v+\eta^2\sigma^2$, hence
+\[
+  v_\infty=\frac{\eta^2\sigma^2}{1-a^2}
+  =\frac{\eta\sigma^2}{\mu(2-\eta\mu)},
+  \qquad
+  \mathbb E[f(w_\infty)-f^*]=\frac12\mu v_\infty
+  =\frac{\eta\sigma^2}{2(2-\eta\mu)}.
+\]
+For small $\eta\mu$, this is $\eta\sigma^2/4$: linear in $\eta$, not quadratic. For a batch mean of $B$ independent examples, $\sigma_B^2=\sigma^2/B$, so the stationary expected excess loss becomes
+\begin{equation}\label{eq:19-floor}
+  \boxed{\,\mathbb E[f(w_\infty)-f^*]
+  =\frac{\eta\sigma^2}{2B\,(2-\eta\mu)}
+  \ \longrightarrow\ \frac{\eta\sigma^2}{4B}\quad(\eta\mu\ll1)\,}.
+\end{equation}
+Equation \eqref{eq:19-floor} is a stationary \emph{expectation}, not a pathwise bound: individual losses fluctuate and can dip well below the mean. A constant step has positive stationary variance and never converges to a point. At fixed $\eta$, a batch mean divides the floor by $B$ and leaves the deterministic factor $1-\eta\mu$ unchanged; scaling $\eta\propto B$ offsets that $1/B$ in the small-$\eta$ expression until $2-\eta\mu$ and $0<\eta<2/\mu$ dominate. One must solve the stationary recursion, not equate one drift and one noise increment.
+
+\begin{keybox}
+\textbf{Key statement.} On a quadratic with eigenvalues $0<\mu=\lambda_{\min}\le\lambda_i\le\lambda_{\max}=L$, each mode has exact factor $1-\eta\lambda_i$. Convergence for every initial error requires $0<\eta<2/L$; the minimax step is $\eta^*=2/(\mu+L)$ with worst-case factor $\rho^*=(\kappa-1)/(\kappa+1)$, $\kappa=L/\mu$, giving $k\approx(\kappa/2)\ln(1/\varepsilon)$ steps. Constant-step SGD with gradient-noise variance $\sigma^2$ on $f=\tfrac12\mu w^2$ has stationary expected excess loss $\eta\sigma^2/[2B(2-\eta\mu)]\approx\eta\sigma^2/(4B)$: lower $\eta$ or larger $B$ lowers the mean plateau, but this is not a pathwise bound and a constant step does not converge to a point.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} Minimise $f(w)=(w-3)^2$ from $w_0=0$. (a) For $\eta=0.1$, compute the first eleven iterates and complete intermediate values; find the first iterate within error $0.4$ and within error $0.03$. (b) Compare $\eta=0.5$ (the one-mode optimum), $\eta=1$ and $\eta=1.1$; compute the first terms of the diverging sequence and verify the original \texttt{s19} regime check. (c) Explain each regime geometrically.
+
+\subsection*{Step 1: Identify the objects}
+
+Here $f'(w)=2(w-3)$, so $g(w)=2e$ with signed error $e=w-3$; the curvature is constant, $L=f''(w)=2$, and the minimiser is $w^*=3$ with $f^*=0$. Substituting into \eqref{eq:19-update},
+\begin{equation}\label{eq:19-worked}
+  w_{k+1}=w_k-2\eta(w_k-3)=3+r(w_k-3),\qquad r=1-2\eta,
+\end{equation}
+so $e_{k+1}=r e_k$, $e_k=-3r^k$, $w_k=3-3r^k$ and $f(w_k)=9r^{2k}$. With $\eta=0.1$, $r=0.8$, hence $w_k=3-3(0.8)^k$ and $f(w_k)=9(0.64)^k$.
+
+\subsection*{Step 2: Complete iterates for $\eta=0.1$}
+
+At each step $g_k=2e_k$, $\Delta w_k=-\eta g_k=-0.2e_k$, and $w_{k+1}=w_k+\Delta w_k$. Table~\ref{tab:lesson19-worked} records every intermediate quantity through $k=10$, beginning with $w_1=0.6$, $w_2=1.08$, $w_3=1.464$.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    $k$ & $w_k$ & $e_k=w_k-3$ & $g_k=2e_k$ & $\Delta w_k=-0.1g_k$ & $f(w_k)=e_k^2$ \\
+    \midrule
+    0 & 0.000000 & $-3.000000$ & $-6.000000$ & $+0.600000$ & 9.000000 \\
+    1 & 0.600000 & $-2.400000$ & $-4.800000$ & $+0.480000$ & 5.760000 \\
+    2 & 1.080000 & $-1.920000$ & $-3.840000$ & $+0.384000$ & 3.686400 \\
+    3 & 1.464000 & $-1.536000$ & $-3.072000$ & $+0.307200$ & 2.359296 \\
+    4 & 1.771200 & $-1.228800$ & $-2.457600$ & $+0.245760$ & 1.509949 \\
+    5 & 2.016960 & $-0.983040$ & $-1.966080$ & $+0.196608$ & 0.966368 \\
+    6 & 2.213568 & $-0.786432$ & $-1.572864$ & $+0.157286$ & 0.618475 \\
+    7 & 2.370854 & $-0.629146$ & $-1.258291$ & $+0.125829$ & 0.395824 \\
+    8 & 2.496684 & $-0.503316$ & $-1.006633$ & $+0.100663$ & 0.253327 \\
+    9 & 2.597347 & $-0.402653$ & $-0.805306$ & $+0.080531$ & 0.162130 \\
+    10 & 2.677877 & $-0.322123$ & $-0.644245$ & $+0.064425$ & 0.103763 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Full intermediate values for $f(w)=(w-3)^2$ at $\eta=0.1$ (rounded to six decimals). Every row obeys $g_k=2e_k$, $\Delta w_k=-0.1g_k$, $e_{k+1}=e_k+\Delta w_k=0.8e_k$ and $f_{k+1}=0.64f_k$.}
+  \label{tab:lesson19-worked}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/lesson19-procedure.pdf}
+  \caption{The update as feedback on signed error: derivative $\times2$, descent sign and step size convert error into a correction, and the bracket multiplies by $0.8$ ($e_0=-3\to e_1=-2.4\to e_2=-1.92$). Below, $w_k=3-3(0.8)^k$ approaches $w^*=3$; the shaded gap contracts by $0.8$ per step and is never exactly zero at $\eta=0.1$.}
+  \label{fig:lesson19-procedure}
+\end{figure}
+
+Figure~\ref{fig:lesson19-procedure} displays the loop and iterate ladder. The tangent at $w_0=0$ predicted a drop of $3.60$ to $5.40$; the true loss is $5.76$, the difference $0.36=\tfrac12L(\Delta w_0)^2$ being the second-order term in \eqref{eq:19-taylor}. Steps are positive while $w_k<3$ because $g_k<0$; using $+\eta g_k$ would reverse them.
+
+\subsection*{Step 3: Stopping counts and an audit of the printed thresholds}
+
+For the strict requirements $|e_k|<0.4$ and $|e_k|<0.03$,
+\[
+  3(0.8)^k<0.4 \iff k>\frac{\ln(0.4/3)}{\ln0.8}=9.029\ldots\Rightarrow k\ge10,
+\]
+and
+\[
+  3(0.8)^k<0.03 \iff k>\frac{\ln(0.03/3)}{\ln0.8}=20.638\ldots\Rightarrow k\ge21.
+\]
+At $k=9$, $|e_9|=0.402653>0.4$; at $k=10$, $|e_{10}|=0.322123<0.4$. At $k=20$, $|e_{20}|=0.034588>0.03$; at $k=21$, $|e_{21}|=0.027670<0.03$. Thus the correct counts are ten and twenty-one steps, not nine and twenty as printed in the first edition. The loss at $k=10$ is $f_{10}=9(0.64)^{10}=0.103763$.
+
+\subsection*{Step 4: The optimal, boundary and diverging steps}
+
+For $\eta=0.5$ the factor is $r=0$, so $w_1=3$ and $f(w_1)=0$: the single-curvature optimum is exact in one step. For $\eta=1$, $r=-1$ and the iterates are $0,6,0,6,\ldots$, with loss $f=9$ forever. For $\eta=1.1$, $r=-1.2$ and $e_k=-3(-1.2)^k$; the first values $(w_k)=(0,6.6,-1.32,8.184,-3.2208,10.46496,-5.957952,\ldots)$ alternate in sign and grow by $1.2$ per step, with losses $9,12.96,18.6624,26.873856,38.698353,\ldots$.
+
+The first-edition audit is instructive: after fifty steps $e_{50}=-3(1.2)^{50}\approx-27{,}301.31$ and $w_{50}=3+e_{50}\approx-27{,}298.31$, finite values far from floating-point overflow (binary64 first overflows near step $3{,}888$). The correct early sequence is the alternating list above; the first-edition values $7.9,9.5$ and the claim of overflow within fifty steps are incorrect.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/lesson19-regimes.pdf}
+  \caption{Loss trajectories and per-step factor for $f(w)=(w-3)^2$. (a) Log loss $9(1-2\eta)^{2k}$ from $w_0=0$: slow decay at $\eta=0.05$, geometric decay at $0.1$ and $0.3$, identical loss at $0.9$ with alternating signs (dashed over solid), constant $9$ at $1$, growth at $1.1$; dotted verticals mark $k=9,21$. (b) Factor $r=1-2\eta$: stability is $|r|<1$ ($0<\eta<1$), $\eta=0.5$ gives $r=0$, and $\eta=1$ gives $r=-1$ with no decay.}
+  \label{fig:lesson19-regimes}
+\end{figure}
+
+\subsection*{Step 5: Independent checks and the original \texttt{s19} scope}
+
+Table~\ref{tab:lesson19-worked} passes the checks $e_{10}=-3(0.8)^{10}=-0.3221225472$, $w_{10}=2.6778774528$, $f_{10}=0.1037629354$, $f_{k+1}/f_k=0.64$ and $g_k=2e_k$. For the non-convergent cases, $|r|=1$ at $\eta=1$ and $|r|=1.2$ at $\eta=1.1$.
+
+\textbf{Original check.} \texttt{build/checks/s19.py} starts at $w_0=2$ for $f(w)=w^2$, so $g=2w$ and the factor is again $1-2\eta$. At $\eta=0.1$, after $60$ steps $|w_{60}|=2(0.8)^{60}=3.064991\times10^{-6}<10^{-3}$; at $\eta=1$, $|w_{60}|=2>10^{-2}$; at $\eta=1.1$, after $120$ steps $|w_{120}|=2(1.2)^{120}=6.350085\times10^9>10^4$. The check passes unchanged; the worked example uses a shifted optimum and $w_0=0$, which changes the trajectory but not the factors.
+
+\section{Second example and limiting case}
+
+\subsection*{Two curvatures: one step, two clocks}
+
+\textbf{Problem.} Minimise $f(w_1,w_2)=\tfrac12(w_1^2+10w_2^2)$ from $w_0=(1,1)$ with $\eta=0.1$. Then compare $\eta=0.19$ and $\eta^*=2/11$.
+
+Here $A=\operatorname{diag}(1,10)$, $w^*=0$, $g=(w_1,10w_2)^\top$, $\mu=1$, $L=10$ and $\kappa=10$. The update decouples:
+\[
+  w_{1,k+1}=(1-\eta)w_{1,k},\qquad w_{2,k+1}=(1-10\eta)w_{2,k}.
+\]
+At $\eta=0.1$, $w_1=(0.9,0)$, $w_2=(0.81,0)$, and generally $w_k=(0.9^k,0)$ for $k\ge1$. The stiff mode is killed in one step while the slow mode decays by $0.9$ per step. Thus $\rho(0.1)=\max(0.9,0)=0.9$, and worst-case $10^{-3}$ takes $\lceil\ln10^{-3}/\ln0.9\rceil=66$ steps.
+
+At $\eta=0.19$, the factors are $0.81$ and $-0.9$: $w_k=(0.81^k,(-0.9)^k)$ zigzags from $(1,1)$ through $(0.81,-0.9)$ to $(0.6561,0.81)$. Its worst-case factor is still $0.9$, so it still needs $66$ worst-case steps. The minimax step $\eta^*=2/11\approx0.181818$ has factors $9/11$ and $-9/11$; then $w_k=((9/11)^k,(-9/11)^k)$ and the worst-case count falls to $\lceil\ln10^{-3}/\ln(11/9)\rceil=35$. Figure~\ref{fig:lesson19-conditioning}(a,b) shows the orbits and factors.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/lesson19-conditioning.pdf}
+  \caption{Curvature sets the path and the clock. (a) Orbits from $(1,1)$ on $f=\tfrac12(w_1^2+10w_2^2)$: $\eta=0.1$ kills $w_2$ and leaves $w_1$ at factor $0.9$; $\eta=0.19$ zigzags with factors $0.81,-0.9$; $\eta^*=2/11$ contracts both by $9/11$. (b) Worst-case factor on $0<\eta<0.2$: $0.1$ and $0.19$ give $0.9$, the interior minimum $2/11$ gives $0.818$, and $0.2$ gives $1$. (c) Exact iterations to relative error $10^{-3}$ versus $\kappa$: marks $35,346,3454$ at $\kappa=10,100,1000$ lie near $(\kappa/2)\ln10^3$.}
+  \label{fig:lesson19-conditioning}
+\end{figure}
+
+\subsection*{Limiting steps and curvature}
+
+Four limits follow. As $\eta\to0^+$, every mode stalls; the slow mode decays as $e^{-\eta\mu k}$, requiring $k\approx\ln(1/\varepsilon)/(\eta\mu)$. For a single curvature, $\eta=1/L$ is exact in one step and is the only case where it is minimax. At $\eta=2/L$ the stiff factor is $-1$ (bounded oscillation without convergence), and for $\eta>2/L$ it grows as $(\eta\lambda_{\max}-1)^k$. As $\mu\to0^+$, a zero eigenvalue keeps factor $1$, so that direction never contracts and $\kappa\to\infty$. For a non-quadratic loss these statements are local: $H(w)$ changes, so a line search, clipping, a bounded activation or a decaying schedule protects where one local Hessian cannot.
+
+\subsection*{Stochastic noise in numbers and batches}
+
+Take $\mu=\sigma^2=1$ and $B=1$: \eqref{eq:19-floor} gives $\mathbb E[f(w_\infty)-f^*]=\eta/[2(2-\eta)]$. For $\eta=0.05, 0.1, 0.2, 0.5$ the exact means are $0.012821$, $0.026316$, $0.055556$ and $0.166667$; the approximations $\eta/4$ are $0.0125$, $0.025$, $0.05$ and $0.125$, and the one-step heuristic $\eta^2/2$ is $0.00125$, $0.005$, $0.02$ and $0.125$. At $\eta=0.1$ the heuristic is $5.26$ times below the exact value because noise accumulates over $1/(\eta\mu)$.
+
+Figure~\ref{fig:lesson19-stochastic}(a) plots the exact curve for $B=1,8,64$: at $\eta=0.1$ the floor is $0.026316$, $0.003289$ and $0.000411$, falling as $1/B$; increasing $\eta$ at fixed $B$ raises it monotonically to the boundary. Figure~\ref{fig:lesson19-stochastic}(b) shows the ensemble mean from $w_0=0$ at $\eta=0.2$ approaching $0.055556$ for $B=1$ and $0.006944$ for $B=8$, against the erroneous $0.02$. Hollow circles are fixed-seed Monte Carlo estimates; a single path fluctuates and may dip below the expectation.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/lesson19-stochastic.pdf}
+  \caption{The noise plateau is linear in $\eta$ for small steps and falls as $1/B$. (a) Exact stationary expected excess loss $\eta\sigma^2/[2B(2-\eta\mu)]$ for $\mu=\sigma^2=1$ and $B=1,8,64$, with small-$\eta$ line $\eta/4$ and wrong one-step value $\eta^2/2$ for $B=1$; circles are fixed-seed Monte Carlo. (b) Ensemble mean at $\eta=0.2$ rises to $0.055556$ ($B=1$) and $0.006944$ ($B=8$), above the one-step $0.020$; a single path fluctuates below.}
+  \label{fig:lesson19-stochastic}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.13em]
+  \item \textbf{``Descent follows the gradient and $\|g\|$ is the step length.''} \emph{Why tempting:} `steepest' suggests the direction of travel. \emph{Correction:} the descent direction is $-g$; $\|g\|$ is a slope and the displacement $-\eta g$ has length $\eta\|g\|$, so rescaling $f$ changes the step unless $\eta$ is rescaled. \emph{Detection:} check the sign of $w_{k+1}-w_k=-\eta g_k$; at $w_0=0$ on $(w-3)^2$, $g_0=-6$ requires the step $+0.6$, not $-0.6$.
+  \item \textbf{``$\eta<1$ is always stable; only $\eta$ matters.''} \emph{Why tempting:} the worked example has $L=2$, so its boundary happens to be $1$. \emph{Correction:} stability needs $0<\eta<2/L$, i.e.\ $0<\eta L<2$. For $f=w^2$ ($L=2$), $\eta=0.1$ has factor $0.8$; for $f=20(w-1)^2$ ($L=40$), it has factor $1-4=-3$. Also $f=\tfrac12w^2$ ($L=1$) has exact convergence at $\eta=1$, so $\eta<1$ is not necessary. \emph{Detection:} compute $\eta L$ or $\eta\lambda_{\max}$, never judge $\eta$ alone.
+  \item \textbf{``$2/L$ is the best stable step and $1/L$ is always optimal.''} \emph{Why tempting:} both values look special in one dimension. \emph{Correction:} $2/L$ is a boundary, its stiff factor $-1$ never decays; $\eta=1/L$ is minimax only if $\mu=L$. Otherwise $\eta^*=2/(\mu+L)$ and $\rho^*=(L-\mu)/(L+\mu)$. For $\mu=1,L=10$: $\eta=0.1$ gives factors $0.9,0$ (worst $0.9$), $\eta=0.2$ gives $0.8,-1$ (worst $1$), and $\eta^*=2/11$ gives $\pm9/11$ (worst $0.818$). \emph{Detection:} evaluate $\rho(\eta)=\max_i|1-\eta\lambda_i|$.
+  \item \textbf{``Gradient descent heads straight to the minimum; conditioning only changes the picture.''} \emph{Why tempting:} on a circle the negative gradient points at the centre. \emph{Correction:} $-g$ is orthogonal to the level set, so in a valley it crosses rather than follows the floor; modes decay at factors $1-\eta\lambda_i$, and worst-case steps are $k\ge\ln(1/\varepsilon)/\ln((\kappa+1)/(\kappa-1))\approx(\kappa/2)\ln(1/\varepsilon)$. $\kappa$ is the Hessian eigenvalue ratio, not the ratio of diagonal entries. \emph{Detection:} compare iteration counts before and after rescaling, or track per-mode error.
+  \item \textbf{``Constant-step SGD has a hard floor $\eta^2\sigma^2/(2\mu)$ from balancing $\mu|w|$ with $\eta\sigma$; a smaller loss is a bug.''} \emph{Why tempting:} equating one drift with one noise increment is quick. \emph{Correction:} noise accumulates over the relaxation time. Stationarity of $w_{k+1}=(1-\eta\mu)w_k-\eta\xi_k$ gives expected excess loss $\eta\sigma^2/[2(2-\eta\mu)]\approx\eta\sigma^2/4$ for $\eta\mu\ll1$, not the one-step $\eta^2\sigma^2/(2\mu)$ (a batch mean uses $\sigma^2/B$). It is an ensemble mean, not a pathwise bound: individual losses can fall below it. \emph{Detection:} compare a long-run ensemble average with \eqref{eq:19-floor}.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For $f(w)=(w-5)^2$ with $w_0=0$ and $\eta=0.1$, compute $w_1,w_2,w_3$, the signed error $e_k=w_k-5$ and the loss at each step. Give closed forms for $w_k$ and $f(w_k)$, find the first $k$ with $|e_k|<0.05$, and state the stability interval and the current per-step factor.}{easy}
+  \exercise{For $f(w)=w^2$, $f(w)=\tfrac12w^2$ and $f(w)=20(w-1)^2$, list the curvature $L$, the stable interval $0<\eta<2/L$, and the factor $1-\eta L$ at $\eta=0.1$ when it is stable. Use these to explain why a rule `$\eta<1$' cannot be universal and why the size of the loss is part of the step-size calculation.}{easy}
+  \exercise{For $f(w)=w^4$ with $\eta=0.1$, determine local stability at $w=1$ and $w=3$ from $f''(w)=12w^2$, and derive the open set of $w$ on which this $\eta$ is locally stable. Starting from $w_0=3$, compute $w_1$ and explain why the local test at $w_0$ does not guarantee a decreasing trajectory.}{medium}
+  \exercise{For a positive-definite quadratic with spectrum $[\mu,L]$, derive the minimax fixed step $\eta^*=2/(\mu+L)$ and the worst-case factor $\rho^*=(L-\mu)/(L+\mu)$ from $\rho(\eta)=\max_i|1-\eta\lambda_i|$. Explain why the minimising step uses both $\mu$ and $L$, rather than $L$ alone. Evaluate the factors at $\mu=1,L=10$ for $\eta=1/L$, $\eta=2/L$ and $\eta=2/(\mu+L)$.}{medium}
+  \exercise{For $f(w_1,w_2)=\tfrac12(w_1^2+10w_2^2)$ from $w_0=(1,1)$, compute $w_k$ at $\eta=0.1$, $\eta=0.19$ and $\eta^*=2/11$. For each, state the worst-case per-step factor and the number of steps needed for the worst-case bound $\rho^k\le10^{-3}$. Interpret the difference between $\eta=0.1$ and $\eta=0.19$.}{medium}
+  \exercise{For $f(w)=\tfrac12\mu w^2$, SGD uses $g_k=\mu w_k+\xi_k$ with independent noises, $\mathbb E[\xi_k]=0$, $\operatorname{Var}(\xi_k)=\sigma^2$. (a) Derive the stationary variance and expected excess loss, with the stability condition. (b) For $\mu=2,\sigma^2=1$ and $\eta=0.05,0.2$, compute both and compare with $\eta\sigma^2/4$ and $\eta^2\sigma^2/(2\mu)$. (c) For $B=32$ at $\eta=0.1$, compute the floor and explain scaling $\eta\propto B$.}{hard}
+  \exercise{Diagnose three claims. (i) ``For $f=\tfrac12(w_1^2+25w_2^2)$, $\eta=0.08$ is stable and optimal: $2/25=0.08$ is the bound and the stiff mode is killed in one step.'' (ii) ``A run healthy for 200 steps that then diverged must have a sign error.'' (iii) ``Constant-step SGD has noise floor $\eta^2\sigma^2/(2\mu)$ from balancing $\mu|w|$ with $\eta\sigma$; the loss can never fall below it.'' Identify every error and replace it correctly; for (i) give $\eta^*$ and the factors, for (ii) give two mechanisms and a sign-bug check, for (iii) the exact stationary expectation and small-$\eta$ form.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.24em]
+  \item Here $f'(w)=2(w-5)$, so $e_{k+1}=0.8e_k$, $e_k=-5(0.8)^k$, $w_k=5-5(0.8)^k$ and $f(w_k)=25(0.64)^k$. Thus $w_1=1$, $w_2=1.8$, $w_3=2.44$; the errors are $-4,-3.2,-2.56$ and losses $16,10.24,6.554$. For $|e_k|<0.05$: $0.8^k<0.01$, so $k>\ln(0.01)/\ln(0.8)=20.638$, giving $k\ge21$; indeed $|e_{20}|=0.057646>0.05$ and $|e_{21}|=0.046117<0.05$. With $L=2$, stability is $0<\eta<1$; at $\eta=0.1$ the factor is $0.8$.
+
+  \item The curvatures are $L=2$ for $f=w^2$ (stable $0<\eta<1$; at $\eta=0.1$, $r=0.8$), $L=1$ for $f=\tfrac12w^2$ (stable $0<\eta<2$; at $\eta=0.1$, $r=0.9$), and $L=40$ for $f=20(w-1)^2$ (stable $0<\eta<0.05$; at $\eta=0.1$, $r=-3$, unstable). The factor $20$ scales the loss and hence its curvature; shifting the minimum does not. The same $\eta=0.1$ contracts two of the quadratics and blows up on the third, so the dimensionless product $\eta L$ decides stability, not $\eta$ alone.
+
+  \item For $f=w^4$, $f'(w)=4w^3$ and $f''(w)=12w^2$, so the local factor at $\eta=0.1$ is $r(w)=1-1.2w^2$. At $w=1$, $r=-0.2$ (locally stable); at $w=3$, $r=-9.8$ (locally unstable). The condition $|1-1.2w^2|<1$ gives $0<|w|<\sqrt{5/3}\approx1.290994$. From $w_0=3$, one step is $w_1=3-0.1(4\cdot27)=3-10.8=-7.8$. At the new point $f''=12(7.8)^2=730.08$, so the local factor is $1-0.1(730.08)=-72.008$: the trajectory leaves the stable neighbourhood immediately. The local test at $w_0=3$ already gave $|r_0|=9.8>1$.
+
+  \item On $0<\eta<2/L$, $|1-\eta\lambda|$ is convex in $\lambda$, so its maximum is at an endpoint: $\rho(\eta)=\max\{|1-\eta\mu|,|1-\eta L|\}$. For $\eta\in(0,2/L]$, $|1-\eta L|=\eta L-1$. At $\eta^*=2/(\mu+L)$, both endpoint magnitudes equal $\rho^*=(L-\mu)/(L+\mu)$: $1-\eta^*\mu=\eta^*L-1$. For $\eta\le\eta^*$ (and $\mu<L$), $\rho(\eta)\ge1-\eta\mu\ge\rho^*$; for $\eta\ge\eta^*$, $\rho(\eta)\ge\eta L-1\ge\rho^*$. Hence $\eta^*$ minimises $\rho$ (if $\mu=L$, $\eta^*=1/L$ and $\rho^*=0$). For $\mu=1,L=10$: $\eta=0.1$ gives factors $0.9,0$ ($\rho=0.9$); $\eta=0.2$ gives $0.8,-1$ ($\rho=1$, boundary); $\eta^*=2/11$ gives $\pm9/11$ ($\rho^*=9/11\approx0.81818$). Using only $L$ either kills the stiff mode and leaves the slow factor near $1$ ($\eta=1/L$), or sits on the boundary ($\eta=2/L$); $\mu$ identifies the other mode that must contract.
+
+  \item For $f=\tfrac12(w_1^2+10w_2^2)$, the mode factors are $1-\eta$ and $1-10\eta$, so $w_k=((1-\eta)^k,(1-10\eta)^k)$ from $(1,1)$. (a) $\eta=0.1$: $w_k=(0.9^k,0)$ for $k\ge1$; $\rho=0.9$ and $k\ge\ln10^{-3}/\ln0.9=65.563$, so $k=66$. (b) $\eta=0.19$: $w_k=(0.81^k,(-0.9)^k)$; $\rho=\max(0.81,0.9)=0.9$, again $k=66$. (c) $\eta^*=2/11$: $w_k=((9/11)^k,(-9/11)^k)$, $\rho^*=9/11=0.81818$; $k\ge\ln10^{-3}/\ln(11/9)=34.423$, so $k=35$. At $\eta=0.19$ the stiff mode still oscillates with magnitude $0.9$, while at $\eta=0.1$ the slow mode decays at $0.9$; only the interior balance at $9/11$ saves $31$ worst-case iterations.
+
+  \item (a) Let $a=1-\eta\mu$. Since $w_{k+1}=aw_k-\eta\xi_k$ and the noise is independent of $w_k$, $\mathbb E[w_{k+1}^2]=a^2\mathbb E[w_k^2]+\eta^2\sigma^2$. A stationary variance exists when $|a|<1$, i.e.\ $0<\eta<2/\mu$, and solves $v=a^2v+\eta^2\sigma^2$:
+  \[
+    v_\infty=\frac{\eta^2\sigma^2}{1-(1-\eta\mu)^2}=\frac{\eta\sigma^2}{\mu(2-\eta\mu)},\qquad
+    \mathbb E[f(w_\infty)-f^*]=\frac12\mu v_\infty=\frac{\eta\sigma^2}{2(2-\eta\mu)}.
+  \]
+  The mean decays as $a^k w_0$ to zero; for $\eta\mu\ll1$, the floor is $\eta\sigma^2/4$.
+
+  (b) With $\mu=2,\sigma^2=1$, $a=1-2\eta$ and $\tfrac12\mu=1$. For $\eta=0.05$: $a=0.9$, $1-a^2=0.19$, so $v_\infty=0.0025/0.19=0.0131579$ and $\mathbb E[f_\infty]=0.0131579$. The approximation $\eta\sigma^2/4=0.0125$ is $5.0\%$ below; the heuristic $\eta^2\sigma^2/(2\mu)=0.000625$ is $21.1$ times too small. For $\eta=0.2$: $a=0.6$, $1-a^2=0.64$, so $v_\infty=0.04/0.64=0.0625$ and $\mathbb E[f_\infty]=0.0625$; the approximation $0.05$ is $20\%$ below and the heuristic $0.01$ is $6.25$ times too small. Both exact values agree with $v_\infty=\eta\sigma^2/[\mu(2-\eta\mu)]$.
+
+  (c) For a batch mean with $B=32$, $\sigma_B^2=1/32$. At $\eta=0.1$, $a=0.8$, so $v_\infty=(0.1)(1/32)/[2(1.8)]=0.000868056=\mathbb E[f_\infty]$; the small-$\eta$ value $0.00078125$ is about $10\%$ low. At fixed $\eta$, increasing $B$ divides variance and mean floor by $B$. Scaling $\eta\propto B$ cancels the $1/B$ in the approximate floor $\eta\sigma^2/(4B)$, while the exact expression rises as $\eta$ approaches $2/\mu$ and $\eta<2/\mu$ prevents unbounded scaling. Thus batching lowers the floor at fixed step, but increasing the step with the batch does not lower the small-step plateau.
+
+  \item (i) False. At $\eta=0.08=2/25$, the stiff factor is $1-25(0.08)=-1$: constant-amplitude oscillation on the stability boundary, not decaying convergence; the slow factor is $0.92$. The stiff mode is killed at $\eta=1/25=0.04$, not $0.08$. The minimax step is $\eta^*=2/(1+25)=1/13\approx0.076923$, with factors $12/13\approx0.923077$ and $-12/13\approx-0.923077$, so $\rho^*=12/13\approx0.923077$. The stability interval is $0<\eta<0.08$, open at the upper end.
+
+  (ii) False. Two mechanisms consistent with the formulas: curvature increases so $\eta\lambda_{\max}$ crosses $2$ after step $200$ (entering a steeper region, or parameter/activation growth), or the effective step increases (warm-up ending, a learning-rate jump, changing a mean loss to a sum without rescaling $\eta$, or altered clipping/normalisation). A sign bug instead causes ascent from the first step: check $w_{k+1}-w_k=-\eta g_k$ against a finite-difference gradient. Late divergence preserves early descent and then shows $\eta\lambda_{\max}>2$ or a growing gradient norm; monitor these and sweep $\eta$ downward.
+
+  (iii) False in formula and interpretation. For $f=\tfrac12\mu w^2$, $v_\infty=\eta\sigma^2/[\mu(2-\eta\mu)]$ for $0<\eta<2/\mu$, so the stationary expected excess loss is
+  \[
+    \mathbb E[f(w_\infty)-f^*]=\frac{\eta\sigma^2}{2(2-\eta\mu)}=\frac{\eta\sigma^2}{4(1-\eta\mu/2)}\approx\frac{\eta\sigma^2}{4}
+  \]
+  when $\eta\mu\ll1$. The one-step balance $\mu|w|=\eta\sigma$ ignores noise accumulation over $1/(\eta\mu)$ and gives the wrong $\eta^2\sigma^2/(2\mu)$. The expectation is not a pathwise bound: $w_\infty$ is non-degenerate, so individual losses fluctuate and can fall below the mean, even near zero. A batch mean replaces $\sigma^2$ by $\sigma^2/B$. A single run below the heuristic is not evidence of a bug; compare its long-run or ensemble average with \eqref{eq:19-floor}.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+Lesson 04 supplies the spectral decomposition, Lessons 07--09 the gradient and Taylor model, and Lessons 12 and 16 the mean and variance for noise. The update leads to mode factors, stability, minimax step, conditioning and the noise plateau. Lesson 20 adds momentum and adaptive steps, Lesson 21 diagnoses curvature, and Lessons 29--30 train and evaluate models with this loop.
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.84cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.90cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+                 font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.84cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre] (grad) at (2.1,1.06) {Gradients \& Taylor\\Lessons 07--09};
+  \node[pre] (eig)  at (7.1,1.06) {Eigenvalues \& quadratic forms\\Lesson 04};
+  \node[pre] (prob) at (12.4,1.06){Expectation \& variance\\Lessons 12, 16};
+  \node[core] (upd)  at (2.1,0.0) {Update\\$w_{k+1}=w_k-\eta g_k$};
+  \node[core] (mode) at (7.1,0.0) {Modes\\$e_i^+= (1-\eta\lambda_i)e_i$};
+  \node[core] (rate) at (12.4,0.0){Stability \& rate\\$0<\eta<2/L$,\ $\eta^*$, $\rho^*$, $\kappa$};
+  \node[core] (noise) at (12.4,-1.20){Noise plateau\\$\eta\sigma^2/[2B(2-\eta\mu)]$};
+
+  \draw[ar] (grad.south) -- (upd.north);
+  \draw[ar] (eig.south) -- (mode.north);
+  \draw[ar] (prob.south) -- (rate.north);
+  \draw[ar] (upd) -- (mode);
+  \draw[ar] (mode) -- (rate);
+  \draw[ar] (rate) -- (noise);
+
+  \node[future, text width=15.0cm] (later) at (7.7,-2.28)
+    {\textbf{Later connections:} momentum and Adam (Lesson 20) $\cdot$ curvature and Newton steps (Lesson 21) $\cdot$ regularisation and schedules (Lesson 22) $\cdot$ training losses and diagnostics (Lessons 29--30)};
+  \foreach \n in {upd,mode,noise}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Lesson check (original scope).} In \texttt{build/checks/s19.py} ($f=w^2$, $w_0=2$, $g=2w$), after $60$ steps $|w|=3.064991\times10^{-6}<10^{-3}$ at $\eta=0.1$ and $|w|=2>10^{-2}$ at $\eta=1$; after $120$ steps at $\eta=1.1$, $|w|=6.350085\times10^9>10^4$. It remains green, as do the v2 audits of the corrected counts, sequence and noise formula.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+$\square$~explain Figure~\ref{fig:lesson19-concept} and why $-g$ need not aim at $w^*$;\quad
+$\square$~derive the mode factors, stability, $\eta^*$, $\rho^*$ and the $(\kappa/2)\ln(1/\varepsilon)$ count;\quad
+$\square$~reproduce Table~\ref{tab:lesson19-worked} and verify the stopping counts and \texttt{s19};\quad
+$\square$~explain Figures~\ref{fig:lesson19-regimes}--\ref{fig:lesson19-conditioning} (regimes and conditioning);\quad
+$\square$~derive the noise plateau and batch dependence, and diagnose the five misconceptions.
+\end{keybox}
+
+\end{document}
