@@ -124,18 +124,18 @@ beyond $2d$ for the scale and shift.
 
 \textbf{Attention.} Each head projects to $(8,128,64)$; scores are $(8,128,128)$ per head; the
 concatenation of four heads is $(8,128,256)$\ldots{} which is why the output projection $W_O$ must have
-shape $(256,512)$ to bring the width back to $d$. Parameters in the block's attention:
-\[
-4\times(512\cdot64+64)=131{,}328 \quad\text{(per head, all four projections)}
-\]
-plus $256\cdot512+512=131{,}584$ for $W_O$.
+shape $(256,512)$ to bring the width back to $d$. With $h=4$, $d_h=64$ and no linear biases, each
+of $Q,K,V$ costs $512\cdot256+256=131{,}328$, so they total $393{,}984$; $W_O$ costs
+$256\cdot512+512=131{,}584$, making attention $525{,}568$ parameters.
 
 \textbf{Feed-forward.} $(8,128,512)\to(8,128,2048)\to(8,128,512)$ with
-$512\cdot2048+2048=1{,}050{,}624$ parameters in the first matrix and as many again in the second.
+$512\cdot2048+2048=1{,}050{,}624$ parameters in the first matrix and $2048\cdot512+512=1{,}049{,}088$
+in the second, a total of $2{,}099{,}712$.
 
 \textbf{Residuals.} The two additions require the shapes on both sides to agree, $(8,128,512)$ each.
 This is the practical reason $d$ is kept constant through the block: a residual is only legal when
-the shapes match, so any width change needs a projection.
+the shapes match, so any width change needs a projection. The two LayerNorms add $2\cdot2\cdot512=2{,}048$,
+giving a block total of $525{,}568+2{,}099{,}712+2{,}048=2{,}627{,}328$ parameters.
 
 \section{Practice exercises}
 

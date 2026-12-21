@@ -19,7 +19,8 @@ That is the wrong model during training, because token 1 would be allowed to rea
 
 \subsection{Step 2: Mask the future before the softmax}
 
-Replace entries with $j>t$ by $-\infty$:
+Replace entries with $j>t$ by $-\infty$ (a large finite negative constant only approximates this and
+can leak a small future contribution):
 \[
   \widetilde S=
   \begin{pmatrix}
@@ -101,6 +102,9 @@ Final LayerNorm & $2d=128$\\
 \end{tabular}
 \end{center}
 The check must agree with \texttt{count\_parameters} exactly, not approximately.
+Tying the head to the embedding would subtract $Vd=16{,}384$; adding biases to all six block linear maps
+and the head would add $2\cdot9d+V=1{,}408$ (total $137{,}216$); omitting the five LayerNorm biases
+would subtract $320$.
 
 \section{Conceptual overview}
 
@@ -159,7 +163,8 @@ Logits & shape $(B,T,V)$; row $t$ predicts token $t+1$\\
   \item $[1/2,1/2,0]$: the second query sees positions 1 and 2 equally and not position 3.
   \item Softmax normalises over the entries it is given. Zeroing future weights after softmax leaves
   the denominator including the future, so rows sum to less than one and still depend on future
-  scores. Mask with $-\infty$ first so future entries vanish from the denominator too.
+  scores. Mask with $-\infty$ first so future entries vanish from the denominator too; a finite large
+  negative constant is only approximate and can leak.
   \item The MLP holds $8d^2=32{,}768$ weights; the four attention projections hold $4d^2=16{,}384$.
   The MLP has twice as many.
   \item $2(256)(32)=16{,}384$, $Td=1{,}024$, block $12(1{,}024)+4(32)=12{,}416$, final LN $=64$:

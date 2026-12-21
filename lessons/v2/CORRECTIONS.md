@@ -2,8 +2,13 @@
 
 The v2 pilots were written from the v1 sheets and their checks, with independent numerical
 verification. That process exposed several places where a v1 statement was ambiguous, used a
-different convention from its own solution, or was wrong. The v1 files and the 134-page book
-remain unchanged. These are the corrections that should be carried into the next v1 revision.
+different convention from its own solution, or was wrong.
+
+**Status: backported.** The corrections below have been applied to the original four-page
+`lessons/lesson-01.tex`, `lesson-17.tex`, `lesson-21.tex`, and `lesson-28.tex` (where applicable),
+with matching assertions added to checks S01, S17, S21, and S28. The 134-page book was rebuilt,
+the affected lessons still occupy four pages each, and all 31 checks pass. This file remains the
+record of what changed and why.
 
 ## Lesson 01 — Transformer-block parameter count
 

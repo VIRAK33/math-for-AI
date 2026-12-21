@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural and page-budget checks for the five v2 pilot lessons."""
+"""Structural and page-budget checks for every v2 lesson present in this directory."""
 from __future__ import annotations
 
 import re
@@ -8,7 +8,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-LESSONS = (1, 9, 17, 21, 28)
+# Discover converted lessons automatically so each rollout batch is checked as it lands.
+LESSONS = tuple(
+    sorted(int(path.name.split("-")[1]) for path in ROOT.glob("lesson-??-v2.tex"))
+)
 REQUIRED_SECTIONS = (
     r"\section{Visual intuition}",
     r"\section{Concept and derivation}",
@@ -95,7 +98,7 @@ def main() -> int:
             print(" -", problem)
         return 1
     print("v2 pilot audit: PASSED")
-    print(" - 5/5 lessons compile to 8–12 pages")
+    print(f" - {len(LESSONS)}/{len(LESSONS)} lessons compile to 8–12 pages")
     print(" - required sections, boxes, figure counts, exercises and solutions present")
     print(" - every included figure PDF exists")
     return 0

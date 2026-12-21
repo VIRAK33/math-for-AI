@@ -292,6 +292,8 @@ with complete worked solutions, and **23 numbered figures** (17 generated as vec
 reproducible Python scripts). The combined
 [`Math-for-AI-Pilot-v2.pdf`](lessons/v2/Math-for-AI-Pilot-v2.pdf) is 60 pages.
 
-The original 31 four-page sheets, the 134-page book, and the checks remain unchanged while the
-redesign is reviewed. See [`lessons/v2/CORRECTIONS.md`](lessons/v2/CORRECTIONS.md) for v1 issues
-found during the pilot, and `lessons/v2/README.md` for the format, build, and review standard.
+The original 31-sheet set keeps its four-page pagination and the combined book remains 134 pages.
+The verified mathematical errors found during the pilot have been backported to the original
+sheets and checks; see [`lessons/v2/CORRECTIONS.md`](lessons/v2/CORRECTIONS.md) for the errata
+record, and `lessons/v2/README.md` for the format, build, and review standard. Conversion of the
+remaining lessons proceeds in reviewable batches.

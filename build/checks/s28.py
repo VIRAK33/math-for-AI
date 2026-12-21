@@ -10,6 +10,10 @@ def run():
     model = TinyGPT(TinyGPTConfig())
     model.eval()
     assert count_parameters(model) == 135_808, count_parameters(model)
+    # Parameter-count sensitivities stated in Lesson 28.
+    assert 135_808 - 256 * 64 == 119_424          # tied output head
+    assert 135_808 + 2 * 9 * 64 + 256 == 137_216  # biases on six block linear maps + head
+    assert 135_808 - 5 * 64 == 135_488            # omit the five LayerNorm biases
 
     idx = torch.tensor([[0, 1, 2, 3, 4, 5]])
     changed = torch.tensor([[0, 1, 2, 9, 4, 5]])
@@ -28,4 +32,3 @@ def run():
         pass
     else:
         raise AssertionError("n_head must divide n_embd")
-

@@ -13,13 +13,14 @@ This directory contains the completed redesign pilot for five lessons. The combi
 | **Total** | | **60** | **23** | **17** |
 
 All five compile with zero LaTeX warnings, all 17 vector figures regenerate byte-for-byte from
-their scripts, and the structural audit passes. The original 31-lesson set remains unchanged;
-see [`CORRECTIONS.md`](CORRECTIONS.md) for mathematical corrections that should be carried back
-into v1 before it is replaced.
+their scripts, and the structural audit passes. The v2 pilot is being extended in batches; see
+the root README for the current conversion status. The original four-page set retains its
+pagination, but its verified mathematical errors have now been backported as recorded in
+[`CORRECTIONS.md`](CORRECTIONS.md).
 
-The existing `lessons/lesson-01.pdf` … `lesson-31.pdf` and the complete book remain unchanged
-during this pilot. The v2 files are intentionally separate so the redesign can be reviewed before
-replacing the four-page edition.
+The existing `lessons/lesson-01.pdf` … `lesson-31.pdf` and the complete book use the four-page
+format during this redesign. The v2 files are intentionally separate so the expanded edition
+can be reviewed before replacing the four-page edition.
 
 ## What changes from v1
 

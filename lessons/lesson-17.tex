@@ -57,9 +57,10 @@ cross-entropy.
 \textbf{The gap.} $1.204-0.693=0.511$, which is exactly $\mathrm{KL}(y\Vert p)$: the price of the model
 disagreeing with the labels.
 
-\textbf{Why this matters.} The entropy term is a constant of the data, so minimising cross-entropy is
-minimising the KL divergence. It also gives a lower bound: no model can score below $0.693$ on this
-dataset, and a loss below it means a bug or a leak.
+\textbf{Why this matters.} For a fixed target $q$, the entropy is constant, so minimising
+cross-entropy minimises $\mathrm{KL}(q\Vert p)$. A target-only predictor $p(y)$ obeys
+$H(q,p)\ge H(q)=0.693$; a feature-aware model $p(y\mid x)$ can score below the marginal entropy,
+and perfect prediction gives zero.
 
 \section{Third example: practical choices in cross-entropy}
 
@@ -69,10 +70,10 @@ changes when the batch changes. Averaging keeps it comparable; almost everyone a
 \textbf{Class weights.} Multiplying each example's loss by $w_y$ is equivalent to changing the prior
 over classes --- not a neutral reweighting. It trades precision for recall in a predictable direction.
 
-\textbf{Label smoothing.} Replacing the one-hot target by $(1-\epsilon)$ on the true class and
-$\epsilon/(K-1)$ elsewhere caps the confidence the model can reach, which limits overfitting at the
-cost of calibration. With $\epsilon=0.1$ and $K=10$, the minimum achievable loss rises above zero by
-construction --- do not read it as a failure.
+\textbf{Label smoothing.} With the inclusive target $q^{(\epsilon)}=(1-\epsilon)y+\epsilon/K$, the
+minimum loss is $H(q^{(\epsilon)})>0$: for $\epsilon=0.1$ it is $0.500$ nats at $K=10$ and $0.390$
+at $K=5$. The exclusive target $(1-\epsilon,\epsilon/(K-1),\dots)$ gives $0.545$ and $0.464$ instead;
+always state the convention. Smoothing caps confidence by construction --- not a failure.
 
 \section{Conceptual overview}
 
@@ -130,7 +131,7 @@ Nats to bits & divide by $\log2$\\
   predictions stop teaching the model.
   \item Differentiate $-\sum_ky_k\log p_k$ with respect to $p$ under $\sum p_k=1$; the stationary point
   is $p_k=y_k$, and the Hessian is positive definite there.
-  \item The target becomes $(0.92,0.02,\dots)$; the minimum loss is
+  \item Using the inclusive target $(0.92,0.02,\dots)$, the minimum loss is
   $-[0.92\log0.92+4\times0.02\log0.02]=0.077+0.313=0.390$.
   \item A sum scales linearly with $B$, so the gradient does too; to keep the step size fixed you must
   divide the learning rate by $B$, which is the origin of the "scale the learning rate with batch size"

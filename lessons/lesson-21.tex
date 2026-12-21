@@ -40,24 +40,25 @@ direction.
 
 \subsection{Step 4: Relevance to high-dimensional optimisation}
 
-A random symmetric matrix with $n$ entries has roughly equal numbers of positive and negative
-eigenvalues. The chance that all $n$ are positive --- a true local minimum --- is about $2^{-n}$. In a model
+In the Gaussian Orthogonal Ensemble, a random symmetric matrix has roughly equal numbers of positive
+and negative eigenvalues. The probability that all $n$ are positive is about $0.146$ for $n=2$,
+$0.025$ for $n=3$ and $0.0026$ for $n=4$ (Monte Carlo), not a distribution-free $2^{-n}$. In a model
 with millions of parameters, almost every stationary point is a saddle, and the practical question is
 never "is this a minimum?" but "is the gradient small enough to stop?".
 
 \section{Second example: curvature and convergence rate}
 
-\textbf{Problem.} Two directions have curvatures $1$ and $100$. With the largest stable step, how many
+\textbf{Problem.} Two directions have curvatures $1$ and $100$. With the optimal balanced step, how many
 iterations to reduce the error along the flat direction by a factor of $1000$?
 
 \textbf{The step.} $\eta=2/(1+100)\approx0.0198$.
 
-\textbf{The rates.} Along the steep direction the factor is $|1-0.0198\cdot100|=0.98$; along the flat one,
-$|1-0.0198|=0.98$ as well --- both crawl, for opposite reasons: the step is too small for the flat
-direction and nearly too large for the steep one.
+\textbf{The rates.} Both directions contract by $|1-\eta\lambda|=99/101\approx0.9802$, which is the
+optimal balance $\rho=(\kappa-1)/(\kappa+1)$. The stability boundary is larger, $\eta=2/100=0.02$,
+but sets the steep factor to $-1$, so that mode never decays.
 
-\textbf{The count.} $0.98^k=10^{-3}$ gives $k\approx341$ iterations for what one well-scaled step would
-do. This is the quantitative reason feature standardisation and normalisation layers matter so much.
+\textbf{The count.} $(99/101)^k\le10^{-3}$ gives $k\approx346$ iterations for what one well-scaled
+step would do. This is the quantitative reason feature standardisation and normalisation layers matter so much.
 
 \section{Third example: trainability of non-convex objectives}
 
@@ -115,22 +116,24 @@ Condition number & $\kappa=\lambda_{\max}/\lambda_{\min}$\\
 \begin{practice}
   \exercise{Classify $f(w)=w^2-4w+7$ at its stationary point.}{easy}
   \exercise{Classify the origin for $f=w_1^2+w_2^2-w_3^2$.}{easy}
-  \exercise{Compute the Hessian of $f(w)=w_1^2w_2$ at $(1,1)$ and classify it.}{medium}
+  \exercise{Compute the gradient and Hessian of $f(w)=w_1^2w_2$ at $(1,1)$. Is $(1,1)$ stationary?
+  What do the eigenvalue signs describe there?}{medium}
   \exercise{Why does a saddle not stop gradient descent in practice?}{medium}
-  \exercise{For curvatures $1$ and $1000$, how many iterations does gradient descent need to reduce the
-  slow error by $10^6$, and what does that imply about normalisation?}{hard}
+  \exercise{For curvatures $1$ and $1000$, how many iterations does gradient descent with the optimal
+  balanced step need to reduce the slow error by $10^6$, and what does that imply about normalisation?}{hard}
 \end{practice}
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $f''=2>0$: a minimum at $w=2$.
   \item Eigenvalues $(2,2,-2)$: a saddle with a two-dimensional flat bowl and one downhill direction.
-  \item $H=\begin{pmatrix}2w_2&2w_1\\2w_1&0\end{pmatrix}=\begin{pmatrix}2&2\\2&0\end{pmatrix}$,
-  eigenvalues $1\pm\sqrt5$, so one positive and one negative: a saddle.
+  \item $\nabla f=(2w_1w_2,w_1^2)=(2,1)\ne0$, so $(1,1)$ is not stationary. The Hessian
+  $H=\begin{pmatrix}2&2\\2&0\end{pmatrix}$ has eigenvalues $1\pm\sqrt5$, one positive and one negative:
+  the local curvature is saddle-like, but nonstationarity excludes classifying the point as a saddle.
   \item The gradient is not exactly zero anywhere except on a measure-zero set, and stochastic noise
   pushes the iterate off the stable manifold.
-  \item $\eta\approx2/1000$, slow factor $1-0.002$, so about $6.9\times10^3$ iterations; normalising the
-  inputs so both curvatures are comparable reduces this by three orders of magnitude.
+  \item $\eta^*=2/1001\approx0.002$, slow factor $999/1001$, so about $6.9\times10^3$ iterations
+  ($6908$); normalising the inputs so both curvatures are comparable reduces this by three orders of magnitude.
 \end{enumerate}
 \end{answerbox}
 
