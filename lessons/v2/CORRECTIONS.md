@@ -5,14 +5,14 @@ verification. That process exposed several places where a v1 statement was ambig
 different convention from its own solution, or was wrong.
 
 **Status: corrections backported.** The corrections to Lessons 01, 17, 21, 28 (pilot),
-Lessons 02–06 (Batch 1), Lessons 10–16, 18 (Batch 2), and Lessons 19, 20, 22–26 (Batch 3) have
-been applied to the original four-page `lessons/` sources, with matching assertions added to
-checks S01–S06, S10–S16, S17–S26, and S28. Clarifications for Lessons 07, 08, and 27 are
-incorporated in their v2 treatments and recorded below for a future v1 copyedit; they do not
-change a v1 numerical result. Lesson 26’s de-thesised mini-project replacement is likewise a v2
-content change, not backported in this errata pass. The 134-page book was rebuilt, the affected
-lessons still occupy four pages each, and all 31 checks pass. This file remains the record of
-what changed and why.
+Lessons 02–06 (Batch 1), Lessons 10–16, 18 (Batch 2), Lessons 19, 20, 22–26 (Batch 3), and
+Lesson 29 (Batch 4) have been applied to the original four-page `lessons/` sources, with matching
+assertions added to checks S01–S06, S10–S26, S28, and S29. Clarifications for Lessons 07, 08,
+27, 30, and 31 are incorporated in their v2 treatments and recorded below for a future v1
+copyedit; they do not change a v1 numerical result. Lesson 26’s de-thesised mini-project
+replacement is likewise a v2 content change, not backported in this errata pass. The 134-page
+book was rebuilt, the affected lessons still occupy four pages each, and all 31 checks pass.
+This file remains the record of what changed and why.
 
 ## Lesson 01 — Transformer-block parameter count
 
@@ -459,3 +459,54 @@ were re-verified as correct.
   logit loss, not an arbitrary initialisation. Subword tokenisers usually—not universally—see
   more characters at fixed `T`; sequence factorisation is the probability chain rule, not the
   calculus chain rule.
+
+## Batch 4 findings — Lessons 29–31
+
+**Lesson 29 — validation rise vs leakage, gradient under-specification, denominator.**
+
+- V1 said training loss falling while validation loss rises indicates overfitting **or leakage**.
+  Leakage does not raise validation loss; it typically makes it artificially too low relative
+  to a fresh test stream. In the v2 synthetic contrast, a leaky random split reports validation
+  NLL `0.476217` while a fresh test gives `1.028336`; a rising validation curve indicates
+  overfitting or a train–validation mismatch.
+- The logit-gradient question supplied only target-class probabilities `(0.8,0.7)`, which are
+  insufficient to compute `p − e_y`. V2 supplies full softmax rows: for `p=(0.1,0.8,0.1)`,
+  target class 1, gradient `(0.1,−0.2,0.1)`; for `p=(0.7,0.1,0.2)`, target class 0, gradient
+  `(−0.3,0.1,0.2)`. The binary `p=[0.2,0.8]` illustration is a separate two-class case.
+- The `128,000` counted targets (or `B·T`) applies only when no targets are ignored. With ignore
+  indices or padding, the loss denominator is `|M| ≤ BT`, distinct from the forward position count.
+- “First loss near `ln V`” is exact only for zero logits; it is typical near zero initialisation,
+  not a universal identity. Re-verified v1 values `−ln 0.8 = 0.2231`, `−ln 0.7 = 0.3567`, mean
+  `0.2899`, zero-logit `(1,2,4)` targets `[1,−100] → ln 4`, and `ln 256` were unchanged.
+
+**Lesson 30 — temperature zero, top-p threshold convention, ties, EOS/context (clarifications).**
+
+- `T = 0` is undefined in `softmax(z/T)`. Implementations special-case argmax; as `T → 0⁺`
+  the limit is uniform over tied maximisers, not a single argmax if scores tie. On tied logits
+  `[1,1,0]`, the reference returns class 0 at `T = 0`, while `T = 10⁻⁶` samples classes 0 and 1
+  roughly equally.
+- Top-p has two boundary conventions. V1 defines the shortest prefix with cumulative mass `≥ q`;
+  the reference implementation uses the shift rule `S_{k−1} ≤ q`. On
+  `p=(0.5,0.25,0.125,0.125)`, at `q=0.5` threshold keeps 1 id but reference keeps 2; at
+  `q=0.875`, threshold keeps 3 but reference keeps all 4. V1’s `q=0.6` answer `[2/3,1/3]` is
+  unaffected.
+- Top-k ties: “keeps the k highest-probability tokens” is ambiguous at a cutoff tie; the
+  reference threshold mask keeps every id at or above the k-th largest score, so top-k=3 keeps
+  all four ids on this `p` where ids 3 and 4 tie. V1’s k=2 result is unaffected.
+- The reference `generate` stops only on `max_new_tokens` and `block_size`, with no EOS check.
+  Cached decoding raises when prompt plus requested new tokens exceeds `block_size`;
+  uncached decoding crops to the last `block_size` tokens as a sliding window with reset
+  positions. V1’s context checklist matched the cached path but omitted this asymmetry.
+
+**Lesson 31 — vocabulary convention and scoring clarifications (no v1 numerical error).**
+
+- The worked comparison of a model NLL against a uniform 256-way byte baseline must state
+  that the model’s four targets share that same 256-way byte vocabulary; otherwise the
+  uniform baseline is `ln V` for the model’s own vocabulary. V2 makes the convention explicit.
+  `s31` tests the 256-way baseline separately from the zero-logit 4-class model on a five-token
+  stream with four targets.
+- `PPL = exp(NLL)` uses natural-log nats; `PPL = 2^{bits}` uses base-2 log loss. Token-averaged
+  and sequence-averaged likelihoods differ when sequence lengths differ. A zero-width bootstrap
+  interval from `[0.5]¹⁰` reflects sample degeneracy, not zero population uncertainty.
+  V1’s `[0.5,0.25,0.8,0.4] → NLL 0.804719, PPL √5`, `ln 256`, 90/10 slice values, and
+  constant-sample bootstrap were re-verified as correct.

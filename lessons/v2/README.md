@@ -1,9 +1,9 @@
-# Math for AI Lesson Sheets v2 — Expanded Preview (28 of 31 Lessons)
+# Math for AI Lesson Sheets v2 — Complete Expanded Set (31 Lessons)
 
 This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28), Rollout Batch 1
-(Lessons 02–08), Rollout Batch 2 (Lessons 10–16, 18), and Rollout Batch 3 (Lessons 19, 20, 22–27):
-**28 converted lessons**. The combined
-[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **336 pages**.
+(Lessons 02–08), Rollout Batch 2 (Lessons 10–16, 18), Rollout Batch 3 (Lessons 19, 20, 22–27),
+and Rollout Batch 4 (Lessons 29–31): **all 31 lessons converted**. The combined
+[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **372 pages**.
 
 | Converted lesson | Topic | Pages | Numbered figures | Included Python vector figures |
 |---|---|---:|---:|---:|
@@ -35,10 +35,13 @@ This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28), Rollout
 | 26 | An Eight-Week Study Plan | 12 | 5 | 5 |
 | 27 | From Text to Tensors | 12 | 5 | 3 |
 | 28 | The Causal Transformer Block | 12 | 5 | 3 |
-| **Total** | | **336** | **134** | **109** |
+| 29 | Training a Language Model | 12 | 5 | 3 |
+| 30 | Generation and Inference | 12 | 5 | 4 |
+| 31 | Evaluating a Generative Model | 12 | 5 | 5 |
+| **Total** | | **372** | **149** | **121** |
 
-All 28 compile with zero LaTeX warnings, the structural audit passes, and all **111** vector PDFs
-produced by the 28 data scripts regenerate byte-for-byte on rerun: 109 are embedded in the lessons,
+All 31 compile with zero LaTeX warnings, the structural audit passes, and all **123** vector PDFs
+produced by the 31 data scripts regenerate byte-for-byte on rerun: 121 are embedded in the lessons,
 plus two supplementary figures (Lesson 06 scaling and Lesson 14 sampling). The original 31-sheet
 set keeps its four-page layout and 134-page book while the redesign is reviewed. Verified errors
 found in v1 are recorded in [`CORRECTIONS.md`](CORRECTIONS.md); corrections for converted lessons
@@ -121,6 +124,7 @@ lessons/v2/
   lesson-02-v2.tex          … lesson-08-v2.tex                           (Batch 1)
   lesson-10-v2.tex          … lesson-16-v2.tex, lesson-18-v2.tex          (Batch 2)
   lesson-19-v2.tex, lesson-20-v2.tex, lesson-22-v2.tex … lesson-27-v2.tex (Batch 3)
+  lesson-29-v2.tex … lesson-31-v2.tex                                    (Batch 4)
   figures/
     visual_style.py         shared Matplotlib palette and save helper
     lessonNN-*.pdf          generated vector figures

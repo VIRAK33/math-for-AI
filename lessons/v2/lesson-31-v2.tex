@@ -1,0 +1,631 @@
+% lesson-31-v2.tex -- expanded v2 lesson: Evaluating a Generative Model
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{31}
+\emergencystretch=3em
+\setlength{\parskip}{0.12em}
+\linespread{1.06}
+\tolerance=2000
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\newcommand{\NLL}{\mathrm{NLL}}
+\newcommand{\PPL}{\mathrm{PPL}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\E}{\mathbb{E}}
+
+\begin{document}
+
+\concept{31}{Evaluating a Generative Model}{Likelihood metrics, baselines, and evaluation limits}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 17--18 (cross-entropy, KL divergence and perplexity), Lessons 16 and
+24 (sampling variability, metrics and bootstrap intervals), and Lessons 27--29 (tokenisation,
+shifted targets and masked loss).\\[0.15em]
+\textbf{Purpose.} To derive held-out negative log-likelihood and perplexity, compare them with
+uniform and $n$-gram baselines, and state how averaging, token units, dependence and decoding change
+what a score means.\\[0.15em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Derive corpus NLL, perplexity and bits per token/byte, and distinguish token-weighted from
+  sequence-averaged scores.
+  \item Build uniform, unigram and $n$-gram baselines on the same held-out text and tokeniser.
+  \item Reproduce the four-target ledger and the slice, baseline, tokeniser and length comparisons
+  with independent checks.
+  \item Quantify uncertainty with standard errors, design effects, block bootstrap and paired
+  differences, and diagnose leakage or misleading comparisons.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/lesson31-concept.pdf}
+  \caption{Evaluation is a measurement chain: held-out text is tokenised, each valid target
+  contributes a negative log probability, and the nats are averaged before one exponentiation to
+  perplexity. Baselines, uncertainty and validity checks are companions; changing any upstream
+  stage can move the result even when the model has not changed.}
+  \label{fig:lesson31-concept}
+\end{figure}
+
+Figure~\ref{fig:lesson31-concept} reads from left to right. The first box fixes the objects:
+documents set aside before training, tokenisation, normalisation and model selection; if test text
+has influenced any of those, the number no longer estimates performance on unseen text. Each valid
+target $y_t$ receives the model's conditional probability $p_\theta(y_t\mid x_{<t})$ and contributes
+$\ell_t=-\ln p_\theta(y_t\mid x_{<t})$. The aggregation box averages the nats and then
+exponentiates once; bits per byte additionally divides by the bytes-per-token rate of the
+\emph{same} scored text. The final box adds a baseline, an uncertainty interval, slices, examples
+and a task-level metric. The lower row is not decoration: a baseline tests whether the loss beats
+a cheap predictor, uncertainty bounds sampling noise, and validity checks decide whether the
+measurement means what its label claims.
+
+\section{Concept and derivation}
+
+\subsection{Likelihood, log-likelihood and mean NLL}
+For a token sequence $x_1,\dots,x_T$ under a fixed tokeniser, let $p_\theta(x_t\mid x_{<t})$ be the
+model's conditional probability of the observed next token given the available preceding context.
+The chain rule gives
+\begin{equation}\label{eq:31-lik}
+  p_\theta(x_1,\dots,x_T)=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
+  \qquad
+  \ln p_\theta(x_1,\dots,x_T)=\sum_{t=1}^{T}\ln p_\theta(x_t\mid x_{<t}).
+\end{equation}
+For a held-out set with $N$ scored targets $y_t$, let
+$\ell_t=-\ln p_\theta(y_t\mid x_{<t})\ge0$. Then
+\begin{equation}\label{eq:31-nll}
+  \NLL(\theta;D)=\frac{1}{N}\sum_{t=1}^{N}\ell_t
+  =-\frac{1}{N}\ln\prod_{t=1}^{N}p_\theta(y_t\mid x_{<t})
+  \quad\text{(nats per token).}
+\end{equation}
+A five-token stream used for next-token prediction contains four targets, not five; the first
+token is context only. When windows overlap, they must overlap by one token so every target is
+counted once. Masked targets (padding, prompt-only positions, boundaries) are excluded from both
+numerator and denominator $N$. The product is a sequence likelihood, not a posterior over
+parameters (Lesson 17); additivity needs only the chain rule, while independence is needed later
+for standard errors and the bootstrap.
+
+\subsection{Proper scoring: cross-entropy, entropy and KL divergence}
+If the true conditional at position $t$ is $q_t$ and the model's distribution is $p_t$, the expected
+negative log score is
+\begin{equation}\label{eq:31-proper}
+  H(q_t,p_t)=-\sum_vq_t(v)\ln p_t(v)
+  =H(q_t)+\KL(q_t\Vert p_t)\ \ge\ H(q_t),
+\end{equation}
+with equality if and only if $p_t=q_t$ on the support of $q_t$. Thus NLL is a \emph{proper} scoring
+rule: in expectation under the true conditional law, no predictive distribution beats the truth,
+and every departure costs a KL divergence. For a realised one-hot target only $v=y_t$ survives,
+so $H(e_{y_t},p_t)=-\ln p_t(y_t)$.
+
+Equation~\eqref{eq:31-proper} is pointwise: a feature-aware model can average below marginal
+$H(Y)$; only a predictor ignoring $x$ or a fixed soft target has the marginal floor. Empirical test
+NLL is one noisy draw. Minimising expected NLL encourages calibration and sharpness, but one
+average does not audit calibration in every bin or slice; use reliability diagrams fitted outside
+the reported test set (Lesson 24).
+
+\subsection{Perplexity, bits and token units}
+Perplexity is the exponential of mean NLL:
+\begin{equation}\label{eq:31-ppl}
+  \PPL=\exp(\NLL)=\left(\prod_{t=1}^{N}\frac{1}{p_t}\right)^{1/N},
+  \qquad
+  \NLL_{\mathrm{bits}}=\frac{\NLL}{\ln2},
+\end{equation}
+and $\text{bits/byte}=\NLL_{\mathrm{bits}}/(\text{bytes/token})=N\NLL/(B\ln2)$, where $B$ is the
+number of bytes in the same raw held-out text. Perplexity is the geometric mean of the inverse
+target probabilities. Since $\exp$ is increasing, NLL and perplexity rank models identically on
+the same targets; perplexity adds a readable scale, not evidence. It is \emph{not} the arithmetic
+mean of per-token perplexities: average in nats before exponentiating. The base
+conventions must not be mixed: $\PPL=\exp(\NLL)$ for nats and $\PPL=2^{\NLL_{\mathrm{bits}}}$ for
+bits. A uniform 256-way byte model has $\NLL=\ln256=5.545177$ nats, $8$ bits/token and $\PPL=256$.
+Bits per byte is the natural common unit across tokenisers; it still requires the same raw text,
+byte count, Unicode normalisation, whitespace policy and special-token convention. Section~\ref{sec:31-second}
+shows a ranking reversal between per-token and per-byte scores.
+
+\subsection{Baselines: uniform, unigram and $n$-gram}
+A baseline is a simple predictor scored on the same held-out targets with the same tokeniser and
+masking rule. The uniform baseline $p(v)=1/V$ gives $\NLL=\ln V$ and $\PPL=V$; it is a reference,
+not a floor, since any non-uniform predictor can beat it. The unigram baseline estimates
+$q(v)=c_{\mathrm{train}}(v)/N_{\mathrm{train}}$ from training tokens only. With test frequencies
+$f_{\mathrm{test}}$,
+\begin{equation}\label{eq:31-unigram}
+  \NLL_{\mathrm{uni}}=-\sum_vf_{\mathrm{test}}(v)\ln q(v)
+  =H(f_{\mathrm{test}})+\KL(f_{\mathrm{test}}\Vert q)\ \ge\ H(f_{\mathrm{test}}),
+\end{equation}
+so its perplexity is $\exp(\NLL_{\mathrm{uni}})$ and its floor is the held-out unigram entropy.
+Add-$\alpha$ smoothing $q(v)=(c(v)+\alpha)/(N_{\mathrm{train}}+\alpha V)$ keeps unseen types finite;
+with train/test mismatch it can even make the unigram worse than the uniform baseline in NLL. An
+$n$-gram baseline conditions on the previous $n-1$ tokens,
+$q(w\mid h)=(c_{\mathrm{train}}(h,w)+\alpha)/(c_{\mathrm{train}}(h)+\alpha V)$, with backoff or
+interpolation for sparse contexts; fit it on training text and choose $\alpha$ on validation text.
+Without smoothing one unseen transition gives zero probability and infinite NLL. Stronger cheap
+baselines include an untrained model or a prompt-only system, and previously published models on
+the same split.
+
+\subsection{Averaging: tokens, sequences and documents}
+Let sequence $s$ have $N_s$ scored targets with mean NLL $L_s$, and let $N=\sum_sN_s$. Two averages
+are common:
+\begin{equation}\label{eq:31-average}
+  L_{\mathrm{tok}}=\frac{\sum_sN_sL_s}{\sum_sN_s},\qquad
+  L_{\mathrm{seq}}=\frac1S\sum_{s=1}^{S}L_s,\qquad
+  L_{\mathrm{tok}}-L_{\mathrm{seq}}=\sum_s\left(\frac{N_s}{N}-\frac1S\right)L_s.
+\end{equation}
+They coincide when lengths or losses are equal. The token-weighted score estimates the expected
+loss of a random target token; the sequence-averaged score estimates the expected loss of a random
+sequence. Corpus perplexity is $\exp(L_{\mathrm{tok}})$, while $\exp(L_{\mathrm{seq}})$ is the
+geometric mean of sequence perplexities. Report the denominator (targets, sequences, documents or
+bytes); with padding or masking it is the number of valid targets, not batch size times maximum
+length.
+
+\subsection{Uncertainty: standard errors, design effects and bootstrap}
+For per-target NLLs with sample mean $\bar\ell$ and sample standard deviation $s$, independent
+targets would give
+\begin{equation}\label{eq:31-se}
+  \mathrm{SE}(\bar\ell)=\frac{s}{\sqrt N},\qquad
+  \bar\ell\pm1.96\,\mathrm{SE}\ \text{(approximate 95\% interval).}
+\end{equation}
+Text tokens are dependent. If tokens are grouped in equal clusters of size $m$ (for example,
+documents) with intra-cluster correlation $\rho$, the variance of the corpus mean is inflated by
+\begin{equation}\label{eq:31-de}
+  \mathrm{DE}=1+(m-1)\rho,\qquad
+  \mathrm{Var}(\bar\ell)\approx\frac{\sigma^2}{N}\,\mathrm{DE},\qquad
+  N_{\mathrm{eff}}=\frac{N}{\mathrm{DE}}.
+\end{equation}
+This is an approximation for exchangeable clusters; use a ratio estimator or resample whole
+documents when sizes vary. With $\rho>0$, the effective sample size can be far below the token
+count.
+
+The percentile bootstrap resamples the independent units with replacement (tokens only if
+independent; otherwise blocks or whole documents), computes $B$ resample means and takes their
+$2.5\%$ and $97.5\%$ quantiles; apply $\exp$ to both endpoints for perplexity. Coverage is a
+repeated-sampling property: a nominal 95\% interval contains the true mean about 95\% of the time.
+For finite $n$, skewed losses and dependent text, percentile intervals can undercover; bootstrap
+cannot repair bias, leakage or selection.
+
+For two models on the same held-out text, analyse \emph{paired} differences
+$d_t=\ell_{A,t}-\ell_{B,t}$ (or per-document mean differences), not the overlap of two marginal
+intervals. With independent paired differences of standard deviation $s_d$,
+$\mathrm{SE}(\bar d)=s_d/\sqrt N$; the same block/document resampling applies to the paired series.
+Pairing cancels shared token difficulty and can reveal a difference that marginal intervals hide.
+
+\subsection{Leakage, contamination and what a score does not measure}
+\textbf{Splits.} Split by document (or by time, conversation or task), not by random tokens inside
+a document: adjacent tokens share context, so a token-level split leaks continuations. Fit the
+tokeniser, normalisation and hyperparameters on train/validation text only; keep the test set
+untouched until the final report, and call it validation if it selected any model. Remove
+duplicates, check $n$-gram overlap with training data and look for benchmark contamination; state
+which split selected the model and which produced the final number.
+
+\textbf{What likelihood is not.} A low NLL measures average predictive log score on the evaluated
+distribution, not factual accuracy, usefulness, safety, fairness or sample quality. Memorisation
+and contamination can lower it without generalisation; high NLL can reflect a coarse tokeniser,
+distribution shift or a mismatched prompt. Combine held-out NLL with task metrics, slices,
+examples and, for subjective claims, a blinded rubric with inter-rater agreement (Lessons 24
+and 26).
+
+\textbf{Temperature and sampling.} The tempered model is
+$p_T(v)=\operatorname{softmax}(z/T)_v$; scoring targets under $p_T$ evaluates a different predictive
+distribution from the model's NLL at $T=1$. If data are generated from $p$, properness makes
+$T=1$ optimal in expectation, though fitting $T$ on the test set can lower the empirical value by
+chance; use a separate calibration split. Decoding rules (temperature, top-$k$, top-$p$, beam
+search) change \emph{generated} text, not the held-out target likelihood; report them separately
+and do not score only self-generated samples as held-out.
+
+\begin{keybox}
+\textbf{Key statement.} For a fixed held-out corpus and tokeniser, mean NLL is the average negative
+log conditional probability of every valid target, in nats, and $\PPL=\exp(\NLL)$ is one monotone
+re-expression of it. A credible comparison fixes the split, tokeniser, masking, units and context;
+reports NLL and the denominator before exponentiating; adds the strongest cheap baseline and an
+uncertainty interval built from the right independent units; and separates likelihood from sample
+quality, calibration and decoding.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A fixed causal model and a uniform baseline share one 256-way byte tokeniser.
+On four held-out targets the model assigns the true next token probabilities
+$[0.5,0.25,0.8,0.4]$. (a) Compute each per-target NLL, the total, mean NLL, perplexity and bits per
+token. (b) Recover perplexity independently from the product and from the geometric mean of inverse
+probabilities. (c) Compare with the uniform 256-way baseline, state the gain, and explain what this
+four-target comparison does and does not establish.
+
+\subsection*{Step 1: Objects and assumptions}
+The targets are four valid held-out positions under the same tokeniser; the model is fixed, all
+probabilities lie in $(0,1)$, so every log is finite. Take $N=4$; the baseline uses the same
+$V=256$ byte vocabulary. Defining the mean needs no independence assumption, but four targets
+cannot support a stable interval or a generalisation claim.
+
+\subsection*{Step 2: Score each target}
+Table~\ref{tab:31-worked} lists every intermediate value and Figure~\ref{fig:lesson31-worked}(a)
+plots the penalties against their mean. The third target ($p=0.80$) contributes $0.223144$ nats,
+the second ($p=0.25$) contributes $1.386294$: the log turns a modest probability difference into a
+large additive penalty. The cumulative sum is $3.218876$ nats.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \begin{tabular}{@{}ccccc@{}}
+    \toprule
+    $t$ & $p_t$ & $\ell_t=-\ln p_t$ & $\sum_{j\le t}\ell_j$ & $p_t^{-1}$\\
+    \midrule
+    1 & 0.50 & 0.693147 & 0.693147 & 2.00\\
+    2 & 0.25 & 1.386294 & 2.079441 & 4.00\\
+    3 & 0.80 & 0.223144 & 2.302585 & 1.25\\
+    4 & 0.40 & 0.916291 & 3.218876 & 2.50\\
+    \midrule
+    mean & --- & $\NLL=0.804719$ & $\PPL=2.236068$ & $\prod_t p_t^{-1}=25$\\
+    \bottomrule
+  \end{tabular}
+  \caption{The four-target ledger. The running sum ends at $3.218876$ nats; dividing by $N=4$ gives
+  $0.804719$. The last column multiplied gives $25$, whose fourth root is $\sqrt5$.}
+  \label{tab:31-worked}
+\end{table}
+
+\subsection*{Step 3: Average first, then exponentiate}
+\[
+  \NLL=\frac{0.693147+1.386294+0.223144+0.916291}{4}
+  =\frac{3.218876}{4}=0.804719\ \text{nats/token},
+\]
+\[
+  \PPL=e^{0.804719}=2.236068=\sqrt5,\qquad
+  \NLL_{\mathrm{bits}}=\frac{0.804719}{\ln2}=1.160964\ \text{bits/token}.
+\]
+Averaging the four per-token perplexities would give $(2+4+1.25+2.5)/4=2.4375$, which is not the
+corpus perplexity: the arithmetic mean is taken in the exponent, not in the exponentiated scale
+(Figure~\ref{fig:lesson31-worked}(b)): average the nats, then exponentiate.
+
+\subsection*{Step 4: Independent product and geometric-mean check}
+The likelihood of the four observed targets is
+$\prod_tp_t=0.5\times0.25\times0.8\times0.4=0.04$. Its fourth root is
+$0.04^{1/4}=\sqrt{0.2}=0.447214$, whose reciprocal is $2.236068$. Equivalently,
+$\prod_tp_t^{-1}=2\times4\times1.25\times2.5=25$ and $25^{1/4}=\sqrt5$. Both routes agree with
+$e^{0.804719}$; the value $e^{-0.804719}=0.447214$ is the geometric mean target probability, not a
+likelihood of the parameter.
+
+\subsection*{Step 5: Baseline, interpretation and limits}
+Under the uniform 256-way baseline each target has probability $1/256$, so
+\[
+  \NLL_{\mathrm{unif}}=\ln256=8\ln2=5.545177\ \text{nats/token},\qquad
+  \PPL_{\mathrm{unif}}=256,
+\]
+and $\NLL_{\mathrm{unif,bits}}=8$ bits/token. The model is lower by
+$5.545177-0.804719=4.740458$ nats/token (a saving of $6.839$ bits/token), has perplexity $2.236$
+against $256$, and the ratio is $256/\sqrt5=114.49$. On these four targets the model is clearly
+better than uniform. This is a statement about four held-out targets under one tokeniser, not
+corpus-level generalisation: no interval is possible here, and no unigram or $n$-gram baseline has
+been excluded. If the vocabulary were not 256, the correct uniform baseline would be $\ln V$; a
+score on BPE or word tokens is not comparable with this baseline until the token unit is matched.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson31-worked.pdf}
+  \caption{Annotated ledger: (a) per-target penalties $-\ln p_t$ with mean $0.8047$ nats; (b) two
+  independent routes to the same perplexity (average then exponentiate, or multiply, take the
+  fourth root and invert), with the uniform 256-way baseline far above.}
+  \label{fig:lesson31-worked}
+\end{figure}
+
+\section{Second example and limiting case}\label{sec:31-second}
+
+\subsection{Two slices: a healthy average can hide a failing subset}
+A model has NLL $0.5$ on $90\%$ of validation tokens and NLL $3.5$ on the remaining $10\%$. These
+are token fractions, so
+\[
+  \NLL=0.9(0.5)+0.1(3.5)=0.80\ \text{nats/token},\qquad
+  \PPL=e^{0.8}=2.225541.
+\]
+The common slice has perplexity $e^{0.5}=1.648721$ and the rare slice $e^{3.5}=33.115452$: the
+aggregate looks healthy while one target in ten is predicted poorly. The overall perplexity is the
+weighted geometric mean of the slice perplexities,
+$1.648721^{0.9}\times33.115452^{0.1}=e^{0.8}$, whereas their weighted arithmetic mean is
+$0.9(1.648721)+0.1(33.115452)=4.795394$, more than twice the true value because $\exp$ is convex.
+As the rare weight $w\to0$ the mean tends to $0.5$ and the perplexity to $1.648721$; as $w\to1$
+they tend to $3.5$ and $33.115452$. If the $90\%$/$10\%$ were sequence fractions of different
+lengths, the token mean would not be $0.8$; use \eqref{eq:31-average}.
+
+\subsection{Baselines on a toy held-out sequence: uniform, unigram and bigram}
+Use the 12-token training sequence
+\texttt{the cat sat on the mat . the cat sat on mat}
+and the held-out sequence \texttt{the cat sat on the mat} with an explicit end marker. Include
+$\texttt{<s>}$, $\texttt{</s>}$ and the full stop in the vocabulary, so $V=7$; the seven held-out
+targets are \texttt{the, cat, sat, on, the, mat, </s>}. All baselines use the 12 training tokens
+only. \textbf{Uniform:} $\NLL=\ln7=1.945910$, $\PPL=7$. \textbf{Unigram, add-one:} training counts
+are $\texttt{the}:3$, $\texttt{cat,sat,on,mat}:2$, $\texttt{.}:1$, $\texttt{</s>}:0$, so
+$q(v)=(c(v)+1)/19$. The held-out counts are two $\texttt{the}$ and one each of
+$\texttt{cat,sat,on,mat,</s>}$:
+\[
+  \NLL_{\mathrm{uni}}
+  =-\frac{1}{7}\left[2\ln\frac{4}{19}+4\ln\frac{3}{19}+\ln\frac{1}{19}\right]
+  =1.920576,\qquad \PPL=6.824891.
+\]
+Its gain over uniform is only $0.025334$ nats/token: the corpus is tiny and nearly flat.
+\textbf{Bigram, add-one:} with the start and end markers the 13 training transitions have context
+counts $\texttt{the}:3$, $\texttt{cat,sat,on,mat}:2$, $\texttt{.}:1$, $\texttt{<s>}:1$; the
+conditional is $(c(h,v)+1)/(c(h)+7)$. The seven held-out probabilities are
+$0.25,0.3,\frac13,\frac13,\frac29,0.2,\frac29$; their negative logs sum to $9.405083$ nats, so
+$\NLL=1.343583$ nats/token and $\PPL=3.832754$ (Figure~\ref{fig:lesson31-baselines}(b)). The
+bigram is best here, but the sample is tiny and all seven transitions are seen. Without smoothing
+the same sequence would score $0.412910$ nats/token ($\PPL=1.511209$), but one unseen transition
+would give zero probability and infinite NLL; smoothing must be tuned on validation text.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson31-baselines.pdf}
+  \caption{(a) Perplexity is the single monotone curve $e^{\NLL}$ through the worked example
+  ($0.805\to2.236$), common slice ($0.50\to1.65$), four-way uniform ($1.386\to4$) and rare slice
+  ($3.5\to33.1$); uniform 256 ($\ln256=5.545\to256$) is off-scale. (b) Toy baseline ladder:
+  uniform $7.000$, add-one unigram $6.825$, add-one bigram $3.833$.}
+  \label{fig:lesson31-baselines}
+\end{figure}
+
+\subsection{Token units: a ranking reversal}
+On the same 1024-byte held-out text, model A (BPE, 8 bytes/token) has $\NLL_A=0.9$ and model B
+(byte-level) has $\NLL_B=0.7$, so per token $\PPL_A=e^{0.9}=2.459603$ and
+$\PPL_B=e^{0.7}=2.013753$: B looks better. Yet A has $128$ targets and $115.2$ nats, so
+bits/byte$_A=115.2/(1024\ln2)=0.162303$; B has $1024$ targets and $716.8$ nats, so
+bits/byte$_B=0.7/\ln2=1.009887$. A is far better per byte although its per-token perplexity is
+higher (Figure~\ref{fig:lesson31-tokenizer}(a)). The comparison is fair only if both models score
+the same bytes with the same normalisation and end-of-text convention.
+
+\subsection{Length weighting: token average versus sequence average}
+Two held-out sequences have mean NLLs $1.0$ and $0.5$ nats/token with lengths $2$ and $8$ targets.
+The token-weighted mean is $L_{\mathrm{tok}}=(2(1.0)+8(0.5))/10=0.6$, with
+$\PPL_{\mathrm{tok}}=e^{0.6}=1.822119$, whereas the sequence-averaged mean is
+$L_{\mathrm{seq}}=(1.0+0.5)/2=0.75$, with $\PPL_{\mathrm{seq}}=e^{0.75}=2.117000$. The short, hard
+sequence receives the same weight as the long, easier one in $L_{\mathrm{seq}}$. The arithmetic
+mean of the sequence perplexities, $(e^{1.0}+e^{0.5})/2=2.183502$, is a third, invalid aggregate.
+With equal lengths all coincide; otherwise report the denominator and match it to the claim
+(Figure~\ref{fig:lesson31-tokenizer}(b)).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson31-tokenizer.pdf}
+  \caption{(a) Per-token perplexity ranks B ($2.014$) ahead of A ($2.460$), but A uses $0.162$
+  bits/byte against B's $1.010$: the per-byte ordering reverses. (b) With lengths $2$ and $8$,
+  token weighting gives $1.822$, sequence-NLL averaging $2.117$, and a plain mean of perplexities
+  $2.184$; only the first two are meaningful aggregates.}
+  \label{fig:lesson31-tokenizer}
+\end{figure}
+
+\subsection{Uncertainty and coverage}
+Draw per-token NLL values from a right-skewed Gamma$(2,0.4)$ law (mean $0.8$, standard deviation
+$0.5657$). For one fixed sample of $n=40$ the sample mean is $0.754735$; a percentile bootstrap
+with $B=4000$ and seed $31$ gives the 95\% interval $[0.606558,0.907303]$
+(Figure~\ref{fig:lesson31-uncertainty}(a)), containing the true mean $0.8$. Repeating the
+experiment $R=2000$ times with $B=500$ and seed $2024$, the nominal 95\% interval covers the true
+mean with frequencies $0.816,0.875,0.907,0.921,0.938,0.940$ at $n=5,10,20,40,80,160$
+(Figure~\ref{fig:lesson31-uncertainty}(b)): small samples undercover, and even at $n=160$
+skewness leaves coverage slightly below $0.95$. Real text is dependent, so token-level resampling
+is optimistic; resample documents or contiguous blocks and use \eqref{eq:31-de} to see how far
+$N_{\mathrm{eff}}$ falls below $N$. Halving an interval needs roughly four times the independent
+units.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.87\linewidth]{figures/lesson31-uncertainty.pdf}
+  \caption{(a) Bootstrap distribution of the mean NLL for one sample of $n=40$ skewed losses
+  ($\bar\ell=0.7547$; 95\% interval $[0.607,0.907]$; true mean $0.800$). (b) Coverage of the
+  nominal 95\% percentile interval for i.i.d.\ Gamma$(2,0.4)$ losses: $0.816$ at $n=5$, rising
+  slowly to $0.940$ at $n=160$. Coverage describes repeated sampling, not one realised interval.}
+  \label{fig:lesson31-uncertainty}
+\end{figure}
+
+\subsection{Temperature and sampling as limiting cases}
+Take three-class logits $z=(1,0,0)$, so at $T=1$ the model is
+$p=(0.576117,0.211942,0.211942)$ with entropy $H(p)=0.975328$ nats. If new targets are drawn from
+this $p$, the expected NLL of the tempered model is $H(p,p_T)=0.975328$ at $T=1$, $0.997118$ at
+$T=0.7$ and $0.989064$ at $T=1.5$: any departure from $T=1$ costs expected log score. A finite test
+sample can nevertheless show a lower empirical NLL at $T=0.7$ by chance, and choosing $T$ on that
+sample is selection on the test set; fit $T$ on a separate calibration split. Temperature, top-$k$,
+top-$p$ and beam search alter generated samples, not the held-out target likelihood; keep
+likelihood and sample quality separate.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{``Perplexity is the average of per-token perplexities.''} \emph{Why tempting:}
+  perplexity is described per token. \emph{Correction and detection:} average NLL in nats and
+  exponentiate once, $\PPL=\exp(\bar\ell)=(\prod_tp_t)^{-1/N}$; for the example the mean of
+  $p_t^{-1}$ is $2.4375$, the true perplexity $2.2361$. Compute both routes from the ledger.
+
+  \item \textbf{``Lower per-token perplexity on a different tokeniser means a better model.''}
+  \emph{Why tempting:} both are called perplexity. \emph{Correction and detection:} the token unit is
+  part of the definition; convert total NLL over the same raw text to bits per byte or character
+  with identical normalisation. In Figure~\ref{fig:lesson31-tokenizer}(a), B's per-token PPL is
+  lower ($2.014$ vs $2.460$) yet A needs $0.162$ bits/byte against $1.010$. Recompute total NLL and
+  byte count, and compare each model with a baseline on its own tokeniser.
+
+  \item \textbf{``A zero-width bootstrap interval from a constant sample shows zero uncertainty, and
+  a token bootstrap is valid for any text.''} \emph{Why tempting:} software returns an interval for
+  every input. \emph{Correction and detection:} for $[0.5,\dots,0.5]$ every resample mean is $0.5$,
+  so the interval reflects the sample, not the population; correlated tokens treated as independent
+  undercover. Compute the design effect \eqref{eq:31-de}, compare token- and document-level
+  intervals, and report the resampling unit, $B$ and seed.
+
+  \item \textbf{``Scoring below uniform, or below a label entropy, proves learning and rules out
+  leakage.''} \emph{Why tempting:} $\ln V$ is an easy reference and entropy floors appear in
+  Lesson 17. \emph{Correction and detection:} $\ln V$ is a baseline, not a floor; a unigram beats it,
+  and a feature-aware model can average below marginal entropy $H(Y)$. Low scores can also come
+  from contamination, tokeniser mismatch or a wrong denominator; check document-level splitting,
+  overlap with training text, duplicates and a strong baseline.
+
+  \item \textbf{``Lower perplexity means better samples, and tuning temperature or sampling on the
+  test set measures a better model.''} \emph{Why tempting:} both are called evaluation.
+  \emph{Correction and detection:} held-out NLL scores observed targets; sampling rules change
+  generated text. With true distribution $p$ at $T=1$, expected NLL at $T=0.7$ or $1.5$ is higher,
+  so a lower test number from tuning $T$ is selection noise. Inspect samples separately, fit $T$ on
+  a calibration split, and never report a test-tuned score as held-out evidence.
+
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{On four held-out byte targets under the same 256-way vocabulary, a model assigns
+  $[0.5,0.25,0.8,0.4]$. Compute the per-target NLLs, total and mean NLL, perplexity and bits per
+  token; verify perplexity from the product and from the geometric mean. Compare with the uniform
+  256-way baseline and state the gains. Why is this not yet a general claim?}{easy}
+
+  \exercise{(a) A model gives two targets probability $0.5$ each. (b) It gives four targets
+  probability $0.25$ each. (c) A four-class model with zero logits scores a five-token stream for
+  next-token prediction. For each compute NLL and perplexity. (d) A percentile bootstrap on
+  $[0.5]^{10}$ ($n_{\mathrm{boot}}=100$, seed $0$) returns $[0.5,0.5]$; explain what this shows and
+  what it does not.}{easy}
+
+  \exercise{A model has NLL $0.5$ on $90\%$ of validation tokens and $3.5$ on the remaining $10\%$.
+  (a) Compute overall NLL and perplexity. (b) Compute each slice perplexity and their weighted
+  arithmetic mean; explain the difference. (c) On $10{,}000$ tokens compute the total NLL and
+  overall perplexity. (d) What changes if $90\%$ and $10\%$ are fractions of sequences of different
+  lengths?}{medium}
+
+  \exercise{For the toy corpus and held-out sequence of Section~\ref{sec:31-second}: (a) compute the
+  uniform $V=7$, add-one unigram and add-one bigram NLL and perplexity; (b) verify the bigram
+  probabilities for the seven transitions; (c) compute the unsmoothed bigram NLL and explain why it
+  is not trustworthy.}{medium}
+
+  \exercise{Two tokenisers score the same 1024-byte text. Model A uses 8 bytes/token and has NLL
+  $0.9$; model B is byte-level with NLL $0.7$. (a) Compute both per-token perplexities and both
+  bits-per-byte values. (b) Which model is better per token and which per byte? (c) State three
+  preprocessing conditions needed before the per-byte comparison is fair. (d) Two sequences have
+  mean NLLs $1.0$ and $0.5$ nats/token with lengths $2$ and $8$: compute total NLL, token-weighted
+  and sequence-averaged NLL and perplexity, and the arithmetic mean of the two perplexities. Which
+  aggregate answers ``expected loss of a random target token'' and which ``expected loss of a random
+  sequence''? What if both lengths were $5$?}{medium}
+
+  \exercise{A held-out set has $10{,}000$ tokens in $200$ documents of $50$; per-token NLL has
+  standard deviation $s=1.2$ and intra-document correlation $\rho=0.25$. (a) Compute the naive
+  standard error and 95\% half-width. (b) Compute the design effect, corrected standard error,
+  half-width and $N_{\mathrm{eff}}$. (c) For two models on the same tokens the NLL difference has
+  mean $0.03$ and standard deviation $0.5$; compute the paired standard error, 95\% interval and
+  the unpaired half-width if each model had standard deviation $1.2$. (d) Using
+  Figure~\ref{fig:lesson31-uncertainty}(b), explain why nominal 95\% bootstrap coverage is not
+  exact, and state one extra assumption in (c).}{hard}
+
+  \exercise{Diagnose: (i) ``BPE model PPL $12$ beats byte model PPL $18$''; (ii) ``per-token
+  perplexities $[2,4,1.25,2.5]$ average to $2.4375$''; (iii) ``a token bootstrap on $500{,}000$
+  tokens gives $\pm0.002$, so a $0.002$ gap is real''; (iv) ``tuning $T=0.7$ on the test set lowers
+  PPL from $20$ to $17$, so $T=0.7$ is better''; (v) ``validation NLL beats the baseline, but
+  samples are unusable, so change the architecture''. Identify each error and correction, then list
+  a defensible evaluation protocol.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item \textbf{Four-target ledger.} The penalties are $\ln2=0.693147$, $\ln4=1.386294$,
+  $-\ln0.8=0.223144$ and $-\ln0.4=0.916291$ nats. Their sum is $3.218876$ nats, mean
+  $0.804719$ nats/token, $\PPL=e^{0.804719}=2.236068=\sqrt5$, bits per token
+  $0.804719/\ln2=1.160964$. Product check: $\prod p_t=0.04$, geometric mean
+  $0.04^{1/4}=0.447214$, reciprocal $2.236068=\sqrt5$; inverse-probability product
+  $2\times4\times1.25\times2.5=25$ and $25^{1/4}=\sqrt5$. Uniform 256 gives NLL $\ln256=5.545177$,
+  $8$ bits and PPL $256$; gain $4.740458$ nats/token, $6.839$ bits/token, ratio
+  $256/\sqrt5=114.49$. It is only four targets under one tokeniser: no interval, no unigram or
+  $n$-gram baseline, no generalisation evidence.
+
+  \item \textbf{Short conversions.} (a) Two targets at $0.5$: total $2\ln2=1.386294$, mean
+  $\ln2=0.693147$, PPL $2$. (b) Four at $0.25$: total $4\ln4=5.545177$, mean $\ln4=1.386294$,
+  PPL $4$. (c) Zero logits give a uniform four-class softmax, so every target has NLL $\ln4$; a
+  five-token stream has four targets (the first is context), hence mean $\ln4$ and total
+  $4\ln4=5.545177$ nats. (d) Resampling ten copies of $0.5$ always gives $[0.5,0.5]$; it reflects a
+  sample with no variation, not zero population uncertainty. Report $n$, spread and resampling unit.
+
+  \item \textbf{Two slices.} (a) $\NLL=0.9(0.5)+0.1(3.5)=0.80$, $\PPL=e^{0.8}=2.225541$.
+  (b) Common slice $e^{0.5}=1.648721$; rare slice $e^{3.5}=33.115452$. The arithmetic mean
+  $0.9(1.648721)+0.1(33.115452)=4.795394$ is not corpus perplexity; by Jensen's inequality a mean of
+  exponentials exceeds the exponential of the mean. The weighted geometric mean
+  $1.648721^{0.9}33.115452^{0.1}=e^{0.8}=2.225541$ is correct. (c) Total NLL
+  $9{,}000(0.5)+1{,}000(3.5)=4{,}500+3{,}500=8{,}000$ nats; mean $8{,}000/10{,}000=0.80$; PPL
+  $2.225541$. (d) If $90\%$ and $10\%$ were sequence fractions, the sequence-weighted mean would be
+  $0.8$, but the token mean would be $\sum_sN_sL_s/\sum_sN_s$ and depends on group lengths; state
+  which fraction is meant and use \eqref{eq:31-average}.
+
+  \item \textbf{Toy baselines.} (a) Uniform: $\ln7=1.945910$, PPL $7$. Unigram add-one:
+  $q(\texttt{the})=4/19$, $q=3/19$ for $\texttt{cat,sat,on,mat}$, $q(\texttt{</s>})=1/19$; the
+  held-out counts are two $\texttt{the}$, four single types and one $\texttt{</s>}$, so
+  $\NLL=-\frac17[2\ln(4/19)+4\ln(3/19)+\ln(1/19)]=1.920576$, PPL $6.824891$. Bigram add-one:
+  probabilities $2/8$, $3/10$, $3/9$, $3/9$, $2/9$, $2/10$, $2/9$; negative logs sum to $9.405083$
+  nats, so $\NLL=1.343583$, PPL $3.832754$. (b) These follow from $(c(h,v)+1)/(c(h)+7)$ with
+  $c(\texttt{the})=3$ (two $\texttt{cat}$, one $\texttt{mat}$), hence
+  $p(\texttt{cat}\mid\texttt{the})=(2+1)/(3+7)=0.3$; including the markers gives $V=7$. (c) Unsmoothed
+  probabilities are $1,\frac23,1,1,\frac12,\frac13,\frac12$; negative logs sum to $2.890372$ nats,
+  so mean $0.412910$ and PPL $1.511209$. It is untrustworthy because any transition absent from
+  the 12 training tokens has probability zero and infinite NLL; tune smoothing on validation data.
+
+  \item \textbf{Token units and length weighting.} (a) Per token, $\PPL_A=e^{0.9}=2.459603$ and
+  $\PPL_B=e^{0.7}=2.013753$. On $1024$ bytes, A has $128$ targets and $128(0.9)=115.2$ nats, so
+  bits/byte $=115.2/(1024\ln2)=0.162303$. B has $1024$ targets and $716.8$ nats, so bits/byte
+  $=0.7/\ln2=1.009887$. (b) B is better per token; A is far better per byte. The per-token comparison
+  uses different units and is not a common-scale comparison. (c) Both models must score the same raw
+  held-out bytes, with the same Unicode normalisation, whitespace policy, end-of-text,
+  special-token treatment and byte-counting convention. (d) Total NLL
+  $2(1.0)+8(0.5)=6$ nats over $10$ targets. Token-weighted mean $6/10=0.60$,
+  $\PPL=e^{0.60}=1.822119$. Sequence-averaged NLL $(1.0+0.5)/2=0.75$,
+  $\PPL=e^{0.75}=2.117000$. Arithmetic mean of sequence perplexities
+  $(e^{1.0}+e^{0.5})/2=2.183502$, not a valid corpus perplexity. Token weighting answers ``expected
+  loss of a random target token''; sequence averaging answers ``expected loss of a random
+  sequence''. If both lengths are $5$, both means are $0.75$ and both PPLs are $2.117$.
+
+  \item \textbf{Uncertainty and comparisons.} (a) Naive SE
+  $s/\sqrt N=1.2/100=0.012$; normal 95\% half-width $1.96(0.012)=0.02352$. (b)
+  $\mathrm{DE}=1+49(0.25)=13.25$; corrected SE $=0.012\sqrt{13.25}=0.043681$; half-width
+  $1.96(0.043681)=0.085614$; $N_{\mathrm{eff}}=10{,}000/13.25=754.717$. (c) Paired
+  $\mathrm{SE}_d=0.5/100=0.005$, so the 95\% interval for mean difference $0.03$ is
+  $0.03\pm1.96(0.005)=[0.0202,0.0398]$, excluding zero. If the models were independent with
+  standard deviation $1.2$, the difference SE would be
+  $\sqrt{2(1.2)^2/10{,}000}=0.016971$ and the half-width $0.033263$; pairing removes shared token
+  difficulty. This assumes i.i.d.\ per-token differences; if differences are correlated within
+  documents, resample documents or blocks for both models together. (d) Figure~\ref{fig:lesson31-uncertainty}(b)
+  gives coverage $0.816$ at $n=5$ and $0.940$ at $n=160$ for nominal $95\%$: the bootstrap
+  approximates the sampling distribution, and skewness, heavy tails or dependence cause error.
+  Acknowledge the approximation; never treat a bootstrap interval as exact.
+
+  \item \textbf{Diagnosing a report.} (i) Token units differ; convert both to bits per byte on the
+  same text before comparing, since the ranking can reverse (Figure~\ref{fig:lesson31-tokenizer}(a)).
+  (ii) $2.4375$ is the mean of per-token perplexities; average in nats and exponentiate once:
+  $\exp(0.804719)=2.236068$. (iii) A token bootstrap ignores within-document correlation and its
+  interval is too narrow; resample documents or blocks, use paired differences on the same units and
+  the design effect or an empirical block bootstrap before treating $0.002$ as resolved.
+  (iv) Tuning $T$ on the reported test set selects on that set; expected NLL under the true
+  distribution is minimised at $T=1$. Fit $T$ on a separate calibration split, evaluate once on the
+  untouched test set, and report raw predictive likelihood and the calibration rule separately.
+  (v) A held-out NLL better than a baseline does not establish usable samples. Before changing the
+  architecture, check the split and contamination; tokeniser, preprocessing and baseline units;
+  decoding settings and prompt format; calibration, per-slice NLL and task metrics; and a small
+  blinded human or rubric study of samples.
+
+  \emph{Defensible protocol.} Freeze train/validation/test documents before tokenising; fit the
+  tokeniser, normalisation and hyperparameters on train/validation and remove duplicates and
+  contamination. Report total NLL, valid-target count, bits per byte and uniform/unigram/$n$-gram
+  baselines, with smoothing tuned on validation. Average NLL first, then report per-slice scores,
+  worst examples, intervals from the independent resampling unit ($B$, seed, coverage caveat) and
+  paired differences. Fit temperature on validation; report raw held-out likelihood at $T=1$ or
+  the calibration rule and decoding settings separately; add task metrics and blinded
+  human/rubric evidence for subjective claims, and keep the test set single-use.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Cross-entropy/KL (17--18), tokenisation (27--29) and
+sampling/metrics (16, 24) feed per-token NLL $\to$ corpus NLL and perplexity $\to$ baselines,
+uncertainty and validity $\to$ a defensible report, then thesis experiments, model cards,
+benchmark audits and human evaluation. For a new evaluation ask: units, denominator, cheapest
+credible baseline, independent resampling unit and claim?
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can: (1) explain
+Figure~\ref{fig:lesson31-concept} and the held-out-to-NLL, perplexity and bits chain; (2) derive
+\eqref{eq:31-nll}, \eqref{eq:31-proper} and \eqref{eq:31-ppl}, with the token/sequence distinction;
+(3) reproduce the ledger, the $90/10$ slices and the baseline ladder; (4) compute bits/byte, a
+design effect, a paired interval and a bootstrap, with their assumptions; (5) recognise the five
+misconceptions, diagnose a report and pass the Lesson~31 check on a new instance.
+\end{keybox}
+
+\end{document}

@@ -8,9 +8,10 @@
 
 \section{Motivating example}
 
-\textbf{Problem.} A three-position target row is $[1,0,-100]$. The model assigns probability $0.8$
-to class $1$ at position 1 and probability $0.7$ to class $0$ at position 2. Position 3 is padding.
-What is the loss, and what should the gradient at the logits be?
+\textbf{Problem.} A three-position target row is $[1,0,-100]$ over a three-class vocabulary. At
+position 1 the model's full softmax row is $p_1=(0.1,0.8,0.1)$; at position 2 it is
+$p_2=(0.7,0.1,0.2)$. Position 3 is padding. What is the loss, and what is the gradient at the
+logits?
 
 \subsection{Step 1: Compute loss on valid target positions only}
 
@@ -34,10 +35,15 @@ position the gradient of the loss with respect to the logits is
 \[
   \frac{\partial \ell}{\partial z}=p-y.
 \]
-If $p=[0.2,0.8]$ and the target is class 1, then $p-y=[0.2,-0.2]$. The gradient is zero when the
-model is correct and certain, positive for classes it over-predicts, and the entries sum to zero.
-It contains no separate accuracy term: the tie to right answers comes from the target $y$ inside
-cross-entropy. The mean over valid positions divides every shared gradient by the same count $N$.
+A target probability alone does not determine this row; the whole softmax vector is needed. For
+the two valid positions above,
+\[
+  p_1-e_1=(0.1,-0.2,0.1),\qquad p_2-e_0=(-0.3,0.1,0.2).
+\]
+Each row sums to zero: the target entry is $p_y-1\le0$, every other entry is positive, and the row
+vanishes only when $p=e_y$. There is no separate accuracy term: $y$ enters only through the
+one-hot target. With $N=2$ valid positions, divide each row by $2$ for the mean gradient.
+Separately, for a binary model with $p=[0.2,0.8]$ and target $1$, $p-y=[0.2,-0.2]$.
 
 \subsection{Step 3: Apply a clipped optimisation step}
 
@@ -55,26 +61,29 @@ gradients before the next backward pass or they accumulate.
 
 \subsection{Step 4: Compare the loss with a known baseline}
 
-A freshly initialised model with vocabulary size $V$ should assign roughly equal probability to each
-token, so its first loss should be near $\ln V$. With byte tokens $V=256$, that is $5.545$ nats.
-If the first loss is much larger or much smaller, inspect the target shift and reduction before
-trusting the update. If the loop is working, repeating one small batch should drive its loss down
-strongly: that is a cheaper test than a long training run.
+A model with zero logits assigns probability $1/V$ to every token, so its loss is exactly $\ln V$;
+for byte tokens ($V=256$) that is $5.545$ nats. A small random initialisation starts near this
+value, but not exactly at it. A first loss far above or below $\ln V$ calls for checking the target
+shift, reduction and split. If the loop is working, repeatedly stepping on one small batch should
+drive its loss down strongly---a cheaper test than a long run.
 
 \section{Second example: three-stage validation}
 
-\textbf{Rung 1 --- uniform.} On random ids, loss $\approx\ln V$. For $V=256$, $5.545$. This checks the
-loss scaling and target alignment, not learning.
+\textbf{Rung 1 --- uniform.} With zero logits the loss is exactly $\ln V$; a small random
+initialisation is near it. For $V=256$, $5.545$. This checks loss scaling and target alignment, not
+learning.
 
 \textbf{Rung 2 --- overfit one batch.} Take one fixed batch and step repeatedly on it. A healthy model
 with enough capacity can make the loss fall close to zero. If it stays at $\ln V$ or becomes
 \texttt{nan}, stop: a shift, mask, gradient or learning-rate bug is more likely than a data problem.
 
-\textbf{Rung 3 --- train, then validate.} Run on the full training stream, log training loss and
-held-out validation loss at the same intervals, and compare both with the validated baseline.
-Training loss falling while validation loss rises is overfitting or leakage; validation loss near
-$\ln V$ suggests the model has not learned anything transferable. One number from one batch proves the
-optimiser can move; only a held-out curve tells you whether the model generalises.
+\textbf{Rung 3 --- train, then validate.} Run on the training stream, logging training and held-out
+validation loss at the same intervals against the baseline. Training loss falling while validation
+loss rises indicates overfitting or a train--validation mismatch, not leakage: leakage makes
+validation look artificially too low versus a fresh test stream (e.g.\ $0.476$ validation-like vs
+$1.028$ fresh test on a leaked split, against $1.149$ vs $1.071$ on a clean one). Validation near
+$\ln V$ suggests nothing transferable was learned. One batch proves the optimiser can move; only a
+held-out curve on untouched data shows generalisation.
 
 \section{Conceptual overview}
 
@@ -82,22 +91,18 @@ optimiser can move; only a held-out curve tells you whether the model generalise
 padding, checking that a step changes parameters in the right direction, or deciding whether a
 plateau is a bug or a data limit.
 
-\textbf{The idea.} Training is a feedback loop, not a pile of epochs. A batch supplies contexts and
-their next-token targets. Cross-entropy turns the model's probabilities into a differentiable
-penalty. The gradient points in the direction that slightly increases the probability of the
-observed targets. An optimiser takes a small step; logging and held-out validation tell you whether
-the step helped.
+\textbf{The idea.} A batch supplies contexts and next-token targets; cross-entropy turns the
+model's probabilities into a differentiable penalty whose gradient raises the observed targets'
+probabilities. An optimiser takes a small step, and logging with held-out validation tells you
+whether it helped. The softmax couples all classes, so raising one probability lowers others;
+AdamW turns the local slope into stable per-parameter steps, while clipping limits the damage of
+an occasional extreme batch.
 
 \begin{keybox}
-\textbf{The one thing to remember.} Average the loss over valid target positions only, compare the
-first loss with $\ln V$, overfit one batch as a smoke test, and never call a run working until you
-have seen held-out loss improve.
+\textbf{The one thing to remember.} Average the loss over valid target positions only, use $\ln V$
+as the zero-logit baseline, overfit one batch as a smoke test, and never call a run working until
+held-out loss improves on untouched data.
 \end{keybox}
-
-\textbf{Why it works.} For a correct target class, decreasing $-\ln p_t[y_t]$ increases
-$\ln p_t[y_t]$ and therefore the probability assigned to the observed next token. The softmax
-couples all classes, so raising one probability lowers others. AdamW turns this local slope into
-stable per-parameter steps, while clipping limits the damage of an occasional extreme batch.
 
 \section{Summary of formulas}
 
@@ -111,31 +116,36 @@ Next-token probabilities & $p_t=\mathrm{softmax}(z_t)\in\mathbb{R}^{V}$\\
 Per-position loss & $\ell_t=-\ln p_t[y_t]$ for a valid target\\
 Batch loss & $\mathcal{L}=\dfrac{1}{N}\displaystyle\sum_{t\text{ valid}}\ell_t$; padding is ignored\\
 Logit gradient & $\dfrac{\partial\mathcal{L}}{\partial z_t}=\dfrac{p_t-y_t}{N}$ (one-hot $y_t$)\\
-Uniform starting point & valid loss $\approx\ln V$; for $V=256$, $5.545$\\
-Tokens processed & $B\cdot T$ per step; $\text{steps}\cdot B\cdot T$ in a run\\
+Uniform starting point & zero logits: $L=\ln V$ exactly; small init: near it\\
+Tokens processed & $B\cdot T$ per step; loss denominator $|M|\le B\cdot T$\\
 Gradient clipping & $g\leftarrow g\cdot\min\!\left(1,\dfrac{c}{\|g\|_2}\right)$ with threshold $c$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{$N$ is the number of non-padding targets in the batch, not $B\cdot T$ when padding is present.}
+\tabcap{1}{$N=|M|$ is the number of non-padding targets; $N=B\cdot T$ only when nothing is ignored. $B\cdot T$ counts forward target slots; $V=256$ gives $\ln V=5.545$.}
 
 \section{Practice exercises}
 
 \begin{practice}
-  \exercise{A byte model has vocabulary $V=256$. What loss should a freshly initialised model have on random data?}{easy}
+  \exercise{A byte model has vocabulary $V=256$ and zero logits. What loss does it give on any target, and what value should a freshly initialised model with small random logits be near?}{easy}
   \exercise{A target class receives probability $0.25$. What is its negative log-likelihood?}{easy}
   \exercise{Per-position losses are $[0.4,2.0,0.8]$ and the targets are $[1,-100,3]$. What is the batch loss?}{easy}
-  \exercise{With $B=8$, $T=32$ and $500$ steps, how many target positions has the loss counted?}{medium}
+  \exercise{For $B=8$, $T=32$ and $500$ steps, each forward pass visits $B\cdot T$ target slots. With no ignored target, how many targets does the loss count, and what is its denominator per step and over the run? What changes with padding?}{medium}
   \exercise{Training loss reaches $0.02$ while validation loss stays near $5.5$. Give an ordered diagnostic plan before changing the architecture.}{hard}
 \end{practice}
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
-  \item $\ln 256\approx5.545$ nats.
+  \item With zero logits every class has probability $1/256$, so the loss is exactly
+  $\ln 256\approx5.545$ nats; a small random initialisation starts near this value.
   \item $-\ln 0.25=1.386$ nats.
   \item The $-100$ entry is padding and is excluded. $(0.4+0.8)/2=0.6$ nats, not the mean of all
   three entries.
-  \item $8\cdot32\cdot500=128{,}000$ target positions.
+  \item Each forward pass visits $B\cdot T=8\cdot32=256$ slots, so $500$ steps visit $128{,}000$.
+  With no ignored targets, $|M|=256$ per step and the loss counts all $128{,}000$; its denominator
+  over the run is $128{,}000$. With padding, the forward pass still visits $256$ slots per step,
+  but the loss counts only $|M|\le256$ valid targets per step, so its denominator over the run is
+  at most $128{,}000$.
   \item First confirm the validation path uses the same tokenizer, shift and masking, and that its
   split is genuinely held out. Then measure both losses on the \emph{same} fixed batch: if both are
   low, the held-out data is different or the model has memorised training data; if both are high,
@@ -147,10 +157,11 @@ Gradient clipping & $g\leftarrow g\cdot\min\!\left(1,\dfrac{c}{\|g\|_2}\right)$ 
 \section{Checklist before an optimisation step}
 
 \begin{keybox}
-\textbf{Six checks.} (1) Targets are shifted by one and padding is ignored. (2) The first loss is near
-$\ln V$. (3) One fixed batch can be overfit. (4) Train and validation share preprocessing but not
-tokens. (5) Learner and optimizer start from a seeded, logged state. (6) Loss, gradient norm and
-validation loss are recorded, not just the final training loss.
+\textbf{Six checks.} (1) Targets are shifted by one and padding is ignored. (2) The first loss is
+near $\ln V$ (exactly $\ln V$ at zero logits). (3) One fixed batch can be overfit. (4) Train and
+validation share preprocessing but not tokens. (5) Learner and optimizer start from a seeded,
+logged state. (6) Loss, gradient norm and validation loss are recorded, not just the final training
+loss.
 
 If loss is stuck at $\ln V$, check the shift before tuning the learning rate. If it becomes
 \texttt{nan}, lower the learning rate, confirm gradients are cleared, and inspect the clipped
@@ -158,7 +169,7 @@ gradient norm.
 \end{keybox}
 
 \vspace{0.2em}
-\begin{buildbox}
+\begin{buildbox}\raggedright
 \textbf{Implementation task (30 min).} \texttt{tiny\_transformer/train.py} --- write \texttt{language\_model\_loss}
 with \texttt{ignore\_index}, one AdamW step with clipping, and the \texttt{fit} loop.\\[0.15em]
 \textbf{Verification:} a $(1,2,4)$ zero-logit batch with targets $[1,-100]$ gives $\ln 4$; on a repeating

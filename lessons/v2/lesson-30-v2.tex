@@ -1,0 +1,693 @@
+% lesson-30-v2.tex -- expanded v2 lesson: Generation and Inference
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{30}
+\DeclareMathOperator{\softmax}{softmax}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\EOS}{\mathrm{EOS}}
+\emergencystretch=2em
+\setlength{\parskip}{0.16em}
+\linespread{1.11}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{1pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{1pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{0pt plus 1pt}
+\setlength{\belowdisplayshortskip}{1pt plus 1pt}
+\titlespacing*{\section}{0pt}{0.9em}{0.25em}
+\titlespacing*{\subsection}{0pt}{0.55em}{0.12em}
+\captionsetup{skip=4pt}
+
+\begin{document}
+
+\concept{30}{Generation and Inference}{Autoregressive decoding, sampling, and key-value caching}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 06 (scaled dot-product attention); Lesson 17 (softmax and the
+probability chain rule); Lesson 23 (stable softmax); Lessons 27--28 (tokens, next-token targets, the
+causal transformer block and its tensor shapes).\\[0.25em]
+\textbf{Purpose.} To turn a trained next-token model into generated text: derive autoregressive
+factorisation, temperature and truncation, analyse sampling and its boundary conventions, and prove
+that incremental key--value (KV) cached decoding agrees with a full causal forward pass.\\[0.25em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.06em]
+  \item Derive the autoregressive factorisation and temperature scaling, including limits, ties and
+  masked logits.
+  \item Define top-$k$, top-$p$ (nucleus) and inverse-CDF sampling, distinguishing boundary conventions.
+  \item Prove cached incremental decoding exact, and diagnose position, mask and padding errors.
+  \item Compute decoding, sampling and cached-logit ledgers, and quantify cache memory and context budgets.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+A trained language model maps a prefix $x_{1:t}$ to a next-token distribution. Generation loops:
+score, reshape the distribution, choose an id, append and repeat. Figure~\ref{fig:lesson30-concept}(a)
+shows the loop; the forward arrow is the model, the feedback makes it autoregressive, and the stop
+rule belongs to the decoder. Panel (b) opens one forward pass. With a KV cache only the new token's
+query, key and value are computed; the new key and value are appended and the single new query attends
+over all cached positions. Without a cache the same keys and values are recomputed each step. The
+cache is an exact bookkeeping optimisation, not a different model, provided the position index, mask
+and cached length agree with a full forward pass.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  box/.style={draw=boxblue!70, fill=softblue, rounded corners=2.5pt, align=center,
+              minimum height=0.86cm, inner sep=3pt, line width=0.6pt, text=navy},
+  tok/.style={box, fill=cellblue, draw=boxblue!55},
+  dec/.style={box, fill=cellpurple, draw=purple!55},
+  cache/.style={box, fill=cellteal, draw=teal!60},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.65pt},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+]
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.7,4.35) {(a) The autoregressive decoding loop};
+\node[tok, minimum width=1.5cm] (prefix) at (-6.55,3.35) {prefix\\$x_{1:t}$};
+\node[box, minimum width=1.9cm] (model) at (-4.25,3.35) {model $f_\theta$\\full or cached};
+\node[box, minimum width=1.6cm] (logits) at (-1.85,3.35) {logits $z_t$\\$\in\R^{V}$};
+\node[dec, minimum width=2.4cm] (probs) at (0.95,3.35) {temperature, softmax\\top-$k$ / top-$p$};
+\node[dec, minimum width=1.5cm] (sample) at (3.42,3.35) {choose\\$x_{t+1}$};
+\node[tok, minimum width=1.7cm] (append) at (5.72,3.35) {append;\\$t\leftarrow t+1$};
+\draw[arr] (prefix) -- (model);
+\draw[arr] (model) -- (logits);
+\draw[arr] (logits) -- (probs);
+\draw[arr] (probs) -- (sample);
+\draw[arr] (sample) -- (append);
+\draw[arr, rounded corners=4pt] (append.south) -- ++(0,-1.08) -| (model.south);
+\node[lbl] at (-0.9,1.98) {stop on $x_{t+1}=\EOS$, new-token budget, or context limit};
+% (b) cache
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.7,1.03) {(b) One cached forward pass (one layer, one head)};
+\node[tok, minimum width=1.9cm] (new) at (-6.45,-0.22) {new $x_{t+1}$\\position $t$};
+\node[box, minimum width=2.3cm] (proj) at (-3.95,-0.22) {$q_{t+1},k_{t+1},v_{t+1}$\\from $x_{t+1}$};
+\node[cache, minimum width=2.5cm] (cache) at (-1.15,-0.22) {append $k_{t+1},v_{t+1}$\\to $K_{1:t+1},V_{1:t+1}$};
+\node[box, minimum width=3.2cm] (score) at (1.78,-0.22) {$s=q_{t+1}K^{\top}/\sqrt{d_h}$\\$a=\softmax(s)$};
+\node[box, minimum width=2.65cm] (out) at (5.35,-0.22) {$y_{t+1}=aV_{1:t+1}$\\$\to$ logits};
+\draw[arr] (new) -- (proj);
+\draw[arr] (proj) -- (cache);
+\draw[arr] (cache) -- (score);
+\draw[arr] (score) -- (out);
+\node[lbl, align=center, text width=15.1cm] at (0,-1.55)
+  {Prefill stores $K_{1:T_p},V_{1:T_p}$ for every layer and head in one parallel pass; decoding adds one key and value per step.
+   Here $K=K_{1:t+1}$, $V=V_{1:t+1}$; the cache stores no queries and holds $2BHTd_h$ numbers per layer ($2BTd$ when $Hd_h=d$).};
+\end{tikzpicture}
+\caption{Generation is a loop around a next-token distribution; the KV cache is an exact shortcut
+inside the forward pass. (a)~Score, reshape, choose, append and stop. (b)~A cached step computes only
+$q_{t+1},k_{t+1},v_{t+1}$, appends the new key and value and lets one query read all cached positions.}
+\label{fig:lesson30-concept}
+\end{figure}
+
+\section{Concept and derivation}
+
+\subsection{Autoregressive factorisation, softmax and temperature}
+
+Let the vocabulary be $\{1,\ldots,V\}$ and let $\theta$ be the fixed trained parameters. For a prefix
+$x_{1:t}$ the model emits logits $z_t\in\R^V$ and probabilities
+\begin{equation}\label{eq:lesson30-softmax}
+  p_\theta(x_{t+1}=i\mid x_{1:t})=\softmax(z_t)_i
+  =\frac{e^{z_{t,i}}}{\sum_{j=1}^{V}e^{z_{t,j}}}.
+\end{equation}
+The probability chain rule gives, for a sequence $x_{1:L}$,
+\begin{equation}\label{eq:lesson30-ar}
+  p_\theta(x_{1:L})=\prod_{t=1}^{L}p_\theta(x_t\mid x_{<t}),\qquad
+  \ln p_\theta(x_{1:L})=\sum_{t=1}^{L}\ln p_\theta(x_t\mid x_{<t}),
+\end{equation}
+with $x_{<1}$ a fixed start symbol and any prompt treated as a fixed unscored prefix. No token
+independence is assumed: each factor conditions on the actual prefix. Training scores all
+ground-truth positions in parallel; generation conditions on its own outputs, so one unlikely choice
+changes every later conditional. Equation \eqref{eq:lesson30-ar} remains exact for the produced
+sequence, but locally greedy choices need not maximise the product. Positions are finite
+($0,\ldots,T_{\max}-1$, the reference's \texttt{block\_size}), so late factors use
+$p_\theta(x_t\mid x_{\max(1,t-T_{\max}+1):t-1})$: a windowed conditional, not the full history.
+
+Softmax is shift-invariant, $\softmax(z+c\mathbf 1)=\softmax(z)$, so only logit differences matter,
+and it is evaluated stably as $p_i=e^{z_i-m}/\sum_je^{z_j-m}$ with $m=\max_jz_j$ (Lesson 23). A mask
+must set disallowed logits to $-\infty$ before the softmax (Lesson 28); a large finite constant is not
+exact. Temperature $T>0$ divides the logits:
+\begin{equation}\label{eq:lesson30-temp}
+  p_i^{(T)}=\softmax\!\left(\frac{z}{T}\right)_i
+  =\frac{e^{z_i/T}}{\sum_je^{z_j/T}}
+  =\frac{p_i^{1/T}}{\sum_jp_j^{1/T}}.
+\end{equation}
+The last equality follows because $p_i=e^{z_i}/Z$ and the common factor $Z^{-1/T}$ cancels; it holds
+for every $T>0$ but is undefined at $T=0$. Dividing $p_i$ by $T$ and renormalising cancels $T$ and is
+\emph{not} temperature scaling (Lesson 16). For $T<1$ the distribution sharpens, for $T>1$ it flattens, and for
+every finite $T>0$ the ordering and the support of finite logits are unchanged. With
+$M=\max_iz_i$ and $A=\{i:z_i=M\}$,
+\begin{equation}\label{eq:lesson30-limit}
+  T\to0^+:\quad p_i^{(T)}\to \mathbf 1\{i\in A\}/|A|;\qquad
+  T\to\infty:\quad p_i^{(T)}\to1/V\ \text{for finite logits}.
+\end{equation}
+Thus $T\to0^+$ approaches greedy only when the maximum is unique; with ties it is uniform over the
+tied maxima. At exactly $T=0$ the expression is undefined: the reference special-cases it and returns
+\texttt{argmax} with its index tie-break, so exact $T=0$ and $T\to0^+$ can disagree on ties. Negative
+temperatures are rejected. If some logits are $-\infty$, the large-$T$ limit is uniform over the
+allowed support, not the whole vocabulary.
+
+\subsection{Truncation, ties and sampling}\label{sec:lesson30-truncation}
+
+To restrict sampling to $R\subseteq\{1,\ldots,V\}$ and renormalise,
+\begin{equation}\label{eq:lesson30-trunc}
+  q_i=\frac{p_i\,\mathbf 1\{i\in R\}}{\sum_{j\in R}p_j}.
+\end{equation}
+The denominator is essential: $q$ is $p$ conditioned on $i\in R$. \emph{Top-$k$} sorts
+$p_{(1)}\ge\cdots\ge p_{(V)}$ and keeps the $k$ largest ids. If $p_{(k)}=p_{(k+1)}$, a stable-sort
+choice of exactly $k$ is arbitrary; the reference computes the $k$-th largest score and keeps every id
+scoring at least that value, so it may retain more than $k$. On $p=(0.5,0.25,0.125,0.125)$ with
+$k=3$, ids $3$ and $4$ tie at $0.125$: a naive stable top-$3$ keeps $\{1,2,3\}$ and gives
+$(4/7,2/7,1/7,0)$, while the threshold mask keeps all four and returns $p$. Top-$k=1$ equals greedy
+only when the maximum is unique; tied maxima all survive the threshold mask and are sampled uniformly.
+
+\emph{Top-$p$ (nucleus)} uses the sorted cumulative sums $S_k=\sum_{\ell=1}^kp_{(\ell)}$, $S_0=0$.
+The threshold convention keeps the shortest prefix with $S_k\ge q$; the shift convention used by the
+reference keeps every token whose preceding mass satisfies $S_{\ell-1}\le q$:
+\begin{equation}\label{eq:lesson30-topp}
+  k_\ge=\min\{k:S_k\ge q\}\quad\text{versus}\quad k_{\rm shift}=\max\{k:S_{k-1}\le q\}.
+\end{equation}
+The two agree unless the cumulative mass hits $q$ exactly. For $p=(0.5,0.25,0.125,0.125)$ both keep
+ids $1,2$ at $q=0.6,0.7$; at $q=0.5$ the threshold keeps id $1$ only while the shift rule keeps
+$\{1,2\}$; at $q=0.875$ the threshold keeps $\{1,2,3\}$ while the shift rule keeps all four. Hence the
+original $q=0.6$ answer is convention-independent, but answers at $q=0.5,0.875$ are not. The
+reference requires $0<q\le1$, $k\ge1$, and applies temperature, then top-$k$, then top-$p$; another
+order can change results. Either truncation can set the EOS probability to zero, making EOS stopping
+impossible at that step.
+
+\emph{Greedy decoding} takes $x_{t+1}=\arg\max_ip_i$ (with a deterministic tie-break), a deterministic
+function of the prefix in evaluation mode. It need not maximise the complete-sequence probability: at
+step one let $P(A)=0.6>P(B)=0.4$, but after $A$ the best continuation has probability $0.1$ while
+after $B$ it is $0.8$. Greedy takes $A$ and obtains $0.6\cdot0.1=0.06$; starting with $B$ gives
+$0.4\cdot0.8=0.32$ (Figure~\ref{fig:lesson30-greedy-cache}(a)). Exact search or beam search targets
+the sequence product; sampling explores paths with variance.
+
+\emph{Inverse-CDF sampling} draws $u\sim\mathrm{Uniform}(0,1)$ and selects the unique $i$ with
+$F_{i-1}<u\le F_i$, where $F_i=\sum_{j\le i}q_j$ for any fixed ordering; zero-probability ids have
+empty intervals. A finite PRNG can hit a boundary, so half-open conventions matter. The product of
+the chosen factors $\prod_tq_t(x_{t+1}\mid x_{1:t})$ is the path probability under the
+\emph{decoding rule}, not the model likelihood, unless $T=1$ and no truncation changes the support.
+A seed fixes the PRNG stream only together with the code path, generator state, dtype and full
+decoding configuration; reset the generator to replay a run. In the reference, \texttt{temperature=0}
+returns before drawing, so greedy consumes no randomness, whereas sampling does. Cached and uncached
+forwards with equal logits induce the same distribution, but floating-point kernels can flip a draw
+near a CDF boundary: token-for-token equality is a strong contract only for greedy; sampled equality
+is an empirical check.
+
+\subsection{Key--value caching and incremental decoding}
+
+Fix a layer and head of width $d_h$ with rows $x_1,\ldots,x_t\in\R^d$ and projections
+$q_t=x_tW_Q$, $k_t=x_tW_K$, $v_t=x_tW_V\in\R^{d_h}$; causality makes $k_j,v_j$ depend only on
+$x_1,\ldots,x_j$. \emph{Prefill} runs a causal pass on the prompt $x_{1:T_p}$ in parallel and stores
+$K_{1:T_p}=[k_1;\ldots;k_{T_p}]$ and $V_{1:T_p}=[v_1;\ldots;v_{T_p}]$ for every layer and head. For
+one cached step with $t$ tokens stored, the new token $x_{t+1}$ has global position $t$ (0-indexed);
+compute only $q_{t+1},k_{t+1},v_{t+1}$, append the new key and value to form $K_{1:t+1},V_{1:t+1}$,
+and evaluate
+\begin{equation}\label{eq:lesson30-cache}
+  s=q_{t+1}K_{1:t+1}^{\top}/\sqrt{d_h},\qquad
+  a=\softmax(s),\qquad y_{t+1}=aV_{1:t+1}.
+\end{equation}
+The output then passes through the output projection, residual and MLP; deeper layers cache their own
+keys and values, and only the last position's logits are needed.
+
+\emph{Exactness.} In a full causal pass on $x_{1:t+1}$, causal invariance (Lesson 28) leaves the
+hidden states $1,\ldots,t$ unchanged, so the pass recomputes the same $K_{1:t},V_{1:t}$ and the same
+$k_{t+1},v_{t+1}$, and row $t+1$ computes \eqref{eq:lesson30-cache}. Induction over layers gives exact
+agreement; floating point differs only by summation order. The cache is not an approximation,
+earlier keys are not stale, and no queries are stored.
+
+\emph{Position and mask alignment.} The reference uses
+\texttt{positions = arange(past\_len, past\_len + seq\_len)}: a new token after $t$ cached ones has
+position $t$, not $0$ or a chunk-local index, and a chunk of $m$ after $p$ uses $p,\ldots,p+m-1$.
+Rotary keys are cached already rotated at their own positions; relative biases use key--query
+distance. A single cached query at global position $t$ may read every key $0,\ldots,t$; with chunked
+prefill of $m$ after $p$, the mask has shape $m\times(p+m)$ and allows key $j\le p+i$. A chunk-local
+mask $j\le i$ hides the prefix. Padding masks must stay aligned with cached keys and positions.
+Position or mask bugs typically give correct early tokens and then drift.
+
+\emph{Cost and memory.} Without a cache, one token at length $t$ costs $O(t^2d_h)$ attention per head
+and $O(td^2)$ for token-wise maps per layer; with a cache the single query costs $O(td_h)$ plus
+$O(d^2)$ per layer. Over $N$ tokens attention work falls from $O(\sum_tt^2d_h)$ to
+$O(\sum_tt\,d_h)$; prefill remains parallel and small-batch decoding is often memory-bandwidth-bound.
+Per layer the cache stores $K,V\in\R^{B\times H\times T\times d_h}$:
+\begin{equation}\label{eq:lesson30-memory}
+  2BTLHd_h\ \text{numbers},\qquad 2BTLHd_h\,b\ \text{bytes},
+\end{equation}
+with $b=4$ (float32) or $2$ (float16/bfloat16). For \texttt{TinyGPT} $Hd_h=d$, giving $2BTLd$
+numbers; the cache is independent of $d_{\mathrm{ff}}$ and $V$ and excluded from the parameter count.
+With grouped-query or multi-query attention $H$ counts key/value heads; allocator overhead and
+temporary logits are additional.
+
+\subsection{Termination, EOS and context limits}
+
+Generation stops when the sampled id equals a designated end-of-sequence token $\EOS$ (usually it is
+appended, then the loop stops), when \texttt{max\_new\_tokens} is reached, when the total length
+reaches $T_{\max}$, or when a user-level stop string or grammar fires after detokenisation. The EOS
+step's conditional probability belongs to the path probability, and greedy or a nucleus that excludes
+EOS can never stop on EOS. The reference \texttt{tiny\_transformer.generate} stops only on
+\texttt{max\_new\_tokens} and the context limit; it has no EOS check, returns a copy of the prompt
+when \texttt{max\_new\_tokens=0}, raises if prompt length plus \texttt{max\_new\_tokens} exceeds
+\texttt{block\_size} with \texttt{use\_cache=True}, and with \texttt{use\_cache=False} crops each
+context to the last \texttt{block\_size} tokens---a sliding-window conditional with positions
+restarting at $0$. Compare cached and uncached generation only within budget; the \texttt{s30} check
+uses $5+6=11\le12$.
+
+\begin{keybox}
+\textbf{Key statement.} Generation repeats $p_\theta(x_{t+1}\mid x_{1:t})=\softmax(z_t)$; for
+$T>0$, $p_i^{(T)}=(p_i)^{1/T}/\sum_j(p_j)^{1/T}$, and truncation renormalises a retained prefix; a
+seeded sampler maps a uniform variate through the resulting CDF. By causality, cached keys and values
+equal those a full forward pass recomputes, so with the correct global position and mask, incremental
+logits match full-forward logits to floating-point tolerance. Cache memory is $2BTLHd_h$ numbers per
+layer.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A four-token vocabulary has ids $1,2,3,4$, with id $4$ designated EOS. At a
+decoding step the logits are $z=(\ln4,\ln2,0,0)=(1.386294,0.693147,0,0)$. Compute the softmax, greedy
+id, distributions at $T=0.5$ and $T=2$; the top-$k$ and top-$p$ truncations; a seed-$50$ sampled
+trajectory and the same uniforms under other rules; and a toy cached forward pass. Check the cache
+memory of the original exercise.
+
+\subsection*{Step 1: logits to probabilities}
+
+With $e^z=(4,2,1,1)$ and sum $8$,
+$p=\softmax(z)=(0.5000,0.2500,0.1250,0.1250)$, and greedy id $1$ is the unique maximum.
+
+\subsection*{Step 2: temperature ledger}
+
+Table~\ref{tab:lesson30-temp} divides $z$ by $T$ before exponentiating. At $T=0.5$ the weights
+$16:4:1:1$ give a sharper id-$1$ probability $0.7273$; at $T=2$ the weights $2:\sqrt2:1:1$ give the
+flatter value $0.3694$. The $T\to0^+$ limit puts all mass on the unique maximum, the $T\to\infty$
+limit is uniform, and exact $T=0$ is special-cased as the argmax id.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+$T$ & $z/T$ & $e^{z/T}$ & $p^{(T)}$\\
+\midrule
+$0.5$ & $(2.7726,1.3863,0,0)$ & $(16,4,1,1)$ & $(0.7273,0.1818,0.0455,0.0455)$\\
+$1$   & $(1.3863,0.6931,0,0)$ & $(4,2,1,1)$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+$2$   & $(0.6931,0.3466,0,0)$ & $(2,1.4142,1,1)$ & $(0.3694,0.2612,0.1847,0.1847)$\\
+$0^+$ & $z_i/T\to-\infty,\ i\ne1$ & --- & $(1,0,0,0)$\\
+$\infty$ & $z_i/T\to0$ & $(1,1,1,1)$ & $(0.2500,0.2500,0.2500,0.2500)$\\
+\bottomrule
+\end{tabular}
+\caption{Temperature ledger for $z=(\ln4,\ln2,0,0)$. Every row is a separate softmax; ordering never
+changes. Limits are $T\to0^+$ and $T\to\infty$; exact $T=0$ is special-cased as argmax.}
+\label{tab:lesson30-temp}
+\end{table}
+
+\subsection*{Step 3: truncation ledger and ties}
+
+The sorted cumulative masses are $S=(0.5000,0.7500,0.8750,1)$. Table~\ref{tab:lesson30-trunc}
+collects the rules. For $k=2$, and for top-$p$ at $q=0.6$ or $0.7$, ids $1,2$ (mass $0.75$) survive
+and renormalise to $(2/3,1/3,0,0)$---the original answer. At $k=3$ the tie between ids $3,4$ makes a
+stable sort keep $\{1,2,3\}$ and give $(4/7,2/7,1/7,0)$, while the reference threshold mask keeps all
+four and returns $p$. The $q=0.5$ and $0.875$ rows exhibit the threshold/shift difference.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l c c l@{}}
+\toprule
+Rule & kept ids & mass & $q$ after renormalisation\\
+\midrule
+top-$k=2$ & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$k=3$, stable tie-break & $1,2,3$ & $0.875$ & $(0.5714,0.2857,0.1429,0)$\\
+top-$k=3$, threshold mask & $1,2,3,4$ & $1.000$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+top-$p=0.6$ or $0.7$ (either rule) & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$p=0.5$, threshold $S_k\ge q$ & $1$ & $0.500$ & $(1,0,0,0)$\\
+top-$p=0.5$, shift $S_{k-1}\le q$ & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$p=0.875$, threshold $S_k\ge q$ & $1,2,3$ & $0.875$ & $(0.5714,0.2857,0.1429,0)$\\
+top-$p=0.875$, shift $S_{k-1}\le q$ & $1,2,3,4$ & $1.000$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+\bottomrule
+\end{tabular}
+\caption{Truncation ledger for $p=(0.5,0.25,0.125,0.125)$. Threshold and shift agree away from exact
+cumulative boundaries and disagree at $q=0.5,0.875$. The reference uses the shift rule and threshold
+tie-aware top-$k$.}
+\label{tab:lesson30-trunc}
+\end{table}
+
+\subsection*{Step 4: sampling ledger and same-uniform contrasts}
+
+Suppose the same logits $z$ are emitted at every step (a context-independent model), isolating the
+decoder arithmetic. For NumPy \texttt{default\_rng(50)} (PCG64) the first four uniforms are
+$u=(0.787423,$ $0.833669,$ $0.547904,$ $0.973449)$; the intervals of $p$ for ids $1,2,3,4$ are
+$[0,0.5],$ $(0.5,0.75],$ $(0.75,0.875],$ $(0.875,1]$.
+Table~\ref{tab:lesson30-sampling} gives tokens $3,3,2,4$; the fourth is EOS, so generation stops
+after four tokens. The path probability is
+$P(3,3,2,4)=\tfrac18\cdot\tfrac18\cdot\tfrac14\cdot\tfrac18=\tfrac1{2048}\approx0.000488$, which
+here equals the model probability because $T=1$ with no truncation. Greedy would emit $1,1,1,1$ and
+hit the budget without EOS; that prefix has probability $0.5^4=0.0625$.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}c c c c c@{}}
+\toprule
+step $t$ & generated prefix & $u_t$ & interval & sampled id\\
+\midrule
+1 & (prompt only) & $0.7874$ & $(0.7500,0.8750]$ & $3$\\
+2 & $3$ & $0.8337$ & $(0.7500,0.8750]$ & $3$\\
+3 & $3,3$ & $0.5479$ & $(0.5000,0.7500]$ & $2$\\
+4 & $3,3,2$ & $0.9734$ & $(0.8750,1.0000]$ & $4=\EOS$; stop\\
+\bottomrule
+\end{tabular}
+\caption{Sampling ledger for seed $50$ at $T=1$, no truncation, EOS id $4$. Each $u_t$ lands in a CDF
+segment $(F_{i-1},F_i]$ of $p=(0.5,0.25,0.125,0.125)$.}
+\label{tab:lesson30-sampling}
+\end{table}
+
+Holding the uniforms fixed isolates the rule. At $T=2$ with top-$p=0.7$, the distribution is
+$(0.3694,0.2612,0.1847,0.1847)$; the nucleus keeps ids $1,2,3$ (mass $0.8153$) and renormalises to
+$(0.4531,0.3204,0.2265,0)$ with cumulative sums $(0.4531,0.7735,1)$. The same uniforms now select
+$3,3,2,3$; the truncated-rule path probability is
+$0.2265^2\cdot0.3204\cdot0.2265\approx0.00372$, with no EOS within the budget because EOS was
+truncated to zero probability. At $T=0.5$ the same uniforms select $2,2,1,4$, stopping at EOS, with
+path probability $0.1818^2\cdot0.7273\cdot0.0455\approx0.00109$. The seed fixes the uniforms; the rule
+decides the path and its stopping.
+
+\subsection*{Step 5: cached-logit ledger for one explicit head}
+
+Take a one-layer, one-head toy with $d_h=2$, scale $\sqrt2$, and positions $1,2,3$ already cached:
+\[
+  K_{1:3}=\begin{pmatrix}1&0\\0&1\\1&1\end{pmatrix},\qquad
+  V_{1:3}=\begin{pmatrix}1&2\\0&1\\2&0\end{pmatrix}.
+\]
+The new token at position $4$ has $q_4=(1,0)$, $k_4=(0,2)$, $v_4=(1,-1)$. Appending gives
+$K_{1:4},V_{1:4}$, and
+\[
+  s=q_4K_{1:4}^{\top}/\sqrt2=(0.7071,0,0.7071,0),\qquad
+  a=(0.3349,0.1651,0.3349,0.1651),
+\]
+\[
+  y_4=aV_{1:4}=(1.1698,0.6698).
+\]
+With the bias-free readout $W=\begin{pmatrix}1&0\\0&1\\1&-1\\0&0\end{pmatrix}$ the logits are
+$z_4=Wy_4=(1.1698,0.6698,0.5000,0)$, giving
+$\softmax(z_4)=(0.4117,0.2497,0.2107,0.1278)$. A full forward pass on all four tokens leaves rows
+$1$--$3$ unchanged by causality and computes the same fourth row. Table~\ref{tab:lesson30-cache}
+lists both paths; they agree in exact arithmetic.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Quantity at step $4$ & cached incremental & full forward on $x_{1:4}$\\
+\midrule
+$s=q_4K_{1:4}^{\top}/\sqrt2$ & $(0.7071,0,0.7071,0)$ & $(0.7071,0,0.7071,0)$\\
+$a=\softmax(s)$ & $(0.3349,0.1651,0.3349,0.1651)$ & $(0.3349,0.1651,0.3349,0.1651)$\\
+$y_4=aV_{1:4}$ & $(1.1698,0.6698)$ & $(1.1698,0.6698)$\\
+$z_4=Wy_4$ & $(1.1698,0.6698,0.5000,0)$ & $(1.1698,0.6698,0.5000,0)$\\
+$\max|\Delta z|$ & \multicolumn{2}{c}{$0$ exactly; $\lesssim10^{-15}$ in float64}\\
+\bottomrule
+\end{tabular}
+\caption{Cached-logit ledger for the toy $d_h=2$ head. The cached column reads $K_{1:3},V_{1:3}$ from
+memory and appends $k_4,v_4$; the full column recomputes all rows. The columns coincide.}
+\label{tab:lesson30-cache}
+\end{table}
+
+\subsection*{Step 6: independent checks}
+
+(a)~Every renormalised row and probability vector sums to $1$ to rounding. (b)~Each $u_t$ lies in
+its stated interval, so the path probability is the product of the four factors. (c)~Changing $v_4$
+leaves rows $1$--$3$ of a causal pass unchanged. (d)~The original memory exercise ($B=1$, $H=4$,
+$T=64$, $d_h=16$, float32) gives $2\cdot1\cdot4\cdot64\cdot16=8192$ numbers per layer, i.e.\
+$32{,}768$ B $=32$ KiB, and $64$ KiB for two layers.
+Figure~\ref{fig:lesson30-procedure} summarises the step and plots the seed-$50$ CDF ruler.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/lesson30-procedure.pdf}
+\caption{The worked decoding procedure. (a)~A step maps logits to a distribution, applies
+temperature and truncation, draws a uniform variate through the CDF and appends the id. (b)~The CDF
+of $p$ is cut into intervals of lengths $0.5,0.25,0.125,0.125$; the four seed-$50$ uniforms fall in
+the id-3, id-3, id-2 and id-4 intervals. The last id is EOS, so generation stops after four tokens.}
+\label{fig:lesson30-procedure}
+\end{figure}
+
+\section{Second example and limiting case}
+
+\subsection{Greedy decoding, temperature and truncation}
+
+Figure~\ref{fig:lesson30-greedy-cache}(a) plots the original two-step example: greedy picks $A$
+($0.6$) and its best continuation ($0.1$), obtaining $0.06$; beginning with the locally less likely
+$B$ ($0.4$) and then $0.8$ gives $0.32$, a factor $16/3\approx5.33$ larger. Greedy is fast and
+deterministic but locally myopic; exact search targets the product and sampling explores at the cost
+of variance. Compare decoders by path probabilities or task metrics, not the first-step argmax.
+
+Figure~\ref{fig:lesson30-sampling}(a) plots $p_i^{(T)}$ on a logarithmic temperature axis: the four
+curves tend to $1/4$ as $T$ grows, collapse towards id $1$ as $T\to0^+$, and the tied ids $3,4$ stay
+equal for every $T$. The entropy $H(T)=-\sum_ip_i^{(T)}\ln p_i^{(T)}$ rises from $0.270$ nats at
+$T=0.25$ (perplexity $1.31$) through $1.213$ at $T=1$ to $1.342$ at $T=2$, approaching $\ln4=1.386$.
+Temperature trades diversity for focus smoothly but never changes the logit ranking.
+Figure~\ref{fig:lesson30-sampling}(b) shows the top-$p$ geometry: both conventions keep two ids for
+$q\in(0.5,0.75]$, while at $q=0.875$ the threshold rule keeps three and the shift rule keeps four. As
+$q\to0^+$ both keep the top token; at $q=1$ both keep the full support. Top-$k$ fixes the candidate
+count, whereas top-$p$ fixes mass and adapts the count to the distribution's peakedness; under the
+threshold tie-aware mask, a cutoff tie increases the count.
+
+\subsection{Cached logits, memory and context limits}
+
+The figure script tests exactness on a seeded one-layer, one-head model with $V=8$, $d=4$, learned
+absolute position embeddings and no LayerNorm. A five-token prompt is prefilled and six positions are
+decoded incrementally. In Figure~\ref{fig:lesson30-greedy-cache}(b) the correct path's maximum
+absolute logit error is at most $1.1\times10^{-16}$; a position-$0$ bug gives $0.040$--$0.310$ and a
+chunk-local mask bug gives $0.211$--$0.483$. The first tokens can look plausible because prefill is
+correct; later ones drift.
+
+The project's \texttt{build/checks/s30.py} uses \texttt{TinyGPT} with $V=32$,
+\texttt{block\_size}=12, $L=2$, $H=2$, $d=16$ and dropout $0$. It compares the full and cached prefill
+of $[1,2,3,4,5]$ at \texttt{atol} $10^{-6}$, appends one token and compares the cached last logits
+with a full forward on six tokens at \texttt{atol} $10^{-5}$, checks greedy cached/uncached equality
+for six new tokens and shape $(1,11)$, checks \texttt{sample\_next} returns the argmax for
+temperature $0$, top-$k=1$ and top-$p=0.01$ on $[0.1,2.0,0.5,-1.0]$, and checks two seeded sampled
+runs (seed $5$, temperature $1.2$, top-$k=8$, no cache) agree. Prompt plus new tokens is $11\le12$.
+
+Figure~\ref{fig:lesson30-memory}(a) plots \eqref{eq:lesson30-memory} for \texttt{TinyGPT} ($B=1$,
+$L=2$, $H=4$, $d_h=16$, float32) and an illustrative 7B-class shape ($L=32$, $H=32$, $d_h=128$,
+float16) at batch $1$ and $8$; dotted lines mark $T_{\max}=64,4096$. Memory is linear in $T$ on
+log--log axes and batch multiplies it. Table~\ref{tab:lesson30-memory}: \texttt{TinyGPT} uses $1$ KiB
+per token at batch $1$ ($64$ KiB at $T=64$; the original per-layer exercise gives $32$ KiB), while
+the 7B-class shape uses $0.5$ MiB per token, i.e.\ $2$ GiB at $T=4096$ and $16$ GiB at batch $8$.
+Weights, activations and allocator overhead are extra; long-context caches can rival the model in
+memory, motivating grouped-query attention and quantised caches.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Configuration & $(B,L,H,d_h)$ & dtype & $T$ & KV cache bytes\\
+\midrule
+\texttt{TinyGPT} default & $(1,2,4,16)$ & float32 & $64$ & $65{,}536$ B $=64$ KiB\\
+\texttt{TinyGPT} batched & $(4,2,4,16)$ & float32 & $64$ & $262{,}144$ B $=256$ KiB\\
+7B-class illustrative & $(1,32,32,128)$ & float16 & $4096$ & $2{,}147{,}483{,}648$ B $=2$ GiB\\
+7B-class batched & $(8,32,32,128)$ & float16 & $4096$ & $17{,}179{,}869{,}184$ B $=16$ GiB\\
+\texttt{s30} check & $(1,2,2,8)$ & float32 & $11$ & $2{,}816$ B\\
+\bottomrule
+\end{tabular}
+\caption{KV-cache arithmetic from $2BTLHd_h\,b$ bytes ($b=4$ for float32, $b=2$ for float16). The
+7B-class row is an illustrative shape. For \texttt{s30}, the cost is $2\cdot2\cdot2\cdot8\cdot4=256$ B
+per token at $T=11$.}
+\label{tab:lesson30-memory}
+\end{table}
+
+The context budget is a second constraint. For a prompt of length $T_p$ and a request of $N$ new
+tokens, cached generation requires $T_p+N\le T_{\max}$ and otherwise raises; clamp $N$ to
+$T_{\max}-T_p$ or shorten the prompt. The uncached path instead takes the last $T_{\max}$ tokens each
+step, changing the conditional and resetting positions; it is not an alternative way to compute the
+same cached output. Figure~\ref{fig:lesson30-memory}(b) shows $T_{\max}=64$ with a request of eight:
+prompts of $16,32,48,56$ fit all eight, prompt $60$ leaves four and prompt $64$ leaves none. In the
+worked example the seed-$50$ trajectory stops at EOS after four tokens at $T=1$ and $0.5$, hits the
+budget under $T=2$ with top-$p=0.7$ (which removed EOS), and under greedy would never emit EOS.
+Termination depends on both the model and the decoding rule.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/lesson30-sampling.pdf}
+\caption{Sampling and truncation on $p=(0.5,0.25,0.125,0.125)$. (a)~Temperature rescales logits by
+$1/T$: $T<1$ sharpens, $T>1$ flattens and all curves approach $1/4$; tied ids $3,4$ stay equal.
+(b)~Top-$p$ keeps the smallest prefix with $S_k\ge q$; at the exact boundary $q=0.875$ this keeps
+three ids while the reference shift rule keeps four.}
+\label{fig:lesson30-sampling}
+\end{figure}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/lesson30-greedy-cache.pdf}
+\caption{Greedy is local; cached decoding is exact. (a)~In the original two-step example greedy
+obtains $0.06$ while starting with the less likely $B$ gives $0.32$. (b)~Seeded one-layer
+experiment: the correct cache agrees with a full forward pass to $1.1\times10^{-16}$; position-$0$
+and chunk-local-mask bugs create errors of order $10^{-2}$--$10^{-1}$.}
+\label{fig:lesson30-greedy-cache}
+\end{figure}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/lesson30-memory.pdf}
+\caption{KV-cache memory and context budget. (a)~Cache bytes $2BTLHd_hb$ versus context length
+$T$ for \texttt{TinyGPT} and an illustrative 7B-class shape; dotted lines mark $T_{\max}=64,4096$.
+(b)~With $T_{\max}=64$ and a request of eight new tokens, prompts above $56$ leave less than eight;
+prompt $64$ leaves none.}
+\label{fig:lesson30-memory}
+\end{figure}
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.18em]
+  \item \textbf{``Temperature divides the probabilities by $T$, and $T=0$ picks the argmax from the
+  formula.''} \emph{Why tempting:} the $p^{1/T}$ form and the name ``greedy''. \emph{Why wrong:}
+  temperature divides \emph{logits} before the softmax; dividing probabilities by $T$ and
+  renormalising cancels $T$. At $T=0$ the formula is undefined, implementations special-case argmax,
+  and the $T\to0^+$ limit is uniform over tied maxima. \emph{Detection:} compare $\softmax(z/T)$ with
+  $p^{1/T}/\sum_jp_j^{1/T}$; test tied logits at $T=0$ and $T=10^{-6}$.
+  \item \textbf{``Top-$k$ keeps exactly $k$ ids and top-$p$ keeps the shortest prefix with mass at
+  least $q$; boundaries do not matter.''} \emph{Why tempting:} these are the standard definitions.
+  \emph{Why wrong:} a stable sort is arbitrary when $p_{(k)}=p_{(k+1)}$, whereas the reference
+  threshold mask keeps all tied ids (top-$k=3$ keeps all four on $(0.5,0.25,0.125,0.125)$). The
+  reference top-$p$ uses $S_{k-1}\le q$: two ids at $q=0.5$ and four at $0.875$, whereas $S_k\ge q$
+  keeps one and three. \emph{Detection:} print kept ids and mass; test ties and exact cumulative
+  thresholds. Top-$k=1$ equals greedy only with a unique maximum under the threshold mask.
+  \item \textbf{``The KV cache stores queries or changes the model; cached logits differ because old
+  keys and values are stale.''} \emph{Why tempting:} incremental methods often approximate.
+  \emph{Why wrong:} causality makes earlier keys and values independent of later tokens, so a full
+  forward recomputes exactly the stored tensors; the cache stores only $K,V$, never $Q$, and computes
+  the same row \eqref{eq:lesson30-cache}. \emph{Detection:} compare prefill and one-step cached
+  logits with full forwards at the \texttt{s30} tolerances $10^{-6}$ and $10^{-5}$; errors of
+  $10^{-2}$ or more are bugs, not benign staleness.
+  \item \textbf{``Position $0$ or the chunk index is fine for a new token, and a chunk-local causal
+  mask works with a cache.''} \emph{Why tempting:} the new token is the only row of its chunk.
+  \emph{Why wrong:} learned positions, RoPE and relative biases need the global position $t$ (or
+  $p+i$), and a single cached query at global position $t$ may read all keys $0,\ldots,t$; a
+  chunk-local mask hides the prefix. \emph{Detection:} the seeded experiment gives correct error
+  $\le1.1\times10^{-16}$ and bug errors $0.04$--$0.48$; the classic symptom is a correct beginning
+  followed by drift.
+  \item \textbf{``A seed guarantees reproducibility regardless of settings; cached and uncached
+  sampling always match; \texttt{generate} stops at EOS and the context limit just truncates.''}
+  \emph{Why tempting:} standard recipes and chat APIs hide these policies. \emph{Why wrong:} a seed
+  fixes the PRNG stream only with the code path, generator state, dtype and configuration; changing
+  temperature or truncation changes the CDF map and possibly the variates consumed, and a draw near a
+  CDF boundary can flip across kernels. The reference \texttt{generate} stops only on
+  \texttt{max\_new\_tokens} and \texttt{block\_size}, has no EOS check, raises on the cached path
+  when prompt plus requested tokens exceeds the block size, and slides a window without a cache.
+  \emph{Detection:} reset and replay; require greedy cached/uncached equality; inspect the loop for
+  EOS handling; test prompt $60$ with a request of $8$ on a $T_{\max}=64$ model.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{State the limits of temperature as $T\to0^+$ and $T\to\infty$, including ties and masked
+  logits. Why is $T=0$ not defined by the formula?}{easy}
+  \exercise{For $z=(\ln4,\ln2,0,0)$, compute the softmax, the greedy id, and the distributions at
+  $T=0.5$ and $T=2$. Verify each sums to $1$.}{easy}
+  \exercise{For $p=(0.5,0.25,0.125,0.125)$, apply top-$k=2$ and top-$p=0.6$. Give the
+  distributions for top-$k=3$ (stable sort and reference threshold) and top-$p=0.5,0.875$ under
+  both conventions.}{medium}
+  \exercise{Using $p=(0.5,0.25,0.125,0.125)$, map the uniforms $(0.62,$ $0.20,$ $0.90,$ $0.50)$
+  to tokens via the intervals $(F_{i-1},F_i]$, under $p$ and under $T=2$ with top-$p=0.7$. Give
+  each selected probability and explain the difference.}{medium}
+  \exercise{For $B=1$, $H=4$, $T=64$, $d_h=16$ in float32, how many bytes do $K,V$ occupy per layer?
+  For $L=2$? Generalise to arbitrary $B$, $T$, $L$, $H$, $d_h$ and byte width $b$; evaluate default
+  \texttt{TinyGPT}.}{medium}
+  \exercise{A student uses \texttt{position\_ids = arange(seq\_len)} per single-token call and a
+  chunk-local causal mask; the first generated token is right but later ones drift. They also claim
+  top-$k=1$ is always greedy and that $S_k\ge q$ matches the reference top-$p$. Identify errors,
+  predict symptoms and correct them.}{hard}
+  \exercise{Generate at most eight new tokens from a 60-token prompt with default \texttt{TinyGPT}
+  ($T_{\max}=64$, $L=2$, $H=4$, $d_h=16$, float32), EOS id $4$, temperature $0.8$, top-$p=0.9$ and
+  seed $7$. State the budget problem and a remedy, compute the maximum KV-cache bytes at $B=2$, and
+  give a five-part verification protocol with expected outcomes.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.30em]
+  \item With $M=\max_iz_i$ and $A=\{i:z_i=M\}$, $p_i^{(T)}\to1/|A|$ for $i\in A$ and $0$ otherwise
+  as $T\to0^+$: a point mass only if the maximum is unique, otherwise uniform over the tied
+  maximisers. For $T\to\infty$ finite logits give $1/V$ each, but $-\infty$ masked logits stay zero
+  for every $T>0$, so the limit is uniform over allowed logits only. At $T=0$, $z_i/T$ is undefined;
+  the reference special-cases argmax with its index tie-break, so exact $T=0$ can differ from
+  $T\to0^+$ on ties. Negative temperatures are rejected.
+  \item $e^z=(4,2,1,1)$, sum $8$, hence $p=(0.5,0.25,0.125,0.125)$ and greedy id $1$. At $T=0.5$:
+  $z/T=(2.7726,1.3863,0,0)$, $e^{z/T}=(16,4,1,1)$, sum $22$, so
+  $(16/22,4/22,1/22,1/22)=(0.7273,0.1818,0.0455,0.0455)$. At $T=2$:
+  $e^{z/T}=(2,1.4142,1,1)$, sum $5.4142$, so $(0.3694,0.2612,0.1847,0.1847)$. Both sum to $1$;
+  $T=0.5$ is sharper (largest entry $0.7273$) and $T=2$ is flatter (largest $0.3694$).
+  \item Top-$k=2$ keeps $\{1,2\}$ (mass $0.75$) and gives $(2/3,1/3,0,0)$; top-$p=0.6$ has
+  $S_1=0.5<0.6\le S_2=0.75$, so it gives the same. A stable top-$3$ keeps $\{1,2,3\}$ and gives
+  $(4/7,2/7,1/7,0)$; the threshold mask sees third-largest score $0$, also keeps id $4$, and returns
+  $p$. Top-$p=0.5$: threshold keeps $\{1\}$ and gives $(1,0,0,0)$; shift includes the crossing id $2$
+  and gives $(2/3,1/3,0,0)$. Top-$p=0.875$: threshold gives $(4/7,2/7,1/7,0)$; shift gives $p$.
+  \item Under $p$, $F=(0.5,0.75,0.875,1)$: $0.20\mapsto1$ ($0.5$), $0.50\mapsto2$ ($0.25$; the
+  boundary belongs to the right interval), $0.62\mapsto2$ ($0.25$), $0.90\mapsto4$ ($0.125$). Under
+  $T=2$, top-$p=0.7$: $p^{(2)}=(0.3694,0.2612,0.1847,0.1847)$; keeping ids $1,2,3$ (mass $0.8153$) and
+  renormalising gives $(0.4531,0.3204,0.2265,0)$ with $F=(0.4531,0.7735,1)$. Now $0.20\mapsto1$
+  ($0.4531$), $0.50\mapsto2$ ($0.3204$), $0.62\mapsto2$ ($0.3204$), $0.90\mapsto3$ ($0.2265$): changed
+  CDF breakpoints select different ids for the same uniforms.
+  \item Per layer: $2\cdot1\cdot4\cdot64\cdot16=8192$ numbers, i.e.\ $32{,}768$ B $=32$ KiB; for
+  $L=2$, $64$ KiB. In general there are $2BTLHd_h$ numbers and $2BTLHd_hb$ bytes. For default
+  \texttt{TinyGPT} ($Hd_h=d=64$, $B=1$, $L=2$, $T=64$, $b=4$): $65{,}536$ B $=64$ KiB, or $1$ KiB
+  per token.
+  \item First, the new token's position is $t$, the number of cached tokens, not $0$: use
+  \texttt{arange(past\_len, past\_len+1)}. Learned embeddings, RoPE and ALiBi need this; the seeded
+  experiment gives errors $0.040$--$0.310$ with early tokens correct. Second, a cached query at
+  global position $t$ may read all keys $0,\ldots,t$, so a chunk-local mask permitting only key $0$
+  is wrong; chunked prefill needs an $m\times(p+m)$ global mask (bug errors $0.211$--$0.483$).
+  Third, top-$k=1$ equals greedy only with a unique maximum: the threshold mask keeps all tied
+  maxima and samples uniformly, whereas \texttt{argmax} picks the first. Fourth, $S_k\ge q$ is the
+  threshold convention; the reference uses $S_{k-1}\le q$, differing at $q=0.5,0.875$ on this $p$.
+  \item Only $64-60=4$ new tokens fit. Requesting eight with the cached path raises; clamp
+  \texttt{max\_new\_tokens} to $4$ (preserving prompt and cache semantics), shorten the prompt to at
+  most $56$, or accept the uncached sliding-window conditional, a different model context. The
+  cleanest cached remedy is clamping to four and stating it. At $B=2$, maximum cache
+  $=2\cdot2\cdot64\cdot2\cdot4\cdot16\cdot4=131{,}072$ B $=128$ KiB. Verification: (i)~prefill
+  \texttt{model(prompt)} versus cached prefill at \texttt{atol} $10^{-6}$; (ii)~append one token and
+  compare cached last logits with a full forward at \texttt{atol} $10^{-5}$; (iii)~greedy cached
+  and uncached generations agree token for token for $k\le4$, shape $(1,60+k)$; (iv)~reset the
+  generator and replay the seeded sampled decode twice, asserting identical tokens and stopping on
+  EOS id $4$; (v)~assert prompt length plus $k\le64$ and cache bytes $\le128$ KiB. Early-correct
+  then drift indicates position/mask bugs; an exception or length above $64$ indicates the budget.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\textbf{Where this idea sits.} Generation is the inference counterpart of training (Lessons 17, 29,
+31): the model is the causal transformer of Lesson 28, the distribution is the softmax of Lessons 17
+and 23, and the cache reuses the attention shapes of Lessons 06 and 28. Cache accounting continues
+\eqref{eq:lesson30-memory}; the reference is \texttt{build/tiny\_transformer/generate.py}, tested by
+\texttt{build/checks/s30.py}.
+
+\begin{keybox}
+\textbf{Checklist before generation.}
+\begin{enumerate}[label=\arabic*., leftmargin=1.6em, itemsep=0.0em]
+  \item \texttt{model.eval()}; non-empty prompt; prompt $+$ requested $\le T_{\max}$; explicit EOS rule.
+  \item Global positions and a global key/query mask; never position $0$ or a chunk-local mask.
+  \item Prefill and after-append logits versus full forwards ($10^{-6}$, $10^{-5}$); greedy equality.
+  \item Record the seed, generator reset, temperature, top-$k$, top-$p$ and boundary convention.
+  Replay the run, check that EOS was not truncated away, and decode bytes with \texttt{errors="replace"}.
+\end{enumerate}
+
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item Explain Figure~\ref{fig:lesson30-concept} and the key statement without notes.
+  \item Derive factorisation, temperature, truncation and cache exactness with assumptions.
+  \item Reproduce the four ledgers and memory values, with independent checks.
+  \item Repair the five misconceptions, especially boundary, position, mask and seed errors.
+  \item Pass \texttt{python3 run\_all.py 30} and solve the exercises (budget; $128$ KiB cache).
+\end{enumerate}
+\end{keybox}
+
+\end{document}
