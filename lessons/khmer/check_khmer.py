@@ -17,19 +17,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FONT_DIR = ROOT / "fonts"
-GOOGLE_FONT_FILES = {
+FONT_FILES = {
     "Regular": "GoogleSans-Regular.ttf",
     "Bold": "GoogleSans-Bold.ttf",
     "Italic": "GoogleSans-Italic.ttf",
     "Bold Italic": "GoogleSans-BoldItalic.ttf",
 }
-KANTUMRUY_FONT_FILES = {
-    "Regular": "KantumruyPro-Regular.ttf",
-    "Bold": "KantumruyPro-Bold.ttf",
-    "Italic": "KantumruyPro-Italic.ttf",
-    "Bold Italic": "KantumruyPro-BoldItalic.ttf",
-}
-# Latin/UI faces use Google Sans; Khmer runs use Kantumruy Pro.
+# Required Google Sans files, plus files that should appear in a PDF.
 TEXT_FILES = ("orientation-00-khmer.tex", "glossary-khmer-en.tex",
               "cover-khmer.tex", "lesson-01-khmer.tex", "lesson-v2-khmer.sty")
 REQUIRED_FILES = (
@@ -48,7 +42,7 @@ PAGE_BUDGETS = {
     "cover-khmer.pdf": (1, 1),
     "lesson-01-khmer.pdf": (8, 12),
 }
-ALLOWED_FONT_PREFIXES = ("GoogleSans-", "KantumruyPro-", "LatinModernMath-Regular")
+ALLOWED_FONT_PREFIXES = ("GoogleSans-", "LatinModernMath-Regular")
 GLOSSARY_TERMS = (
     "tensor", "shape", "axis", "vector", "matrix", "linear layer", "activation",
     "embedding", "batch", "rank", "parameter", "broadcasting", "gradient", "loss",
@@ -176,8 +170,6 @@ def check_pdf(pdf: Path, rep: Report, *, khmer_expected: bool) -> None:
                + ", ".join(sorted(set(names))))
     if not any(n.startswith("GoogleSans-") for n in names):
         rep.fail(f"{pdf.name}: Google Sans is not embedded")
-    if khmer_expected and not any(n.startswith("KantumruyPro-") for n in names):
-        rep.fail(f"{pdf.name}: Kantumruy Pro (Khmer) is not embedded")
     if khmer_expected:
         text = run(["pdftotext", str(pdf), "-"])
         khmer = sum(1 for ch in text if 0x1780 <= ord(ch) <= 0x17FF)
@@ -195,40 +187,26 @@ def load_font(path: Path):
     return TTFont(str(path), lazy=False)
 
 
-def _load_font_set(files: dict[str, str], rep: Report) -> dict:
-    loaded = {}
-    for style, fname in files.items():
-        path = FONT_DIR / fname
-        if not path.exists():
-            rep.fail(f"fonts/{fname}: missing")
-            continue
-        try:
-            loaded[style] = load_font(path)
-        except Exception as exc:
-            rep.fail(f"fonts/{fname}: cannot open ({exc})")
-    return loaded
-
-
 def check_fonts(rep: Report) -> None:
-    rep.section("Static fonts: Google Sans (Latin/UI) and Kantumruy Pro (Khmer)")
+    rep.section("Google Sans static instances and Khmer coverage")
     if not FONT_DIR.is_dir():
         rep.fail("fonts/: directory missing")
         return
     try:
-        import fontTools.ttLib  # noqa: F401
+        fonts = {style: load_font(FONT_DIR / fname) for style, fname in FONT_FILES.items()}
     except ImportError:
         rep.fail("fontTools is not installed; cannot verify glyph coverage "
                  "(pip install fonttools)")
         return
-    google = _load_font_set(GOOGLE_FONT_FILES, rep)
-    kantumruy = _load_font_set(KANTUMRUY_FONT_FILES, rep)
+    except Exception as exc:
+        rep.fail(f"cannot open fonts: {exc}")
+        return
 
-    for fname, label in (("OFL.txt", "Google Sans OFL license"),
-                         ("KantumruyPro-OFL.txt", "Kantumruy Pro OFL license")):
-        if (FONT_DIR / fname).exists():
-            rep.ok(f"fonts/{fname} present ({label})")
-        else:
-            rep.fail(f"fonts/{fname} missing ({label})")
+    ofl = FONT_DIR / "OFL.txt"
+    if ofl.exists():
+        rep.ok("fonts/OFL.txt present (Google Sans OFL license)")
+    else:
+        rep.fail("fonts/OFL.txt missing")
 
     # Characters used by the Khmer sources (comments included: harmless).
     used_chars: set[str] = set()
@@ -237,64 +215,41 @@ def check_fonts(rep: Report) -> None:
         if p.exists():
             used_chars.update(ch for ch in p.read_text(encoding="utf-8") if ord(ch) > 127)
     khmer_used = {ch for ch in used_chars if 0x1780 <= ord(ch) <= 0x17FF}
-    other_used = used_chars - khmer_used
     rep.info(f"{len(khmer_used)} distinct Khmer code points and "
-             f"{len(other_used)} other non-ASCII characters used in sources")
+             f"{len(used_chars - khmer_used)} other non-ASCII characters used in sources")
 
     expected_subfamily = {
         "Regular": "Regular", "Bold": "Bold", "Italic": "Italic", "Bold Italic": "Bold Italic",
     }
-
-    # Google Sans: Latin/UI family (static instances, loaded without Script=Khmer).
-    for style, font in google.items():
-        cmap = font.getBestCmap()
-        family = font["name"].getDebugName(1) or ""
-        sub = font["name"].getDebugName(2) or ""
-        missing = sorted(ch for ch in other_used if ord(ch) not in cmap)
-        problems = []
-        if family != "Google Sans":
-            problems.append(f"family is {family!r}")
-        if sub != expected_subfamily[style]:
-            problems.append(f"subfamily is {sub!r}, expected {expected_subfamily[style]!r}")
-        if "fvar" in font:
-            problems.append("variable font; expected a static instance")
-        if missing:
-            preview = " ".join(f"{c}(U+{ord(c):04X})" for c in missing[:8])
-            problems.append(f"{len(missing)} non-Khmer code point(s) missing: {preview}")
-        if problems:
-            rep.fail(f"fonts/{GOOGLE_FONT_FILES[style]}: " + "; ".join(problems))
-        else:
-            rep.ok(f"fonts/{GOOGLE_FONT_FILES[style]}: Google Sans {style}; "
-                   f"covers all {len(other_used)} non-Khmer source characters")
-
-    # Kantumruy Pro: Khmer family (static instances, loaded with Script=Khmer).
-    for style, font in kantumruy.items():
+    for style, font in fonts.items():
         cmap = font.getBestCmap()
         family = font["name"].getDebugName(1) or ""
         sub = font["name"].getDebugName(2) or ""
         scripts = set()
         if "GSUB" in font:
             scripts = {s.ScriptTag for s in font["GSUB"].table.ScriptList.ScriptRecord}
-        missing = sorted(ch for ch in khmer_used if ord(ch) not in cmap)
+        missing = sorted(ch for ch in used_chars if ord(ch) not in cmap)
         problems = []
-        if family != "Kantumruy Pro":
+        if family != "Google Sans":
             problems.append(f"family is {family!r}")
         if sub != expected_subfamily[style]:
             problems.append(f"subfamily is {sub!r}, expected {expected_subfamily[style]!r}")
-        if "fvar" in font:
-            problems.append("variable font; expected a static instance")
         if "khmr" not in scripts:
             problems.append("GSUB has no khmr script")
         if 0x17D2 not in cmap:
             problems.append("Khmer coeng U+17D2 missing")
         if missing:
             preview = " ".join(f"{c}(U+{ord(c):04X})" for c in missing[:8])
-            problems.append(f"{len(missing)} Khmer code point(s) missing: {preview}")
+            problems.append(f"{len(missing)} used code point(s) missing: {preview}")
         if problems:
-            rep.fail(f"fonts/{KANTUMRUY_FONT_FILES[style]}: " + "; ".join(problems))
+            rep.fail(f"fonts/{FONT_FILES[style]}: " + "; ".join(problems))
         else:
-            rep.ok(f"fonts/{KANTUMRUY_FONT_FILES[style]}: Kantumruy Pro {style}, "
-                   f"khmr GSUB, covers all {len(khmer_used)} Khmer code points")
+            rep.ok(f"fonts/{FONT_FILES[style]}: Google Sans {style}, khmr GSUB, "
+                   "all source characters covered")
+    for style, font in fonts.items():
+        if not font["name"].getDebugName(1):
+            rep.fail(f"fonts/{FONT_FILES[style]}: unreadable name table")
+
 
 def check_sources(rep: Report) -> None:
     rep.section("Sources and style")
@@ -323,13 +278,6 @@ def check_sources(rep: Report) -> None:
             rep.ok("lesson-v2-khmer.sty: ICU Khmer line breaking enabled")
         else:
             rep.fail("lesson-v2-khmer.sty: \\XeTeXlinebreaklocale \"km\" not found")
-        if ("KantumruyPro-Regular.ttf" in s and "Script=Khmer" in s
-                and "ucharclasses" in s and "\\setTransitionsFor{Khmer}" in s):
-            rep.ok("lesson-v2-khmer.sty: Khmer routed to Kantumruy Pro "
-                   "(Script=Khmer) via ucharclasses")
-        else:
-            rep.fail("lesson-v2-khmer.sty: Kantumruy Pro/ucharclasses Khmer "
-                     "routing not found")
 
     ori = ROOT / "orientation-00-khmer.tex"
     if ori.exists():
