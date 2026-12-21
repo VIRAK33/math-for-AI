@@ -23,7 +23,7 @@ Compute the attention weights with scaling $\sqrt2$, and interpret them.
 q\cdot k_1=2,\qquad q\cdot k_2=3,\qquad q\cdot k_3=-1 .
 \]
 The second token agrees most with the query, the third opposes it. Dot products are unbounded though,
-so a long vector would dominate purely by length, which is why the score is normalised.
+so a long vector would dominate purely by length, which is why the score scale is calibrated.
 
 \subsection{Step 2: Scale the scores by $\sqrt d$}
 
@@ -31,9 +31,10 @@ With $d=2$, $\sqrt d=1.414$:
 \[
 s=(1.414,\ 2.121,\ -0.707).
 \]
-This keeps the scale stable as the feature dimension grows: a random dot product of two unit vectors
-in dimension $d$ has standard deviation $1/\sqrt d$, so dividing by $\sqrt d$ makes scores roughly
-unit-scaled regardless of width.
+This keeps the scale stable as the feature dimension grows: for independent coordinates of mean $0$
+and variance $1$, $\operatorname{Var}(q\cdot k)=\sum_{a=1}^{d}\mathbb{E}[q_a^2]\mathbb{E}[k_a^2]=d$,
+so dividing by $\sqrt d$ gives unit standard deviation. Unit-normalised vectors already have dot-product
+standard deviation $1/\sqrt d$; dividing them again by $\sqrt d$ would over-flatten the scores.
 
 \subsection{Step 3: Normalise the scores with softmax}
 
@@ -72,8 +73,8 @@ all scores by $1/T$ (temperature) makes the distribution flatter for larger $T$.
 \end{keybox}
 
 \textbf{Why it works.} If we want weights that are positive and sum to one, and we want the largest
-score to dominate smoothly, exponentiating and normalising is the unique construction that is
-differentiable, order-preserving, and shift-invariant. The gradient of softmax has the clean form
+score to dominate smoothly, exponentiating and normalising (softmax) is a convenient construction that is
+differentiable, order-preserving for finite scores, and shift-invariant. The gradient of softmax has the clean form
 $\partial\alpha_i/\partial s_j=\alpha_i(\delta_{ij}-\alpha_j)$, which is what makes backpropagation
 through attention cheap.
 
@@ -108,8 +109,9 @@ multiply-adds for one layer, one batch element.
 \textbf{Scaling.} Time grows with $T^2d$; doubling the context quadruples the score cost. This is why
 long-context models need either sparse attention or a different formulation, not just more memory.
 
-\textbf{Parameters.} $4d^2+4d\approx1.05$M per layer for all projections, independent of $T$. The
-context length costs compute, not parameters.
+\textbf{Parameters.} The four projections hold $4d^2=1{,}048{,}576$ weights; adding a bias to each
+gives $4d^2+4d=1{,}050{,}624\approx1.05$M parameters per layer, independent of $T$. The context length
+costs compute, not parameters.
 
 \textbf{One diagnostic.} If all heads produce nearly identical attention maps, the head dimension is
 usually too large relative to $d$, or the projections were initialised with too little diversity.
@@ -126,8 +128,10 @@ $(0.8,\,0.3,\,-0.2)$ and temperature $\tau=0.1$. What loss does it feel?
 assigned to the correct caption is $0.993$.
 
 \textbf{The loss.} $-\log0.993=0.007$. Almost nothing: the model already separates this triple. Now
-change the correct similarity to $0.5$: the scores become $(5,3,-2)$, the probability $0.876$, and
-the loss $0.132$ --- a gradient eleven times larger, which is exactly the point.
+change the correct similarity to $0.5$: the scores become $(5,3,-2)$, with $e^{5}=148.413$, $e^{3}=20.086$,
+$e^{-2}=0.135$ and sum $168.634$, so the probability is $0.880090$ and the loss is $0.127731$ ---
+$18.894$ times larger. The gradient with respect to the positive similarity, $(p_+-1)/\tau$, grows
+in magnitude from $0.067376$ to $1.199098$, a factor $17.797$.
 
 \textbf{Why temperature matters.} Small $\tau$ sharpens the distribution and makes the loss sensitive
 to small differences, at the cost of noisy gradients. CLIP-style models use $\tau\approx0.07$ and
@@ -152,9 +156,11 @@ to separate hard negatives.
   \item $e^{s_i+c}/\sum_je^{s_j+c}=e^{c}e^{s_i}/(e^{c}\sum_je^{s_j})$, and $e^c$ cancels.
   \item $T=2$: scores halved to $(1,0.5,0)$, weights $\approx(0.506,0.307,0.186)$; at $T=1$ they are
   $(0.665,0.245,0.090)$ --- higher temperature is flatter.
-  \item A dot product of independent unit vectors has variance $1/d$, so its standard deviation falls
-  like $1/\sqrt d$; dividing by $\sqrt d$ restores unit scale. Dividing by $d$ would over-shrink the
-  scores as width grows, pushing attention towards uniform weights.
+  \item For independent coordinates of mean $0$ and variance $1$, $\operatorname{Var}(q\cdot k)=d$ and
+  the standard deviation is $\sqrt d$; dividing by $\sqrt d$ gives unit scale. Unit-normalised vectors
+  already have dot-product standard deviation $1/\sqrt d$, so dividing them again would over-flatten.
+  Dividing by $d$ leaves standard deviation $1/\sqrt d$, shrinking scores as width grows and pushing
+  attention towards uniform weights.
 \end{enumerate}
 \end{answerbox}
 

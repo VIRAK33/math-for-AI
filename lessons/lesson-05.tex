@@ -13,7 +13,7 @@
 A=\begin{pmatrix}3&0\\[2pt]4&5\end{pmatrix}
 \]
 into singular values and singular vectors, then show that keeping only the largest one already
-captures $90\%$ of the matrix.
+retains $90\%$ of the squared Frobenius norm, not $90\%$ of the entries.
 
 \subsection{Step 1: Build the symmetric matrix $A^\top A$}
 
@@ -59,8 +59,9 @@ the direction $v_i$". The energy carried by a term is $\sigma_i^2$, so the first
 \[
 \frac{\sigma_1^2}{\sigma_1^2+\sigma_2^2}=\frac{45}{50}=90\%
 \]
-of the squared entries. Keeping $\sigma_1u_1v_1^\top$ is the best possible rank-1 approximation of
-$A$, and this is a theorem, not a heuristic.
+of the squared Frobenius norm (energy), not entrywise accuracy: the rank-1 relative Frobenius error
+is $\sqrt{5/50}=\sqrt{0.1}\approx31.6\%$. Keeping $\sigma_1u_1v_1^\top$ is the best possible rank-1
+approximation of $A$ (Eckart--Young), not a heuristic.
 
 \begin{center}
 \begin{tikzpicture}[font=\small,node distance=6mm]
@@ -75,8 +76,8 @@ $A$, and this is a theorem, not a heuristic.
 \section{Conceptual overview}
 
 \textbf{When to use it.} When a matrix is too big to store or too noisy to trust: compression, PCA,
-denoising, and every parameter-efficient fine-tuning method. Also whenever you need to know how much
-"real" structure a weight matrix contains.
+denoising and parameter-efficient fine-tuning; also to measure how much ``real'' structure a weight
+matrix contains.
 
 \textbf{The idea.} Eigenvectors need a square matrix. The SVD works for any shape: it finds
 orthonormal input directions $v_i$, orthogonal output directions $u_i$, and stretch factors
@@ -90,9 +91,10 @@ value spectrum tells you exactly what truncation costs.
 \end{keybox}
 
 \textbf{Why it works.} $A^\top A$ is symmetric and positive semidefinite, so it has an orthonormal
-eigenbasis with $\lambda_i\ge0$. Setting $\sigma_i=\sqrt{\lambda_i}$ and $u_i=Av_i/\sigma_i$ gives
-$Av_i=\sigma_iu_i$ and $A^\top u_i=\sigma_iv_i$. Then $A=\sum_i\sigma_iu_iv_i^\top$ follows because
-the $v_i$ form a basis: expand any $x=\sum_i(x\cdot v_i)v_i$ and apply $A$.
+eigenbasis with $\lambda_i\ge0$. For $\lambda_i>0$, $\sigma_i=\sqrt{\lambda_i}$ and
+$u_i=Av_i/\sigma_i$ give $Av_i=\sigma_iu_i$ and $A^\top u_i=\sigma_iv_i$. If $\lambda_i=0$ then
+$\|Av_i\|^2=v_i^\top A^\top Av_i=\lambda_i=0$, so $Av_i=0$ and the term vanishes (zero singular
+values are not divided by). Then $A=\sum_i\sigma_iu_iv_i^\top$: expand any $x=\sum_i(x\cdot v_i)v_i$ and apply $A$.
 
 \section{Summary of formulas}
 
@@ -123,13 +125,13 @@ approximation save, and what error should you expect?
 \textbf{Storage.} The full matrix is $768^2=589{,}824$ numbers, about $2.36$ MB at four bytes each.
 The factors are $768\times32$ twice, i.e. $49{,}152$ numbers, about $197$ kB: a factor of twelve.
 
-\textbf{Error.} The discarded energy is $\sum_{i>32}\sigma_i^2$. In trained transformers the spectrum
-typically decays fast for the first tens of components and then flattens, so a rank-32 truncation
-often loses a few percent of the Frobenius norm while changing predictions very little.
+\textbf{Error.} The discarded energy is $\sum_{i>32}\sigma_i^2$. When a transformer spectrum decays
+fast then flattens, rank 32 discards little Frobenius energy; whether predictions change is a
+task-level question for held-out validation.
 
 \textbf{Where the analogy breaks.} Truncation is not the same as fine-tuning a low-rank adapter. The
 SVD approximation minimises reconstruction error of the \emph{weights}, while LoRA minimises the
-\emph{task} loss --- which is why a rank-8 adapter can outperform a rank-64 truncation.
+\emph{task} loss: a lower-rank task-optimised adapter can outperform a higher-rank weight truncation.
 
 \textbf{Practical check.} Before compressing, plot the cumulative energy
 $\sum_{i\le k}\sigma_i^2/\sum_i\sigma_i^2$. If it does not reach $0.95$ by rank $32$, do not expect a
@@ -138,8 +140,8 @@ free lunch.
 
 \section{Principal component analysis: a worked example}
 
-\textbf{Problem.} Four points $(0,0),(1,1),(2,2),(3,3)$ are stretched along the diagonal, plus a
-little noise. What does PCA return?
+\textbf{Problem.} Four points $(0,0),(1,1),(2,2),(3,3)$ lie exactly on the diagonal (no noise).
+What does PCA return?
 
 \textbf{Centring.} The mean is $(1.5,1.5)$; the centred points are
 $(-1.5,-1.5),(-0.5,-0.5)$ and their reflections $(0.5,0.5),(1.5,1.5)$.
@@ -156,8 +158,8 @@ $100\%$ of the variance; the second explains none.
 numbers instead of eight. That is the whole of dimensionality reduction --- keep the few directions
 with large eigenvalues, discard the rest.
 
-\textbf{The caveat.} PCA is a linear method on centred data. If the structure is a curve, the first
-component will cut across it, which is why autoencoders and UMAP exist.
+\textbf{The caveat.} PCA is linear and centred; if the structure is a curve, the first component
+cuts across it, motivating autoencoders and UMAP.
 
 \section{Practice exercises}
 
@@ -167,7 +169,8 @@ component will cut across it, which is why autoencoders and UMAP exist.
   approximation keep?}{easy}
   \exercise{A $4096\times4096$ weight matrix is approximated by $A+UV^\top$ with $U,V$ of shape
   $(4096,8)$. How many parameters does the update add, and what fraction of the original is that?}{medium}
-  \exercise{Why is $\operatorname{rank}(A)=\operatorname{rank}(A^\top A)$?}{medium}
+  \exercise{Prove $\operatorname{null}(A^\top A)=\operatorname{null}(A)$ and deduce
+  $\operatorname{rank}(A^\top A)=\operatorname{rank}(A)$. Is $\operatorname{col}(A^\top A)=\operatorname{col}(A)$?}{medium}
   \exercise{A matrix has singular values $(100,1,0.5,0.1)$. Which rank do you keep, and what is the
   relative error?}{hard}
 \end{practice}
@@ -178,8 +181,12 @@ component will cut across it, which is why autoencoders and UMAP exist.
   \item $9/10=90\%$.
   \item $2\times4096\times8=65{,}536$ new numbers, against $16{,}777{,}216$ in the full matrix ---
   about $0.39\%$.
-  \item Both have the same column space, and $A^\top A$ has the same rank as $A$ because its
-  eigenvalues are the squared singular values.
+  \item If $Ax=0$ then $A^\top Ax=0$; conversely $A^\top Ax=0$ gives $x^\top A^\top Ax=\|Ax\|^2=0$, so $Ax=0$. Thus
+  $\operatorname{null}(A^\top A)=\operatorname{null}(A)$, and rank--nullity gives
+  $\operatorname{rank}(A^\top A)=\operatorname{rank}(A)$. Column spaces need not agree: with standard
+  basis vectors $e_1,e_2$, $A=e_1e_2^\top$ has $\operatorname{col}(A)=\operatorname{span}\{e_1\}$ while
+  $A^\top A=e_2e_2^\top$ has $\operatorname{col}(A^\top A)=\operatorname{span}\{e_2\}$. In general
+  $\operatorname{col}(A^\top A)=\operatorname{col}(A^\top)=\operatorname{row}(A)$.
   \item Keep rank $1$ or $2$: rank $2$ has error $\sqrt{0.25+0.01}\approx0.51$, i.e. $0.5\%$
   relative; rank $1$ already costs only $\sqrt{1+0.25+0.01}\approx1.12$, about $1.1\%$.
 \end{enumerate}
@@ -199,7 +206,7 @@ about optimisation, not about rank.
 \vspace{0.2em}
 \begin{buildbox}
 \textbf{Implementation task (30 min).} \texttt{lora.py} --- $\Delta W=BA$ with $r=4$ on a $64\times64$ weight, initialised $B=0$.\\[0.15em]
-\textbf{Verification:} $\operatorname{rank}(\Delta W)=4$, $512$ parameters instead of $4096$ ($12.5\%$), and output identical to the base model at step 0.\\[0.15em]
+\textbf{Verification:} at step 0, $B=0\Rightarrow\Delta W=0$ (rank $0$) and output identical to the base model; generic full-rank $B$ gives $\operatorname{rank}(\Delta W)=\operatorname{rank}(BA)=r=4$; $2\cdot64\cdot4=512$ parameters versus $4096$ ($12.5\%$).\\[0.15em]
 \textbf{Failure symptom:} the output changes at initialisation: $B$ is not zeroed, so the model starts already perturbed.
 \end{buildbox}
 

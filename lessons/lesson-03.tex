@@ -30,9 +30,12 @@ Entry $S_{ij}$ is the dot product of token $i$'s query with token $j$'s key:
 \[
 q_i\cdot k_j=\sum_{r=1}^{8}q_{ir}k_{jr}.
 \]
-The dot product is large when the two vectors point the same way, zero when they are perpendicular,
-and negative when they oppose. The division by $\sqrt d$ keeps the entries near unit scale so the
-softmax does not saturate.
+For fixed positive norms, the dot product is large when the vectors align, zero when perpendicular
+and negative when opposed; cosine removes the norm scale. Dividing by $\sqrt d$ assumes that the
+$d$ coordinates of $q_i$ and $k_j$ are independent with mean $0$ and variance $1$ (not that the
+vectors have unit norm): then $\mathbb{E}[q_i\cdot k_j]=0$ and
+$\operatorname{Var}(q_i\cdot k_j)=d$, so scaled scores have mean $0$ and variance $1$. Correlated
+or nonzero-mean coordinates need not be normalised this way; cosine is undefined for the zero vector.
 
 \subsection{Step 3: Normalisation of attention scores with softmax}
 
@@ -48,17 +51,19 @@ formalises.
 \subsection{Step 4: Weighted aggregation of values and a rank bound}
 
 Multiplying by $V$ gives $(4,4)\cdot(4,8)\to(4,8)$: each output row is a weighted average of the
-value rows. Note that $QK^\top$ is a sum of four outer products, so
+value rows. With $q_{:,r},k_{:,r}\in\mathbb{R}^T$ for feature $r$, the feature decomposition
 \[
-\operatorname{rank}(QK^\top)\le \min(4,\,8)=4,
+QK^\top=\sum_{r=1}^{d}q_{:,r}k_{:,r}^\top\quad(d=8\text{ rank-one terms}),\qquad
+\operatorname{rank}(QK^\top)\le\min(T,d)=4:
 \]
-and if a head had $d=2$ features the score matrix could have rank at most $2$ no matter how many
-tokens you feed it --- a useful sanity check when a head seems to ignore the input.
+the $d$ outer products cap rank at $d$ and the $T$ rows at $T$ (row products give only the trivial
+bound $T$; features give the $d$ dependence). Thus $d=2$ forces rank $\le2$ for any token count
+--- a sanity check for a head that ignores its input.
 
 \section{Conceptual overview}
 
-\textbf{When to use it.} When reading architecture code: every line is one of four objects and one of
-three rules. Naming the object tells you the shape; the shape tells you what the code may legally do.
+\textbf{When to use it.} When reading architecture code, every line is one of four objects and three
+rules: the object gives the shape, and the shape bounds what the code may legally do.
 
 \textbf{The idea.} A \emph{vector} is a point or a direction. A \emph{matrix} is a linear map, and
 also a stack of columns. The \emph{dot product} is a scalar summary of agreement. The \emph{rank} is
@@ -99,9 +104,11 @@ Frobenius norm & $\|A\|_F=\sqrt{\sum_{ij}A_{ij}^2}$ & scalar\\
 $W+\Delta W$ where $\Delta W=UV^\top$ with $U,V$ of shape $(512,8)$. How much of the matrix can the
 update change, and how many parameters does it cost?
 
-\textbf{The rank bound.} Since $\Delta W$ is a sum of eight outer products, its rank is at most
-eight. It can move the output only inside an eight-dimensional subspace of $\mathbb{R}^{512}$: the
-other $504$ directions are untouched.
+\textbf{The rank bound.} Since $\Delta W=\sum_{r=1}^{8}u_{:,r}v_{:,r}^\top$ is a sum of eight
+outer products, its rank is at most eight (zero at initialisation if a factor is zero, eight for
+generic full-rank factors). It is generally a dense $512\times512$ matrix, not eight changed rows:
+instead $\dim\ker(\Delta W)\ge512-8=504$, so $W+\Delta W$ and $W$ agree on a subspace of dimension
+at least $504$, and the output changes only inside an at-most-eight-dimensional column space.
 
 \textbf{The parameter count.} $2\times512\times8=8192$ numbers against $512^2=262{,}144$ in the full
 matrix, i.e. $3.1\%$.
@@ -123,12 +130,16 @@ where do the parameters sit?
 \textbf{Per layer.} Attention projections $4d^2\approx1.05$M; MLP $2\times d\times4d=8d^2\approx2.10$M.
 Total per layer $\approx3.15$M, so twelve layers give $\approx37.8$M.
 
-\textbf{Embeddings.} $50{,}257\times512\approx25.7$M, if not tied to the output layer. Tying the two
-matrices halves this and is standard.
+\textbf{Embeddings.} The table $E\in\mathbb{R}^{50{,}257\times512}$ has
+$50{,}257\cdot512=25{,}731{,}584\approx25.7$M entries. An untied output head is a second table, so
+the pair costs $2\cdot50{,}257\cdot512=51{,}463{,}168\approx51.5$M; tying shares one matrix and
+halves the \emph{pair} to $25.7$M, not the table to $12.9$M. With $37.8$M in the blocks
+(ignoring layer norms), the total is $63.5$M tied ($40.5\%$ embedding) versus $89.3$M untied
+(table $28.8\%$, pair $57.7\%$).
 
-\textbf{The lesson.} Roughly $40\%$ of a small model is the embedding table, and roughly two-thirds of
-the rest is MLP. This is why pruning MLP width hurts accuracy more than pruning heads, and why
-vocabulary size dominates "small" models.
+\textbf{The lesson.} Under tying roughly $40\%$ of a small model is the embedding table, and roughly
+two-thirds of the rest is MLP; untied, the table alone is only $28.8\%$. This is why pruning MLP
+width hurts accuracy more than pruning heads, and why vocabulary size dominates "small" models.
 
 \textbf{One number worth memorising.} A parameter costs about four bytes in float32 and two in
 bfloat16, so $37.8$M parameters is roughly $150$ MB of weights before optimiser state.

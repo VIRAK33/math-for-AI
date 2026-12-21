@@ -1,22 +1,33 @@
-# Math for AI Lesson Sheets v2 — Redesign Pilot
+# Math for AI Lesson Sheets v2 — Expanded Preview (12 of 31 Lessons)
 
-This directory contains the completed redesign pilot for five lessons. The combined
-[`Math-for-AI-Pilot-v2.pdf`](Math-for-AI-Pilot-v2.pdf) is **60 pages**.
+This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28) and Rollout Batch 1
+(Lessons 02–08): **12 converted lessons**. The combined
+[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **144 pages**.
 
-| Pilot | Topic | Pages | Numbered figures | Python-generated vector figures |
+| Converted lesson | Topic | Pages | Numbered figures | Included Python vector figures |
 |---|---|---:|---:|---:|
-| Lesson 01 | Tensors and Shapes | 12 | 4 | 2 |
-| Lesson 09 | Backpropagation with a Single Parameter | 12 | 4 | 2 |
-| Lesson 17 | Maximum Likelihood and Cross-Entropy | 12 | 5 | 5 |
-| Lesson 21 | Convexity, Curvature, and Saddle Points | 12 | 5 | 5 |
-| Lesson 28 | The Causal Transformer Block | 12 | 5 | 5 |
-| **Total** | | **60** | **23** | **17** |
+| 01 | Tensors and Shapes | 12 | 4 | 2 |
+| 02 | Matrices as Linear Transformations | 12 | 5 | 3 |
+| 03 | Linear Algebra Objects and Shape Rules | 12 | 5 | 3 |
+| 04 | Eigenvalues and Eigenvectors | 12 | 5 | 4 |
+| 05 | SVD and Low-Rank Matrix Approximation | 12 | 5 | 4 |
+| 06 | Embeddings and Scaled Dot-Product Attention | 12 | 4 | 4 |
+| 07 | The Chain Rule | 12 | 5 | 3 |
+| 08 | Elementary Differentiation Rules | 12 | 5 | 5 |
+| 09 | Backpropagation with a Single Parameter | 12 | 4 | 2 |
+| 17 | Maximum Likelihood and Cross-Entropy | 12 | 5 | 5 |
+| 21 | Convexity, Curvature, and Saddle Points | 12 | 5 | 5 |
+| 28 | The Causal Transformer Block | 12 | 5 | 3 |
+| **Total** | | **144** | **57** | **43** |
 
-All five compile with zero LaTeX warnings, all 17 vector figures regenerate byte-for-byte from
-their scripts, and the structural audit passes. The v2 pilot is being extended in batches; see
-the root README for the current conversion status. The original four-page set retains its
-pagination, but its verified mathematical errors have now been backported as recorded in
-[`CORRECTIONS.md`](CORRECTIONS.md).
+All 12 compile with zero LaTeX warnings, the structural audit passes, and all 44 vector PDFs
+produced by the data scripts (43 embedded plus one supplementary Lesson 06 scaling figure)
+regenerate byte-for-byte on rerun. The generator scripts total 12, one per converted lesson.
+
+The original 31-sheet set keeps its four-page layout and 134-page book while the redesign is
+reviewed. Verified errors found in v1 are recorded in [`CORRECTIONS.md`](CORRECTIONS.md); the
+initial errata and the Batch 1 backports are applied to the four-page sources with checks extended
+to assert the corrected values.
 
 The existing `lessons/lesson-01.pdf` … `lesson-31.pdf` and the complete book use the four-page
 format during this redesign. The v2 files are intentionally separate so the expanded edition
@@ -24,7 +35,7 @@ can be reviewed before replacing the four-page edition.
 
 ## What changes from v1
 
-The four-page constraint forced each sheet into a compressed reference card. The v2 pilot targets
+The four-page constraint forced each sheet into a compressed reference card. The v2 preview targets
 **8–12 spacious pages per lesson** and adds:
 
 - prerequisites and measurable learning objectives;
@@ -75,10 +86,10 @@ that do not need data. Do not add third-party images, datasets, or copied book f
 From this directory:
 
 ```bash
-./build.sh 01        # compile one pilot
+./build.sh 01        # compile one converted lesson
 ./build.sh figures   # regenerate all figure PDFs from Python scripts
-./build.sh all       # regenerate figures and compile all five pilots
-./build.sh book      # compile all five and unite Math-for-AI-Pilot-v2.pdf
+./build.sh all       # regenerate figures and compile all converted lessons
+./build.sh book      # compile all converted lessons and unite Math-for-AI-v2-Preview.pdf
 python3 check_v2.py  # audit page budget, required sections, figures, exercises, solutions
 ```
 
@@ -91,18 +102,16 @@ Requirements: Tectonic 0.17+ or `pdflatex` with TeX Live, `pdfunite`, `pdfinfo`,
 lessons/v2/
   lesson-v2.sty             shared visual system and boxes for v2
   lesson-template-v2.tex    skeleton for a new expanded lesson
-  lesson-01-v2.tex          expanded pilot, Tensors and Shapes
-  lesson-09-v2.tex          expanded pilot, Backpropagation with a Single Parameter
-  lesson-17-v2.tex          expanded pilot, Maximum Likelihood and Cross-Entropy
-  lesson-21-v2.tex          expanded pilot, Convexity, Curvature, and Saddle Points
-  lesson-28-v2.tex          expanded pilot, The Causal Transformer Block
+  lesson-01-v2.tex          … lesson-09-v2.tex, lesson-17/21/28-v2.tex   (pilot)
+  lesson-02-v2.tex          … lesson-08-v2.tex                           (Batch 1)
   figures/
     visual_style.py         shared Matplotlib palette and save helper
-    make_lesson01.py        generator for Lesson 01 numerical figures
-    make_lesson09.py        ...
+    lessonNN-*.pdf          generated vector figures
+    make_lessonNN.py        one reproducible generator per converted lesson
   build.sh                  figure + PDF build script
-  check_v2.py               structural and page-budget audit for the five pilots
+  check_v2.py               structural and page-budget audit for converted lessons
   README.md
+  CORRECTIONS.md            verified errata found during conversion
 ```
 
 ## Review standard before expanding to all 31 lessons

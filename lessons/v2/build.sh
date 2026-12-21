@@ -3,7 +3,7 @@
 #   ./build.sh 01          compile Lesson 01 (also applies to 09, 17, 21, 28)
 #   ./build.sh figures     regenerate all figures via Python scripts
 #   ./build.sh all         regenerate figures and compile all five pilots
-#   ./build.sh book        compile all pilots and unite them into one PDF
+#   ./build.sh book        compile every converted v2 lesson and unite them into one preview PDF
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -43,12 +43,22 @@ case "${1:-all}" in
     ;;
   all)
     figures
-    for n in 01 09 17 21 28; do one "$n"; done
+    for tex in lesson-[0-9][0-9]-v2.tex; do
+      [ -e "$tex" ] || continue
+      n=${tex#lesson-}; n=${n%%-v2.tex}
+      one "$n"
+    done
     ;;
   book)
-    for n in 01 09 17 21 28; do one "$n"; done
-    pdfunite lesson-01-v2.pdf lesson-09-v2.pdf lesson-17-v2.pdf lesson-21-v2.pdf lesson-28-v2.pdf Math-for-AI-Pilot-v2.pdf
-    printf 'book  %s pages\n' "$(pdfinfo Math-for-AI-Pilot-v2.pdf | awk '/Pages/{print $2}')"
+    files=()
+    for tex in lesson-[0-9][0-9]-v2.tex; do
+      [ -e "$tex" ] || continue
+      n=${tex#lesson-}; n=${n%%-v2.tex}
+      one "$n"
+      files+=("lesson-$n-v2.pdf")
+    done
+    pdfunite "${files[@]}" Math-for-AI-v2-Preview.pdf
+    printf 'preview  %s pages\n' "$(pdfinfo Math-for-AI-v2-Preview.pdf | awk '/Pages/{print $2}')"
     ;;
   *)
     one "$1"

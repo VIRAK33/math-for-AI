@@ -133,22 +133,21 @@ Composition & $(AB)x=A(Bx)$\\
 $P=\begin{pmatrix}1&1&0\\0&1&0\\0&0&1\end{pmatrix}$. Describe both maps, and find which one is not
 invertible.
 
-\textbf{The diagonal one.} $D$ stretches each axis independently, so a unit cube becomes a box of
-volume $2\cdot3\cdot0.5=3$. Its determinant is $3$, equal to the volume ratio, and its inverse is
-$\operatorname{diag}(0.5,1/3,2)$.
+\textbf{The diagonal one.} $D$ stretches each axis independently, so the unit cube becomes a box of
+volume $2\cdot3\cdot0.5=3=\det D$; its inverse is $\operatorname{diag}(0.5,1/3,2)$.
 
-\textbf{The shear.} $P$ adds the first coordinate to the second and leaves the third alone. Its
-determinant is $1$: a shear slides layers past each other without changing volume, which is why it
-keeps areas but destroys right angles.
+\textbf{The shear.} $P$ has columns $e_1,e_1+e_2,e_3$, so $P(x,y,z)=(x+y,y,z)$: it adds the
+\emph{second} coordinate to the \emph{first}. Its determinant is $1$: volume and areas in slices
+$z=\text{const}$ are preserved, but not every area (the $e_2e_3$ unit square becomes a rectangle of
+area $\sqrt2$), and $e_1,Pe_2$ meet at $45^\circ$.
 
-\textbf{The flattening case.} Replace the last row of $D$ by zeros:
-$F=\operatorname{diag}(2,3,0)$. Then $\det F=0$: the whole $z$-axis collapses to a point and no inverse
-exists. Every projection matrix, every rank-deficient weight matrix, and every layer that drops a
-dimension has this shape of problem.
+\textbf{The flattening case.} $F=\operatorname{diag}(2,3,0)$ is $D$ with its last row zeroed:
+$\det F=0$, the whole $z$-axis collapses to a point, and no inverse exists. Every projection, every
+rank-deficient weight matrix and every layer that drops a dimension has this problem.
 
-\textbf{Why it matters.} A singular matrix in a model means information is destroyed irreversibly:
-two different inputs now produce the same output. That is fine when intended (pooling, projection)
-and fatal when accidental (a badly initialised layer with duplicated columns).
+\textbf{Why it matters.} A singular matrix destroys information irreversibly: two different inputs
+give the same output. That is intended in pooling or projection, but a bug when a layer's columns
+are duplicated by bad initialisation.
 
 \section{Practice exercises}
 
@@ -166,7 +165,8 @@ and fatal when accidental (a badly initialised layer with duplicated columns).
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
-  \item Directly $(3,4)$; by columns $2(2,1)-1(1,2)=(3,4)$.
+  \item Directly $(2\cdot2-1,\,1\cdot2-2)=(3,0)$; by columns
+  $2(2,1)-1(1,2)=(3,0)$. The slip $(3,4)$ is a sign error ($2\cdot(-1)=-2$).
   \item $\det=-2$, so areas double and the orientation flips.
   \item $\begin{pmatrix}-1&0\\0&-1\end{pmatrix}$ and $\begin{pmatrix}1&0\\0&-1\end{pmatrix}$;
   different maps, though both have determinant $+1$ in the first case and $-1$ in the second.

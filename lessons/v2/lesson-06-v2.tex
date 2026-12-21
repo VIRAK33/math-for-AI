@@ -1,0 +1,654 @@
+% lesson-06-v2.tex -- expanded v2 lesson: Embeddings and Scaled Dot-Product Attention
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{06}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\Var}{Var}
+\newcommand{\R}{\mathbb{R}}
+\emergencystretch=2.5em
+\hbadness=3000
+\setlength{\parskip}{0.18em}
+\linespread{1.10}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\begin{document}
+\sloppy
+
+\concept{06}{Embeddings and Scaled Dot-Product Attention}{Similarity scores, normalisation, and weighted aggregation}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 01--03 (vectors, norms, dot products, matrix shapes); Lesson 11 (softmax and its Jacobian); expectation, variance of independent variables, and logarithms.\\[0.18em]
+\textbf{Purpose.} To see an attention head as geometry, calibration, normalisation and convex averaging in sequence; derive the $1/\sqrt{d_k}$ scaling; and compute one head and a small multi-head layer by hand.\\[0.18em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.03em]
+  \item Compute dot products, norms and cosines, and explain how length and angle enter a score.
+  \item Derive why scores are divided by $\sqrt{d_k}$, and explain softmax shift invariance, temperature and sharpness.
+  \item Show that attention weights form a probability vector and that the output is a convex combination of value rows.
+  \item Compute the worked example and a $T=4$, $H=2$ multi-head layer with intermediate states and checks.
+  \item Diagnose scaling, temperature, aggregation, masking and multi-head counting errors, and apply a temperature-scaled contrastive loss.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+A token is represented by a vector and similarity is measured by the dot product. In
+Figure~\ref{fig:lesson06-geometry} (a), the query $q=(2,1)$ and three keys share an origin.
+Dropping a perpendicular from each key to the line through $q$ shows that $q\cdot k_j$ is the
+signed length of the projection of $k_j$ onto $q$, multiplied by $\|q\|$: the values are
+$2,3,-1$. Dividing by both lengths gives the cosines $0.894,0.949,-0.316$, which measure
+direction only. Key~2 is both best aligned and the largest dot product; key~3 points away and
+scores negatively.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson06-geometry.pdf}
+  \caption{Dot product versus cosine. (a)~$q\cdot k_j$ is the signed projection of $k_j$ on $q$, scaled by $\|q\|=\sqrt5$: $(2,3,-1)$. (b)~The long key $k_4=(10,10)$ inflates the dot product to $30$, beating $k_2$'s $3$, but (c)~its cosine is still $0.9487=k_2$'s: both share the direction $(1,1)$. Attention keeps the length-sensitive dot product and calibrates only the overall scale by $1/\sqrt{d_k}$.}
+  \label{fig:lesson06-geometry}
+\end{figure}
+
+Panels (b) and (c) expose the trade-off: a long vector can dominate a dot product through its
+norm even when its direction agrees no better, while the cosine discards length. A learned
+embedding's norm may encode frequency or confidence, so standard attention keeps the dot product
+and calibrates only its overall scale; cosine similarity is right when only direction should
+count, as for unit-normalised retrieval or contrastive embeddings.
+
+\section{Concept and derivation}
+
+\subsection{Embeddings and similarity scores}
+An embedding is a learned map from a discrete object to a vector in $\R^{d}$. Attention starts
+from a row $x_t\in\R^{d}$ per token and projects it as $q_t=x_tW_Q$, $k_t=x_tW_K$ and
+$v_t=x_tW_V$, with $q_t,k_t\in\R^{d_k}$, $v_t\in\R^{d_v}$ and $W_Q,W_K,W_V\in\R^{d\times d}$
+when $d_k=d_v=d$. Fix one query $q$, $T$ keys $k_j$ and values $v_j$. The raw score and cosine
+similarity are
+\begin{equation}\label{eq:06-score}
+  u_j=q\cdot k_j=\sum_{a=1}^{d_k}q_a k_{ja}=\|q\|\,\|k_j\|\cos\theta_j,
+  \qquad
+  \cos(q,k_j)=\frac{q\cdot k_j}{\|q\|\,\|k_j\|}\in[-1,1].
+\end{equation}
+In the worked example $\|q\|=\sqrt5$, $\|k_1\|=1$ and $\|k_2\|=\|k_3\|=\sqrt2$, so
+$(2,3,-1)$ become cosines $(0.8944,0.9487,-0.3162)$. The ordering agrees here, but $k_4=(10,10)$
+gives $q\cdot k_4=30$ and cosine $0.9487$: it ties $k_2$ on direction while raising the raw score tenfold.
+
+\subsection{One head: score, scale, normalise, aggregate}
+\begin{equation}\label{eq:06-attention}
+  s_j=\frac{q\cdot k_j}{\sqrt{d_k}},\qquad
+  \alpha_j=\frac{e^{s_j}}{\sum_{l=1}^{T}e^{s_l}},\qquad
+  o=\sum_{j=1}^{T}\alpha_j v_j.
+\end{equation}
+The divisor is $\sqrt{d_k}$, the square root of the key width, not of the token count. For $T$
+queries stacked as rows, with $Q,K\in\R^{T\times d_k}$ and $V\in\R^{T\times d_v}$,
+\begin{equation}\label{eq:06-matrix}
+  S=\frac{QK^{\top}}{\sqrt{d_k}}\in\R^{T\times T},\qquad
+  A=\softmax_{\mathrm{row}}(S)\in\R^{T\times T},\qquad
+  O=AV\in\R^{T\times d_v}.
+\end{equation}
+Row $t$ of $S,A$ is query $t$ and column $j$ is key/value $j$, so $S$ is not symmetric in
+general. Cross-attention with $T_q$ queries and $T_k$ keys gives shapes $T_q\times T_k$ and
+$T_q\times d_v$. Each row of $A$ lies in the simplex $\Delta^{T-1}$ and each row of $O$ in
+$\R^{d_v}$; for $H$ heads of width $d_h=d/H$, $S^{(h)},A^{(h)}\in\R^{T\times T}$ and
+$O^{(h)}\in\R^{T\times d_h}$.
+
+\subsection{Why divide by $\sqrt{d_k}$: a variance argument}
+Let the entries of $q$ and $k$ be independent, each with mean $0$ and variance $1$. Then
+\begin{equation}\label{eq:06-variance}
+  \mathbb{E}[q\cdot k]=\sum_{a=1}^{d_k}\mathbb{E}[q_a]\,\mathbb{E}[k_a]=0,
+  \qquad
+  \Var(q\cdot k)=\sum_{a=1}^{d_k}\mathbb{E}[q_a^2]\,\mathbb{E}[k_a^2]=d_k,
+\end{equation}
+because $\Var(q_a k_a)=\mathbb{E}[q_a^2k_a^2]-(\mathbb{E}[q_a k_a])^2=1$ by independence. The
+raw dot product has standard deviation $\sqrt{d_k}$, growing with width. Dividing by $\sqrt{d_k}$
+gives variance and standard deviation $1$. Dividing by $d_k$ would leave standard deviation
+$1/\sqrt{d_k}$: logits shrink and attention flattens towards uniform. Not dividing leaves
+standard deviation $\sqrt{d_k}$: logits grow and softmax saturates.
+
+Learned projections are not i.i.d.\ unit-variance noise, so this calibrates the natural scale of
+a width-$d_k$ dot product rather than proving a property of trained weights. Also,
+unit-normalised $q,k$ would already have dot-product standard deviation $1/\sqrt{d_k}$; standard
+attention does not normalise them, so it divides by $\sqrt{d_k}$ once.
+The unscaled score variance is $d_k$ times the scaled variance; Section~4.5 checks this numerically.
+
+
+\subsection{Softmax: shift invariance, temperature and sharpness}
+For finite scores softmax gives $\alpha_j>0$, $\sum_j\alpha_j=1$, with larger scores receiving
+larger weights. Adding a constant to every score changes nothing, because $e^c$ cancels:
+\begin{equation}\label{eq:06-shift}
+  \softmax(s+c\mathbf 1)=\softmax(s)\quad(c\in\R).
+\end{equation}
+Softmax is \emph{not} invariant to multiplying the scores. Temperature $T>0$ divides them:
+\begin{equation}\label{eq:06-temp}
+  \alpha_j(T)=\frac{e^{s_j/T}}{\sum_{l=1}^{T}e^{s_l/T}};\qquad
+  T>1\ \text{flattens},\quad 0<T<1\ \text{sharpens},\quad T\to\infty\ \text{gives uniform}.
+\end{equation}
+As $T\to0^+$, mass concentrates on the largest score (uniformly over ties). Sharpness is
+measured by $H(\alpha)=-\sum_j\alpha_j\ln\alpha_j\in[0,\ln T]$ in nats: $0$ at one-hot,
+$\ln T$ at uniform. For the worked example, $H=0.7720$ nats at $T=1$, $0.5121$ at $T=0.5$ and
+$0.9698$ at $T=2$, approaching $\ln3=1.0986$ as $T$ grows.
+
+Relative to the raw logits $u$, standard attention is $\softmax(u/\sqrt{d_k})=\softmax(u/T)$
+with $T=\sqrt{d_k}$: it cools the distribution relative to unscaled attention. With
+$s=u/\sqrt{d_k}$ as logits, unscaled attention is $T=1/\sqrt{d_k}\approx0.7071$, sharper:
+entropy $0.6448$ versus $0.7720$ nats (Figure~\ref{fig:lesson06-temperature} (b)).
+Section~\ref{sec:06-contrastive} learns a temperature in the same role.
+
+\subsection{Convex combinations, value aggregation and gradients}
+A finite softmax vector is strictly positive, so
+\begin{equation}\label{eq:06-convex}
+  o=\sum_{j=1}^{T}\alpha_j v_j,\qquad
+  \min_j v_{j,r}\ \le\ o_r\ \le\ \max_j v_{j,r}\quad\text{for every coordinate }r,
+\end{equation}
+and $o$ lies in the convex hull of the value rows, with the weights as barycentric coordinates.
+It is not the value of the highest-scoring token, nor necessarily near it, and it lives in
+$\R^{d_v}$, which may differ from $\R^{d_k}$. If all $v_j=c$, then $o=c$.
+
+The softmax Jacobian from Lesson 11 is
+\begin{equation}\label{eq:06-jacobian}
+  \frac{\partial \alpha_i}{\partial s_j}=\alpha_i(\delta_{ij}-\alpha_j),
+  \qquad\text{hence}\qquad
+  \frac{\partial o}{\partial s_j}
+  =\sum_{i=1}^{T}\frac{\partial\alpha_i}{\partial s_j}v_i
+  =\alpha_j\,(v_j-o).
+\end{equation}
+Increasing $s_j$ by a small $\delta$ moves the output by $\delta\,\alpha_j(v_j-o)$: towards
+$v_j$, in proportion to $\alpha_j$ and $\|v_j-o\|$. Summing over $j$ gives
+$\sum_j\partial o/\partial s_j=0$, the derivative form of shift invariance. For a scalar loss
+$L(o)$, the chain rule adds scale and projection:
+\begin{equation}\label{eq:06-lossgrad}
+  \frac{\partial L}{\partial s_j}=\frac{\partial L}{\partial o}\cdot\alpha_j(v_j-o),
+  \qquad
+  \frac{\partial L}{\partial q}=\frac{1}{\sqrt{d_k}}\sum_{j=1}^{T}\frac{\partial L}{\partial s_j}\,k_j ,
+\end{equation}
+with $\partial L/\partial k_j=(\partial L/\partial s_j)\,q/\sqrt{d_k}$. Every term is a product
+of computed quantities, which is why backpropagation through attention is cheap.
+
+\begin{keybox}
+\textbf{Key statement.} One attention head computes $s_j=q\cdot k_j/\sqrt{d_k}$,
+$\alpha=\softmax(s)$ and $o=\sum_j\alpha_jv_j$. The factor $1/\sqrt{d_k}$ calibrates the score's
+standard deviation (from $\sqrt{d_k}$ to $1$ for i.i.d.\ unit-variance entries). Each finite
+weight vector is a probability vector, so $o$ is a convex combination in value space; softmax is
+invariant to additive score shifts but sharpens as its temperature falls; and
+$\partial o/\partial s_j=\alpha_j(v_j-o)$.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} Three tokens have
+$q=(2,1)^{\top}$, $k_1=(1,0)^{\top}$, $k_2=(1,1)^{\top}$, $k_3=(-1,1)^{\top}$ and values
+$v_1=(1,0)$, $v_2=(0,1)$, $v_3=(1,1)$. Compute the attention weights with scaling
+$\sqrt{d_k}=\sqrt2$ and the output $o$; interpret and verify.
+
+\subsection*{Step 1: objects}
+Here $T=3$, $d_k=d_v=2$, $\sqrt{d_k}=1.41421356$; $K$ has the keys as rows and $V$ the values:
+$K=\begin{psmallmatrix}1&0\\1&1\\-1&1\end{psmallmatrix}$,
+$V=\begin{psmallmatrix}1&0\\0&1\\1&1\end{psmallmatrix}$.
+The score vector is $u=Kq$ and the output is the row vector $\alpha V$.
+
+\subsection*{Step 2: raw scores and cosines}
+$q\cdot k_1=2(1)+1(0)=2$, $q\cdot k_2=2(1)+1(1)=3$, $q\cdot k_3=2(-1)+1(1)=-1$. With
+$\|q\|=\sqrt5$, $\|k_1\|=1$ and $\|k_2\|=\|k_3\|=\sqrt2$:
+$\cos(q,k_1)=2/\sqrt5=0.894427$, $\cos(q,k_2)=3/\sqrt{10}=0.948683$ and
+$\cos(q,k_3)=-1/\sqrt{10}=-0.316228$: token~2 agrees most, token~1 is close, token~3 opposes
+the query.
+
+\subsection*{Step 3: scale the scores}
+Dividing $u=(2,3,-1)$ by $\sqrt{d_k}=\sqrt2$:
+$s=u/\sqrt2=(1.414214,\ 2.121320,\ -0.707107)$.
+
+\subsection*{Step 4: exponentiate and normalise}
+\[
+  e^{s}=(4.113250,\ 8.342145,\ 0.493069),\qquad
+  \sum_{j=1}^{3}e^{s_j}=12.948464,
+\]
+\[
+  \alpha=\frac{e^{s}}{12.948464}
+  =(0.317663,\ 0.644257,\ 0.038079),\qquad \sum_j\alpha_j=1.000000.
+\]
+Token~2 receives $64.4\%$, token~1 $31.8\%$, token~3 only $3.8\%$. The entropy is
+$H(\alpha)=0.771983$ nats, below the uniform $\ln3=1.098612$.
+
+\subsection*{Step 5: aggregate the values}
+\[
+  o=0.317663(1,0)+0.644257(0,1)+0.038079(1,1)
+  =(0.355743,\ 0.682337),
+\]
+since $o_1=\alpha_1+\alpha_3$ and $o_2=\alpha_2+\alpha_3$. Table~\ref{tab:lesson06-worked} lists
+every intermediate state; Figure~\ref{fig:lesson06-procedure} shows the pipeline and the
+head-to-tail weighted sum of the value vectors.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \setlength{\tabcolsep}{4.6pt}
+  \begin{tabular}{@{}cccccccc@{}}
+    \toprule
+    $j$ & $k_j$ & $u_j=q\cdot k_j$ & $\cos(q,k_j)$ & $s_j=u_j/\sqrt2$ & $e^{s_j}$ & $\alpha_j$ & $\alpha_j v_j$ \\
+    \midrule
+    1 & $(1,0)$  & $2$  & $0.894427$  & $1.414214$  & $4.113250$ & $0.317663$ & $(0.317663,\ 0)$ \\
+    2 & $(1,1)$  & $3$  & $0.948683$  & $2.121320$  & $8.342145$ & $0.644257$ & $(0,\ 0.644257)$ \\
+    3 & $(-1,1)$ & $-1$ & $-0.316228$ & $-0.707107$ & $0.493069$ & $0.038079$ & $(0.038079,\ 0.038079)$ \\
+    \midrule
+    \textbf{Sum} & --- & --- & --- & --- & $12.948464$ & $1.000000$ & $o=(0.355743,\ 0.682337)$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Every intermediate state of the worked example. The columns follow the four operations: raw scores, optional cosines, scaled scores, exponentials, weights and weighted value contributions.}
+  \label{tab:lesson06-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson06-procedure.pdf}
+  \caption{The attention procedure. Top: raw scores $(2,3,-1)$ divided by $\sqrt2$ are exponentiated, normalised to $(0.318,0.644,0.038)$, and used to weight the values. Bottom: adding $\alpha_1v_1,\alpha_2v_2,\alpha_3v_3$ head-to-tail ends at $o=(0.356,0.682)$ inside the triangle with vertices $(1,0),(0,1),(1,1)$; the weights are barycentric coordinates and sum to one.}
+  \label{fig:lesson06-procedure}
+\end{figure}
+
+\subsection*{Step 6: verify and interpret}
+\emph{Checks.} (i)~The weights are positive and sum to one to six decimals. (ii)~The ratio
+$\alpha_2/\alpha_1=e^{s_2-s_1}=e^{0.707107}=2.028115$, matching $0.644257/0.317663$. (iii)~The
+output is in the value triangle: $0\le o_1,o_2\le1$ and $o_1+o_2=1.038079=1+\alpha_3$, because
+$(1,1)=(1,0)+(0,1)$. \emph{Interpretation.} The output is not any value row: it puts most weight
+on $v_2=(0,1)$, a substantial share on $v_1=(1,0)$ and a little on $v_3=(1,1)$. Without the
+$1/\sqrt2$ scaling, $\softmax(2,3,-1)=(0.265388,0.721399,0.013213)$ and the output would be
+$(0.278601,0.734612)$: the same ranking but sharper ($H=0.644802$ nats).
+
+\section{Second example and limiting case}
+
+\subsection{Multi-head attention, cost and parameters}
+Multi-head attention runs $H$ heads of width $d_h=d/H$ on projected views of the same input:
+\begin{equation}\label{eq:06-multihead}
+  Q^h=XW_Q^h,\quad K^h=XW_K^h,\quad V^h=XW_V^h,\quad
+  O^h=\softmax_{\mathrm{row}}\!\left(\frac{Q^h(K^h)^{\top}}{\sqrt{d_h}}\right)V^h\in\R^{T\times d_h},
+\end{equation}
+\[
+  O_{\mathrm{cat}}=[\,O^1\;\cdots\;O^H\,]\in\R^{T\times d},\qquad
+  Y=O_{\mathrm{cat}}W_O\in\R^{T\times d},\qquad W_O\in\R^{d\times d}.
+\]
+Each head scores with its own $\sqrt{d_h}$; concatenation keeps the $H$ views side by side and
+$W_O$ mixes them. \textbf{Cost and parameters (the v1 example).} With $d=512$, $H=8$ and
+$T=128$, so $d_h=64$. One head's score matrix needs $T^2d_h=128^2\cdot64=1{,}048{,}576$
+multiply-adds and $AV$ the same, so eight heads cost $8\cdot2\cdot1{,}048{,}576=16{,}777{,}216$
+multiply-adds per layer per sequence. Since $H\,T^2d_h=T^2d$, this is $2T^2d$ for any split;
+doubling $T$ quadruples score cost. Projection weights are $3H(d\,d_h)+d^2=4d^2$: with biases
+on all four maps, $4d^2+4d=1{,}048{,}576+2{,}048=1{,}050{,}624$ (bias-free $1{,}048{,}576$),
+about $1.05$M, independent of $T$. Nearly identical heads mean fewer effective heads; inspect head diversity.
+
+\subsection{A complete $T=4$, $H=2$ example}
+Four tokens are labelled The, cat, sat, down; $d_h=2$ per head and total width $d=4$. Both
+value projections give the rows of
+$V=\begin{psmallmatrix}1&0\\0&1\\1&1\\0&2\end{psmallmatrix}$,
+while the heads receive different queries and keys.
+
+\emph{Head~1 (previous-token head).} With $r=1.8$, let the key rows alternate along the axes,
+$k^{(1)}_1=(r,0)$, $k^{(1)}_2=(0,r)$, $k^{(1)}_3=(-r,0)$, $k^{(1)}_4=(0,-r)$, and let the queries
+copy the previous key: $q^{(1)}_1=q^{(1)}_2=(r,0)$, $q^{(1)}_3=(0,r)$, $q^{(1)}_4=(-r,0)$. Every
+raw product is $0$ or $\pm r^2=\pm3.24$, so every scaled score is $0$ or $\pm2.291026$. Row~2 of
+$A^{(1)}$ is $(0.8247,0.0834,0.0084,0.0834)$: $82.5\%$ on the previous token, with small leakage.
+Row~1 attends to itself; rows~3,4 peak on keys~2,3.
+
+\emph{Head~2 (content-similarity head).} Queries and keys share four directions at
+$0^\circ,45^\circ,90^\circ,135^\circ$ with radius $1.6$, so $q^{(2)}_t=k^{(2)}_t$. Then
+$s^{(2)}_{tj}=(1.6^2/\sqrt2)\cos(\theta_t-\theta_j)=1.810193\cos(\theta_t-\theta_j)$, so the score
+rows are cyclic shifts of $(1.8102,1.2800,0,-1.2800)$. The weights are much broader: row~1 is
+$(0.5563,0.3274,0.0910,0.0253)$, row~2 is $(0.2514,0.4272,0.2514,0.0699)$, the rest mirror
+images. Head~1 is sharp and shifted; head~2 is smooth and similarity-driven
+(Figure~\ref{fig:lesson06-multihead}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson06-multihead.pdf}
+  \caption{Scores and weights for the two heads on four tokens (rows: queries; columns: keys/values). Head~1 (top) has scores $0$ or $\pm2.291$ and sharp weights peaking on the previous token (or itself at $t=1$, where rows~1 and~2 coincide). Head~2 (bottom) has scores $1.810\cos(\theta_t-\theta_j)$ and broad diagonal-band weights. Each weight row sums to $1$.}
+  \label{fig:lesson06-multihead}
+\end{figure}
+
+Aggregating values gives $O^{(1)}=A^{(1)}V$ and $O^{(2)}=A^{(2)}V$ in $\R^{4\times2}$; for
+instance row~2 of $O^{(1)}$ is
+$0.8247(1,0)+0.0834(0,1)+0.0084(1,1)+0.0834(0,2)=(0.8331,0.2587)$, a convex combination of value
+rows. Take $W_O=\tfrac12\begin{psmallmatrix}1&0&1&0\\0&1&0&1\\1&0&-1&0\\0&1&0&-1\end{psmallmatrix}$,
+so $Y=O_{\mathrm{cat}}W_O$ averages the heads in its first two features and contrasts them in
+its last two. Table~\ref{tab:lesson06-multihead} lists the outputs; $O_{\mathrm{cat}}$ is the
+row-wise concatenation of the first two columns.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.05}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Token $t$} & $O^{(1)}_t$ (head 1) & $O^{(2)}_t$ (head 2) & $Y_t=O_{\mathrm{cat},t}W_O$ \\
+    \midrule
+    1 (The)  & $(0.8331,\ 0.2587)$ & $(0.6473,\ 0.4690)$ & $(0.7402,\ 0.3639,\ 0.0929,\ -0.1051)$ \\
+    2 (cat)  & $(0.8331,\ 0.2587)$ & $(0.5029,\ 0.8185)$ & $(0.6680,\ 0.5386,\ 0.1651,\ -0.2799)$ \\
+    3 (sat)  & $(0.1669,\ 0.9250)$ & $(0.4971,\ 1.1815)$ & $(0.3320,\ 1.0533,\ -0.1651,\ -0.1283)$ \\
+    4 (down) & $(0.8331,\ 1.0750)$ & $(0.3527,\ 1.5310)$ & $(0.5929,\ 1.3030,\ 0.2402,\ -0.2280)$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Multi-head outputs for $T=4$, $H=2$, $d_h=2$, rounded to four decimals. Each head row is a convex combination of $(1,0),(0,1),(1,1),(0,2)$; concatenating $O^{(1)}_t,O^{(2)}_t$ gives $O_{\mathrm{cat},t}$, and $W_O$ mixes the two views.}
+  \label{tab:lesson06-multihead}
+\end{table}
+
+\subsection{Temperature, sharpness and the large-score limit}\label{sec:06-temp}
+Take the original exercise scores $(2,1,0)$ as logits. At $T=1$, the weights are
+$(0.6652,0.2447,0.0900)$ and $H=0.8324$ nats. At $T=2$, the logits halve to $(1,0.5,0)$ and
+the weights flatten to $(0.5065,0.3072,0.1863)$, $H=1.0202$; at $T=0.5$, they sharpen to
+$(0.8668,0.1173,0.0159)$, $H=0.4411$. As $T\to\infty$, weights tend to $(1/3,1/3,1/3)$ and
+$H\to\ln3$; as $T\to0^+$, they tend to $(1,0,0)$ and $H\to0$. Multiplying logits by $c>1$
+sends $T$ to $T/c$: the large-score limit is the zero-temperature limit.
+
+For the worked example $o\to v_2=(0,1)$, and the gradient $\alpha_j(v_j-o)$ tends to zero for
+non-winners because $\alpha_j\to0$ while $v_j-o$ stays bounded. Once softmax is one-hot, runner-up weights and
+gradients have vanished, so uncontrolled score growth is harmful.
+Figure~\ref{fig:lesson06-temperature} (a,b) shows this transition.
+
+\subsection{Contrastive training with a temperature-scaled dot product}\label{sec:06-contrastive}
+Contrastive learning compares an anchor with one positive and several negatives via similarities
+$c_1,\ldots,c_T$; a temperature $\tau>0$ forms a distribution over them:
+\begin{equation}\label{eq:06-contrastive}
+  p_i=\frac{e^{c_i/\tau}}{\sum_{l=1}^{T}e^{c_l/\tau}},\qquad
+  L=-\ln p_+ =-\frac{c_+}{\tau}+\ln\sum_{l=1}^{T}e^{c_l/\tau},\qquad
+  \frac{\partial L}{\partial c_i}=\frac{p_i-y_i}{\tau},
+\end{equation}
+where $y_+=1$ and $y_i=0$ otherwise. Thus raising $c_+$ lowers the loss
+($\partial L/\partial c_+=(p_+-1)/\tau<0$), while negative similarities receive gradients
+$p_i/\tau>0$. The factor $1/\tau$ scales every gradient but also changes $p$.
+
+\textbf{The original numerical example, recomputed.} With similarities $(0.8,0.3,-0.2)$ and
+$\tau=0.1$ the logits are $(8,3,-2)$; $e^8=2980.958$, $e^3=20.0855$, $e^{-2}=0.1353$, sum
+$3001.179$. Hence $p_+=0.993262$ and $L=0.006760$ nats. Lowering the correct similarity to $0.5$
+gives logits $(5,3,-2)$, exponentials $148.413$, $20.0855$, $0.1353$, sum $168.634$, so
+$p_+=0.880090$ and $L=0.127731$ nats. So $p_+=0.880090$ and $L=0.127731$ (the first edition's
+$0.876$ and $0.132$ were inaccurate), $18.89$ times the first loss, not eleven times. The
+positive-similarity gradient changes from $-0.06738$ to $-1.19910$ (factor $17.80$). The full
+gradients are $(-0.067376,0.066925,0.000451)$ and $(-1.19910,1.19107,0.008025)$; each sums to
+zero.
+
+For fixed similarities and $\tau\to0^+$: if $c_+$ exceeds every negative by a gap $\Delta>0$,
+then $p_+\to1$, $L\to0$ and $(1-p_+)/\tau\sim e^{-\Delta/\tau}/\tau\to0$; if a negative
+exceeds $c_+$, then $p_+\to0$, $L\to+\infty$ and the gradient magnitude diverges as $1/\tau$.
+For $\tau\to\infty$, all logits tend to $0$, $p\to(1/T,\ldots,1/T)$, $L\to\ln T$ (here
+$\ln3=1.0986$) and gradients vanish as $1/\tau$. CLIP-style models learn a logit scale
+initialised at $\ln(1/0.07)=2.6593$, i.e.\ $\tau\approx0.07$: small enough to react to modest
+similarity gaps, not so small that correct pairs saturate with vanishing gradient.
+Figure~\ref{fig:lesson06-temperature} (c) plots the loss against $c_+$ for several temperatures.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson06-temperature.pdf}
+  \caption{Temperature controls sharpness and sensitivity. (a)~For logits $(2,1,0)$, raising $T$ flattens the weights: at $T=2$ they are $(0.506,0.307,0.186)$, against $(0.665,0.245,0.090)$ at $T=1$. (b)~Entropy of the worked-example weights (navy) and of $(2,1,0)$ (amber, dashed): $H$ falls as $T$ decreases and approaches $\ln3=1.099$ as $T\to\infty$; unscaled attention corresponds to $T=1/\sqrt2\approx0.707$ for the scaled scores, with $H=0.645$. (c)~Contrastive loss $-\ln p_+$ with negatives $(0.3,-0.2)$: smaller $\tau$ makes it more sensitive to the gap $c_+-c_-$. The dots at $\tau=0.1$ are the corrected values $0.8\mapsto0.00676$ and $0.5\mapsto0.1277$.}
+  \label{fig:lesson06-temperature}
+\end{figure}
+
+\subsection{Masking preview and implementation check}
+A decoder must stop query $t$ from reading keys $j>t$. Add the mask to the scores
+\emph{before} softmax:
+\begin{equation}\label{eq:06-mask}
+  \widetilde S_{tj}=S_{tj}+M_{tj},\qquad
+  M_{tj}=\begin{cases}0,&j\le t,\\-\infty,&j>t,\end{cases}\qquad
+  A=\softmax_{\mathrm{row}}(\widetilde S).
+\end{equation}
+Since $e^{-\infty}=0$, masked entries affect neither numerator nor denominator: every row still
+sums to one, over allowed keys only. For logits $(1,2,3)$ with key~3 masked,
+$\softmax(1,2,-\infty)=(0.2689,0.7311,0)$. Zeroing the third weight \emph{after} unmasked softmax
+gives $(0.0900,0.2447,0)$ with sum $0.3348$; raising the masked logit from $3$ to $6$ then shrinks
+the first two weights to $(0.0066,0.0179)$, making early outputs depend on a future score.
+Lesson~28 builds causal multi-head blocks from the masked version. In code, subtract the row
+maximum before exponentiating and never form $e^s$ for masked entries. The NumPy reference in
+\texttt{build/checks/s06.py} agrees with \texttt{F.scaled\_dot\_product\_attention} to better
+than $10^{-6}$ on random $(2,4,8,16)$ tensors, and asserts the unscaled score variance exceeds
+the scaled variance by more than a factor of ten (it is $16$ for $d_k=16$).
+
+\section{Common misconceptions}\label{sec:06-misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.06em]
+  \item \textbf{``Dividing by $\sqrt{d_k}$ normalises the vectors.''} \emph{Why tempting:}
+  ``normalisation'' suggests unit lengths. \emph{Why wrong:} no norm is divided out; $\sqrt{d_k}$
+  calibrates the dot-product variance. Under i.i.d.\ mean-$0$, variance-$1$ entries,
+  $\Var(q\cdot k)=d_k$, so dividing by $\sqrt{d_k}$ gives variance $1$. Unit vectors would
+  already have dot-product standard deviation $1/\sqrt{d_k}$; dividing again gives $1/d_k$ and
+  over-flattens. \emph{Detection:} check for prior unit-normalisation; at $d_k=16$ the three standard deviations are $4,1,0.25$.
+
+  \item \textbf{``The output is the value of the highest-scoring token.''} \emph{Why tempting:}
+  a sharp softmax has one dominant weight, and argmax reasoning is natural. \emph{Why wrong:}
+  finite scores give strictly positive weights, so $o=\sum_j\alpha_jv_j$ is a convex combination
+  of all values; only the $T\to0^+$ limit or exact masking collapses it. In the worked example
+  $\alpha_2=0.6443$ is largest, yet $o=(0.3557,0.6823)\ne v_2=(0,1)$. \emph{Detection:} compare
+  $o$ with the rows of $V$ and check the value convex hull.
+
+  \item \textbf{``Keys and values are interchangeable; attention compares $q$ with $v$.''}
+  \emph{Why tempting:} all three are projections of the same token row. \emph{Why wrong:} scores
+  use only $q,k$; values enter after normalisation and never affect the weights. Changing $v_j$
+  by $\Delta v$ changes $o$ by $\alpha_j\Delta v$ with every weight fixed, whereas changing $k_j$
+  alters the weights through softmax; $d_v$ may differ from $d_k$. \emph{Detection:} perturb a
+  value with keys fixed and check that $A$ is unchanged; check $S\in\R^{T\times T}$ and
+  $O\in\R^{T\times d_v}$.
+
+  \item \textbf{``$H$ heads are $H$ full-width copies, so parameters and cost multiply by
+  $H$.''} \emph{Why tempting:} ``multi-head'' suggests $H$ copies. \emph{Why wrong:} each head
+  has width $d_h=d/H$ and projections $d\times d_h$, so the weights are
+  $3H(d\,d_h)+d^2=4d^2$ (plus $4d$ biases if present), independent of $H$; the score cost
+  $H\,T^2d_h=T^2d$ is too. For $d=512$, $H=1$ and $H=8$ both hold
+  $786{,}432+262{,}144=1{,}048{,}576$ projection weights. \emph{Detection:} confirm each head's
+  matrix is $(d,d_h)$ with $Hd_h=d$; compare with $4d^2$ (or $4d^2+4d$).
+
+  \item \textbf{``Masking can be done after softmax.''} \emph{Why tempting:} both give zeros
+  above the diagonal. \emph{Why wrong:} an unmasked softmax puts future exponentials in the
+  denominator; deleting them leaves rows summing to less than one, and future logits still move
+  earlier outputs. For $(1,2,3)$ with key~3 masked, pre-softmax masking gives
+  $(0.2689,0.7311,0)$; post-softmax zeroing gives $(0.0900,0.2447,0)$ with sum $0.3348$, and
+  raising logit~3 to $6$ shrinks the first two entries to $(0.0066,0.0179)$. \emph{Detection:}
+  require row sums $1$ to $10^{-6}$, row~1 equal to $(1,0,\ldots,0)$ in a causal mask, and
+  earlier outputs unchanged when a later token is edited.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Let $q=(2,1)$, $k_1=(1,0)$, $k_2=(1,1)$, $k_3=(-1,1)$, $k_4=(10,10)$. (a) Compute
+  $\|q\|$, each $\|k_j\|$, each $q\cdot k_j$ and each $\cos(q,k_j)$; verify
+  $\cos((1,0),(2,2))=0.7071$. (b) Which key maximises the dot product, which the cosine, and
+  why? (c) Do cosines change the ranking of $k_1,k_2,k_3$?}{easy}
+
+  \exercise{(a) For scores $(0,0,0)$, find the softmax weights for any $T>0$. (b) For scores
+  $(2,1,0)$, compute weights and entropies at $T=2$ and $T=1$ to four decimals; check each vector
+  sums to one. (c) Give the limits $T\to\infty$ and $T\to0^+$; which temperature is flatter?}{easy}
+
+  \exercise{(a) For $q,k\in\R^{d_k}$ with independent entries of mean $0$ and variance $1$, prove
+  $\mathbb E[q\cdot k]=0$ and $\Var(q\cdot k)=d_k$. (b) For $d_k=16,64$, tabulate the standard
+  deviations of $q\cdot k$, $q\cdot k/\sqrt{d_k}$ and $q\cdot k/d_k$. (c) Show
+  $\softmax(s+c\mathbf1)=\softmax(s)$, but $\softmax(cs)\ne\softmax(s)$ using $s=(2,1,0)$,
+  $c=2$. Which operation is a temperature change, and why is dividing all scores by $d_k$ not a
+  harmless rescaling?}{medium}
+
+  \exercise{Let $v_1=(1,0)$, $v_2=(0,1)$, $v_3=(1,1)$, $v_4=(0,2)$. (a) For
+  $\alpha=(0.2,0.3,0.5,0.0)$, compute $o=\sum_j\alpha_jv_j$ and check each coordinate lies between
+  the corresponding value-coordinate minimum and maximum. (b) For two tokens with
+  $\alpha=(0.7,0.3)$, $v_1=(2,-1)$, $v_2=(0,3)$, compute $o$ and verify
+  $o-v_2=0.7(v_1-v_2)$. (c) For finite scores, when can $o$ equal a value row, and when is $o$
+  independent of $\alpha$?}{medium}
+
+  \exercise{(a) Derive $\partial\alpha_i/\partial s_j=\alpha_i(\delta_{ij}-\alpha_j)$ and
+  $\partial o/\partial s_j=\alpha_j(v_j-o)$. (b) For the worked example compute the $2\times3$
+  Jacobian $\partial o/\partial s$, verify its columns sum to zero, and interpret the direction
+  and sign of each column. (c) For a scalar loss $L(o)$, show
+  $\partial L/\partial q=(1/\sqrt{d_k})\sum_j(\partial L/\partial s_j)k_j$.}{medium}
+
+  \exercise{Diagnose each claim: first error and correct value or statement. (i) ``For
+  independent unit vectors in $\R^d$, $q\cdot k$ has standard deviation $1/\sqrt d$, so dividing
+  by $\sqrt d$ gives $1/d$; one should divide by $d$.'' (ii) ``At $T=2$, scores $(2,1,0)$ give
+  weights $(0.665,0.245,0.090)$, because higher temperature sharpens.'' (iii) ``In the worked
+  example $\alpha_2=0.644$ is largest, so the output is $v_2=(0,1)$.'' (iv) ``With logits
+  $(1,2,3)$ and key~3 masked, softmax then zeroing the third weight gives $(0.090,0.245,0)$.''
+  (v) ``An $H=8$ layer with $d=512$ has eight times the attention projection parameters of
+  $H=1$, namely $8\cdot4d^2$ (no biases).''}{hard}
+
+  \exercise{An anchor is compared with one positive and two negatives; let $c=(c_+,0.3,-0.2)$.
+  (a) For $\tau=0.1$, $c_+=0.8$, compute logits, exponentials, sum, $p_+$ and $L=-\ln p_+$.
+  (b) Repeat for $c_+=0.5$; give the loss ratio. (c) Derive
+  $\partial L/\partial c_i=(p_i-y_i)/\tau$ for $y=(1,0,0)$; compute all gradients in (a) and
+  (b), and the growth factor of the positive-similarity gradient. (d) Describe $\tau\to0^+$ and
+  $\tau\to\infty$ for fixed $c$, including when the gradient vanishes or diverges. Why do
+  CLIP-style models learn a logit scale initialised at $\ln(1/0.07)\approx2.659$?}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{Geometry.} (a) $\|q\|=\sqrt5=2.2361$; $\|k_1\|=1$,
+  $\|k_2\|=\|k_3\|=\sqrt2=1.4142$, $\|k_4\|=\sqrt{200}=14.1421$. Dot products are $2,3,-1,30$;
+  cosines are $2/\sqrt5=0.8944$, $3/\sqrt{10}=0.9487$, $-1/\sqrt{10}=-0.3162$ and
+  $30/\sqrt{1000}=0.9487$. Warm-up: $(1,0)\cdot(2,2)=2$, cosine $2/\sqrt8=0.7071$.
+  (b) $k_4$ maximises the dot product ($30$); $k_2$ and $k_4$ tie on cosine ($0.9487$), both at
+  $45^\circ$ to $q$: $\|k_4\|=10\sqrt2$ multiplies the same cosine, raising the dot product
+  tenfold without better direction. (c) Both orders are $k_2>k_1>k_3$ here; the norms do not
+  overturn these cosine gaps, though they can in general.
+
+  \item \textbf{Uniform and temperature.} (a) $e^0/3=1/3$ for every $T>0$; entropy $\ln3$.
+  (b) $T=2$: logits $(1,0.5,0)$, exponentials $(2.718282,1.648721,1)$, sum $5.367004$, weights
+  $(0.5065,0.3072,0.1863)$, $H=1.0202$ nats. $T=1$: exponentials $(7.389056,2.718282,1)$, sum
+  $11.107338$, weights $(0.6652,0.2447,0.0900)$, $H=0.8324$ nats. Each is a positive vector
+  divided by its sum. (c) $T\to\infty$: $(1/3,1/3,1/3)$, $H\to\ln3$; $T\to0^+$: $(1,0,0)$,
+  $H\to0$. $T=2$ is flatter.
+
+  \item \textbf{Scaling, shift and scale.} (a) Independence and zero mean give
+  $\mathbb E[q_ak_a]=0$, so $\mathbb E[q\cdot k]=0$; each
+  $\Var(q_ak_a)=\mathbb E[q_a^2]\mathbb E[k_a^2]=1$, and the terms are independent, so
+  $\Var(q\cdot k)=\sum_{a=1}^{d_k}1=d_k$. (b) For $d_k=16$, standard deviations are $4,1,0.25$;
+  for $d_k=64$, $8,1,0.125$. (c)
+  $\softmax(s+c\mathbf1)_i=e^{s_i+c}/\sum_le^{s_l+c}=e^{s_i}/\sum_le^{s_l}$. With $s=(2,1,0)$,
+  $\softmax(s)=(0.6652,0.2447,0.0900)$ but $\softmax(2s)=(0.8668,0.1173,0.0159)$, since
+  $e^{2s_i}=(e^{s_i})^2$ depends on $i$. Multiplying scores by $c$ is $T\mapsto T/c$. Dividing by
+  $d_k$ instead of $\sqrt{d_k}$ multiplies scores by $1/\sqrt{d_k}$, raising temperature by
+  $\sqrt{d_k}$; attention flattens towards uniform and loses selectivity.
+
+  \item \textbf{Convex aggregation.} (a) $o=0.2(1,0)+0.3(0,1)+0.5(1,1)=(0.7,0.8)$. Coordinate~1
+  ranges over $[0,1]$, coordinate~2 over $[0,2]$, so $o$ lies inside; nonnegative weights summing
+  to one give $o\in\mathrm{conv}\{v_1,v_2,v_3,v_4\}$. (b) $o=0.7(2,-1)+0.3(0,3)=(1.4,0.2)$, and
+  $o-v_2=(1.4,-2.8)=0.7(v_1-v_2)$: $o$ is $70\%$ of the way from $v_2$ to $v_1$. (c) Finite
+  scores give $\alpha_j>0$, so $o=v_k$ requires $\sum_{j\ne k}\alpha_j(v_j-v_k)=0$, possible
+  only if every value with positive weight equals $v_k$; distinct values forbid it. $o$ is
+  independent of $\alpha$ iff all $v_j=c$, giving $o=c$; a common shift of values shifts $o$
+  equally.
+
+  \item \textbf{Gradients.} (a) With $Z=\sum_le^{s_l}$,
+  $\partial\alpha_i/\partial s_j=(\delta_{ij}e^{s_i}Z-e^{s_i}e^{s_j})/Z^2
+  =\alpha_i(\delta_{ij}-\alpha_j)$. Hence
+  $\partial o/\partial s_j=\sum_i(\partial\alpha_i/\partial s_j)v_i
+  =\alpha_jv_j-\alpha_j\sum_i\alpha_iv_i=\alpha_j(v_j-o)$. (b) With
+  $o=(0.355743,0.682337)$:
+  \[
+    \tfrac{\partial o}{\partial s_1}=(0.204657,-0.216753),\quad
+    \tfrac{\partial o}{\partial s_2}=(-0.229190,0.204657),
+  \]
+  \[
+    \tfrac{\partial o}{\partial s_3}=(0.024533,0.012096).
+  \]
+  Column sums are $0.204657-0.229190+0.024533=0$ and $-0.216753+0.204657+0.012096=0$.
+  Column~1 points from $o$ to $v_1=(1,0)$ (first coordinate rises, second falls); column~2
+  points to $v_2=(0,1)$ with signs reversed; column~3 points to $v_3=(1,1)$, both rising, small
+  because $\alpha_3$ is small. Magnitudes grow with $\|v_j-o\|$. (c) Since $\partial s_j/\partial q=k_j/\sqrt{d_k}$, the chain rule gives
+  $\partial L/\partial q=\sum_j(\partial L/\partial s_j)\,k_j/\sqrt{d_k}$.
+
+  \item \textbf{Diagnosis.} (i) First error: assuming unit vectors with unit-variance entries.
+  For i.i.d.\ mean-$0$, variance-$1$ entries, $\Var(q\cdot k)=d$ and the standard deviation is
+  $\sqrt d$; dividing by $\sqrt d$ gives $1$. Unit vectors would already have standard deviation
+  $1/\sqrt d$; dividing again gives $1/d$. Correct divisor: $\sqrt d$. (ii) First error: the
+  quoted weights are the $T=1$ values. At $T=2$, $\softmax(1,0.5,0)=(0.5065,0.3072,0.1863)$.
+  Second error: higher temperature flattens; entropy rises from $0.8324$ to $1.0202$ nats.
+  (iii) First error: treating the largest weight as one-hot. The output is
+  $o=0.317663(1,0)+0.644257(0,1)+0.038079(1,1)=(0.355743,0.682337)$. (iv) First error: masking
+  after softmax. Unmasked weights $(0.0900,0.2447,0.6652)$ zeroed in third place give
+  $(0.0900,0.2447,0)$ with sum $0.3348\ne1$; entry~3 still sits in the denominator. Correct:
+  $\softmax(1,2,-\infty)=(0.2689,0.7311,0)$; if logit~3 rises to $6$, the late-masked entries
+  become $(0.0066,0.0179)$ while the correctly masked ones stay put. (v) First error: treating
+  every head as full-width. Each head's $W_Q,W_K,W_V$ are $d\times d_h$ with $d_h=d/H$, holding
+  $3d^2/H$ weights; $H$ heads hold $3d^2$ and $W_O$ adds $d^2$, giving $4d^2$ for any $H$. For
+  $d=512$, $H=1$ gives $786{,}432+262{,}144=1{,}048{,}576$; $H=8$ gives
+  $8\cdot3\cdot512\cdot64+262{,}144=786{,}432+262{,}144=1{,}048{,}576$: equal.
+
+  \item \textbf{Contrastive temperature.} (a) $c/\tau=(8,3,-2)$; exponentials $2980.958$,
+  $20.0855$, $0.1353$; sum $3001.179$; $p_+=0.993262$; $L=0.006760$ nats. (b)
+  $c/\tau=(5,3,-2)$; exponentials $148.413$, $20.0855$, $0.1353$; sum $168.634$;
+  $p_+=0.880090$; $L=0.127731$ nats; ratio $18.894$. (c) With $Z=\sum_le^{c_l/\tau}$,
+  \[
+    \frac{\partial L}{\partial c_i}
+    =-\frac{\delta_{i+}}{\tau}+\frac{e^{c_i/\tau}}{Z}\frac1\tau
+    =\frac{p_i-\delta_{i+}}{\tau}=\frac{p_i-y_i}{\tau}.
+  \]
+  At $c_+=0.8$, $p=(0.993262,0.0066926,0.0000451)$ and the gradients are
+  $(-0.067376,0.066925,0.000451)$. At $c_+=0.5$, $p=(0.880090,0.119107,0.000803)$ and the
+  gradients are $(-1.199098,1.191073,0.008025)$. Each triple sums to zero; the
+  positive-similarity gradient magnitude grows from $0.06738$ to $1.19910$, factor $17.797$.
+  (d) When $\tau\to0^+$, if $c_+$ exceeds every negative by at least $\Delta>0$, then
+  $p_+\to1$, $L\to0$ and $(1-p_+)/\tau\to0$ exponentially fast. If instead a negative exceeds
+  $c_+$, then $p_+\to0$, $L\to+\infty$ and the gradient magnitude grows as $1/\tau$. When
+  $\tau\to\infty$, all gradients tend to $0$, while $p\to(1/3,1/3,1/3)$ and
+  $L\to\ln3=1.0986$.
+
+  CLIP initialises a learned logit scale at $\ln(1/0.07)=2.659$, i.e.\ $\tau\approx0.07$:
+  small enough to react to modest gaps, not so small that correct pairs saturate.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+The map places the lesson between the vector and probability tools it uses and the transformer
+components it enables. To derive a head, ask: what is scored, how is the score calibrated, over
+which keys is it normalised, and which values are averaged.
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2pt, text=notegray, minimum height=0.78cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+                 font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.78cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (vec) at (1.9,1.10)  {Vectors, dot products, shapes\\Lessons 01--03};
+  \node[pre]  (prob) at (5.6,1.10) {Expectation \& variance\\probability};
+  \node[pre]  (soft) at (9.3,1.10) {Softmax \& Jacobian\\Lesson 11};
+  \node[pre]  (ce) at (13.0,1.10)  {Cross-entropy\\Lesson 17};
+
+  \node[core] (geo) at (1.9,0)   {\textbf{Geometry}\\$u=q\cdot k$\\$\cos=u/(\|q\|\|k\|)$};
+  \node[core] (scale) at (5.6,0) {\textbf{Calibrate}\\$s=u/\sqrt{d_k}$\\$\Var(u)=d_k$};
+  \node[core] (norm) at (9.3,0)  {\textbf{Normalise}\\$\alpha=\softmax(s)$\\shift-invariant, $T$};
+  \node[core] (agg) at (13.0,0)  {\textbf{Aggregate}\\$o=\sum_j\alpha_jv_j$\\convex averaging};
+
+  \draw[ar] (geo) -- (scale);
+  \draw[ar] (scale) -- (norm);
+  \draw[ar] (norm) -- (agg);
+  \draw[ar] (vec.south) -- (geo.north);
+  \draw[ar] (prob.south) -- (scale.north);
+  \draw[ar] (soft.south) -- (norm.north);
+  \draw[ar] (ce.south) -- (agg.north);
+
+  \node[future, text width=14.8cm] (later) at (7.45,-1.48)
+    {\textbf{Later connections:} multi-head, masking and causal transformer blocks (Lesson 28) $\cdot$ stable softmax and log-sum-exp (Lesson 23) $\cdot$ temperature-scaled cross-entropy and contrastive learning (Lesson 17) $\cdot$ retrieval over normalised embeddings};
+  \foreach \n in {geo,scale,norm,agg}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:\\
+$\square$~\textbf{1.} Explain Figure~\ref{fig:lesson06-geometry} and the key statement without notes.\quad
+$\square$~\textbf{2.} Reproduce the variance derivation and the softmax, temperature and gradient identities.\quad
+$\square$~\textbf{3.} Compute the worked example and the $T=4$, $H=2$ outputs with intermediate states.\quad
+$\square$~\textbf{4.} Recognise and repair the five misconceptions.\quad
+$\square$~\textbf{5.} Pass the Lesson 06 check and solve Exercise~7 on a new contrastive instance.
+\end{keybox}
+
+\end{document}

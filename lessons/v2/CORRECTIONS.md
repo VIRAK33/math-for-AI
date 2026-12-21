@@ -1,14 +1,16 @@
-# Mathematical Corrections and Clarifications in the v2 Pilots
+# Mathematical Corrections and Clarifications in the v2 Redesign
 
 The v2 pilots were written from the v1 sheets and their checks, with independent numerical
 verification. That process exposed several places where a v1 statement was ambiguous, used a
 different convention from its own solution, or was wrong.
 
-**Status: backported.** The corrections below have been applied to the original four-page
-`lessons/lesson-01.tex`, `lesson-17.tex`, `lesson-21.tex`, and `lesson-28.tex` (where applicable),
-with matching assertions added to checks S01, S17, S21, and S28. The 134-page book was rebuilt,
-the affected lessons still occupy four pages each, and all 31 checks pass. This file remains the
-record of what changed and why.
+**Status: corrections backported.** The corrections to Lessons 01, 17, 21, 28 (pilot) and
+Lessons 02–06 (Batch 1) have been applied to the original four-page `lessons/` sources, with
+matching assertions added to checks S01–S06, S17, S21, and S28. The clarifications for Lessons
+07 and 08 are already incorporated in their v2 treatments and are recorded below for a future v1
+copyedit; they do not change a v1 numerical result. The 134-page book was rebuilt, the affected
+lessons still occupy four pages each, and all 31 checks pass. This file remains the record of
+what changed and why.
 
 ## Lesson 01 — Transformer-block parameter count
 
@@ -79,3 +81,84 @@ These are clarifications rather than contradictions:
   head gives `137,216`; omitting the five LayerNorm biases subtracts `320`.
 
 Lesson 28 v2 distinguishes each case and quantifies the sensitivity of the count.
+
+## Batch 1 findings — Lessons 02–06 (backported)
+
+**Lesson 02 — shear direction, area, and Exercise 1.**
+
+- `P` has columns `e₁, e₁ + e₂, e₃`, so `P(x,y,z) = (x+y, y, z)`: it adds the second coordinate
+  to the first, not the first to the second.
+- `det P = 1` preserves volume and areas in horizontal slices, not every area. The unit square
+  in the `e₂e₃` plane maps to a rectangle of area `√2`.
+- The Exercise 1 image of `(2,−1)` is `(3,0)`, not `(3,4)`. Both direct multiplication and
+  `2a₁ − a₂` give `(3,0)`; the old value came from a sign slip.
+
+**Lesson 03 — scaling assumptions, rank count, LoRA, and tying.**
+
+- Dividing scores by `√d` is calibrated for independent zero-mean, unit-variance coordinates:
+  `Var(q·k) = d`, so the scaled dot product has unit variance. It is not an argument about
+  unit-normalised vectors, which already have dot-product standard deviation about `1/√d`.
+- For `T = 4`, `d = 8`, `QKᵀ` has `d = 8` rank-one feature outer products, not four; the row
+  count only gives the trivial `rank ≤ T` bound. The rank bound is `rank(QKᵀ) ≤ min(T, d)`.
+- A LoRA update `ΔW = UVᵀ` is generally dense, not “504 untouched directions”. Its rank is at
+  most `r = 8`, its kernel has dimension at least `512 − 8 = 504`, and outputs change only in an
+  at-most-8-dimensional column space. At initialisation `B = 0` gives `ΔW = 0` (rank 0); a
+  generic full-rank factor gives rank `r`.
+- Tying embeddings and the head halves the embedding-plus-head **pair** `2Vd`, not the embedding
+  table itself. For `V = 50,257`, `d = 512`: table `25,731,584`; pair `51,463,168`; tied total
+  `63,535,616` (table 40.5%); untied total `89,267,200` (table 28.8%, pair 57.7%).
+
+**Lesson 04 — power iteration, gating, and spectral radius.**
+
+- The old power-iteration iterates after `u₁` did not satisfy `uₖ₊₁ = Auₖ/‖Auₖ‖`. Corrected:
+  `u₂ = (0.780869, 0.624695)`, `u₃ = (0.732793, 0.680451)`, `u₄ = (0.715782, 0.698324)`,
+  `u₅ = (0.710011, 0.704191)`, with closed form `uₖ ∝ (3ᵏ + 1, 3ᵏ − 1)`.
+- Gating does not imply the recurrent weight matrix `W` is near the identity. It creates
+  data-dependent paths whose Jacobian products can stay near identity; residual connections add
+  an identity path. The spectral-radius statement was qualified accordingly.
+- Spectral radius `ρ(A) = maxᵢ|λᵢ|` is an asymptotic rate; spectral norm `σ_max(A)` bounds
+  one-step amplification. For `N = [[0.9,5],[0,0.9]]`, `ρ(N) = 0.9`, `σ_max(N) ≈ 5.16`, and
+  `‖N⁹‖₂ ≈ 19.38`.
+
+**Lesson 05 — column spaces, PCA data, energy, and zero singular values.**
+
+- `A` and `AᵀA` do **not** have the same column space in general. The correct identity is
+  `col(AᵀA) = col(Aᵀ) = row(A)`, with `rank(AᵀA) = rank(A)` from
+  `null(AᵀA) = null(A)`. Counterexample: `A = e₁e₂ᵀ`.
+- The four PCA points `(0,0), (1,1), (2,2), (3,3)` are exactly collinear; the false “plus a
+  little noise” wording was removed. The v2 lesson adds a separate noisy cloud.
+- “90%” concerns 90% of the **squared Frobenius energy**, not 90% of entries. The rank-1 example
+  retains `90%` of energy while its relative Frobenius error is `√0.1 ≈ 31.6%`.
+- Zero singular values are handled explicitly: `‖Avᵢ‖² = vᵢᵀAᵀAvᵢ = λᵢ = 0` implies `Avᵢ = 0`.
+  LoRA rank is 0 at zero initialisation, not `r`.
+- Claims about spectra, compression, and adapters were qualified as task- and data-dependent.
+
+**Lesson 06 — attention scaling, contrastive numbers, parameter convention.**
+
+- The `√d_k` derivation now uses i.i.d. zero-mean unit-variance coordinates:
+  `Var(q·k) = d_k`, so scaled scores have unit variance. Unit-normalised vectors already have
+  standard deviation roughly `1/√d_k`; dividing them again by `√d_k` over-flattens scores.
+- In the contrastive example with `s₊ = 0.5`, the correct values are
+  `p₊ = 0.880090`, `L = 0.127731` nats, loss ratio `18.894×`, and positive-gradient magnitude
+  `17.797×` larger (from `0.067376` to `1.199098`), not `0.876`, `0.132`, and `11×`.
+- Projection parameters are `4d² = 1,048,576` bias-free and `4d² + 4d = 1,050,624 ≈ 1.05M`
+  with one bias per projection. The bias convention is now explicit.
+- The overstated claim that softmax is the “unique construction” satisfying the listed
+  properties was replaced by a statement of the properties themselves.
+
+## Batch 1 clarifications — Lessons 07–08 (recorded, no v1 numeric defect)
+
+**Lesson 07.** Clarify that the `tanh` per-coordinate depth factor is `∏ᵢ(1−aᵢ²)`, while
+`n = 512` enters the determinant `0.75⁵¹²`; the two should not be conflated. A batch-mean loss
+already carries its `1/B` inside per-example sensitivities, whereas a sum genuinely accumulates
+factor `B`; the reduction determines the claim. State Jacobian conventions explicitly
+(output-by-input, gradients as columns, `gₓ = Jᵀg_y`, `J_{f∘g} = J_fJ_g`) and distinguish forward
+`O(h)` from central `O(h²)` finite differences plus round-off `ε/h`.
+
+**Lesson 08.** At a maximum, `max(x₁,…,xₙ)` has gradient `eⱼ` only when the maximiser is unique;
+at ties the subdifferential is the convex hull of active one-hot vectors. ReLU at zero has
+subgradient interval `[0,1]` and `|x|` has `[−1,1]`; these intervals are not derivative values.
+Central finite differences at kinks have no universal factor-of-two mismatch (values depend on
+the function). The log-derivative identity `(log f)′ = f′/f` requires `f > 0`; at zeros use the
+product rule. `σ′(0) = 1/4` is the saturation maximum, and float64 overflow begins near `exp(709)`.
+For losses, BCE with logits cancels `p(1−p)`, and softmax cross-entropy has gradient `p − e_y`.

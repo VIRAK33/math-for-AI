@@ -1,0 +1,390 @@
+% lesson-05-v2.tex -- expanded v2 lesson: SVD and Low-Rank Matrix Approximation
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{05}
+\emergencystretch=2em
+\setlength{\parskip}{0.26em}
+\linespread{1.16}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\begin{document}
+
+\concept{05}{SVD and Low-Rank Matrix Approximation}{Matrix geometry, approximation, and compression}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 02 (linear maps; orthogonality, rotations and reflections); Lesson 03 (shapes, transpose, matrix product and rank); Lesson 04 (eigenvalues and the spectral theorem for real symmetric matrices).\\[0.15em]
+\textbf{Purpose.} Factor any real matrix into orthonormal input directions, nonnegative stretches and orthonormal output directions; use singular values for geometry, rank and conditioning; derive the optimal low-rank approximation behind compression, PCA and LoRA.\\[0.15em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item Derive the SVD from the spectral decomposition of $A^\top A$, including shapes, zero singular values and non-uniqueness.
+  \item Read $A=U\Sigma V^\top$ as rotate/reflect, stretch, rotate/reflect and describe the image of the unit sphere.
+  \item State Eckart--Young, compute rank-$k$ energy and errors, and separate energy retained from entrywise accuracy.
+  \item Carry out and verify the worked $2\times2$ SVD and its rank-one approximation.
+  \item Apply SVD to PCA, compression and LoRA/attention, and diagnose flat spectra, numerical rank and task-level failure.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+The SVD writes any matrix as an orthogonal change of coordinates, a nonnegative diagonal stretch, and a second orthogonal change. Figure~\ref{fig:lesson05-geometry} shows this on the unit circle.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson05-geometry.pdf}
+  \caption{The SVD as three moves on the unit circle. $V^\top$ rotates or reflects (the circle is unchanged); $\Sigma$ stretches coordinate $i$ by $\sigma_i$ (the circle becomes an axis-aligned ellipse, or a segment if a singular value is zero); $U$ rotates or reflects the result into the output plane. The semi-axes are $\sigma_1=6.7082$ and $\sigma_2=2.2361$ along $u_1,u_2$; their preimages are $v_1,v_2$. Area scales by $\sigma_1\sigma_2=15=|\det A|$.}
+  \label{fig:lesson05-geometry}
+\end{figure}
+
+Reading Figure~\ref{fig:lesson05-geometry} right to left, $V^\top$ rotates or reflects the input and aligns the right singular directions $v_1,v_2$ with the coordinate axes; $\Sigma$ stretches them by $\sigma_1,\sigma_2$, turning the circle into an axis-aligned ellipse; $U$ rotates or reflects the ellipse into the output plane along $u_1,u_2$. For $A=\begin{pmatrix}3&0\\4&5\end{pmatrix}$, $\sigma_1=6.7082$, $\sigma_2=2.2361$, $v_1=(1,1)^\top/\sqrt2$, $v_2=(1,-1)^\top/\sqrt2$, $u_1=(1,3)^\top/\sqrt{10}$ and $u_2=(3,-1)^\top/\sqrt{10}$. The largest stretch exceeds the largest entry ($5$) because singular values are basis-independent; the image area is $\pi\sigma_1\sigma_2=15\pi=|\det A|\pi$. In general the unit sphere in $\mathbb{R}^n$ maps to an ellipsoid (possibly flat) in $\mathbb{R}^m$ with semi-axis lengths $\sigma_1,\dots,\sigma_r>0$ along the left singular vectors.
+
+\section{Concept and derivation}
+
+Let $A\in\mathbb{R}^{m\times n}$ have rank $r\le\min(m,n)$, with $\|x\|_2=\sqrt{x^\top x}$ and $\|A\|_F^2=\sum_{a,b}A_{ab}^2=\operatorname{tr}(A^\top A)$.
+
+\subsection{From the Gram matrix to the singular value decomposition}\label{sec:derivation}
+
+\textbf{Step 1.} $A^\top A$ is $n\times n$, symmetric and $x^\top A^\top Ax=\|Ax\|_2^2\ge0$. By the spectral theorem there are an orthogonal $V=[v_1\ \cdots\ v_n]$ and $\Lambda=\operatorname{diag}(\lambda_1,\dots,\lambda_n)$, $\lambda_1\ge\cdots\ge\lambda_n\ge0$, with
+\begin{equation}\label{eq:ata}
+  A^\top A=V\Lambda V^\top=\sum_{i=1}^{n}\lambda_i v_i v_i^\top,\qquad v_i^\top v_j=\delta_{ij}.
+\end{equation}
+
+\textbf{Step 2.} Since $x^\top A^\top Ax=\|Ax\|_2^2$, $A^\top Ax=0\iff Ax=0$, so
+\begin{equation}\label{eq:null}
+  \operatorname{null}(A^\top A)=\operatorname{null}(A),\qquad
+  \operatorname{rank}(A^\top A)=n-\dim\operatorname{null}(A)=\operatorname{rank}(A)=r.
+\end{equation}
+As $A^\top A$ is diagonalisable, exactly $r$ eigenvalues are positive ($\lambda_1,\dots,\lambda_r$), $\lambda_{r+1}=\cdots=\lambda_n=0$, and $Av_i=0$ for $i>r$.
+
+\textbf{Step 3.} Set $\sigma_i:=\sqrt{\lambda_i}>0$ ($i\le r$) and $u_i:=Av_i/\sigma_i\in\mathbb{R}^m$. Then
+\begin{equation}\label{eq:orthu}
+  u_i^\top u_j
+  =\frac{v_i^\top A^\top A v_j}{\sigma_i\sigma_j}
+  =\frac{\lambda_j\,v_i^\top v_j}{\sigma_i\sigma_j}
+  =\frac{\sigma_j^2\,\delta_{ij}}{\sigma_i\sigma_j}
+  =\delta_{ij},
+  \qquad
+  A^\top u_i=\frac{A^\top Av_i}{\sigma_i}=\frac{\lambda_i}{\sigma_i}v_i=\sigma_i v_i,
+\end{equation}
+and $Av_i=\sigma_i u_i$ for $i\le r$, $Av_i=0$ for $i>r$. Extend $u_1,\dots,u_r$ to an orthonormal basis of $\mathbb{R}^m$, let $\Sigma\in\mathbb{R}^{m\times n}$ have $\Sigma_{ii}=\sigma_i$ for $i\le r$ and zeros elsewhere ($\sigma_j:=0$ for $j>r$), and set $U=[u_1\ \cdots\ u_m]$, $V=[v_1\ \cdots\ v_n]$. Since $Av_j=\sigma_j u_j=U\Sigma V^\top v_j$ for every $j$,
+\begin{equation}\label{eq:svd}
+  \boxed{\;A=U\Sigma V^\top=\sum_{i=1}^{r}\sigma_i u_i v_i^\top\;},\qquad
+  \sigma_1\ge\sigma_2\ge\cdots\ge\sigma_r>0.
+\end{equation}
+The $v_i$ are eigenvectors of $A^\top A$, the $u_i$ of $AA^\top$ ($AA^\top u_i=\sigma_i^2u_i$), and both share the nonzero eigenvalues $\sigma_i^2$. The \emph{full} SVD has square orthogonal $U,V$ and diagonal $\Sigma$; the \emph{thin} SVD keeps the first $r$ columns, $A=U_r\Sigma_rV_r^\top$.
+
+\textbf{Scope and freedom.} Every real matrix has an SVD (rectangular, rank-deficient or zero; the sum \eqref{eq:svd} is empty for $A=0$); for complex matrices use the conjugate transpose. The sorted $\sigma_i$ are unique, but vectors are not: sign flips $(u_i,v_i)\leftrightarrow(-u_i,-v_i)$, orthogonal rotations within equal-$\sigma_i$ subspaces, and arbitrary orthonormal bases of $\operatorname{null}(A)$ for zero $\sigma_i$ leave $A$, $E_k$ and $A_k$ unchanged. In floating point, exact zeros appear as $O(\varepsilon_{\mathrm{mach}}\|A\|_2)$ noise, so rank tests use a tolerance (Table~\ref{tab:lesson05-diagnostics}).
+
+\subsection{Geometry: rotate/reflect, stretch, rotate/reflect}
+
+In $Ax=U\Sigma V^\top x$, the orthogonal $V^\top$ rotates or reflects in $\mathbb{R}^n$ preserving lengths and angles, $\Sigma$ stretches coordinate $i$ by $\sigma_i\ge0$ and projects or pads between dimensions, and the orthogonal $U$ rotates or reflects in $\mathbb{R}^m$. For $\|x\|_2=1$, $Ax=\sum_{i=1}^{r}\sigma_i(v_i^\top x)u_i$ with $\sum_{i=1}^{r}(v_i^\top x)^2=1$: the unit sphere maps to the ellipsoid with semi-axes $\sigma_i$ along $u_i$ in the column space of $A$, and $Av_i=\sigma_i u_i$. Hence $\|A\|_2=\sigma_1=\max_{\|x\|_2=1}\|Ax\|_2$, $\operatorname{rank}(A)=\#\{i:\sigma_i>0\}$ and $\|A\|_F^2=\sum_i\sigma_i^2$; for invertible square $A$, the smallest stretch is $\sigma_n$, $|\det A|=\prod_i\sigma_i$ and $\kappa_2(A)=\sigma_1/\sigma_n$. The pseudoinverse $A^+=V\Sigma^+U^\top$ inverts positive $\sigma_i$ and sends zeros to zero, so $A^+b$ is the minimum-norm least-squares solution of $Ax=b$; small $\sigma_i$ amplify noise by $1/\sigma_i$ (truncated SVD drops them; ridge uses $\sigma_i/(\sigma_i^2+\lambda)$).
+
+\subsection{Eckart--Young: the best low-rank approximation}
+
+For $0\le k\le\min(m,n)$ set $A_k:=\sum_{i=1}^{k}\sigma_i u_i v_i^\top$ ($A_0=0$). Since $\{u_iv_j^\top\}$ are orthonormal for $\langle X,Y\rangle_F=\operatorname{tr}(X^\top Y)$,
+\begin{equation}\label{eq:errors}
+  \|A-A_k\|_F^2=\sum_{i=k+1}^{r}\sigma_i^2,
+  \qquad
+  \|A-A_k\|_2=\sigma_{k+1},
+\end{equation}
+with $\sigma_{k+1}=0$ if $k\ge r$. \emph{Eckart--Young:} every $B\in\mathbb{R}^{m\times n}$ with $\operatorname{rank}(B)\le k$ satisfies
+\begin{equation}\label{eq:ey}
+  \boxed{\;\|A-A_k\|_F\le\|A-B\|_F
+  \qquad\text{and}\qquad
+  \|A-A_k\|_2\le\|A-B\|_2.\;}
+\end{equation}
+\emph{Proof sketch.} For the spectral bound, a unit $z\in\operatorname{null}(B)\cap\operatorname{span}\{v_1,\dots,v_{k+1}\}$ gives $Bz=0$ and $\|A-B\|_2\ge\|Az\|_2=\sqrt{\sum_{i\le k+1}\sigma_i^2(v_i^\top z)^2}\ge\sigma_{k+1}$. For the Frobenius bound, orthogonal invariance reduces to $(\Sigma,C)$ with $\operatorname{rank}(C)\le k$; if $s_i$ are the singular values of $C$ (zero-padded), von Neumann's inequality $\operatorname{tr}(\Sigma C^\top)\le\sum_i\sigma_is_i$ gives $\|\Sigma-C\|_F^2\ge\sum_i(\sigma_i-s_i)^2\ge\sum_{i>k}\sigma_i^2$, with equality at $B=A_k$. The Frobenius minimiser is unique (up to signs) when $\sigma_k>\sigma_{k+1}$, whereas spectral minimisers can be non-unique; entrywise norms and task losses are excluded.
+
+\textbf{Energy.} With $\|A\|_F^2=\sum_{i=1}^{r}\sigma_i^2$,
+\begin{equation}\label{eq:energy}
+  E_k:=\frac{\sum_{i=1}^{k}\sigma_i^2}{\sum_{i=1}^{r}\sigma_i^2},
+  \qquad
+  \rho_k:=\frac{\|A-A_k\|_F}{\|A\|_F}=\sqrt{\frac{\sum_{i=k+1}^{r}\sigma_i^2}{\sum_{i=1}^{r}\sigma_i^2}}=\sqrt{1-E_k}.
+\end{equation}
+$E_k$ is the retained fraction of squared Frobenius norm (energy), not of entries; $\rho_k=\sqrt{1-E_k}$ is the relative Frobenius error and $\sigma_{k+1}/\sigma_1$ the relative spectral error. For the worked matrix below $E_1=90\%$, yet $\rho_1=31.6\%$ and individual entries can be far from target.
+
+\subsection{Low-rank compression: storage arithmetic}
+
+Storing $A_k=U_k\Sigma_kV_k^\top$ costs $k(m+n+1)$ scalars instead of $mn$, a fraction below one only for $k\lesssim n/2$ (square case). For $768\times768$, $k=32$: $589{,}824$ numbers ($2.36$ MB in float32) become $24{,}576+24{,}576+32=49{,}184$ ($197$ kB), i.e.\ $8.339\%$ or $12.0\times$ fewer; omitting the $32$ singular values gives $49{,}152$ and exactly $12\times$. For $4096\times4096$, $k=8$: $16{,}777{,}216$ numbers become $65{,}536+8=65{,}544$, i.e.\ $0.3907\%$ or $256\times$ fewer. Error is the discarded tail \eqref{eq:energy}; Figure~\ref{fig:lesson05-compression} confirms this and the counts.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\linewidth]{figures/lesson05-compression.pdf}
+  \caption{(a) Eckart--Young on a seeded $32\times32$ matrix with $\sigma_i=10\cdot0.72^{i-1}$: the SVD error is $0.72^k$ (within $2\times10^{-5}$), while the best rank-$k$ matrices from random $k$-dimensional row and column subspaces (60 draws) have median error above $0.8$ even at $k=16$. (b) Storage counts (log scale): $768\times768$ rank $32$ uses $49{,}184$ numbers ($8.34\%$, $12\times$ fewer); $4096\times4096$ rank $8$ and LoRA $r=8$ both use about $65{,}540$ numbers ($0.391\%$, $256\times$ fewer), differing only by eight singular values.}
+  \label{fig:lesson05-compression}
+\end{figure}
+
+\subsection{PCA: the SVD of centred data}
+
+For $X\in\mathbb{R}^{n\times d}$ with rows $x_i^\top$, mean $\mu=\frac1n\sum_ix_i$, centred matrix $X_c=X-\mathbf{1}\mu^\top$ and covariance $C=\frac1nX_c^\top X_c$, let $X_c=U\Sigma V^\top$ be its thin SVD. Then
+\begin{equation}\label{eq:pca}
+  C=\frac1nV(\Sigma^\top\Sigma)V^\top
+  =V\operatorname{diag}\!\Big(\frac{\sigma_1^2}{n},\dots,\frac{\sigma_d^2}{n}\Big)V^\top .
+\end{equation}
+Hence the principal directions are the right singular vectors $v_i$, the variances are $\lambda_i=\sigma_i^2/n$, the explained variance ratios are $\sigma_i^2/\sum_j\sigma_j^2$, and the scores are $T=X_cV=U\Sigma$ with $\frac1n\|t_i\|_2^2=\lambda_i$. The best rank-$k$ reconstruction is $X\approx\mathbf{1}\mu^\top+U_k\Sigma_kV_k^\top$, with $\|X_c-T_kV_k^\top\|_F^2=\sum_{i>k}\sigma_i^2$ and unexplained variance fraction $1-E_k$. The unbiased convention $1/(n-1)$ only rescales the $\lambda_i$; centre the data, standardise features in different units, and remember that PCA is linear.
+
+\subsection{LoRA and attention: task-aware low rank}\label{sec:lora}
+
+\textbf{Attention.} In one head, $Q=XW_Q$, $K=XW_K$ and $V_{\mathrm{val}}=XW_V$, with $X\in\mathbb{R}^{T\times d_{\mathrm{model}}}$ and $W_Q,W_K,W_V\in\mathbb{R}^{d_{\mathrm{model}}\times d_h}$. The scores $S=QK^\top/\sqrt{d_h}$ satisfy $\operatorname{rank}(S)\le\operatorname{rank}(Q)\le d_h$, and $\operatorname{softmax}_{\mathrm{row}}(S)V_{\mathrm{val}}$ lies in a $d_h$-dimensional value subspace; with $h$ heads, $d_h=d_{\mathrm{model}}/h$. This low rank is not a licence to truncate softmax weights, which are row-normalised, nonlinear and causal-masked.
+
+\textbf{LoRA.} Low-Rank Adaptation freezes $W_0\in\mathbb{R}^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$ and learns
+\begin{equation}\label{eq:lora}
+  W=W_0+\Delta W,\qquad \Delta W=BA,
+  \qquad B\in\mathbb{R}^{d_{\mathrm{out}}\times r},\quad A\in\mathbb{R}^{r\times d_{\mathrm{in}}},
+\end{equation}
+with $r\ll\min(d_{\mathrm{in}},d_{\mathrm{out}})$, adding $r(d_{\mathrm{out}}+d_{\mathrm{in}})$ trainable scalars instead of $d_{\mathrm{out}}d_{\mathrm{in}}$. Initialising $B=0$ and $A$ random gives $\Delta W=0$, so the output equals the base model at step $0$; afterwards $\operatorname{rank}(\Delta W)\le r$, generically with equality. For $64\times64$, $r=4$: $512$ parameters ($12.5\%$ of $4096$), and \texttt{s05.py} checks $B=0\Rightarrow\Delta W=0$ and random Gaussian $B\Rightarrow\operatorname{rank}(\Delta W)=4$. For $4096\times4096$, $r=8$: $65{,}536$ parameters ($0.390625\%$). Unlike SVD truncation, which replaces $W_0$ by its best rank-$r$ weight approximation, LoRA keeps $W_0$ and minimises task loss over rank-$\le r$ updates from zero. A rank-$r$ adapter can represent any rank-$\le r$ update, weight-space error does not bound prediction change, and at initialisation the rank is $0$, not $r$; task-optimised adapters need not follow the top singular directions, so SVD serves mainly analysis or informed initialisation.
+
+\subsection{Practical diagnostics}\label{sec:diagnostics}
+
+Table~\ref{tab:lesson05-diagnostics} separates the spectral question (how fast do the $\sigma_i$ decay?) from the task question (does the model still perform?).
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.145\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.47\linewidth}@{}}
+    \toprule
+    \textbf{Check} & \textbf{Measurement} & \textbf{Action}\\
+    \midrule
+    Spectrum & $\log\sigma_i$ against $i$; tail decay. & Fast drop invites compression; a flat or slowly decaying tail makes truncation costly.\\
+    Energy, rank, conditioning & $E_k$, $\rho_k=\sqrt{1-E_k}$, $\sigma_{k+1}/\sigma_1$; $\tau=\sigma_1\max(m,n)\varepsilon_{\mathrm{mach}}$; $\kappa_2=\sigma_1/\sigma_r$. & Pick the smallest $k$ meeting the target; report $k,E_k,\rho_k$ and storage. Numerical rank counts $\sigma_i>\tau$; check $\|A-U_k\Sigma_kV_k^\top\|_F$; never quote $E_k$ as entrywise accuracy. Large $\kappa_2$ means noise-sensitive small directions: use truncated SVD or ridge for inversion.\\
+    Task validation & Held-out loss or accuracy before and after, with the same data, optimiser and budget. & Weight error is only a guide; compare models at matched optimisation.\\
+    LoRA and attention & $\operatorname{rank}(\Delta W)\le r$; $B=0\Rightarrow\Delta W=0$; $r(d_{\mathrm{in}}+d_{\mathrm{out}})$; head width $d_h$. & Verify counts and initialisation; SVD of $W_0$ is not the LoRA update, and a head's output lies in a $d_h$-dimensional subspace.\\
+    \bottomrule
+  \end{tabular}
+  \caption{Diagnostics for low-rank approximation. Spectral checks predict reconstruction error; held-out validation decides usefulness.}
+  \label{tab:lesson05-diagnostics}
+\end{table}
+
+\begin{keybox}
+\textbf{Key statement.} Every real $m\times n$ matrix has $A=U\Sigma V^\top=\sum_{i=1}^{r}\sigma_i u_i v_i^\top$ with orthogonal $U,V$ and $\sigma_1\ge\cdots\ge\sigma_r>0$: diagonalise $A^\top A=V\Lambda V^\top$ and set $u_i=Av_i/\sigma_i$. Geometrically $A$ rotates/reflects, stretches coordinate $i$ by $\sigma_i$, and rotates/reflects. The truncation $A_k=\sum_{i\le k}\sigma_i u_i v_i^\top$ is the best rank-$\le k$ approximation in Frobenius and spectral norm, with $\|A-A_k\|_F^2=\sum_{i>k}\sigma_i^2$ and $\|A-A_k\|_2=\sigma_{k+1}$ (Eckart--Young). Energy $E_k$ is not entrywise accuracy ($\rho_k=\sqrt{1-E_k}$), and weight-space optimality does not imply task-loss optimality, so LoRA and SVD truncation differ.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} For $A=\begin{pmatrix}3&0\\4&5\end{pmatrix}$: (a) find $A^\top A$, its eigenvalues and orthonormal eigenvectors, the singular values and left singular vectors; (b) write $A$ as a sum of rank-one terms; (c) form the best rank-one approximation, its energy and errors; (d) check independently.
+
+\subsection*{Step 1: diagonalise $A^\top A$}
+\[
+A^\top A=
+\begin{pmatrix}3&4\\0&5\end{pmatrix}
+\begin{pmatrix}3&0\\4&5\end{pmatrix}
+=\begin{pmatrix}25&20\\20&25\end{pmatrix},
+\qquad
+\det(A^\top A-\lambda I)=(25-\lambda)^2-400=(\lambda-45)(\lambda-5),
+\]
+so $\lambda_1=45$, $\lambda_2=5$ (trace $50$, determinant $225$; both positive, so the rank is $2$). For $\lambda_1=45$, $(A^\top A-45I)v=0$ gives $v_1=(1,1)^\top/\sqrt2$; for $\lambda_2=5$, $20v_1+20v_2=0$ gives $v_2=(1,-1)^\top/\sqrt2$. Thus $V=[v_1\ v_2]=\frac1{\sqrt2}\begin{pmatrix}1&1\\1&-1\end{pmatrix}$ is orthogonal with $V^\top V=I$.
+
+\subsection*{Step 2: singular values and left singular vectors}
+\[
+\sigma_1=\sqrt{45}=3\sqrt5\approx6.70820393,\qquad
+\sigma_2=\sqrt5\approx2.23606798,
+\qquad \sigma_1^2+\sigma_2^2=50,\quad \sigma_1\sigma_2=15.
+\]
+With $Av_1=(3,9)^\top/\sqrt2$ and $Av_2=(3,-1)^\top/\sqrt2$,
+\[
+u_1=\frac{Av_1}{\sigma_1}=\frac{1}{\sqrt{10}}\begin{pmatrix}1\\3\end{pmatrix}\approx\begin{pmatrix}0.31622777\\0.94868330\end{pmatrix},
+\qquad
+u_2=\frac{Av_2}{\sigma_2}=\frac{1}{\sqrt{10}}\begin{pmatrix}3\\-1\end{pmatrix}\approx\begin{pmatrix}0.94868330\\-0.31622777\end{pmatrix}.
+\]
+Both are unit vectors with $u_1^\top u_2=0$. Since $A$ is not symmetric, $AA^\top=\begin{pmatrix}9&12\\12&41\end{pmatrix}\neq A^\top A$, though it has the same eigenvalues $45,5$ with eigenvectors $u_1,u_2$.
+
+\subsection*{Step 3: assemble the rank-one terms}
+\[
+T_1=\sigma_1u_1v_1^\top=\begin{pmatrix}1.5&1.5\\4.5&4.5\end{pmatrix},
+\qquad
+T_2=\sigma_2u_2v_2^\top=\begin{pmatrix}1.5&-1.5\\-0.5&0.5\end{pmatrix},
+\qquad
+T_1+T_2=\begin{pmatrix}3&0\\4&5\end{pmatrix}=A.
+\]
+Table~\ref{tab:lesson05-worked} lists all intermediate values and Figure~\ref{fig:lesson05-procedure} the procedure; each $T_i$ is rank one with energy $\sigma_i^2$.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.04}
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    \textbf{Quantity} & \textbf{First triplet ($i=1$)} & \textbf{Second triplet ($i=2$)}\\
+    \midrule
+    Eigenvalue $\lambda_i$ of $A^\top A$ & $45$ & $5$\\
+    Singular value $\sigma_i=\sqrt{\lambda_i}$ & $6.70820393$ & $2.23606798$\\
+    Right singular vector $v_i$ & $(0.70710678,\ 0.70710678)^\top$ & $(0.70710678,\ -0.70710678)^\top$\\
+    $Av_i$ & $(2.12132034,\ 6.36396103)^\top$ & $(2.12132034,\ -0.70710678)^\top$\\
+    Left singular vector $u_i=Av_i/\sigma_i$ & $(0.31622777,\ 0.94868330)^\top$ & $(0.94868330,\ -0.31622777)^\top$\\
+    Rank-one term $T_i=\sigma_i u_i v_i^\top$ & $\begin{pmatrix}1.5&1.5\\4.5&4.5\end{pmatrix}$ & $\begin{pmatrix}1.5&-1.5\\-0.5&0.5\end{pmatrix}$\\
+    Energy $\sigma_i^2$ and share & $45$ ($90\%$) & $5$ ($10\%$)\\
+    \bottomrule
+  \end{tabular}
+  \caption{Every intermediate state for $A=\begin{pmatrix}3&0\\4&5\end{pmatrix}$. The two rank-one terms add to $A$, and the energy shares add to $100\%$.}
+  \label{tab:lesson05-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=#1!75!black, fill=#1!10, rounded corners=3pt, line width=0.8pt,
+                align=center, inner sep=2.5pt, minimum height=2.45cm},
+    arr/.style={-{Stealth[length=2.0mm]}, draw=notegray, line width=0.8pt}
+  ]
+    \node[box=boxblue, text width=3.0cm] (b1) at (1.6,0)
+      {\textbf{\small 1. Form $A^\top A$}\\[1pt]
+       $A=\begin{pmatrix}3&0\\4&5\end{pmatrix}$\\[1pt]
+       $A^\top A=\begin{pmatrix}25&20\\20&25\end{pmatrix}$};
+    \node[box=amberrule, text width=3.3cm] (b2) at (5.35,0)
+      {\textbf{\small 2. Eigenvalues}\\[1pt]
+       $\det=(25-\lambda)^2-400$\\[1pt]
+       $=(\lambda-45)(\lambda-5)$\\[1pt]
+       $\lambda_1=45,\ \lambda_2=5$\\[1pt]
+       $v_1=\frac{1}{\sqrt2}(1,1)^\top$\\[1pt]
+       $v_2=\frac{1}{\sqrt2}(1,-1)^\top$};
+    \node[box=green, text width=3.7cm] (b3) at (9.5,0)
+      {\textbf{\small 3. Lift to $U$}\\[1pt]
+       $\sigma_i=\sqrt{\lambda_i}$\\[1pt]
+       $\sigma_1=6.7082,\ \sigma_2=2.2361$\\[1pt]
+       $u_i=Av_i/\sigma_i$\\[1pt]
+       $u_1=(0.3162,0.9487)^\top$\\[1pt]
+       $u_2=(0.9487,-0.3162)^\top$};
+    \node[box=teal, text width=3.25cm] (b4) at (13.6,0)
+      {\textbf{\small 4. Reassemble}\\[1pt]
+       $T_1=\begin{pmatrix}1.5&1.5\\4.5&4.5\end{pmatrix}$\\[1pt]
+       $T_2=\begin{pmatrix}1.5&-1.5\\-0.5&0.5\end{pmatrix}$\\[1pt]
+       $T_1+T_2=A$,\quad $E_1=90\%$};
+    \draw[arr] (b1) -- (b2);
+    \draw[arr] (b2) -- (b3);
+    \draw[arr] (b3) -- (b4);
+  \end{tikzpicture}
+  \caption{Procedure for the worked SVD. The symmetric eigenproblem gives $V$ and $\sigma$; dividing $Av_i$ by $\sigma_i$ gives $U$; the rank-one terms reunite to $A$. Checks: $T_1+T_2=A$, $U^\top U=V^\top V=I$, $\|A-A_1\|_F=\sigma_2$.}
+  \label{fig:lesson05-procedure}
+\end{figure}
+
+\subsection*{Step 4: approximation and checks}
+Keeping only the first term gives $A_1=T_1$ with $E_1=45/50=0.90$ and error
+\[
+A-A_1=T_2,\qquad
+\|A-A_1\|_F=\sqrt{1.5^2+1.5^2+0.5^2+0.5^2}=\sqrt5=\sigma_2,
+\]
+so $\rho_1=\sqrt5/\sqrt{50}=\sqrt{0.1}=0.31623$ and the spectral relative error is $\sigma_2/\sigma_1=1/3$; by \eqref{eq:ey} no rank-one matrix can do better. Note that $E_1=90\%$ does not make entries close: $A_1$ changes the $(2,2)$ entry from $5$ to $4.5$ and fills the zero $(1,2)$ entry with $1.5$. \textbf{Checks.} (i) $U^\top U=V^\top V=I$ and $U\Sigma V^\top=A$ to machine precision. (ii) $AA^\top$ has trace $50$ and determinant $225$, hence eigenvalues $45,5=\sigma_i^2$. (iii) $\operatorname{tr}(A^\top A)=50=\|A\|_F^2=3^2+4^2+5^2$ and $|\det A|=15=\sigma_1\sigma_2$. (iv) $\kappa_2=\sigma_1/\sigma_2=3$. (v) A numerical library returns $s$ decreasing; sign choices may differ, but $U\Sigma V^\top$ and every $A_k$ are unchanged.
+
+\section{Second example and limiting case}
+
+We vary the data geometry in PCA and the decay rate of a larger spectrum, including the flat and null limits.
+
+\subsection{PCA: an exact line versus a noisy cloud}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.73\linewidth]{figures/lesson05-pca.pdf}
+  \caption{PCA on two four-point clouds with mean $(1.5,1.5)$. Left: $(0,0),(1,1),(2,2),(3,3)$ are exactly collinear, so $\lambda_2=0$, $PC_1$ explains $100\%$ of the variance and the rank-one residual is zero. Right: $(0,0),(1,1),(2,2.4),(3,2.6)$ has a small perpendicular spread; $PC_1$ explains $98.4\%$ of the variance, yet the rank-one relative Frobenius error is $12.7\%$. Open circles are projections onto $PC_1$; coral segments are residuals.}
+  \label{fig:lesson05-pca}
+\end{figure}
+
+\textbf{Exact collinearity.} For $(0,0),(1,1),(2,2),(3,3)$ the mean is $\mu=(1.5,1.5)^\top$ and the centred rows are $(-1.5,-1.5),(-0.5,-0.5),(0.5,0.5),(1.5,1.5)$. (The listed points are exactly collinear; the v1 wording ``plus a little noise'' is not realised by them, so the noisy cloud follows.) With $n=4$,
+\[
+C=\frac14X_c^\top X_c=\begin{pmatrix}1.25&1.25\\1.25&1.25\end{pmatrix},
+\qquad \lambda_1=2.5,\ \lambda_2=0,
+\qquad v_1=\frac{1}{\sqrt2}\begin{pmatrix}1\\1\end{pmatrix},\ v_2=\frac{1}{\sqrt2}\begin{pmatrix}1\\-1\end{pmatrix}.
+\]
+$PC_1$ explains $100\%$ of the variance, its scores are $(-2.1213,-0.7071,0.7071,2.1213)$ and the $PC_2$ scores are zero. The singular values of $X_c$ are $\sigma_1=\sqrt{10}=3.16228$ and $\sigma_2=0$; the rank-one reconstruction is exact and $X_cv_2=0$.
+
+\textbf{A noisy cloud.} For $(0,0),(1,1),(2,2.4),(3,2.6)$ the mean is still $(1.5,1.5)^\top$; the centred rows are $(-1.5,-1.5),(-0.5,-0.5),(0.5,0.9),(1.5,1.1)$ and
+\[
+C=\begin{pmatrix}1.25&1.15\\1.15&1.13\end{pmatrix},
+\qquad
+\lambda_1=2.341564,\quad \lambda_2=0.038436,
+\]
+with orthonormal eigenvectors $v_1=(0.725294,0.688439)^\top$, $v_2=(-0.688439,0.725294)^\top$, variance shares $98.385\%$ and $1.615\%$, and singular values $\sigma_1=\sqrt{4\lambda_1}=3.060434$, $\sigma_2=\sqrt{4\lambda_2}=0.392101$. The best rank-one reconstruction has absolute error $\sigma_2=0.392101$ and relative error
+\[
+\rho_1=\frac{\sigma_2}{\sqrt{\sigma_1^2+\sigma_2^2}}=\frac{0.392101}{\sqrt{9.52}}=0.12708=12.71\%,
+\]
+the square root of the unexplained variance share $1.615\%$: a small secondary variance still gives a visibly larger relative data error. Figure~\ref{fig:lesson05-pca} displays the two clouds.
+
+
+
+\subsection{Spectrum decay, the isotropic limit and null directions}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson05-spectrum.pdf}
+  \caption{Spectral decay controls compressibility for $64\times64$ matrices. (a) Singular values on a log scale: fast decay (four planted values $8,4,2,1$ plus seeded noise), a $1/i$ power law, an isotropic matrix $cQ$ with every $\sigma_i=1$, and a seeded i.i.d.\ Gaussian matrix. (b) Retained energy $E_k$ versus rank; dotted lines mark $90\%$ and $95\%$. Fast decay needs $k=3$ for $95\%$ energy; the power law needs $10$, the Gaussian matrix $40$, and the isotropic matrix $61$ of $64$ components.}
+  \label{fig:lesson05-spectrum}
+\end{figure}
+
+Figure~\ref{fig:lesson05-spectrum} compares four $64\times64$ matrices with identical shape but different spectra. For \emph{fast decay} ($\sigma=8,4,2,1$ above a noise floor of order $10^{-2}$), the energy shares for $k=1,2,3,4$ are $75.3\%,94.1\%,98.8\%,99.996\%$: $k=3$ reaches $95\%$ and $k=4$ reaches $99\%$. The \emph{power law} $\sigma_i=1/i$ gives $E_6=91.53\%$, $E_{10}=95.11\%$ and $E_{31}=99.00\%$. The \emph{isotropic} matrix $A=cQ$ with $Q$ orthogonal has all $\sigma_i=c$ and $E_k=k/64$ exactly: $90\%$ energy needs $k=58$, $95\%$ needs $k=61$, and $99\%$ needs all $64$; at $k=8$ the relative error is $\sqrt{56/64}=0.9354$ even though $A_8$ is optimal. A seeded i.i.d.\ Gaussian matrix spreads over a Marchenko--Pastur bulk with $E_8=38.44\%$, $E_{16}=62.78\%$ and $95\%$ energy only at $k=40$.
+
+Isotropic matrices are the worst case for low-rank compression: all directions matter equally, so every rank-$k$ orthogonal projection is optimal with error $\sqrt{1-k/n}$. At the other extreme, the collinear cloud has $\sigma_2=0$: null directions carry no energy, $A_k=A$ for every $k\ge r$, and truncation at the rank is lossless. Repeated nonzero singular values (as in $cQ$) make the vectors non-unique but leave $\sigma_i$ and $E_k$ unchanged. The zero matrix ($r=0$) is the degenerate limit in which \eqref{eq:svd} is empty and every rank-$k$ approximation is exact. Compare tiny numerical $\sigma_i$ with the tolerance in Table~\ref{tab:lesson05-diagnostics}, not with structural significance.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{``The SVD is just the eigen-decomposition, and only exists for square matrices.''} \emph{Why tempting:} they coincide for symmetric positive semidefinite matrices. \emph{Correction and detection:} eigendecomposition needs a square matrix and may be complex; every real $m\times n$ matrix has real $\sigma_i\ge0$, $u_i\in\mathbb{R}^m$ and $v_i\in\mathbb{R}^n$. The square $\begin{pmatrix}0&1\\0&0\end{pmatrix}$ has eigenvalues $0,0$ but singular values $1,0$. Check shapes and verify $Av_i=\sigma_i u_i$.
+
+  \item \textbf{``The singular values are the eigenvalues of $A^\top A$ and can be negative.''} \emph{Why tempting:} we diagonalise $A^\top A$ first. \emph{Correction and detection:} those eigenvalues are $\lambda_i=\sigma_i^2\ge0$; the singular values are their nonnegative square roots. For the worked $A$, $\lambda=(45,5)$ but $\sigma=(6.7082,2.2361)$; the eigenvalues of $A$ are $3,5$. A rotation has eigenvalues $\pm i$ yet singular values $1,1$. Check $\sigma_i^2=\lambda_i(A^\top A)$.
+
+  \item \textbf{``$A$ and $A^\top A$ have the same column space, which is why their ranks agree.''} \emph{Why tempting:} both have rank $r$, and $A^\top A$ is built from $A$'s columns; v1 claimed this. \emph{Correction and detection:} the ranks agree, but the column spaces need not. For $A=\begin{pmatrix}0&1\\0&0\end{pmatrix}$, $\operatorname{col}(A)=\operatorname{span}\{(1,0)^\top\}$ while $A^\top A=\operatorname{diag}(0,1)$ has $\operatorname{col}(A^\top A)=\operatorname{span}\{(0,1)^\top\}$. In fact $\operatorname{col}(A^\top A)=\operatorname{col}(A^\top)=\operatorname{row}(A)$; rank equality follows from $\operatorname{null}(A^\top A)=\operatorname{null}(A)$. Test on a non-symmetric matrix.
+
+  \item \textbf{``Keeping the top $k$ singular values captures $90\%$ of the entries, so the approximation is $90\%$ accurate.''} \emph{Why tempting:} $E_k$ is a single convenient number, and v1 wrote that the first term holds $90\%$ of the squared entries. \emph{Correction and detection:} $E_k$ is the fraction of total squared Frobenius norm, not of entries approximated accurately. For the worked $A$, $E_1=90\%$ but $\rho_1=31.6\%$, and $A_1$ has entries $1.5,1.5,4.5,4.5$ where $A$ has $3,0,4,5$. Report $\rho_k=\sqrt{1-E_k}$ with $E_k$ and inspect entries or the task metric.
+
+  \item \textbf{``Truncated SVD is optimal in every norm and preserves predictions; LoRA is just an SVD truncation.''} \emph{Why tempting:} Eckart--Young sounds universal and both use rank $r$. \emph{Correction and detection:} \eqref{eq:ey} covers Frobenius and spectral norms, not entrywise norms or task loss; small weight error does not bound output change. LoRA freezes $W_0$ and learns $\Delta W=BA$ for task loss: at initialisation $B=0$ gives $\Delta W=0$ (rank $0$) and unchanged output, and afterwards $\operatorname{rank}(\Delta W)\le r$. Zero singular values are genuine nullspace directions; repeated ones make the vectors, not the values, non-unique; isotropic $cQ$ retains only $k/n$ of the energy. Check initial and post-step ranks, held-out metrics, and the spectrum against a tolerance.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For $D_1=\operatorname{diag}(2,3)$ and $D_2=\operatorname{diag}(3,1)$: list the singular values in decreasing order, verify that their product equals $|\det D|$, and for $D_2$ give the best rank-one approximation, retained energy and relative Frobenius error.}{easy}
+
+  \exercise{$A=\begin{pmatrix}2&4\\1&2\end{pmatrix}$ has rank one. (a) Compute $A^\top A$, its eigenvalues and eigenvectors, and the singular values. (b) Give $u_1$ and write $A=\sigma_1u_1v_1^\top$. (c) Find $v_2$ with $Av_2=0$, complete the SVD with an orthonormal $u_2$, and verify $U^\top U=V^\top V=I$. (d) Check $\|A\|_F^2=\sigma_1^2$.}{easy}
+
+  \exercise{Adapters and thin-SVD storage. (a) A $4096\times4096$ weight $W_0$ is fine-tuned as $W_0+BA$ with $B\in\mathbb{R}^{4096\times8}$, $A\in\mathbb{R}^{8\times4096}$: count the added parameters and their fraction of $W_0$. (b) Repeat for the check $d=64$, $r=4$, and give $\operatorname{rank}(BA)$ for $B=0$ at initialisation and for random Gaussian $B$. (c) How many numbers store the rank-8 SVD of a $4096\times4096$ matrix including singular values? Compare with (a). (d) Why can rank-8 LoRA differ from rank-8 SVD truncation of $W_0$?}{medium}
+
+  \exercise{For $A\in\mathbb{R}^{m\times n}$: (a) prove $\operatorname{null}(A^\top A)=\operatorname{null}(A)$ and deduce $\operatorname{rank}(A^\top A)=\operatorname{rank}(A)$; (b) disprove ``$A$ and $A^\top A$ have the same column space'' with $A=\begin{pmatrix}0&1\\0&0\end{pmatrix}$; (c) show $\operatorname{col}(A^\top A)=\operatorname{row}(A)=\operatorname{col}(A^\top)$ and state when this equals $\operatorname{col}(A)$.}{medium}
+
+  \exercise{A matrix has singular values $(100,1,0.5,0.1)$ and no others. (a) Compute $\|A\|_F^2$ and $E_1,E_2,E_3$. (b) Give $\|A-A_k\|_F$, $\rho_k$ and $\|A-A_k\|_2$ for $k=1,2,3$. (c) Find the smallest rank with relative Frobenius error at most $1\%$, and at most $0.1\%$. (d) A colleague calls rank $1$ ``$99.99\%$ accurate''. What is true and what is misleading?}{medium}
+
+  \exercise{PCA through the SVD. (a) For $X\in\mathbb{R}^{n\times d}$ with mean $\mu$, centred $X_c=X-\mathbf{1}\mu^\top$, covariance $C=\frac1nX_c^\top X_c$ and thin SVD $X_c=U\Sigma V^\top$, show $C=V(\Sigma^\top\Sigma/n)V^\top$, $T=X_cV=U\Sigma$, and variance ratios $\sigma_i^2/\sum_j\sigma_j^2$. (b) For $(0,0),(1,2),(2,1),(3,3)$, compute $\mu$, $X_c$, $C$, its eigenvalues and orthonormal eigenvectors, the singular values of $X_c$, and the variance ratios. (c) Compute the first scores, the best rank-one reconstruction of $X_c$ and its Frobenius error; check Eckart--Young.}{hard}
+
+  \exercise{Diagnosis and design. (a) A report on a $4\times3$ matrix $A$ with singular values $5,2,1$ claims: (i) ``$A$ has four singular values because it has four rows''; (ii) ``the eigenvalues of $A^\top A$ are $5,2,1$''; (iii) ``the best rank-one approximation keeps $5/(5+2+1)=62.5\%$ of the entries''; (iv) ``the rank-two approximation has absolute spectral error $1$ and relative Frobenius error $1/\sqrt{30}\approx18.26\%$''; (v) ``SVD truncation is optimal in every norm, so rank one preserves any classifier using $A$''; (vi) ``a rank-one adapter $\Delta W=BA$ with $B=0$ at initialisation already has rank $1$''. Mark each true or false, correct the false ones, and explain the error. (b) Give a six-point diagnostic plan for choosing and validating a rank-$k$ compression of a $768\times768$ transformer projection, including storage and error reporting.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.1em]
+  \item \textbf{Diagonal matrices.} $D^\top D=\operatorname{diag}(d_1^2,d_2^2)$, so the singular values are $|d_1|,|d_2|$ decreasing: $D_1$ gives $(3,2)$ (not $2,3$), product $6=|\det D_1|$; $D_2$ gives $(3,1)$, product $3$. For $D_2$, $A_1=\operatorname{diag}(3,0)$ and $E_1=9/10=0.90$; the error $\operatorname{diag}(0,1)$ has $\|D_2-A_1\|_F=1$, so $\rho_1=1/\sqrt{10}=0.31623$ ($31.62\%$), and the spectral error is $1$.
+
+  \item \textbf{A rank-one matrix.} (a) $A^\top A=\begin{pmatrix}5&10\\10&20\end{pmatrix}$ has trace $25$ and determinant $0$, so eigenvalues $25,0$. For $\lambda_1=25$, $(A^\top A-25I)v=0$ gives $v_1=(1,2)^\top/\sqrt5$; for $\lambda_2=0$, $5v_1+10v_2=0$ gives $v_2=(2,-1)^\top/\sqrt5$. Thus $\sigma_1=5$, $\sigma_2=0$.
+  (b) $Av_1=\frac1{\sqrt5}(10,5)^\top=5(2,1)^\top/\sqrt5$, so $u_1=(2,1)^\top/\sqrt5$ and $\sigma_1u_1v_1^\top=5\cdot\frac15\begin{pmatrix}2&4\\1&2\end{pmatrix}=A$.
+  (c) $Av_2=\frac1{\sqrt5}(4-4,2-2)^\top=0$, so $v_2$ spans the right nullspace. Take $u_2=(-1,2)^\top/\sqrt5$, orthonormal to $u_1$; then $U=\frac1{\sqrt5}\begin{pmatrix}2&-1\\1&2\end{pmatrix}$, $V=\frac1{\sqrt5}\begin{pmatrix}1&2\\2&-1\end{pmatrix}$ and $U\Sigma V^\top=A$ with $\Sigma=\operatorname{diag}(5,0)$. Directly $U^\top U=\frac15\operatorname{diag}(5,5)=I$ and $V^\top V=I$. Because $\sigma_2=0$, $u_2$ is non-unique, while $v_2$ is fixed up to sign.
+  (d) $\|A\|_F^2=4+16+1+4=25=\sigma_1^2+\sigma_2^2=\operatorname{tr}(A^\top A)$.
+
+  \item \textbf{LoRA and thin-SVD storage.} (a) $4096\cdot8+8\cdot4096=65{,}536$ parameters; $65{,}536/16{,}777{,}216=1/256=0.390625\%$ ($256\times$ fewer). (b) $64\cdot4+4\cdot64=512=12.5\%$ of $4096$. At initialisation $B=0$ gives $BA=0$ of rank $0$ and the base-model output. A random Gaussian $B$ has full column rank $4$ almost surely and $A$ has full row rank $4$; since $B:\mathbb{R}^4\to\mathbb{R}^{64}$ is injective, $\operatorname{rank}(BA)=\operatorname{rank}(A)=4$. The check script asserts both facts with seeded matrices. (c) $U_8$ ($32{,}768$), $\Sigma_8$ ($8$) and $V_8^\top$ ($32{,}768$) total $65{,}544$ numbers, $0.390673\%$; $8$ more than LoRA because the thin factors have the same shapes as $B,A$ but SVD also stores the singular values. (d) SVD truncation minimises weight-space error when replacing $W_0$; LoRA keeps $W_0$ frozen and optimises a rank-$\le8$ additive update for task loss from zero. The objectives differ, so the SVD bound does not transfer.
+
+  \item \textbf{Ranks and column spaces.} (a) If $Ax=0$ then $A^\top Ax=0$. Conversely $A^\top Ax=0$ gives $x^\top A^\top Ax=\|Ax\|_2^2=0$, hence $Ax=0$; the nullspaces are equal. By rank--nullity for the $n\times n$ matrix $A^\top A$ and for $A$, $\operatorname{rank}(A^\top A)=n-\dim\operatorname{null}(A^\top A)=n-\dim\operatorname{null}(A)=\operatorname{rank}(A)$.
+  (b) For $A=\begin{pmatrix}0&1\\0&0\end{pmatrix}$, $A^\top A=\operatorname{diag}(0,1)$. The column space of $A$ is $\operatorname{span}\{(1,0)^\top\}$ (its only nonzero column), while that of $A^\top A$ is $\operatorname{span}\{(0,1)^\top\}$; both ranks are $1$, but the subspaces differ.
+  (c) For every $x$, $A^\top Ax=A^\top(Ax)\in\operatorname{col}(A^\top)=\operatorname{row}(A)$, so $\operatorname{col}(A^\top A)\subseteq\operatorname{row}(A)$; by (a) both have dimension $r$, hence $\operatorname{col}(A^\top A)=\operatorname{row}(A)=\operatorname{col}(A^\top)$. This equals $\operatorname{col}(A)$ precisely when $\operatorname{row}(A)=\operatorname{col}(A)$, for example when $A$ is symmetric or square and invertible.
+
+  \item \textbf{Truncation budgets.} $\|A\|_F^2=10000+1+0.25+0.01=10001.26$, so $\|A\|_F=100.00630$. (a) $E_1=0.99987402$ ($99.9874\%$), $E_2=0.99997400$ ($99.9974\%$), $E_3=0.99999900$ ($99.9999\%$). (b) Tail energies are $1.26,0.26,0.01$: for $k=1$, $\|A-A_1\|_F=1.122497$, $\rho_1=1.1224\%$, $\|A-A_1\|_2=\sigma_2=1$; for $k=2$, $0.509902$, $0.5099\%$, $\sigma_3=0.5$; for $k=3$, $0.1$, $0.099994\%$, $\sigma_4=0.1$. (c) A $1\%$ budget needs rank $2$ (rank $1$ gives $1.12\%$); a $0.1\%$ budget needs rank $3$ (rank $2$ gives $0.51\%$). (d) True: rank $1$ keeps $99.9874\%$ of the squared Frobenius energy. Misleading: the relative Frobenius error is $\sqrt{1-0.99987402}=1.12\%$, about $100\times0.01\%$, since errors add in quadrature; the discarded energy is $0.0126\%$ but its square root is $1.12\%$ of the norm. Whether rank $1$ suffices depends on the required norm and on whether the task uses the dropped $\sigma_2=1$ direction.
+
+  \item \textbf{PCA through the SVD.} (a) $C=\frac1nX_c^\top X_c=\frac1nV\Sigma^\top U^\top U\Sigma V^\top=\frac1nV(\Sigma^\top\Sigma)V^\top$: the columns $v_i$ of $V$ are eigenvectors with $\lambda_i=\sigma_i^2/n$, the variance ratios are $\sigma_i^2/\sum_j\sigma_j^2$, and the scores are $T=X_cV=U\Sigma$ with $\frac1n\|t_i\|_2^2=\lambda_i$ (for $n<d$, only $n$ columns are populated). (b) For $(0,0),(1,2),(2,1),(3,3)$, $\mu=(1.5,1.5)^\top$; the centred rows $(-1.5,-1.5),(-0.5,0.5),(0.5,-0.5),(1.5,1.5)$ give $X_c^\top X_c=\begin{pmatrix}5&4\\4&5\end{pmatrix}$ and $C=\frac14X_c^\top X_c=\begin{pmatrix}1.25&1\\1&1.25\end{pmatrix}$, with eigenvalues $1.25\pm1=2.25,0.25$ and orthonormal eigenvectors $v_1=(1,1)^\top/\sqrt2$, $v_2=(1,-1)^\top/\sqrt2$. Thus $\sigma_1=3$, $\sigma_2=1$, the variance ratios are $90\%$ and $10\%$, and $\|X_c\|_F^2=10=\sigma_1^2+\sigma_2^2$. (c) $T_1=X_cv_1=\frac1{\sqrt2}(-3,0,0,3)^\top$ and $T_2=X_cv_2=\frac1{\sqrt2}(0,-1,1,0)^\top$. The rank-one reconstruction $T_1v_1^\top$ has centred rows $(-1.5,-1.5),(0,0),(0,0),(1.5,1.5)$ (adding $\mu$: $(0,0),(1.5,1.5),(1.5,1.5),(3,3)$); the residual $T_2v_2^\top$ has rows $(0,0),(-0.5,0.5),(0.5,-0.5),(0,0)$ and norm $1=\sigma_2$, matching Eckart--Young. Its relative error is $1/\sqrt{10}=31.62\%=\sqrt{1-0.90}$: $90\%$ of the variance retained still leaves $31.6\%$ relative data-space error.
+
+  \item \textbf{Diagnosis and design.} (a) (i) \emph{False:} a $4\times3$ matrix has at most $3$ singular values; $\Sigma$ is $4\times3$ with diagonal $5,2,1$ and one zero row ($U$ is $4\times4$, $V$ is $3\times3$). (ii) \emph{False:} the eigenvalues of $A^\top A$ are $25,4,1$; the singular values are their roots $5,2,1$. (iii) \emph{False:} $62.5\%$ is the share of $\sum_i\sigma_i$, not entries or energy; rank one retains $E_1=25/30=83.33\%$ of the squared Frobenius energy, with relative Frobenius error $\sqrt{1-5/6}\approx0.40825$ ($40.82\%$). (iv) \emph{True:} rank two drops $\sigma_3=1$, so the absolute spectral and Frobenius errors are both $1$, and the relative Frobenius error is $1/\sqrt{30}\approx18.26\%$. (v) \emph{False:} Eckart--Young covers Frobenius and spectral norms, not every norm, and a weight-error bound does not bound output change; validate the task. (vi) \emph{False:} $B=0$ gives $\Delta W=BA=0$ of rank $0$; rank $\le1$ is a constraint after training, not at initialisation.
+  (b) Six-point plan: (1) plot $\log\sigma_i$ against $i$ and inspect the tail; (2) choose the smallest $k$ reaching the target energy and report $\rho_k=\sqrt{1-E_k}$ (and $\sigma_{k+1}/\sigma_1$ if worst-case gain matters); (3) report storage: $589{,}824$ numbers versus $1537k$, with $k=32$ using $49{,}184$ ($8.34\%$, $12.0\times$ fewer) and $k\ge384$ unable to save; (4) use $\tau=\sigma_1\cdot768\cdot\varepsilon_{\mathrm{mach}}$ before treating small $\sigma_i$ as zero, and inspect $\kappa_2$ before inversion; (5) compare held-out loss or accuracy of truncated and full projections at matched training budgets, never inferring task accuracy from $\rho_k$; (6) check the residual $\|W-U_k\Sigma_kV_k^\top\|_F$ against the predicted tail and check factor shapes; for LoRA also check $B=0$ at initialisation, $\operatorname{rank}(BA)\le r$ and $r\cdot1536$ parameters.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Lessons 02--04 (linear maps, orthogonality, rank, transpose, symmetric eigen-decomposition) $\to$ Gram matrix $A^\top A=V\Lambda V^\top$ $\to$ SVD $A=U\Sigma V^\top=\sum_{i=1}^{r}\sigma_i u_i v_i^\top$ $\to$ geometry, numerical rank and conditioning $\to$ Eckart--Young $A_k$, energy $E_k$, error $\rho_k$ $\to$ PCA, compression, diagnostics, LoRA and attention. \emph{Later:} attention (L06), conditioning (L19--21), regularisation (L22), counts and memory (L25), training/generation (L29--30).
+
+\begin{keybox}[top=3pt,bottom=3pt]
+\textbf{Completion checklist.} You have completed this lesson when you can: (1) explain Figure~\ref{fig:lesson05-geometry} and the key statement, including zero singular values; (2) derive $A=U\Sigma V^\top$ from $A^\top A$ with its assumptions and non-uniqueness; (3) compute the worked example and its independent checks; (4) repair the five misconceptions; (5) pass the original check ($B=0\Rightarrow\Delta W=0$; random $B\Rightarrow$ rank $4$; $512=12.5\%$) and solve Exercise~7.
+\end{keybox}
+
+\end{document}

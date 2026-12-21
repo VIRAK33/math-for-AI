@@ -100,7 +100,7 @@ Trace check & $\sum_i\lambda_i=\operatorname{tr}A$\\
 Determinant check & $\prod_i\lambda_i=\det A$\\
 Symmetric matrices & real $\lambda$, orthogonal eigenvectors\\
 Rotation by $\theta$ & eigenvalues $e^{\pm i\theta}$, no real eigenvector unless $\theta\in\{0,\pi\}$\\
-Stability of iteration & converges iff all $|\lambda_i|<1$\\
+Stability of iteration & $A^k\to0$ iff all $|\lambda_i|<1$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -116,16 +116,24 @@ does the spectrum of $A$ say about learning?
 each component is multiplied by $\lambda_i^t$. If $|\lambda_{\max}|>1$ the state explodes; if
 $|\lambda_{\max}|<1$ it decays to zero and the network cannot remember anything long.
 
-\textbf{The gradient side.} The gradient of the loss with respect to early steps contains the product
-of $t$ Jacobians, hence a factor $\lambda_i^t$ again. Vanishing and exploding gradients are the same
-eigenvalue statement applied to the backward direction.
+\textbf{The gradient side.} For this fixed recurrent matrix, the gradient of the loss with respect
+to early steps contains $A^t$, hence a factor $\lambda_i^t$ again. Vanishing and exploding gradients
+are the same eigenvalue statement applied to the backward direction; in a nonlinear network the
+Jacobians change at each step, so the spectrum is a diagnostic rather than an exact prediction.
 
-\textbf{The fix, in one line.} Keep the spectrum near the unit circle. Gating (LSTM) does this by
-making the recurrent matrix close to identity plus a learned correction; residual connections do the
-same in feed-forward networks.
+\textbf{The fix, in one line.} Keep the effective Jacobian products near the identity. Gating (LSTM)
+does not make the recurrent weight matrix itself close to the identity: its data-dependent gates
+create paths whose Jacobian products can stay near the identity. Residual connections add an
+identity path in feed-forward networks.
 
-\textbf{A cheap diagnostic.} Compute the largest singular value of a weight matrix after training. A
-value far above $1$ in a deep stack predicts instability before you see it in the loss.
+\textbf{A cheap diagnostic.} The spectral radius $\rho(A)=\max_i|\lambda_i|$ governs asymptotic
+growth, but for a non-normal matrix it need not bound a single step. For
+$N=\bigl(\begin{smallmatrix}0.9&5\\0&0.9\end{smallmatrix}\bigr)$, $\rho(N)=0.9$ while the spectral
+norm $\|N\|_2=\sigma_{\max}(N)\approx5.16$ and $\|N^9\|_2\approx19.38$ before eventual decay. The
+spectral norm $\|A\|_2=\sigma_{\max}(A)=\sqrt{\lambda_{\max}(A^\top A)}$ bounds one-step
+amplification and equals $\rho(A)$ for symmetric matrices. Compute the largest singular value of
+each weight matrix after training: a value far above $1$ in a deep stack predicts instability
+before you see it in the loss.
 
 
 \section{Power iteration for the dominant eigenvalue}
@@ -133,9 +141,9 @@ value far above $1$ in a deep stack predicts instability before you see it in th
 \textbf{Problem.} For $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$, start from $u_0=(1,0)$ and apply $A$
 five times, renormalising each time. What do you get?
 
-\textbf{The iteration.} $u_{k+1}=Au_k/\|Au_k\|$:
+\textbf{The iteration.} $u_{k+1}=Au_k/\|Au_k\|$, so $u_k\propto(3^k+1,\,3^k-1)^\top$:
 \[
-(1,0)\to(0.894,0.447)\to(0.949,0.316)\to(0.981,0.196)\to(0.993,0.120)\to(0.997,0.075).
+(1,0)\to(0.894,0.447)\to(0.781,0.625)\to(0.733,0.680)\to(0.716,0.698)\to(0.710,0.704).
 \]
 The direction converges to $(1,1)/\sqrt2$, the dominant eigenvector, and the normalising factors
 approach $3=\lambda_1$.
