@@ -67,7 +67,7 @@ assumes it.
 | 02 | `act.py` — apply a matrix to the unit square | area 1 stays 1; `diag(2,3)` gives 6 = det |
 | 03 | `rules.py` — add / matmul / broadcast | 20 assertions, incl. `(3,1)⊙(3,4)→(3,4)` |
 | 04 | `power.py` — power iteration | λ→3, v→(1,1)/√2 within 1e-3 in 20 steps |
-| 05 | `lora.py` — ΔW = BA, B = 0 | rank 4, 512 params vs 4096, output unchanged at step 0 |
+| 05 | `lora.py` — ΔW = BA | random full-rank factors: rank 4, 512 params vs 4096; `B=0`: rank 0, output unchanged at step 0 |
 | 06 | `attention.py` — scaled dot product | matches `F.scaled_dot_product_attention` to 1e-6 |
 | 07 | `chain.py` — (3x+1)² at x=2 | 42, numeric agrees to 1e-6 |
 | 08 | `value.py` — Value with + × exp log tanh | d/dx log(2eˣ) = 1 |
@@ -78,7 +78,7 @@ assumes it.
 | 13 | `dists.py` — Bernoulli, Poisson, Gaussian | mean = var = 4 for Poisson, within 2% |
 | 14 | `joint.py` — the 4×4 grid | c = 1/48, P(X+Y=3) = 0.25, P(X+Y≤2) = 1/6 |
 | 15 | `bayes.py` — naive Bayes | posteriors sum to 1; one hand case exact |
-| 16 | `sample.py` — sampling with temperature | T=2 raises variance, mean unchanged |
+| 16 | `sample.py` — sampling with temperature | T=1→2: ordered-label mean 0.42479→0.67984, variance 0.42440→0.59030 (×1.391) |
 | 17 | `ce.py` — counting vs gradient descent | two losses agree to 4 decimals; ln 65 = 4.174 |
 | 18 | `kl.py` — entropy, KL, perplexity | KL(p‖p) = 0, KL ≥ 0, asymmetric |
 | 19 | `gd.py` — lr sweep | 0.1 converges, 1.0 oscillates, 1.1 diverges |

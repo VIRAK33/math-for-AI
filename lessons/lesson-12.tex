@@ -44,10 +44,12 @@ For $Y=2X-1$,
 \mathbb{E}[Y]=2\mathbb{E}[X]-1=6,\qquad
 \operatorname{Var}(Y)=2^2\operatorname{Var}(X)=11.67 .
 \]
-Shifting does not change spread; scaling multiplies it by the square of the factor. Expectation is
-linear always; variance is linear only for independent sums.
+Shifting does not change spread; scaling multiplies the variance by $a^2$ and the standard deviation
+by $|a|$. Expectation is linear without independence. Variance is not linear in general:
+$\operatorname{Var}(X+Y)=\operatorname{Var}(X)+\operatorname{Var}(Y)+2\operatorname{Cov}(X,Y)$,
+so variances add when the variables are independent (or merely uncorrelated).
 
-\section{Second example: a continuous unbounded variable}
+\section{Second example: a continuous variable}
 
 \textbf{Problem.} Let $X$ be uniform on $[0,1]$. Compute the mean and variance.
 
@@ -59,8 +61,10 @@ linear always; variance is linear only for independent sums.
 \[
 \operatorname{Var}(X)=\tfrac13-\tfrac14=\tfrac1{12}\approx0.083 .
 \]
-This is the smallest variance any variable supported on an interval of length one can have --- a useful
-baseline when you ask "is this spread large?".
+This is not a minimum: for any variable supported on $[0,1]$, $0\le\operatorname{Var}(X)\le\tfrac14$,
+with the upper bound attained by a Bernoulli$(\tfrac12)$ law and the lower bound by a point mass; the
+uniform law sits in between. The value $1/12$ is the variance of the uniform (maximum-entropy) law on
+the interval --- a useful reference scale when asking whether a spread is large, not a universal floor.
 
 \textbf{Why it matters.} Initialisers and noise schedules are often specified in units of this
 variance. A uniform initialisation on $[-\sqrt{3/n},\sqrt{3/n}]$ has variance $1/n$ precisely because
@@ -98,11 +102,11 @@ Normalisation & $\sum_xp(x)=1$ & $\int f(x)dx=1$\\
 Expectation & $\sum_xxp(x)$ & $\int xf(x)dx$\\
 Variance & $\mathbb{E}[X^2]-\mathbb{E}[X]^2$ & same\\
 Uniform$[a,b]$ & -- & mean $\frac{a+b}{2}$, var $\frac{(b-a)^2}{12}$\\
-Sum of dice & mean $7$ & var $\frac{35}{6}$\\
+Sum of two dice & mean $7$, var $\frac{35}{6}$ & --\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{The two columns differ only in whether you sum or integrate.}
+\tabcap{1}{The two columns differ only in whether you sum or integrate; the dice row is for the sum of two independent fair dice.}
 
 
 \section{Third example: numerical demonstration of the law of large numbers}
@@ -118,8 +122,10 @@ n=10:\ 0.54,\qquad n=100:\ 0.171,\qquad n=10{,}000:\ 0.0171 .
 Each factor of one hundred in sample size buys one factor of ten in accuracy. There is no cheaper
 route: precision improves like $1/\sqrt n$, never like $1/n$.
 
-\textbf{An interval.} For $n=100$ the mean is within roughly $2\times0.171=0.34$ of $3.5$ about
-$95\%$ of the time, i.e. in $[3.16,3.84]$.
+\textbf{An interval.} For $n=100$ the mean is within roughly $2\times0.171=0.34$ of $3.5$, i.e.\ in
+$[3.16,3.84]$. Chebyshev's inequality alone guarantees only $1-1/2^2=75\%$ within two standard
+errors. The familiar $95\%$ figure relies on the central limit theorem: the normal approximation
+gives $\approx95.5\%$, and exact enumeration for $100$ dice gives $\Pr(316\le S\le384)=0.95678$.
 
 \textbf{Where this appears in training.} A mini-batch gradient is a sample mean of per-example
 gradients, so its noise falls like $1/\sqrt B$. Eight times the batch buys a factor of about $2.8$ in

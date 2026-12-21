@@ -1,6 +1,7 @@
 \documentclass[11pt]{article}
 \usepackage{lesson}
 \renewcommand{\thelesson}{11}
+\newcommand{\mean}{\operatorname{mean}}
 
 \begin{document}
 
@@ -34,14 +35,16 @@ From Lesson 8, $\partial L/\partial z=p-y$:
 \[
 \frac{\partial L}{\partial z}=(0.665,\,0.245,\,0.090)-(1,0,0)=(-0.335,\,0.245,\,0.090).
 \]
-The gradient is bounded by $1$, its entries sum to zero, and it points in the direction that lowers
-the true logit and raises the others.
+The gradient is bounded componentwise by $1$ ($\delta_{z,j}\in(-1,1)$ for one-hot targets), but not
+by $1$ in norm: $\|\delta_z\|_2\le\sqrt2$ and $\|\delta_z\|_1=2(1-p_y)$. Its entries sum to zero. It points
+uphill: $+\delta_z$ lowers the true logit and raises the others; descent $-\delta_z$ does the
+reverse. With $\eta=0.1$,
+$L(z+\eta\delta_z)=0.425944>L(z)=0.407606$ and $L(z-\eta\delta_z)=0.389928<L(z)$.
 
 \subsection{Step 4: Why the gradient components sum to zero}
 
-Raising all logits by the same constant leaves the softmax unchanged, so the loss cannot change along
-that direction, and its gradient must be orthogonal to $(1,1,1)$ --- which the numbers confirm. This
-is a useful check: if your softmax gradient does not sum to zero, you differentiated something else.
+Raising all logits by the same constant leaves the softmax unchanged, so the gradient must be
+orthogonal to $(1,1,1)$ (its entries sum to zero). If not, you differentiated something else.
 
 \section{Second example: the same layer in a batch}
 
@@ -54,36 +57,37 @@ the gradient of the mean loss?
 \]
 It still sums to zero, because each term does.
 
-\textbf{The consequence for step size.} A batch of $B$ averages $B$ gradients, so its noise falls like
-$1/\sqrt B$ while the mean stays the same. Doubling the batch therefore allows (but does not require)
-a learning-rate increase of about $\sqrt2$; the common practice of scaling the learning rate linearly
-with batch size trades noise for step length and is stable only up to a point.
+\textbf{Batch reduction and step size.} Let $g_i$ be i.i.d.\ with mean $\mu$ and covariance
+$\Sigma_g$. Then $\bar g=\frac1B\sum_i g_i$ has $\operatorname{Cov}(\bar g)=\Sigma_g/B$, while
+$\sum_i g_i$ has covariance $B\Sigma_g$ (mean $B\mu$). The mean's noise falls like $1/\sqrt B$; the
+exact rate relation is $\eta_{\rm mean}=B\eta_{\rm sum}$. A $\sqrt2$ rise from doubling $B$ is only
+a noise heuristic keeping $\eta\sigma/\sqrt B$ fixed, not an identity; linear scaling trades noise
+for step length and is stable only up to a point.
 
 \section{Conceptual overview}
 
-\textbf{When to use it.} Every time you replace a hand-written layer with a library call, or the
-reverse. Knowing the five gradients below lets you read any training curve and guess which one is
-misbehaving.
+\textbf{When to use it.} Whenever you replace a hand-written layer with a library call, or the
+reverse; knowing the five gradients helps diagnose which layer is misbehaving.
 
-\textbf{The idea.} Each common layer has a backward pass of the same structural form: an incoming
-gradient, a local derivative that is often a diagonal or a subtraction, and an outer product with the
-input when a weight is involved.
+\textbf{The idea.} Each common layer's backward pass has the same form: an incoming gradient, a
+local derivative (often a diagonal or subtraction), and an outer product with the input for weights.
 
 \begin{keybox}
 \textbf{The five.} Linear: $\nabla W=\delta a^\top$, $\delta_a=W^\top\delta$. ReLU: mask. Softmax with
-cross-entropy: $\delta=p-y$. Squared error: $\delta=\hat y-y$ (times $2/n$ if you use the mean of
-squares). L2 penalty: $\nabla W=2\lambda W$.
+cross-entropy: $\delta=p-y$. Squared error: $\delta=2(\hat y-y)$ (sum), $2(\hat y-y)/n$ (plain
+mean, Table~1), $\hat y-y$ (half-sum, this box), or $(\hat y-y)/n$ (half-mean); v1's formulas are
+right under their own conventions. L2 penalty: $\nabla W=2\lambda W$.
 \end{keybox}
 
-\textbf{Why it works.} The softmax and cross-entropy pair is special: the Jacobian of softmax contains
-$p_ip_j$ terms, and the logarithm's derivative cancels the normalising sum, leaving the difference
-$p-y$. Use a different loss with softmax and the cancellation fails, the gradient saturates, and
-training slows --- which is why the pairing is not arbitrary.
+\textbf{Why it works.} The softmax and cross-entropy pair cancels: the Jacobian contains $p_ip_j$
+terms and the logarithm's derivative cancels the normalising sum, leaving $p-y$. With another loss
+the cancellation fails: squared error on softmax probabilities gives $2J(p-y)$ and vanishes at
+confident mistakes (Section~5).
 
 \section{Summary of formulas}
 
 \begin{center}
-\renewcommand{\arraystretch}{1.35}
+\renewcommand{\arraystretch}{1.15}
 \begin{tabular}{@{}lll@{}}
 \toprule
 \textbf{Layer / loss} & \textbf{Forward} & \textbf{Backward}\\
@@ -93,11 +97,22 @@ ReLU & $a=(z)^+$ & $\delta\odot\mathbf{1}[z>0]$\\
 Softmax + CE & $L=-\log p_y$ & $\delta=p-y$\\
 Mean squared error & $L=\frac1n\sum(\hat y-y)^2$ & $\delta=\frac{2}{n}(\hat y-y)$\\
 L2 penalty & $L=\lambda\|W\|^2$ & $\nabla W=2\lambda W$\\
-Layer norm & $\hat x=(x-\mu)/\sigma$ & subtract the mean of $\delta$, divide by $\sigma$\\
+Layer norm & $\hat x=(x-\mu)/\sigma$ & $\delta_x$ in \eqref{eq:ln}\\
 \bottomrule
 \end{tabular}
 \end{center}
 \tabcap{1}{Six lines that cover the layers of a standard transformer block.}
+
+With $y=\gamma\odot\hat x+\beta$ and $\delta_{\hat x}=\delta_y\odot\gamma$, the exact LayerNorm
+backward rule is
+\begin{equation}\label{eq:ln}
+\delta_x=\frac1\sigma\Bigl[\delta_{\hat x}-\mean(\delta_{\hat x})
+-\hat x\odot\mean(\delta_{\hat x}\odot\hat x)\Bigr].
+\end{equation}
+The v1 shorthand ``subtract the mean of $\delta$, divide by $\sigma$'' drops the third term. For
+$x=(1,2,3)$, $\gamma=1$, $\beta=0$, $\delta_y=(1,0,0)$: true
+$\delta_x=(0.204124,-0.408248,0.204124)$, shorthand
+$(0.816497,-0.408248,-0.408248)$. Both sum to zero, so use a directional finite difference.
 
 
 \section{Third example: numerical effect of gradient pairing}
@@ -108,13 +123,19 @@ squared error and under cross-entropy.
 \textbf{Cross-entropy.} $L=-\log0.01=4.605$, and $\partial L/\partial z=p-y=0.99-0=0.99$. A large
 gradient: the model is punished in proportion to its confidence.
 
-\textbf{Squared error on the probability.} With target $0$, $L=(0.99)^2=0.98$ and
+\textbf{Squared error on the probability.} For the binary sigmoid $p=\sigma(z)$ with target $0$,
+$L=(0.99)^2=0.98$ and
 $\partial L/\partial p=2\cdot0.99=1.98$; through the sigmoid this is multiplied by
 $p(1-p)=0.0099$, giving $0.0196$ --- fifty times smaller.
 
 \textbf{The pattern.} As the model becomes more confidently wrong, the squared-error gradient shrinks
-towards zero while the cross-entropy gradient stays near one. This is the vanishing-gradient problem
-in its simplest form, and it is a loss-function bug rather than an architecture bug.
+towards zero while cross-entropy stays near one: the vanishing-gradient problem in its simplest
+form, a loss-function bug rather than an architecture bug.
+
+\textbf{For $K>2$ classes.} With softmax $p$ and
+$L_{\rm SE}=\sum_k(p_k-y_k)^2=\|p-y\|_2^2$, the chain rule gives $\delta_z=2J(p-y)$ with
+$J=\operatorname{diag}(p)-pp^\top$, not a scalar $p(1-p)$. As $p\to e_k$ for a wrong class,
+$J(p-y)\to0$, whereas cross-entropy has $\delta_z=p-y\to e_k-y$ (norm $\sqrt2$).
 
 \textbf{Rule of thumb.} If training loss stalls while accuracy is terrible, look at the loss function
 before the learning rate.
@@ -125,23 +146,34 @@ before the learning rate.
   \exercise{Logits $(0,0)$ with true class $1$: compute $p$, $L$ and the gradient.}{easy}
   \exercise{Logits $(5,0)$ with true class $1$: compute $L$ and the gradient. What do you notice about
   the gradient's size?}{easy}
-  \exercise{With $\hat y=2$, $y=3$, and mean squared error over one example, what is $\delta$?}{easy}
-  \exercise{A weight matrix has $\|W\|_F^2=50$ and $\lambda=0.01$. What gradient does the penalty
-  contribute when $W$ has a single entry equal to $1$?}{medium}
+  \exercise{With $\hat y=2$, $y=3$, $n=1$, compute $\delta=\partial L/\partial\hat y$ for
+  $L=c\sum(\hat y-y)^2$ with $c=1$, $1/n$, $1/2$, $1/(2n)$. Which convention does v1's ``$-2$ for
+  the sum form; $-2/n$ for the mean'' use?}{easy}
+  \exercise{A weight matrix has $\|W\|_F^2=50$ and $\lambda=0.01$. For $R=\lambda\|W\|_F^2$, find
+  $\partial R/\partial W_{kl}$ where $W_{kl}=1$, the norm of the whole penalty gradient, and why
+  ``the rest is zero'' is inconsistent.}{medium}
   \exercise{Why is cross-entropy preferred to squared error for classification, in terms of the
   gradient's behaviour when the model is confidently wrong?}{hard}
 \end{practice}
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
-  \item $p=(0.5,0.5)$, $L=0.693$, gradient $(0.5-1,\,0.5)=(-0.5,0.5)$.
-  \item $p=(0.993,0.007)$, $L=0.0067$, gradient $(-0.007,0.007)$ --- tiny, because the model is already
-  right and confident.
-  \item $\delta=2(2-3)=-2$ for the sum form; $-2/n$ for the mean.
-  \item $2\lambda W$ has a single nonzero entry $0.02$ where $W=1$; the rest is zero.
-  \item With squared error and softmax, the gradient contains $p(1-p)$, which vanishes exactly when
-  the model is confidently wrong; cross-entropy keeps a gradient of size $p-y\approx-1$ there, so it
-  learns from its worst mistakes.
+  \item $p=(0.5,0.5)$, $L=0.693$, gradient $(-0.5,0.5)$; sum zero, $\|\delta_z\|_2=0.707107$.
+  \item $p=(0.993307,0.006693)$, $L=\ln(1+e^{-5})=0.006715$,
+  $\delta_z=(-0.006693,0.006693)$ (norm $0.009465$). It is tiny because the model is right and
+  confident: as the gap for the correct answer grows, $\delta_z\to0$, while a confident wrong
+  answer gives $\delta_z\to(-1,1)$.
+  \item With $\hat y-y=-1$ and $n=1$: plain sum and mean give $\delta=-2$; half-sum and half-mean
+  give $\delta=-1$. In general the gradients are $2(\hat y-y)$, $2(\hat y-y)/n$, $\hat y-y$,
+  $(\hat y-y)/n$. v1 uses the no-half sum/mean convention.
+  \item At $W_{kl}=1$, $\partial R/\partial W_{kl}=2\lambda W_{kl}=0.02$; other entries are
+  $2\lambda W_{ij}$ (zero only if $W_{ij}=0$). $\|\nabla_WR\|_F=2\lambda\|W\|_F=0.02\sqrt{50}
+  =0.141421$. One entry $1$ gives $\|W\|_F^2=1\ne50$, so ``the rest is zero'' cannot hold.
+  \item For a binary sigmoid with squared error on $p$, $\partial L/\partial z=2(p-y)p(1-p)\to0$
+  as $p\to1$ for $y=0$ (confidently wrong); cross-entropy keeps $p-y\to1$. For $K>2$ softmax,
+  squared error gives $\delta_z=2J(p-y)\to0$ at a wrong $p\to e_k$, while cross-entropy gives
+  $\delta_z=p-y\to e_k-y$ (norm $\sqrt2$). Cross-entropy learns from confident mistakes; squared
+  error does not.
 \end{enumerate}
 \end{answerbox}
 
@@ -159,7 +191,7 @@ Mismatches still train, badly. That is the worst kind of bug: no exception, just
 \begin{buildbox}
 \textbf{Implementation task (30 min).} \texttt{layers\_bp.py} --- \texttt{softmax}, \texttt{cross\_entropy}, \texttt{layernorm}, each with a backward.\\[0.15em]
 \textbf{Verification:} $\nabla_{\text{logits}}=p-y$ and $\sum_i(p_i-y_i)=10^{-12}$.\\[0.15em]
-\textbf{Failure symptom:} the sum is not zero: the softmax Jacobian is wrong. A correct one always annihilates the all-ones direction.
+\textbf{Failure symptom:} a nonzero sum means the softmax Jacobian is wrong; the LayerNorm shorthand also sums to zero, so test it by a directional finite difference.
 \end{buildbox}
 
 \end{document}

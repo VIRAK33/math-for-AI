@@ -14,10 +14,11 @@ p(x,y)=c(x+y),\qquad x,y\in\{0,1,2,3\},
 \]
 and zero otherwise. Find the constant $c$, then $P(X+Y=3)$ and $P(X+Y\le2)$.
 
-\subsection{Step 1: Colour the grid by $s=x+y$}
+\subsection{Step 1: Colour the grid by \texorpdfstring{$s=x+y$}{s=x+y}}
 
-There are $4\times4=16$ cells. The weight depends only on $s=x+y$, so cells with the same sum line up
-along a diagonal running from lower left to upper right.
+There are $4\times4=16$ cells. The weight depends only on $s=x+y$, so cells with the same sum lie on
+the anti-diagonal $x+y=s$: with $x$ to the right and $y$ upward this has slope $-1$ and runs from
+upper left to lower right. (The lines $x-y=s$ run from lower left to upper right.)
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
@@ -35,7 +36,8 @@ along a diagonal running from lower left to upper right.
   \foreach \y in {0,1,2,3}{\node at ({-0.55},{1.02*\y+0.46}) {$y=\y$};}
 \end{tikzpicture}
 \end{center}
-\figcap{1}{Each colour is one value of $s=x+y$. Equal weights lie on equal diagonals.}
+\figcap{1}{Each colour is one value of $s=x+y$. Equal weights lie on equal anti-diagonals, running
+from upper left to lower right.}
 
 \subsection{Step 2: Count the cells on each diagonal}
 
@@ -89,7 +91,8 @@ giving $(6,10,14,18)/48$ for $x=0,1,2,3$. These sum to $48/48=1$, as they must.
 while both marginals are positive, so they are dependent --- the sum structure forces it.
 
 \textbf{The lesson.} Marginalising is summing over the variable you do not care about; the joint keeps
-everything and is exponentially larger, which is why models factorise it.
+everything and grows as $K^n$ for $n$ variables, so models use factorisations and
+conditional-independence assumptions.
 
 \section{Conceptual overview}
 
@@ -102,9 +105,10 @@ what you compute from it.
 discrete version of a change of variables.
 
 \begin{keybox}
-\textbf{Three operations.} Normalise: divide by the total weight. Marginalise: sum out one variable.
-Condition: restrict to a slice and renormalise. Every probability question is one of these three, in
-some order.
+\textbf{Three basic operations.} Normalise: divide by the total weight. Marginalise: sum out one
+variable. Condition: restrict to a slice and renormalise. Expectations, variances and covariances are
+weighted sums built from these operations; independence is a separate product test,
+$p(x,y)=p_X(x)p_Y(y)$.
 \end{keybox}
 
 \textbf{Why it works.} Probabilities add over disjoint events, so a diagonal is just the union of its
@@ -137,8 +141,9 @@ Square grid counts & $n(s)=k+1-|s-k|$ for $0\le s\le2k$\\
   \exercise{Compute $P(X=0\mid X+Y=1)$ and explain why it is $1/2$.}{medium}
   \exercise{Repeat the whole problem for $3\times3$ cells with weight $c(x+y)$. Find the new $c$ and
   $P(X+Y=2)$.}{medium}
-  \exercise{Why can a joint distribution over two variables with ten values each never be stored
-  exactly in a model, and what do models do instead?}{hard}
+  \exercise{A joint distribution over two variables with ten values each has $10\times10=100$ cells.
+  Can it be stored exactly? What is the scaling obstacle for many variables, and what does a
+  factorisation such as $p(x,y)=p_X(x)p_{Y\mid X}(y\mid x)$ actually save?}{hard}
 \end{practice}
 
 \begin{answerbox}
@@ -149,9 +154,12 @@ Square grid counts & $n(s)=k+1-|s-k|$ for $0\le s\le2k$\\
   each has conditional probability $1/2$.
   \item For $3\times3$: counts $1,2,3,2,1$ over $s=0..4$, total weight
   $0+2+6+6+4=18$, so $c=1/18$ and $P(X+Y=2)=3\cdot2/18=1/3$.
-  \item It has $10\times10-1=99$ free parameters and grows as $K^2$ (or $K^n$ for $n$ variables);
-  models factorise it into low-dimensional conditionals, which is exactly what a neural network's
-  output layer does.
+  \item It has $10\times10=100$ cells and $100-1=99$ free parameters, so it can be stored exactly.
+  The scaling obstacle is $K^n$ cells for $n$ variables ($2^n-1$ free parameters for binary
+  variables). The chain rule $p(x,y)=p_X(x)p_{Y\mid X}(y\mid x)$ is an exact rewriting, not a saving
+  by itself: unrestricted conditionals still need $99$ parameters. Independence or
+  conditional-independence assumptions reduce the count; autoregressive neural output layers
+  parameterise conditionals such as $p(x_t\mid x_{<t})$, not an arbitrary joint table.
 \end{enumerate}
 \end{answerbox}
 

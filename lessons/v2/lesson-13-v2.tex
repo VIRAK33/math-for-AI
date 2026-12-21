@@ -1,0 +1,341 @@
+% lesson-13-v2.tex -- expanded v2 lesson: Probability Distributions and Loss Functions
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{13}
+\emergencystretch=2em
+\setlength{\parskip}{0.28em}
+\linespread{1.18}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\begin{document}
+
+\concept{13}{Probability Distributions and Loss Functions}{Distributional assumptions and the choice of loss function}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lesson 12 (distributions, expectation, variance); Lessons 8--9 (logarithms, derivatives, maximisation); Lesson 11 (sigmoid, softmax, gradients); Lesson 17 (maximum likelihood, entropy, KL divergence).\\[0.15em]
+\textbf{Purpose.} Read a target's support, choose its conditional distribution, derive the negative log-likelihood (NLL), and recognise the familiar training loss together with the assumptions it imports.\\[0.15em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Map target support to likelihood and loss: Bernoulli/BCE, categorical/CE, Gaussian/MSE, uniform/boundary and Poisson/count.
+  \item Derive the learned-variance Gaussian optimum and the distinction between squared error and cross-entropy.
+  \item Compute the five-trial and three-class examples, correcting the v1 arithmetic and modelling errors.
+  \item Diagnose entropy-floor, calibration, imbalance and misspecification errors, and verify the S13 moments.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+Figure~\ref{fig:lesson13-concept} pairs each target support with the NLL it induces: once the target space and a distribution are chosen, the loss is the negative log of the probability or density assigned to what actually occurred.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson13-concept.pdf}
+  \caption{Support selects a likelihood, and the likelihood selects a loss. (a) For $y\in\{0,1\}$, $-\ln p$ and $-\ln(1-p)$ diverge when the observed outcome gets vanishing probability. (b) For a one-hot categorical label only $-\ln p_y$ is active. (c) For a Gaussian with fixed $\sigma$, NLL is quadratic in $r=y-\hat y$, shifted by $\tfrac12\ln(2\pi\sigma^2)$. (d) For $\mathrm{Uniform}[0,\theta]$, NLL $=\ln\theta$ on $\theta\ge\max_i x_i$ (red: infeasible), so the minimiser is the boundary $\max_i x_i$.}
+  \label{fig:lesson13-concept}
+\end{figure}
+
+In (a)--(b) the penalty is unbounded: assigning probability $0.01$ to the observed class costs $\ln100\approx4.61$ nats. In (c) the quadratic is only the residual-dependent part; the log-variance term matters as soon as $\sigma$ is learned. In (d) the flat density does not mean a flat loss: its height $1/\theta$ depends on $\theta$, and the support constraint puts the optimum on its boundary. Classification NLL is non-negative because probabilities are at most $1$; Gaussian NLL is a negative log \emph{density} and can be negative.
+
+\section{Concept and derivation}
+
+\subsection{Likelihood, log-likelihood and the recipe}
+For conditionally independent data $D=\{(x_i,y_i)\}_{i=1}^n$ with model mass or density $p_\theta(y\mid x)$,
+\begin{equation}
+  \mathcal{L}(\theta)=\prod_{i=1}^{n}p_\theta(y_i\mid x_i),\qquad
+  \ell(\theta)=\ln\mathcal{L}(\theta)=\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i),
+  \label{eq:13-ll}
+\end{equation}
+\begin{equation}
+  \bar L(\theta)=-\frac{1}{n}\ell(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i),\qquad
+  \hat\theta_{\mathrm{MLE}}=\arg\min_\theta\bar L(\theta).
+  \label{eq:13-nll}
+\end{equation}
+The minimisers agree since $\ln$ is increasing and $-1/n>0$. Logs turn products into sums; natural logs give \emph{nats} and bits are nats$/\ln2$. Conditional independence is essential: duplicated rows, overlapping windows or dependent tokens make the product the wrong joint likelihood. NLL is $+\infty$ if $p=0$ on an observed class; a density may exceed $1$, so regression NLL can be negative.
+
+\subsection{Bernoulli: binary cross-entropy}
+For $y\in\{0,1\}$ and $p=p_\theta(x)=P_\theta(y=1\mid x)$,
+\begin{align*}
+  p_\theta(y\mid x)&=p^{y}(1-p)^{1-y},\qquad \ell(p)=y\ln p+(1-y)\ln(1-p),\\
+  L(y,p)&=-\bigl[y\ln p+(1-y)\ln(1-p)\bigr]=\mathrm{BCE}(y,p).
+\end{align*}
+With $s$ successes and $f=n-s$ failures, $\ell(p)=s\ln p+f\ln(1-p)$, so
+\[
+  \ell'(p)=\frac{s}{p}-\frac{f}{1-p}=0\iff s(1-p)=fp\iff \hat p=\frac{s}{n}=\frac{s}{s+f},\qquad
+  \ell''(p)=-\frac{s}{p^2}-\frac{f}{(1-p)^2}<0.
+\]
+The stationary point is the unique maximum on $(0,1)$; $\ell\to-\infty$ at the endpoints when $s,f>0$. A constant predictor at the MLE has mean NLL $H(\hat p)=-\hat p\ln\hat p-(1-\hat p)\ln(1-\hat p)$. With $p=\sigma(z)$ a logit,
+\begin{equation}
+  \mathrm{BCE}(y,\sigma(z))=\ln(1+e^{z})-yz=\operatorname{softplus}(z)-yz,\qquad
+  \frac{\partial L}{\partial z}=\sigma(z)-y=p-y.
+  \label{eq:13-bce}
+\end{equation}
+The logarithm cancels the sigmoid derivative: a confident mistake ($p\to0$ when $y=1$) has gradient tending to $-1$, not zero.
+
+\subsection{Categorical: $K$ classes and cross-entropy}
+For a one-hot label $y\in\Delta^{K-1}$ and $p=\operatorname{softmax}(z)$,
+\begin{align*}
+  p_\theta(y\mid x)&=\prod_{k=1}^{K}p_k^{y_k},\qquad \ell=\sum_{k=1}^{K}y_k\ln p_k,\qquad
+  L(y,p)=-\sum_{k=1}^{K}y_k\ln p_k.
+\end{align*}
+For one-hot $y$ only $L=-\ln p_y$ survives. For a general target $q$,
+\[
+  H(q,p)=-\sum_{k=1}^{K}q_k\ln p_k=H(q)+\mathrm{KL}(q\Vert p)\ \ge\ H(q),\qquad H(q)=-\sum_{k=1}^{K}q_k\ln q_k,
+\]
+with equality iff $p=q$ (where $q_k>0$). Softmax logits give $\partial L/\partial z=p-y$ for one-hot labels and $p-q$ for soft targets (Lesson 17); with counts $n_k$, maximising $\sum_kn_k\ln p_k$ subject to $\sum_kp_k=1$ gives $\hat p_k=n_k/n$ (Exercise~5). The floor $H(q)$ is pointwise for a fixed target, or for an input-blind predictor; a feature-aware model can average \emph{below} $H(\hat q)$ and reaches zero on deterministic labels.
+
+\subsection{Gaussian: squared error and learned variance}
+For $y=\mu_\theta(x)+\varepsilon$ with $\varepsilon\sim\mathcal{N}(0,\sigma^2)$ independent,
+\begin{align}
+  p_\theta(y\mid x)&=\frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left(-\frac{(y-\mu_\theta(x))^2}{2\sigma^2}\right),\\
+  L(y,\mu_\theta(x))&=-\ln p_\theta(y\mid x)
+  =\frac12\ln(2\pi\sigma^2)+\frac{(y-\mu_\theta(x))^2}{2\sigma^2}.
+  \label{eq:13-gauss}
+\end{align}
+With $\sigma>0$ fixed, only $\sum_ir_i^2/(2\sigma^2)$, where $r_i=y_i-\mu_\theta(x_i)$, depends on $\theta$. Gaussian NLL minimisation is therefore equivalent to mean squared error $\frac1n\sum_ir_i^2$: squared error is Gaussian NLL after dropping the constant $\tfrac12\ln(2\pi\sigma^2)$ and factor $1/(2\sigma^2)$. It is not the Bernoulli likelihood of a $0/1$ label.
+
+If $\sigma^2$ is unknown, write $v=\sigma^2$ and $S=\sum_i(y_i-\hat\mu(x_i))^2$ at the fitted mean. Then
+\[
+  N(v)=\frac n2\ln(2\pi v)+\frac{S}{2v},\qquad
+  N'(v)=\frac{nv-S}{2v^2},\qquad
+  \hat v=\frac{S}{n}\quad(S>0),
+\]
+with $N''(\hat v)=n/(2\hat v^2)>0$ and $N(v)\to+\infty$ as $v\to0^+$ or $v\to\infty$. Thus $\hat v=S/n$ is the MLE variance (biased down by $(n-1)/n$); the unbiased estimate is $S/(n-1)$. Beyond $\hat v$, the residual term falls like $1/v$ but the log term grows like $\ln v$:
+\begin{equation}
+  N(v)-N(\hat v)=\frac n2\left[\ln\frac{v}{\hat v}+\frac{\hat v}{v}-1\right]\ge0,
+  \label{eq:13-profile}
+\end{equation}
+using $\ln t\ge1-1/t$, with equality only at $v=\hat v$. A learned variance has a finite optimum: inflating it does not lower the loss without limit. Unbounded decrease arises only as $v\to0^+$ when a flexible mean interpolates every point ($S=0$), requiring a variance floor or prior.
+
+For \emph{heteroscedastic} noise, each input has $\sigma_i^2(x)=e^{u_i}$:
+\[
+  L=\frac12\sum_{i=1}^{n}\left[\ln(2\pi\sigma_i^2)+\frac{r_i^2}{\sigma_i^2}\right],\qquad
+  \frac{\partial L}{\partial u_i}=\frac12\left(1-\frac{r_i^2}{\sigma_i^2}\right),
+\]
+so an interior optimum sets $\sigma_i^2=r_i^2$: the model learns a larger variance where fitting is hard, paying through $\ln\sigma_i^2$. Fixed $\sigma$ is least squares; for i.i.d.\ data, $\hat\mu=\bar y$ and $\hat\sigma^2=\frac1n\sum_i(y_i-\bar y)^2$.
+
+\subsection{Uniform: bounded targets and a boundary MLE}
+For $y\in[0,\theta]$ with density $1/\theta$, independent observations and $m=\max_i y_i$,
+\begin{align*}
+  \mathcal{L}(\theta)&=\prod_{i=1}^{n}\theta^{-1}\mathbf{1}\{0\le y_i\le\theta\}
+  =\theta^{-n}\mathbf{1}\{\theta\ge m\},\\
+  \ell(\theta)&=-n\ln\theta\quad(\theta\ge m),\qquad L_{\text{per example}}=\ln\theta.
+\end{align*}
+This is not ``no loss'': on $\theta\ge m$ the NLL increases with $\theta$ (gradient $1/\theta>0$), so the MLE is the boundary $\hat\theta=m=\max_i y_i$; for $\theta<m$ the likelihood is zero and NLL $=+\infty$. The family is non-regular because its support depends on $\theta$; there is no interior score equation. Since $P(M\le m)=(m/\theta)^n$, $\mathbb{E}[\hat\theta]=\frac{n}{n+1}\theta$: the estimator is biased \emph{downward} by $\theta/(n+1)$ (for $n=3$, $\mathbb{E}[\hat\theta]=0.75\theta$). Uniform is a hard bounded-support constraint, not a smooth output-layer likelihood.
+
+\subsection{Poisson counts: the S13 extension}
+For counts $y\in\{0,1,2,\dots\}$ with rate $\lambda>0$,
+\[
+  p_\theta(y\mid x)=\frac{e^{-\lambda}\lambda^y}{y!},\qquad
+  L(\lambda)=\lambda-y\ln\lambda+\ln(y!),\qquad
+  \ell'(\lambda)=\frac{y}{\lambda}-1,\qquad
+  \hat\lambda=\bar y,
+\]
+with $\ell''(\lambda)=-y/\lambda^2<0$ for $y>0$. Mean and variance both equal $\lambda$; with $\lambda=e^\eta$, $L=e^\eta-y\eta+\text{const}$ and $\partial L/\partial\eta=\lambda-y$. Poisson is not one of the four v1 table rows, but it is the count distribution tested by \texttt{S13}, so it is included explicitly.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.04}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.215\linewidth}>{\raggedright\arraybackslash}p{0.165\linewidth}>{\raggedright\arraybackslash}p{0.365\linewidth}@{}}
+    \toprule
+    \textbf{Distribution} & \textbf{Target and link} & \textbf{MLE (i.i.d.)} & \textbf{Per-example NLL / familiar loss}\\
+    \midrule
+    Bernoulli$(p)$ & $y\in\{0,1\}$; $p=\sigma(z)$ & $\hat p=s/n$ & $-[y\ln p+(1-y)\ln(1-p)]$ (BCE)\\
+    Categorical$(p)$ & $y\in\{1,\dots,K\}$ one-hot; $p=\operatorname{softmax}(z)$ & $\hat p_k=n_k/n$ & $-\sum_k y_k\ln p_k$; one-hot $-\ln p_y$ (CE)\\
+    Gaussian$(\mu,\sigma^2)$ & $y\in\mathbb{R}$; $\mu_\theta(x)$; fixed $\sigma$ & $\hat\mu=\bar y$, $\hat\sigma^2=S/n$; unbiased $S/(n-1)$ & $\tfrac12\ln(2\pi\sigma^2)+\dfrac{r^2}{2\sigma^2}$; fixed $\sigma\Rightarrow\mathrm{MSE}\propto r^2$\\
+    Uniform$[0,\theta]$ & $y\in[0,\theta]$; support bound & $\hat\theta=\max_i y_i$ & $\ln\theta$ on $\theta\ge\max_i y_i$ ($+\infty$ else); boundary MLE\\
+    Poisson$(\lambda)^{\dagger}$ & $y\in\{0,1,2,\dots\}$; $\lambda=e^\eta$ & $\hat\lambda=\bar y$ & $\lambda-y\ln\lambda+\ln(y!)$; mean $=$ variance $=\lambda$\\
+    \bottomrule
+  \end{tabular}
+  \caption{The four v1 rows, corrected and completed, plus the Poisson extension checked by \texttt{S13} ($\dagger$). The Gaussian MSE is the $\theta$-dependent part after dropping the constant and factor $1/(2\sigma^2)$.}
+  \label{tab:lesson13-distributions}
+\end{table}
+
+The moment identities match the losses: Bernoulli$(p)$ has mean $p$ and variance $p(1-p)$; Categorical$(p)$ has mean $(p_1,\dots,p_K)$ and marginal variances $p_k(1-p_k)$; Gaussian$(\mu,\sigma^2)$ has mean $\mu$ and variance $\sigma^2$; Uniform$[0,\theta]$ has mean $\theta/2$ and variance $\theta^2/12$; Poisson$(\lambda)$ has mean and variance $\lambda$. Exponential-family members (Bernoulli, categorical, Gaussian with known $\sigma^2$, Poisson) yield moment-matching scores, hence their MLEs are sample averages; the uniform's support-dependent likelihood is the exception.
+
+\subsection{Why squared error and cross-entropy differ}
+BCE and $(y-p)^2$ are both proper binary losses, minimised in population at $p(x)=P(y=1\mid x)$, but they are NLLs of different models. BCE is Bernoulli: its penalty is logarithmic and unbounded, and its logit gradient $p-y$ stays away from zero on confident mistakes. Squared error on $y\in\{0,1\}$ is the constant-variance Gaussian NLL (Brier score): bounded by $1$, it ignores the $p$-dependent Bernoulli variance $p(1-p)$, and with $p=\sigma(z)$ has logit gradient
+\[
+  \frac{\partial}{\partial z}(p-y)^2=2(p-y)p(1-p),
+\]
+which vanishes at both $p\to0$ and $p\to1$, including confident mistakes. At $p=0.2$, $y=1$: BCE $=-\ln0.2=1.609$ nats while squared error $=0.64$, a gap of $0.969$ nats; as $p\to0$, BCE diverges while squared error stays below $1$. For Gaussian noise, least squares is the efficient MLE; under heavy tails the Gaussian likelihood is misspecified and outlier-driven, whereas a Laplace likelihood $L=|r|/b+\ln(2b)$ yields least absolute deviations and the median.
+
+\begin{keybox}
+\textbf{Key statement.} Target support plus a distribution $p_\theta(y\mid x)$ gives $\mathcal{L}(\theta)=\prod_i p_\theta(y_i\mid x_i)$ (by conditional independence) and loss $\bar L=-\frac1n\sum_i\ln p_\theta(y_i\mid x_i)$. Bernoulli gives BCE, categorical CE, homoscedastic Gaussian squared error up to a constant and factor, uniform the boundary problem $\min_{\theta\ge\max y_i}\ln\theta$, and Poisson $\lambda-y\ln\lambda+\ln(y!)$. Changing the loss changes the assumed distribution.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem and Step 1.} Five conditionally independent Bernoulli trials give $1,0,1,1,0$. There are $n=5$ trials, $s=3$ successes and $f=2$ failures, so $L(p)=p^3(1-p)^2$. Table~\ref{tab:lesson13-worked} keeps the order to display the running product and log-likelihood.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.0}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}ccccccc@{}}
+    \toprule
+    \textbf{Trial} & $y_t$ & \textbf{Factor} & \textbf{Running $L$} & $\ln(\textbf{factor})$ & \textbf{Running $\ell$} & \textbf{Running mean NLL}\\
+    \midrule
+    1 & 1 & 0.6 & 0.6000 & $-0.510826$ & $-0.510826$ & 0.510826\\
+    2 & 0 & 0.4 & 0.2400 & $-0.916291$ & $-1.427116$ & 0.713558\\
+    3 & 1 & 0.6 & 0.1440 & $-0.510826$ & $-1.937942$ & 0.645981\\
+    4 & 1 & 0.6 & 0.0864 & $-0.510826$ & $-2.448768$ & 0.612192\\
+    5 & 0 & 0.4 & 0.03456 & $-0.916291$ & $-3.365058$ & 0.673012\\
+    \bottomrule
+  \end{tabular}
+  \caption{Intermediate states for the five-trial example. The running product ends at $\mathcal{L}(0.6)=0.03456$; the last column is $-\ell/t$ after $t$ trials.}
+  \label{tab:lesson13-worked}
+\end{table}
+
+\noindent\textbf{Step 2: MLE and candidates.} From $\ell(p)=3\ln p+2\ln(1-p)$, $\ell'(p)=3/p-2/(1-p)=0$ gives $3(1-p)=2p$, so $\hat p=3/5=0.6$, the observed frequency; $\ell''<0$ confirms a strict maximum and $\mathcal{L}(0.6)=0.6^3\cdot0.4^2=0.03456$. To six decimals,
+\[
+  \ell(0.6)=3\ln0.6+2\ln0.4=-1.532477-1.832581=-3.365058\ \mathrm{nats}.
+\]
+This corrects the v1 value $-3.366$: to three decimals the log-likelihood is $-3.365$. Meanwhile $\ell(0.5)=5\ln0.5=-3.465736$ nats and $\mathcal{L}(0.5)=0.03125$. The MLE is better by $0.100678$ nats in total or $0.020136$ per trial; equivalently $\mathcal{L}(0.6)/\mathcal{L}(0.5)=1.10592$ and $\ln1.10592=0.100678$. Five trials are weak evidence, so the candidates are close in likelihood.
+
+\noindent\textbf{Step 3: loss and checks.} Flipping the sign and averaging,
+\[
+  \bar L(0.6)=-\frac{\ell(0.6)}{5}=\frac{3.365058}{5}=0.673012\ \mathrm{nats\ per\ trial},\qquad
+  \bar L(0.5)=\frac{3.465736}{5}=0.693147.
+\]
+This is mean binary cross-entropy per example: $\hat p$ is the empirical frequency and $0.673012=H(0.6)=0.970950$ bits. Checks: $\exp(-3.365058)=0.034560$; $\exp(-0.673012)=0.510316=(0.03456)^{1/5}$; and $(3\cdot0.510826+2\cdot0.916291)/5=0.673012$. The likelihood is the joint probability of the observed sequence given $p$, not a probability of $p$. Figure~\ref{fig:lesson13-procedure} summarises the flow.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson13-procedure.pdf}
+  \caption{Annotated procedure for the five-trial example. (a) $L(p)=p^3(1-p)^2$ peaks at $\hat p=0.6$ with $0.03456$, above $0.03125$ at $p=0.5$. (b) Mean NLL $-\ell(p)/5$ is minimised at $\hat p=0.6$ with $0.673012$ nats, against $0.693147$ at $p=0.5$. The flow records counts, product, log sum, score equation and final loss; the v1 rounding $-3.366$ is corrected to $-3.365058$.}
+  \label{fig:lesson13-procedure}
+\end{figure}
+
+\section{Second example and limiting case}
+
+\subsection{A three-class categorical example}
+Out of ten observations, $A,B,C$ occur $5,3,2$ times. Exercise~5 gives $\hat p=(0.5,0.3,0.2)$, and
+\begin{align*}
+  \ell(\hat p)&=5\ln0.5+3\ln0.3+2\ln0.2=-3.465736-3.611918-3.218876=-10.296530,\\
+  -\frac{\ell(\hat p)}{10}&=\underbrace{0.5(-\ln0.5)+0.3(-\ln0.3)+0.2(-\ln0.2)}_{H(\hat p)}\\
+  &=0.346574+0.361192+0.321888=1.029653\ \mathrm{nats}.
+\end{align*}
+Since $\mathcal{L}=0.5^5\cdot0.3^3\cdot0.2^2=3.375\times10^{-5}$ and $\ln\mathcal{L}=-10.296530$, the arithmetic checks. This corrects the v1 value $0.947$: the entropy of $(0.5,0.3,0.2)$ is $1.029653$ nats. A uniform predictor scores $\ln3=1.098612$ nats and a skewed guess $(0.7,0.2,0.1)$ scores $1.121686$, so the empirical predictor improves on uniform by $0.068959$ nats. This $H(\hat q)$ is the smallest loss among \emph{constant} predictors, not all models; a feature-aware classifier can average below it.
+
+\subsection{Limiting case 1: a Gaussian with learned variance}
+For $(2,4,4,6)$, $\bar y=4$, $S=8$ and $\hat v=S/n=2$ (unbiased $8/3$). With $\mu=4$ fixed, the per-example NLL $\frac12\ln(2\pi v)+1/v$ is $1.918939$ at $v=1$, $1.765512$ at $v=2$ and $1.862086$ at $v=4$; the minimum is at $\hat v=2$, $\hat\sigma=\sqrt2$. Inflating from $2$ to $4$ cuts the residual term from $1$ to $0.5$ but raises the log term from $1.265512$ to $1.612086$: the total rises by $0.096574$ nats per example. The v1 claim that a learned $\sigma$ can lower the loss by being inflated is therefore false in general; $N'(v)=(nv-S)/(2v^2)$ gives the finite optimum, and only $v\to0^+$ with zero residuals is unbounded. Figure~\ref{fig:lesson13-gaussian} shows the densities and profile.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/lesson13-gaussian.pdf}
+  \caption{Gaussian example $(2,4,4,6)$ with unknown variance. (a) Densities at $\bar y=4$ for three widths. (b) Profile NLL per example, $\tfrac12\ln(2\pi\sigma^2)+1/\sigma^2$, minimised at $\hat\sigma^2=2$ ($1.7655$ nats), with $1.9189$ at $\sigma^2=1$ and $1.8621$ at $\sigma^2=4$. Inflating past the MLE raises the loss as the log term overtakes the residual reduction.}
+  \label{fig:lesson13-gaussian}
+\end{figure}
+
+\subsection{Limiting case 2: outliers and misspecification}
+Add an outlier $24$: $(2,4,4,6,24)$. The Gaussian MLE mean becomes $8$, with deviations $-6,-4,-4,-2,16$ and squared error $36+16+16+4+256=328$. The outlier contributes $256/328\approx78.0\%$ of the sum of squares and moves the mean from $4$ to $8$. The median stays $4$, and the Laplace NLL $|r|/b+\ln(2b)$ is minimised by the sample median (absolute deviation $2+0+0+2+20=24$). Gaussian/squared error is thus optimal only for Gaussian constant-variance noise; under heavy tails it is inefficient and outlier-driven, while the loss determines which summary is estimated. If variance depends on $x$, homoscedastic MSE overweights noisy examples; heteroscedastic NLL weights each residual by $1/\sigma_i^2$ after learning $\sigma_i^2\approx r_i^2$.
+
+\subsection{Limiting case 3: calibration, imbalance and the floor}
+In Figure~\ref{fig:lesson13-calibration}(a), $p_{\text{true}}(z)=\sigma(z)$ with $z\sim\mathrm{Uniform}[-3,3]$ and the model outputs $\hat p=\sigma(\gamma z)$: $\gamma=1$ is calibrated, $\gamma=2$ overconfident, $\gamma=0.5$ underconfident. The calibrated NLL is the irreducible entropy $\mathbb{E}[H(p_{\text{true}})]=0.466891$ nats. NLL/Brier pairs are $0.466891/0.150840$ (calibrated), $0.554970/0.162277$ (overconfident) and $0.511671/0.165509$ (underconfident). Overconfidence adds $0.088079$ nats, underconfidence $0.044780$; the bounded Brier score is less sensitive to confident mistakes. In the top decile, predicted $0.995$ (or $0.794$ when underconfident) compares with observed $0.936$. Each miscalibrated bin pays the KL penalty in $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)$.
+
+Figure~\ref{fig:lesson13-calibration}(b) varies prevalence $\pi$. A constant predictor $p=\pi$ has NLL $H(\pi)$: $0.693147$ at $\pi=0.5$, $0.198515$ at $0.05$ and $0.098039$ at $0.02$. A feature-aware model with $p_{\text{true}}(s)=\sigma(a+4(s-0.5))$, $s\sim\mathrm{Uniform}[0,1]$, attains the lower average conditional entropy: $0.564477$ at $\pi=0.5$ and $0.175435$ at $\pi=0.05$. The shaded gap is mutual information $I(Y;S)=H(\pi)-\mathbb{E}[H(p_{\text{true}})]$, about $0.128670$ and $0.023081$ nats. Thus $H(\pi)$ bounds only input-blind predictors: at $\pi=0.05$, always predicting $0$ gives $95\%$ accuracy yet is uninformative and has infinite NLL if any positive occurs. Proper scoring, calibration and class-aware thresholds are needed for rare events.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/lesson13-calibration.pdf}
+  \caption{Calibration and the scope of the entropy floor. (a) Decile reliability curves for calibrated ($\gamma=1$), overconfident ($\gamma=2$) and underconfident ($\gamma=0.5$) predictions; the dashed diagonal is perfect calibration. The calibrated model is optimal with NLL $0.4669$ (Brier $0.1508$); overconfidence pays the largest NLL penalty ($0.5550$). (b) Best constant-predictor NLL $H(\pi)$ (navy) versus a feature-aware model's average conditional entropy (coral) as prevalence varies; the shaded gap is mutual information. The marginal floor applies only to predictors that ignore $x$.}
+  \label{fig:lesson13-calibration}
+\end{figure}
+
+\noindent\textbf{Language-model link (v1 example).} A categorical model over $V=50{,}000$ tokens assigns $p=0.02$ to the observed next token. Only that entry enters the loss: $-\ln0.02=3.912023$ nats. Averaged over tokens this is the sequence NLL; exponentiated it gives perplexity $e^{3.912023}=50$, meaning the model is as uncertain as a uniform choice among fifty tokens. Perplexity is per-token and comparable across models with the same tokeniser and vocabulary; changing tokenisation changes the number of predictions per sentence.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{``The entropy $H(q)$ is the smallest loss any model can reach.''} \emph{Why tempting:} $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$, attained by a constant predictor. \emph{Correction and detection:} the inequality is pointwise for fixed targets or input-blind predictors. A feature-aware model predicts differently for different inputs and can average below $H(\hat q)$, down to zero on deterministic labels; at $\pi=0.05$ in Figure~\ref{fig:lesson13-calibration}(b), the constant floor is $0.1985$ nats while the feature-aware model attains $0.1754$. If $p$ varies with $x$, the marginal entropy is not a lower bound.
+  \item \textbf{``If $\sigma$ is learned, inflating it lowers the Gaussian NLL without limit.''} \emph{Why tempting:} the residual term $r^2/(2\sigma^2)$ shrinks with $\sigma$. \emph{Correction and detection:} the NLL also contains $\tfrac12\ln(2\pi\sigma^2)$; differentiating in $v=\sigma^2$ gives $(nv-S)/(2v^2)$, so $\hat v=S/n$. For $(2,4,4,6)$, $\hat v=2$ gives $1.7655$ nats per example, whereas inflating to $v=4$ raises it to $1.8621$. Unbounded decrease occurs only as $v\to0^+$ with zero residuals. Profile $N(v)$ and inspect the sign of $N'(v)$.
+  \item \textbf{``$\mathrm{Uniform}[0,\theta]$ has no loss, only a constraint.''} \emph{Why tempting:} its density $1/\theta$ is flat in $y$. \emph{Correction and detection:} the height depends on $\theta$, so $\mathcal{L}(\theta)=\theta^{-n}\mathbf{1}\{\theta\ge m\}$ and per-example NLL $=\ln\theta$ on $\theta\ge m$. The optimum is the boundary $\hat\theta=m=\max_i y_i$; the estimator is biased downward, $\mathbb{E}[\hat\theta]=\frac n{n+1}\theta$, so the v1 ``biased upward'' has the wrong sign. Write the indicator into the likelihood and test $\theta<m$ (infinite loss) and $\theta>m$ (increasing loss).
+  \item \textbf{``Squared error and cross-entropy are interchangeable because both are minimised at the true probability.''} \emph{Why tempting:} both are proper binary losses. \emph{Correction and detection:} they are NLLs of different models: constant-variance Gaussian on $0/1$ versus Bernoulli. Squared error is bounded by $1$ and its logit gradient $2p(1-p)(p-y)$ vanishes at confident mistakes; BCE diverges and its logit gradient $p-y$ tends to $-1$. At $p=0.2$, $y=1$, the costs are $1.609$ and $0.640$ nats. Compare loss and logit gradient at $p=0.2$ and $0.8$, and check calibration rather than accuracy alone.
+  \item \textbf{``A lower reported loss, or higher accuracy, means a better distributional model.''} \emph{Why tempting:} training curves and accuracy are convenient scalars. \emph{Correction and detection:} NLLs compare only under the same target, units, reduction and preprocessing; overconfidence can lower training NLL while worsening held-out calibration. Accuracy hides imbalance: $95\%$ accuracy at $\pi=0.05$ can come from ignoring $x$. Misspecification changes the estimand: adding $24$ moves the Gaussian mean $4\to8$ and squared error $8\to328$ ($78\%$ from the outlier), while the median stays $4$. Report held-out NLL with a reliability diagram and residual checks, and recompute quoted values: the v1 values $0.947$ and $-3.366$ should be $1.029653$ and $-3.365058$.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Ten independent Bernoulli trials give seven successes. Find $\hat p$ and the mean NLL per trial at $\hat p$, then verify by computing $\mathcal{L}(\hat p)$ and $-\frac1{10}\ln\mathcal{L}(\hat p)$.}{easy}
+  \exercise{For i.i.d.\ Gaussian data $(2,4,4,6)$: (a) compute $\bar y$, the MLE variance $\hat\sigma^2$ and the unbiased variance $s^2$; (b) evaluate the per-example NLL at $\hat\sigma^2$, at $\sigma^2=1$ and at $\sigma^2=4$, and identify the smallest.}{easy}
+  \exercise{Observations $(0.3,0.9,0.5)$ are i.i.d.\ $\mathrm{Uniform}[0,\theta]$. (a) Write the likelihood with its support constraint, find $\hat\theta$, and explain why it is not an interior stationary point. (b) Compute $\mathbb{E}[\hat\theta]$ for $n=3$, state the bias direction, and find $P(\theta\le1.2\hat\theta)$.}{medium}
+  \exercise{Derive the Gaussian NLL for $n$ i.i.d.\ observations, show that fixed-$\sigma$ training is least squares, and determine what happens when $\sigma^2$ is learned. Does inflating $\sigma$ lower the loss without limit? Justify with the derivative and profile.}{medium}
+  \exercise{For a $K$-class categorical model with counts $n_1,\dots,n_K$ summing to $n$: (a) use a Lagrange multiplier to show $\hat p_k=n_k/n$, and compute $H(\hat p)$ for $(5,3,2)$. (b) For i.i.d.\ Poisson counts, derive the NLL, $\hat\lambda$ and the second-order condition; why does \texttt{S13} compare mean and variance for $\lambda=4$?}{hard}
+  \exercise{Calibration and imbalance. (a) A constant classifier outputs $p=0.05$ and $5\%$ of labels are positive; compute its mean NLL and explain why a feature-aware model with average conditional entropy $0.12$ nats does not violate the floor. (b) A model gets $95\%$ accuracy by always predicting the majority class at prevalence $0.05$; what does accuracy hide and which proper score would you report? (c) In a bin with positive frequency $0.6$ and prediction $0.9$, compute the KL penalty above the entropy.}{medium}
+  \exercise{Diagnose the report: (i) ``For five trials $1,0,1,1,0$, $\ell(0.6)=-3.366$.'' (ii) ``For counts $(5,3,2)$, empirical entropy is $0.947$ nats and is the smallest loss any model can reach.'' (iii) ``For $(0.3,0.9,0.5)\sim\mathrm{Uniform}[0,\theta]$, $\hat\theta=0.9$ is biased upward; the uniform model has no loss, only a constraint.'' (iv) ``If a Gaussian variance is learned, inflating $\sigma$ lowers the NLL without limit.'' Correct each claim numerically, then give a four-step diagnostic plan for probability-to-loss conversions.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \textbf{Seven of ten.} With $s=7$, $f=3$, $\ell(p)=7\ln p+3\ln(1-p)$ and $\ell'(p)=7/p-3/(1-p)=0$ give $7(1-p)=3p$, so $\hat p=0.7$; $\ell''<0$ makes it the unique maximum. Then
+  \begin{align*}
+    \bar L(0.7)&=-\bigl[0.7\ln0.7+0.3\ln0.3\bigr]
+    =0.7(0.35667494)+0.3(1.20397280)\\
+    &=0.24967246+0.36119184=0.61086430\ \mathrm{nats}.
+  \end{align*}
+  Check: $\mathcal{L}(0.7)=0.7^7\cdot0.3^3=0.002223566$ and $-\frac1{10}\ln\mathcal{L}=0.61086430$.
+
+  \item \textbf{Gaussian $(2,4,4,6)$.} (a) $\bar y=4$, deviations $(-2,0,0,2)$ and $S=8$; hence $\hat\sigma^2=S/4=2$ and $s^2=S/3=8/3\approx2.666667$. (b) At variance $v$ the per-example NLL is $\frac12\ln(2\pi v)+1/v$. At $v=2$: $1.26551212+0.5=1.76551212$ nats; at $v=1$: $0.91893853+1=1.91893853$; at $v=4$: $1.61208571+0.25=1.86208571$. The MLE $v=2$ is smallest; totals are $7.06204849$, $7.67575413$ and $7.44834286$ nats.
+
+  \item \textbf{Uniform $(0.3,0.9,0.5)$.} (a) $m=0.9$; $\mathcal{L}(\theta)=\theta^{-3}$ for $\theta\ge0.9$ and $0$ below. On $[0.9,\infty)$, $\ell(\theta)=-3\ln\theta$ is strictly decreasing, so the maximum is the left endpoint $\hat\theta=0.9$. There is no interior stationary point: $1/\theta$ rises as $\theta$ falls, and the support constraint stops $\theta$ at the largest observation. (b) $F_M(m)=(m/\theta)^3$, so $\mathbb{E}[\hat\theta]=\int_0^\theta m\cdot3m^2/\theta^3\,dm=\frac34\theta=0.675$. The bias is $0.675-0.9=-0.225$: biased \emph{downward} (v1 said upward). Also $P(\theta\le c\hat\theta)=1-c^{-3}$ for $c\ge1$, which is only $0.421296$ at $c=1.2$.
+
+  \item \textbf{Gaussian NLL and learned variance.} For i.i.d.\ $y_i\sim\mathcal{N}(\mu,\sigma^2)$,
+  \[
+    \ell(\mu,v)=-\frac n2\ln(2\pi v)-\frac{1}{2v}\sum_{i=1}^n(y_i-\mu)^2,\qquad v=\sigma^2.
+  \]
+  With $v$ fixed, $\partial N/\partial\mu=\frac1v\sum_i(\mu-y_i)=0$ gives $\hat\mu=\bar y$ and $N=\frac n2\ln(2\pi v)+S/(2v)$; the $\mu$-dependent part is proportional to MSE. With $v$ free, $N'(v)=n/(2v)-S/(2v^2)=0$ gives $\hat v=S/n$; $N''(\hat v)=n/(2\hat v^2)>0$, and $N(v)\to+\infty$ as $v\to0^+$ or $v\to\infty$. For $(2,4,4,6)$, $\hat v=2$ gives $1.765512$ nats per example and $v=4$ gives $1.862086$. With $t=v/\hat v$, $N(v)-N(\hat v)=\frac n2(\ln t+1/t-1)\ge0$ since $\ln t\ge1-1/t$, with equality only at $t=1$. Hence inflation beyond $\hat v$ raises NLL; it can lower NLL only while moving towards $\hat v$ (as from $v=1$ to $v=2$). If a flexible mean gives $S=0$, $N(v)=\frac n2\ln(2\pi v)\to-\infty$ as $v\to0^+$: a degenerate interpolation needing a variance floor or prior.
+
+  \item \textbf{Categorical MLE, entropy and Poisson.} (a) Maximise $\ell(p)=\sum_kn_k\ln p_k$ subject to $\sum_kp_k=1$, $p_k>0$. With $\mathcal{J}=\sum_kn_k\ln p_k-\lambda(\sum_kp_k-1)$, $\partial\mathcal{J}/\partial p_k=n_k/p_k-\lambda=0$ gives $p_k=n_k/\lambda$; summing gives $1=n/\lambda$, so $\lambda=n$ and $\hat p_k=n_k/n$. For $(5,3,2)$, $\hat p=(0.5,0.3,0.2)$ and
+  \begin{align*}
+    H(\hat p)&=-\bigl[0.5\ln0.5+0.3\ln0.3+0.2\ln0.2\bigr]\\
+    &=0.34657359+0.36119184+0.32188758=1.02965301\ \mathrm{nats}
+  \end{align*}
+  (correcting $0.947$). The Hessian of $\ell$ is diagonal with entries $-n_k/p_k^2<0$, so this is a strict maximum. (b) For i.i.d.\ Poisson counts, $\ell(\lambda)=n\bar y\ln\lambda-n\lambda-\sum_i\ln(y_i!)$, so $\ell'(\lambda)=n\bar y/\lambda-n=0$ gives $\hat\lambda=\bar y$; $\ell''(\lambda)=-n\bar y/\lambda^2<0$ at $\hat\lambda>0$ (if all $y_i=0$, $\ell=-n\lambda$ is maximised at the boundary $\lambda=0$). Since mean $=$ variance $=\lambda$, a correct Poisson sample at $\lambda=4$ has mean and variance both near $4$, as asserted by the seeded $n=100{,}000$ draws in \texttt{S13}.
+
+  \item \textbf{Calibration and imbalance.} (a) The constant predictor's mean NLL is
+  \[
+    -\bigl[0.05\ln0.05+0.95\ln0.95\bigr]=0.1497866+0.0487285=0.1985152\ \mathrm{nats}=H(0.05).
+  \]
+  A calibrated model has $H(Y\mid X)\le H(Y)$, so conditional entropy $0.12$ is possible; the gap $0.078515$ is mutual information, and the floor applies only to predictors ignoring $X$. (b) Predicting the majority class gives $95\%$ accuracy at $\pi=0.05$ but zero positive recall and, for $p=0$, infinite NLL if a positive occurs. Report NLL or Brier with calibration and recall/precision; set thresholds from error costs. (c) For $q=0.6$, $p=0.9$,
+  \begin{align*}
+    \mathrm{KL}\bigl(\mathrm{Bern}(0.6)\Vert\mathrm{Bern}(0.9)\bigr)
+    &=0.6\ln\frac{0.6}{0.9}+0.4\ln\frac{0.4}{0.1}\\
+    &=0.6(-0.4054651)+0.4(1.3862944)=0.3112387\ \mathrm{nats}.
+  \end{align*}
+  The bin cross-entropy is $H(0.6)+0.3112387=0.9842504$ nats; the excess over calibrated is $0.3112387$ nats per example.
+
+  \item \textbf{Diagnosis and four-step check.} (i) $\ell(0.6)=3\ln0.6+2\ln0.4=-3.3650583$ nats, which is $-3.365$ to three decimals, not $-3.366$; $\exp(-3.3650583)=0.03456=\mathcal{L}(0.6)$ and the improvement over $p=0.5$ is $0.100678$ nats. (ii) $H(0.5,0.3,0.2)=1.0296530$ nats, not $0.947$; the floor holds only for constant/fixed-target predictors---a feature-aware classifier can average below $H(\hat q)$, reaching zero for deterministic labels. (iii) $\hat\theta=0.9$ is biased downward ($\mathbb{E}[\hat\theta]=\frac34\theta=0.675$), and NLL $=\ln\theta$ on $\theta\ge0.9$ with boundary MLE $0.9$ and $+\infty$ below. (iv) For learned variance, $N'(v)=(nv-S)/(2v^2)$ and $\hat v=S/n=2$; per-example NLL is $1.765512$ at $v=2$ and $1.862086$ at $v=4$, so inflation past the optimum raises loss; only $v\to0^+$ with zero residuals is unbounded.
+  \\[0.1em]
+  \emph{Diagnostic plan.} (1) Identify target space, link and whether the model is a pmf (loss $\ge0$) or density (can be negative). (2) Recompute log terms to six decimals, check $\exp(-\ell)=\mathcal{L}$, units and reduction. (3) Check independence, variance treatment, positivity and support. (4) Inspect held-out NLL, reliability and residuals; compare with $H(\hat q)$ only for constant predictors, and verify moments against \texttt{S13}.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Lesson 12 (supports, densities, moments) and independence give $p_\theta(y\mid x)$; product $\to$ log (Lessons 8--9) $\to$ mean NLL (Lesson 17). Target $\to$ loss: Bernoulli/sigmoid/BCE; Categorical/softmax/CE; Gaussian/identity/MSE or learned-$\sigma$ NLL; Uniform/support constraint/boundary MLE; Poisson/log link/$\lambda-y\ln\lambda+\ln(y!)$ (mean $=$ variance $=\lambda$). Next: entropy, KL and perplexity (18), optimisation (19), log-sum-exp (23), NLL evaluation. \texttt{S13} checks the seeded moments; the generator asserts every number.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item Explain Figure~\ref{fig:lesson13-concept} and the support-to-loss mapping.
+  \item Derive the five links and their assumptions, including the learned-variance optimum.
+  \item Reproduce Table~\ref{tab:lesson13-worked} and the worked example with checks.
+  \item Interpret calibration and imbalance, and repair the misconceptions.
+  \item Pass \texttt{S13} and solve Exercise~7 plus a fresh instance.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

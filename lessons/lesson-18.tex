@@ -16,8 +16,10 @@ output. Compute the entropy of $p$, the cross-entropy $H(p,q)$, and the KL diver
 \[
 H(p)=-\sum_kp_k\log p_k=-\tfrac12\log\tfrac12-\tfrac12\log\tfrac12=\log2=0.693 .
 \]
-This is the irreducible uncertainty of a fair coin: no model can do better than $0.693$ nats
-($1$ bit) on such labels.
+This is the cross-entropy floor for the fixed target $p$: a predictor that ignores the input, or a
+model scored against this fixed soft target, cannot beat $0.693$ nats ($1$ bit). A feature-aware
+classifier $p(y\mid x)$ can average below $H(Y)=\log2$, since its loss is
+$H(Y\mid X)=H(Y)-I(X;Y)$; for one-hot labels the per-example floor is $0$.
 
 \subsection{Step 2: Cross-entropy of the model distribution}
 
@@ -40,8 +42,9 @@ Reverse the arguments:
 \[
 \mathrm{KL}(q\Vert p)=0.9\log\frac{0.9}{0.5}+0.1\log\frac{0.1}{0.5}=0.529-0.161=0.368 .
 \]
-Different number. KL is not a distance; it measures the cost of encoding samples from $p$ using a code
-built for $q$, and that cost depends on which distribution is the truth.
+Different number. KL is not a distance. Cross-entropy $H(p,q)$ is the expected code length for samples
+from $p$ using a code built for $q$; KL is only the excess over the optimal $H(p)$, and that excess
+depends on which distribution is the truth.
 
 \section{Second example: KL divergence in a variational objective}
 
@@ -53,8 +56,14 @@ variance and
 \[
 \mathrm{KL}\bigl(\mathcal{N}(\mu,1)\Vert\mathcal{N}(0,1)\bigr)=\tfrac12\mu^2 .
 \]
-The term pulls the mean towards zero with a quadratic penalty, exactly like weight decay --- which is why
-VAEs and L2-regularised models behave similarly in practice.
+The term pulls the mean towards zero. It is $\mu^2/2$ only when the variance is fixed at $\sigma=1$; in
+general
+\[
+\mathrm{KL}\bigl(\mathcal{N}(\mu,\sigma^2)\Vert\mathcal{N}(0,1)\bigr)
+=\tfrac12\bigl(\mu^2+\sigma^2-1-\log\sigma^2\bigr),
+\]
+which also penalises variance and is minimised at $\sigma=1$. It is an $L_2$ penalty on the latent
+mean, not weight decay on network weights.
 
 \textbf{The scale.} With $\mu=2$ the penalty is $2$ nats; with $\mu=0.5$ it is $0.125$. The gradient
 with respect to $\mu$ is $\mu$, so the pull is proportional to the displacement.
@@ -71,14 +80,23 @@ I(X;Y)=\sum_{x,y}p(x,y)\log\frac{p(x,y)}{p(x)p(y)} .
 It is zero exactly when the variables are independent, and it is symmetric --- unlike KL between two
 distributions of the same variable.
 
-\textbf{The reading.} The table showed dependence, so $I>0$; the value is bounded by the entropy of
-either variable, so it is at most $0.673$ nats for a variable with $P(\text{spam})=0.3$. Feature
-selection by mutual information is exactly this computation, run once per feature.
+\textbf{The reading.} The Lesson 15 table gives
+\[
+\begin{aligned}
+I(\text{free};\text{spam})&=0.21\log(0.21/0.075)+0.04\log(0.04/0.175)\\
+&\quad+0.09\log(0.09/0.225)+0.66\log(0.66/0.525)=0.225753
+\end{aligned}
+\]
+nats ($0.325693$ bits). The bound is
+$\min\{H(\text{free}),H(\text{spam})\}=\min\{0.562335,0.610864\}=0.562335$ nats; note
+$H(0.3)=0.610864$ nats, whereas $0.673012$ nats is $H(0.4)$. Feature selection by mutual information
+is exactly this computation, run once per feature.
 
 \section{Conceptual overview}
 
-\textbf{When to use it.} To reason about loss floors ("can this go below $0.7$?"), to compare two
-distributions, to build a regulariser, or to check whether a feature carries information at all.
+\textbf{When to use it.} To reason about loss floors for fixed targets or input-independent predictors
+(and, via $H(Y\mid X)$, for feature-aware models), to compare two distributions, to build a
+regulariser, or to check whether a feature carries information at all.
 
 \textbf{The idea.} Entropy is the average surprise of a distribution. Cross-entropy is the surprise you
 pay when you believe $q$ but the world is $p$. KL is the excess over the best possible code, and it is
@@ -92,7 +110,8 @@ VAE objectives, distillation ($\mathrm{KL}(p_{\text{teacher}}\Vert p_{\text{stud
 
 \textbf{Why it works.} Gibbs' inequality says the expected log-ratio of two distributions is
 nonnegative, which is the statement $\mathrm{KL}\ge0$ and equivalently $H(p,q)\ge H(p)$. The gap is the
-number of extra nats needed to encode samples of $p$ with a code optimised for $q$.
+number of extra nats needed to encode samples of $p$ with a code optimised for $q$. Individual terms
+$p_k\log(p_k/q_k)$ can be negative; Gibbs' inequality guarantees only the normalised sum is non-negative.
 
 \section{Summary of formulas}
 
@@ -100,17 +119,17 @@ number of extra nats needed to encode samples of $p$ with a code optimised for $
 \renewcommand{\arraystretch}{1.3}
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Quantity} & \textbf{Formula} & \textbf{For a fair coin}\\
+\textbf{Quantity} & \textbf{Formula} & \textbf{Example value}\\
 \midrule
 Entropy & $-\sum p_k\log p_k$ & $0.693$ nats\\
 Cross-entropy & $-\sum p_k\log q_k$ & $1.204$ for $q=(0.9,0.1)$\\
 KL & $\sum p_k\log(p_k/q_k)$ & $0.511$\\
-Mutual information & $\sum p(x,y)\log\frac{p(x,y)}{p(x)p(y)}$ & $\ge0$\\
+Mutual information & $\sum p(x,y)\log\frac{p(x,y)}{p(x)p(y)}$ & $0.225753$ (spam/free)\\
 Binary entropy (bits) & $-p\log_2p-(1-p)\log_2(1-p)$ & $1$ bit\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{Nats use $\log_e$; bits use $\log_2$. Divide nats by $0.693$ to convert.}
+\tabcap{1}{Nats use $\log_e$; bits use $\log_2$. Divide nats by $\log2=0.693$ to convert to bits.}
 
 
 \section{Perplexity as exponentiated cross-entropy}
@@ -137,19 +156,23 @@ and different perplexities; compare bits per character instead when the tokenise
   \exercise{For $p=(0.5,0.5)$ and $q=(0.6,0.4)$, compute $\mathrm{KL}(p\Vert q)$.}{medium}
   \exercise{Show that $\mathrm{KL}(p\Vert q)\ge0$ for the two distributions above by direct
   computation.}{medium}
-  \exercise{Why can a model's training loss never fall below the label entropy, and what does a loss
-  below it indicate?}{hard}
+  \exercise{Why does entropy floor the loss for a fixed soft target or an input-independent predictor,
+  and why can a feature-aware model go below the marginal label entropy? What would a loss below the floor indicate?}{hard}
 \end{practice}
 
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $0$: no uncertainty.
   \item $4\times0.25\times\log4=\log4=1.386$ nats, $2$ bits.
-  \item $0.5\log(0.5/0.6)+0.5\log(0.5/0.4)=0.5(-0.182)+0.5(0.223)=0.020$.
-  \item Each term contributes a small positive amount and the two sum to $0.020>0$; Gibbs' inequality
-  guarantees this for any pair.
-  \item Because $H(y,p)=H(y)+\mathrm{KL}(y\Vert p)\ge H(y)$; a loss below it means the labels leaked
-  into the input, or the metric is computed on the wrong split.
+  \item $0.5\log(0.5/0.6)+0.5\log(0.5/0.4)=-0.091161+0.111572=0.020411$.
+  \item The terms are $0.5\log(0.5/0.6)=-0.091161$ and $0.5\log(0.5/0.4)=+0.111572$; their sum is
+  $0.020411>0$. Individual terms may be negative; Gibbs' inequality guarantees only that the normalised
+  sum is non-negative.
+  \item For a fixed soft target $q$ (or an input-independent predictor),
+  $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$. A feature-aware model's average loss is
+  $H(Y\mid X)=H(Y)-I(X;Y)$, which can be below $H(Y)=\log2$ and is $0$ when $x$ determines $y$;
+  one-hot per-example targets have floor $0$. A loss below the marginal entropy is not by itself
+  evidence of leakage; check whether predictions depend on $x$ and verify the split and metric.
 \end{enumerate}
 \end{answerbox}
 
@@ -164,8 +187,8 @@ the reference distribution, as it must be?
 \vspace{0.2em}
 \begin{buildbox}
 \textbf{Implementation task (30 min).} \texttt{kl.py} --- entropy, cross-entropy, KL, perplexity on one distribution pair.\\[0.15em]
-\textbf{Verification:} $\mathrm{KL}(p\|p)=0$, $\mathrm{KL}\ge0$, perplexity $=\exp(\text{cross-entropy})$, and swapping $p,q$ changes the value.\\[0.15em]
-\textbf{Failure symptom:} KL comes out negative: $p$ and $q$ are swapped inside the sum, or you are summing $q\log q$.
+\textbf{Verification:} $\mathrm{KL}(p\|p)=0$, $\mathrm{KL}\ge0$, perplexity $=\exp(\text{cross-entropy})$, and swapping $p,q$ changes the value but stays non-negative.\\[0.15em]
+\textbf{Failure symptom:} KL comes out negative: you have reversed only the log ratio, $\sum p\log(q/p)=-\mathrm{KL}(p\Vert q)$, omitted weights, or used unnormalised probabilities. Swapping both arguments gives $\mathrm{KL}(q\Vert p)\ge0$, not a negative value; $\sum q\log q=-H(q)$.
 \end{buildbox}
 
 \end{document}

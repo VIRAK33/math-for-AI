@@ -1,0 +1,388 @@
+% lesson-12-v2.tex -- expanded v2 lesson: Random Variables and Summary Statistics
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{12}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\emergencystretch=2em
+\setlength{\parskip}{0.31em}
+\linespread{1.15}
+\titlespacing*{\section}{0pt}{0.95em}{0.26em}
+\titlespacing*{\subsection}{0pt}{0.68em}{0.14em}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{3pt plus 1pt}
+\setlength{\belowdisplayshortskip}{4pt plus 1pt}
+
+\begin{document}
+
+\concept{12}{Random Variables and Summary Statistics}{Probability distributions, expectation, and variance}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Finite sums, elementary definite integrals and weighted averages; no measure theory.\\[0.15em]
+\textbf{Purpose.} To describe randomness by its distribution and to use expectation and variance to quantify data, initialisation and mini-batch variability.\\[0.15em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Write and verify PMF, PDF and CDF, and compute expectations by summing or integrating.
+  \item Derive and apply expectation, variance, linearity, constants, affine rules and standardisation.
+  \item Derive $\Var(X+Y)$ and $\Var(\bar X_n)$; contrast mean, median and mode; apply Markov, Chebyshev and the law of large numbers; interpret units.
+  \item Reproduce the worked and continuous examples, diagnose the misconceptions and pass the token-frequency check.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/lesson12-concept.pdf}
+  \caption{A distribution is richer than any single summary. (a) The fair-die PMF $p(x)=1/6$ with mean and median $3.5$, all six outcomes tied as modes, and the shaded band $\mu\pm\sigma=[1.79,5.21]$ containing four of the six outcomes (probability $2/3$). The mean is a balance point, not an attainable roll. (b) Two distributions with the same mean $5$ but variances $0.5$ and $12.5$: the mean does not determine spread, and spread alone does not recover shape.}
+  \label{fig:lesson12-concept}
+\end{figure}
+
+A random variable attaches probabilities to numbers. Figure~\ref{fig:lesson12-concept}(a) is the complete object for a fair die: six equal masses summing to one; every summary is computed from it and loses information. The mean $3.5$ balances the masses yet is unattainable; the median is also $3.5$ (any point of $[3,4]$ qualifies); all six outcomes tie as modes. The band $\mu\pm\sigma$ contains four outcomes (probability $2/3$), not a universal $68\%$: that figure is specific to the normal distribution. Figure~\ref{fig:lesson12-concept}(b) holds the mean at $5$ and varies the spread (variance $0.5$ on $\{4,5,6\}$ versus $12.5$ on $\{0,5,10\}$), so the mean alone cannot determine spread. Mean and variance together still omit skewness and tails; Figure~\ref{fig:lesson12-lln} later shows the same idea dynamically.
+
+\section{Concept and derivation}
+
+\subsection{Random variables, PMFs, PDFs and CDFs}
+
+A \emph{random variable} $X$ is a real-valued function of a random outcome; its \emph{distribution} gives $\Pr(X\in A)$ for every set $A\subseteq\mathbb{R}$. If $X$ takes values in a countable set $S$, its \emph{probability mass function} (PMF) $p(x)=\Pr(X=x)$ is valid exactly when $p(x)\ge0$ for all $x\in S$ and $\sum_{x\in S}p(x)=1$; then $\Pr(X\in A)=\sum_{x\in A\cap S}p(x)$. A table with a negative entry or total $1.05$ is not a PMF. In the continuous case a non-negative \emph{probability density function} (PDF) $f$ satisfies $\Pr(a\le X\le b)=\int_a^b f(x)\,dx$ and $\int_{-\infty}^{\infty}f(x)\,dx=1$; then $\Pr(X=x)=0$ for every $x$. A density is a rate, not a probability: for $X$ uniform on $[0,\tfrac12]$, $f=2$ there. The \emph{cumulative distribution function} (CDF) $F(x)=\Pr(X\le x)$ is the corresponding sum or integral; it is non-decreasing and right-continuous with limits $0$ at $-\infty$ and $1$ at $+\infty$, gives $\Pr(a<X\le b)=F(b)-F(a)$, and satisfies $F'=f$ where $F$ is differentiable.
+
+For any function $g$, expectations are taken against the distribution (the \emph{law of the unconscious statistician}):
+\begin{equation}\label{eq:12-lotus}
+  \mathbb{E}[g(X)]=\sum_{x\in S}g(x)\,p(x)\quad\text{or}\quad
+  \mathbb{E}[g(X)]=\int_{-\infty}^{\infty}g(x)\,f(x)\,dx .
+\end{equation}
+Existence requires absolute convergence: $\sum_x|x|p(x)<\infty$ or $\int|x|f(x)\,dx<\infty$. A valid law need not have a mean---the Cauchy density $f(x)=1/[\pi(1+x^2)]$ integrates to one, but $\int|x|f(x)\,dx=\infty$---so moments are always stated as assumptions. All laws in this lesson have finite moments.
+
+\subsection{Expectation: a weighted average}
+
+The \emph{expectation} (mean, expected value) of an integrable $X$ is
+\begin{equation}\label{eq:12-mean}
+  \mu=\mathbb{E}[X]=\sum_{x\in S}x\,p(x)\quad\text{or}\quad
+  \mu=\mathbb{E}[X]=\int_{-\infty}^{\infty}x\,f(x)\,dx .
+\end{equation}
+It is the centre of mass and carries the units of $X$. \emph{Linearity} follows directly from the definition and requires no independence: for constants $a,b$ and integrable $X,Y$,
+\begin{equation}\label{eq:12-lin}
+  \mathbb{E}[aX+b]=a\,\mathbb{E}[X]+b,\qquad
+  \mathbb{E}[X+Y]=\mathbb{E}[X]+\mathbb{E}[Y],\qquad
+  \mathbb{E}\Bigl[\sum_{i=1}^{n}a_iX_i\Bigr]=\sum_{i=1}^{n}a_i\,\mathbb{E}[X_i].
+\end{equation}
+For example, $\mathbb{E}[aX+b]=\sum_x(ax+b)p(x)=a\sum_xxp(x)+b\sum_xp(x)=a\mathbb{E}[X]+b$ in the discrete case. A \emph{constant} $X\equiv c$ has $\mathbb{E}[c]=c$, because the probabilities sum to one. The second moment $\mathbb{E}[X^2]$ is taken from \eqref{eq:12-lotus} with $g(x)=x^2$; it is \emph{not} the square of the mean, and the gap between them is the variance defined next.
+
+\subsection{Variance, standard deviation and affine transformations}
+
+The \emph{variance} of $X$ with mean $\mu$ is the expected squared deviation,
+\begin{equation}\label{eq:12-var}
+  \Var(X)=\mathbb{E}\bigl[(X-\mu)^2\bigr]
+  =\sum_x (x-\mu)^2p(x)\quad\text{or}\quad\int_{-\infty}^{\infty}(x-\mu)^2 f(x)\,dx .
+\end{equation}
+Since $(X-\mu)^2\ge0$, variance is non-negative and vanishes only when $X=\mu$ with probability one: a constant. It has squared units, whereas the \emph{standard deviation} $\sigma_X=\sqrt{\Var(X)}$ is in the units of $X$ and is the root-mean-square deviation from the mean. For the fair die, $\sigma_X=\sqrt{35/12}\approx1.708$ pips.
+
+For an \emph{affine} map $Y=aX+b$,
+\begin{equation}\label{eq:12-affine}
+  \mathbb{E}[Y]=a\mu+b,\qquad Y-\mathbb{E}[Y]=a(X-\mu),\qquad
+  \Var(aX+b)=a^2\Var(X),\qquad \sigma_{aX+b}=|a|\,\sigma_X .
+\end{equation}
+A shift moves the centre without changing spread; scaling multiplies the variance by $a^2$; a negative $a$ reflects the support. When $\sigma_X>0$, the \emph{standardised} variable
+\begin{equation}\label{eq:12-standard}
+  Z=\frac{X-\mu}{\sigma_X}
+\end{equation}
+has $\mathbb{E}[Z]=0$ and $\Var(Z)=1$. It is dimensionless and unit-invariant, which is why standardising features puts them on a common footing; it does not make a law normal or bound it to $[0,1]$, only fixes location and scale. Conversely $X=\mu+\sigma_XZ$; if $\sigma_X=0$, $Z$ is undefined.
+
+\subsection{Sums, independence and covariance}
+
+For variables with finite variances, expanding $\mathbb{E}[(X+Y-\mu_X-\mu_Y)^2]$ gives
+\begin{equation}\label{eq:12-sumvar}
+  \begin{aligned}
+  \Var(X+Y)&=\Var(X)+\Var(Y)+2\Cov(X,Y),\\
+  \Cov(X,Y)&=\mathbb{E}\bigl[(X-\mu_X)(Y-\mu_Y)\bigr]=\mathbb{E}[XY]-\mathbb{E}[X]\mathbb{E}[Y].
+  \end{aligned}
+\end{equation}
+If $X$ and $Y$ are \emph{independent}, the joint law factorises and $\mathbb{E}[XY]=\mathbb{E}[X]\mathbb{E}[Y]$, so $\Cov(X,Y)=0$ and
+\begin{equation}\label{eq:12-indep}
+  \Var(X+Y)=\Var(X)+\Var(Y),\qquad
+  \Var\Bigl(\sum_{i=1}^{n}a_iX_i\Bigr)=\sum_{i=1}^{n}a_i^2\Var(X_i)\quad\text{(independent $X_i$)}.
+\end{equation}
+Independence is sufficient but not necessary: zero covariance (``uncorrelated'') already removes the cross term. Without it the term stays; for $Y=X$, $\Var(2X)=4\Var(X)$, not $2\Var(X)$.
+
+For i.i.d.\ $X_1,\dots,X_n$ with variance $\sigma^2$, the sample mean $\bar X_n=\tfrac1n\sum_iX_i$ has
+\begin{equation}\label{eq:12-sem}
+  \Var(\bar X_n)=\frac{1}{n^2}\sum_{i=1}^{n}\Var(X_i)=\frac{\sigma^2}{n},\qquad
+  \operatorname{SE}(\bar X_n)=\frac{\sigma}{\sqrt n}.
+\end{equation}
+This $1/\sqrt n$ law is the quantitative content of the law of large numbers: averaging cancels independent noise only at the square-root rate.
+
+\subsection{Mean, median and mode}
+
+The three centres answer different questions. The \emph{mean} minimises $\mathbb{E}[(X-c)^2]=\Var(X)+(c-\mu)^2$ and reacts to every value, including rare extremes. A \emph{median} is any $m$ with $\Pr(X\le m)\ge\tfrac12$ and $\Pr(X\ge m)\ge\tfrac12$; it minimises $\mathbb{E}|X-c|$ and is robust to tails. Every $m\in[3,4]$ is a median of the fair die. A \emph{mode} maximises $p(x)$ or $f(x)$ and can be multiple: all six die outcomes tie, every $x\in[0,1]$ is a mode of the uniform density, and the exponential mode is $0$. For $X\sim\operatorname{Exponential}(1)$, mode $0<$ median $\ln2\approx0.693<$ mean $1$; agreement of the three is special to particular symmetric unimodal families.
+
+\subsection{Concentration: Markov, Chebyshev and the law of large numbers}
+
+\emph{Markov's inequality.} If $Y\ge0$ and $a>0$, then
+\begin{equation}\label{eq:12-markov}
+  \Pr(Y\ge a)\le\frac{\mathbb{E}[Y]}{a}.
+\end{equation}
+Indeed $Y\ge a\,\mathbf{1}\{Y\ge a\}$ pointwise, so expectations give Markov; $Y=(X-\mu)^2$, $a=k^2\sigma^2$ then gives \emph{Chebyshev's inequality}:
+\begin{equation}\label{eq:12-cheb}
+  \Pr(|X-\mu|\ge k\sigma)\le\frac{1}{k^2}\qquad(k>0)
+  \qquad\Longleftrightarrow\qquad
+  \Pr(|X-\mu|<k\sigma)\ge1-\frac{1}{k^2}.
+\end{equation}
+It is distribution-free and loose: at least $3/4$ within $2\sigma$ and $8/9$ within $3\sigma$---not the normal figures $95\%$ and $99.7\%$.
+
+For i.i.d.\ $X_i$ with finite variance $\sigma^2$, \eqref{eq:12-sem} and \eqref{eq:12-cheb} give for every $\varepsilon>0$,
+\begin{equation}\label{eq:12-wlln}
+  \Pr\bigl(|\bar X_n-\mu|\ge\varepsilon\bigr)
+  \le\frac{\sigma^2}{n\varepsilon^2}\;\longrightarrow\;0\qquad(n\to\infty).
+\end{equation}
+Thus $\bar X_n\to\mu$ \emph{in probability}; no equality holds at finite $n$, and the typical error $\sigma/\sqrt n$ halves only when $n$ quadruples.
+
+\begin{keybox}
+\textbf{Key statement.} For mean $\mu$ and finite variance $\sigma^2$: $\mathbb{E}$ is linear without independence; $\Var(X)=\mathbb{E}[(X-\mu)^2]=\mathbb{E}[X^2]-\mu^2\ge0$, and $\sigma=\sqrt{\Var(X)}$ has the units of $X$. Affine maps give $\mathbb{E}[aX+b]=a\mu+b$ and $\Var(aX+b)=a^2\sigma^2$, so $Z=(X-\mu)/\sigma$ has mean $0$ and variance $1$. For independent (or uncorrelated) variables, variances add: $\Var(\bar X_n)=\sigma^2/n$; Chebyshev gives $\Pr(|X-\mu|\ge k\sigma)\le1/k^2$, and $\bar X_n\to\mu$ in probability at rate $\sigma/\sqrt n$.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A fair die is rolled once and $X$ is the result. (a)~Write and verify its PMF. (b)~Compute $\mathbb{E}[X]$, $\mathbb{E}[X^2]$, $\Var(X)$ and $\sigma_X$ via intermediate contributions. (c)~For $Y=2X-1$ compute $\mathbb{E}[Y]$, $\Var(Y)$ and $\sigma_Y$, verifying $\Var(Y)$ through $\mathbb{E}[Y^2]$. (d)~Interpret the values, units and the band $\mu\pm\sigma$.
+
+\subsection*{Step 1: Distribution and expectation}
+Here $S=\{1,\dots,6\}$ and $p(x)=\tfrac16$: the masses are positive and sum to $1$, so the PMF is valid. Table~1 lists the weighted contributions; its last two columns check the variance formula directly.
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.00}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$x$ & $p(x)$ & $x\,p(x)$ & $x^2p(x)$ & $(x-3.5)^2p(x)$ & running $\sum u\,p(u)$\\
+\midrule
+1 & $1/6$ & $1/6$ & $1/6$ & $25/24$ & $1/6$\\
+2 & $1/6$ & $2/6=1/3$ & $4/6=2/3$ & $3/8$ & $3/6=1/2$\\
+3 & $1/6$ & $3/6=1/2$ & $9/6=3/2$ & $1/24$ & $6/6=1$\\
+4 & $1/6$ & $4/6=2/3$ & $16/6=8/3$ & $1/24$ & $10/6=5/3$\\
+5 & $1/6$ & $5/6$ & $25/6$ & $3/8$ & $15/6=5/2$\\
+6 & $1/6$ & $6/6=1$ & $36/6=6$ & $25/24$ & $21/6=7/2$\\
+\midrule
+Total & $1$ & $21/6=7/2$ & $91/6$ & $35/12$ & \\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Intermediate values for the fair-die worked example. The totals give $\mathbb{E}[X]=3.5$, $\mathbb{E}[X^2]=91/6$, $\Var(X)=35/12\approx2.917$ and $\sigma_X\approx1.708$.}
+
+From Table~1,
+\[
+  \begin{aligned}
+  \mathbb{E}[X]&=\frac{1+2+3+4+5+6}{6}=\frac{21}{6}=\frac72=3.5,\\
+  \mathbb{E}[X^2]&=\frac{1+4+9+16+25+36}{6}=\frac{91}{6}\approx15.1667 .
+  \end{aligned}
+\]
+\subsection*{Step 2: Variance and standard deviation}
+By \eqref{eq:12-var},
+\[
+  \Var(X)=\frac{91}{6}-\Bigl(\frac72\Bigr)^2
+  =\frac{91}{6}-\frac{49}{4}
+  =\frac{182-147}{12}
+  =\frac{35}{12}\approx2.9167,
+  \qquad
+  \sigma_X=\sqrt{\frac{35}{12}}=\frac{\sqrt{105}}{6}\approx1.7078 .
+\]
+The last column of Table~1 confirms $\mathbb{E}[(X-\mu)^2]=2(\tfrac{25}{24}+\tfrac{3}{8}+\tfrac{1}{24})=\tfrac{35}{12}$; Figure~\ref{fig:lesson12-worked} visualises both columns.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/lesson12-worked.pdf}
+  \caption{Annotated arithmetic of the worked example. (a) The contributions $x\,p(x)$ (bars, labels in sixths) accumulate along the curve to $\mathbb{E}[X]=21/6=3.5$ (dashed line). (b) Each outcome's squared deviation $(x-3.5)^2$ weighted by $1/6$; the six bars total $\Var(X)=35/12$, and the square root is $\sigma_X\approx1.708$. The inset records the shortcut $\mathbb{E}[X^2]-\mu^2$.}
+  \label{fig:lesson12-worked}
+\end{figure}
+
+\subsection*{Step 3: The affine reward and an independent check}
+Let $Y=2X-1$, with support $\{1,3,5,7,9,11\}$ and mass $1/6$ at each point. By \eqref{eq:12-affine},
+\[
+  \mathbb{E}[Y]=2(3.5)-1=6,\qquad
+  \Var(Y)=4\cdot\frac{35}{12}=\frac{35}{3}\approx11.6667,\qquad
+  \sigma_Y=2\sqrt{\frac{35}{12}}=\sqrt{\frac{35}{3}}\approx3.4157 .
+\]
+As an independent check, $\mathbb{E}[Y^2]=\mathbb{E}[(2X-1)^2]=4\mathbb{E}[X^2]-4\mathbb{E}[X]+1=4\cdot\tfrac{91}{6}-14+1=\tfrac{143}{3}$, so $\Var(Y)=\tfrac{143}{3}-36=\tfrac{35}{3}$.
+
+\subsection*{Step 4: Interpretation, units and standardisation}
+The mean $3.5$ balances the two halves of the distribution and need not be attainable. The standard deviation $\sigma_X\approx1.708$ pips is the root-mean-square deviation; the band $\mu\pm\sigma=[1.79,5.21]$ contains outcomes $2,3,4,5$, with total probability $4/6=2/3$, not $68\%$. For $Y=2X-1$ the variance $35/3$ is in squared reward units and the shift does not enter it; $\sigma_Y\approx3.416$ reward units is the spread. Standardising gives $Z=(X-3.5)/\sqrt{35/12}$ with $\mathbb{E}[Z]=0$ and $\Var(Z)=1$ by \eqref{eq:12-standard}; the six standardised values are shown in Figure~\ref{fig:lesson12-affine}(c), equally likely and with unchanged shape.
+
+\section{Second example and limiting case}
+
+The worked example was discrete, bounded and symmetric; we now vary each property with a flat continuous law, an unbounded right-skewed law, affine transformations, and many independent rolls.
+
+\subsection*{Continuous uniform on $[0,1]$}
+Let $X\sim\operatorname{Uniform}[0,1]$ with $f(x)=1$ on $[0,1]$ and $f(x)=0$ elsewhere; its CDF is $F(x)=0$ for $x<0$, $F(x)=x$ on $[0,1]$, and $F(x)=1$ for $x>1$. Since $f\ge0$ and $\int_0^1 1\,dx=1$, and $\Pr(a\le X\le b)=F(b)-F(a)=b-a$, probability is length. Integrating \eqref{eq:12-mean} and \eqref{eq:12-var} gives
+\[
+  \mathbb{E}[X]=\int_0^1 x\,dx=\frac12,\qquad
+  \mathbb{E}[X^2]=\int_0^1 x^2\,dx=\frac13,
+\]
+\[
+  \Var(X)=\frac13-\frac14=\frac1{12}\approx0.08333,\qquad
+  \sigma_X=\frac1{\sqrt{12}}\approx0.2887 .
+\]
+More generally $X\sim\operatorname{Uniform}[a,b]$ has mean $\tfrac{a+b}{2}$ and variance $\tfrac{(b-a)^2}{12}$: write $X=a+(b-a)U$ and apply \eqref{eq:12-affine}; thus a uniform initialisation on $[-\sqrt{3/n},\sqrt{3/n}]$ has variance $1/n$.
+
+\emph{A correction to v1.} The first edition called $\Var(X)=1/12$ ``the smallest variance any variable supported on an interval of length one can have''. This is false: a point mass at $\tfrac12$ has variance $0$, and continuous densities concentrated near $\tfrac12$ (e.g.\ a beta density with large parameters) have variances arbitrarily close to $0$. For any $X\in[0,1]$, $0\le\Var(X)\le\tfrac14$, with equality at a Bernoulli$(\tfrac12)$ variable, so $\tfrac1{12}$ is neither the minimum nor the maximum. It is the variance of the uniform law---the maximum-entropy law on the interval---and a reference scale, not a floor for all distributions.
+
+\subsection*{An unbounded, right-skewed law: the exponential distribution}
+Let $X\sim\operatorname{Exponential}(1)$ with $f(x)=e^{-x}$ on $x\ge0$ and $F(x)=1-e^{-x}$. Integration by parts gives
+\[
+  \mathbb{E}[X]=\int_0^\infty xe^{-x}\,dx=\Bigl[-xe^{-x}\Bigr]_0^\infty+\int_0^\infty e^{-x}\,dx=1,
+  \qquad
+  \mathbb{E}[X^2]=\int_0^\infty x^2e^{-x}\,dx=2,
+\]
+so $\Var(X)=2-1=1$ and $\sigma_X=1$. The median solves $1-e^{-m}=\tfrac12$, giving $m=\ln2\approx0.693$; the mode is $0$. Hence mode $0<$ median $\ln2<$ mean $1$, the signature of a right skew. The family with rate $\lambda>0$ has mean $1/\lambda$, variance $1/\lambda^2$, median $(\ln2)/\lambda$ and mode $0$; if $X$ is in seconds, $\lambda$ is in $\mathrm{s}^{-1}$ and the variance in $\mathrm{s}^2$. For $\operatorname{Exponential}(1)$, Markov gives $\Pr(X\ge2)\le\tfrac{\mathbb{E}[X]}2=\tfrac12$ against the exact $e^{-2}\approx0.1353$, and Chebyshev with $k=2$ gives $\Pr(|X-1|\ge2)\le\tfrac14$ against $e^{-3}\approx0.0498$: valid but loose.
+
+Table~2 collects the three laws and Figure~\ref{fig:lesson12-continuous} plots the two continuous densities with their CDFs; only the exponential separates all three centres.
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Law & $\mathbb{E}[X]$ & $\Var(X)$ & $\sigma_X$ & median & mode\\
+\midrule
+Fair die & $7/2=3.5$ & $35/12\approx2.917$ & $1.708$ & any $m\in[3,4]$ & all six tie\\
+$\operatorname{Uniform}[0,1]$ & $1/2$ & $1/12\approx0.0833$ & $0.2887$ & $1/2$ & every $x\in[0,1]$\\
+$\operatorname{Exponential}(1)$ & $1$ & $1$ & $1$ & $\ln2\approx0.693$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{Location and spread for the three reference laws; only the exponential separates mode, median and mean.}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/lesson12-continuous.pdf}
+  \caption{Continuous laws replace sums by integrals. (a) The flat $\operatorname{Uniform}[0,1]$ density $f=1$ and its CDF $F(x)=x$; mean, median and every point tie as centres, and the shaded band is $\mu\pm\sigma=[0.211,0.789]$. (b) The $\operatorname{Exponential}(1)$ density $e^{-x}$ and CDF $1-e^{-x}$: mode $0$, median $\ln2\approx0.693$ and mean $1$, so mode $<$ median $<$ mean. Both densities integrate to one and both CDFs rise from $0$ to $1$.}
+  \label{fig:lesson12-continuous}
+\end{figure}
+
+\subsection*{Affine transformations and standardisation}
+Figure~\ref{fig:lesson12-affine} applies \eqref{eq:12-affine} to the die. For $Y=2X-1$ the mean moves from $3.5$ to $6$, the standard deviation from $1.708$ to $2(1.708)=3.416$, and the variance is multiplied by $4$ to $35/3$; $Z=(X-3.5)/\sigma_X$ has mean $0$ and standard deviation $1$. In every panel the band $\mu\pm\sigma$ contains four of the six outcomes, because an affine map with $a\ne0$ preserves standardised positions. Changing $b$ slides the picture, changing $a$ stretches it and rescales variance by $a^2$, and changing the sign of $a$ reflects it.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.94\linewidth]{figures/lesson12-affine.pdf}
+  \caption{Location--scale transformations of the fair die. (a) $X$: mean $3.5$, standard deviation $1.708$. (b) $Y=2X-1$: the same probabilities at stretched, shifted locations, mean $6$ and standard deviation $3.416$. (c) $Z=(X-3.5)/\sigma_X$: mean $0$ and standard deviation $1$. The shaded band $\mu\pm\sigma$ contains four of the six outcomes in each panel, so standardisation fixes centre and scale but leaves shape and probabilities unchanged.}
+  \label{fig:lesson12-affine}
+\end{figure}
+
+\subsection*{Numerical demonstration of the law of large numbers}
+Roll a fair die $n$ times and let $\bar X_n$ be the sample mean. Each roll has $\mu=3.5$ and $\sigma^2=35/12$, so by \eqref{eq:12-sem} the standard error is $\sigma/\sqrt n$:
+\[
+  n=10:\ \frac{\sigma}{\sqrt{10}}\approx0.540,\qquad
+  n=100:\ \frac{\sigma}{10}\approx0.171,\qquad
+  n=10{,}000:\ \frac{\sigma}{100}\approx0.0171 .
+\]
+Each factor of $100$ in sample size buys a factor of $10$ in accuracy. Figure~\ref{fig:lesson12-lln}(a) shows three fixed-seed runs of the running mean: they contract into the $\mu\pm2\sigma/\sqrt n$ funnel, ending at $3.5023$, $3.5155$ and $3.4800$ after $20{,}000$ rolls. Figure~\ref{fig:lesson12-lln}(b) checks \eqref{eq:12-sem}: the empirical standard deviation of $2000$ simulated batch means lies on the line $\sigma/\sqrt n$, falling from $0.514$ at $n=10$ to $0.0172$ at $n=10{,}000$ (exact values $0.540$ and $0.0171$).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.94\linewidth]{figures/lesson12-lln.pdf}
+  \caption{The law of large numbers for fair-die rolls. (a) Running sample means for three fixed seeds with the funnel $\mu\pm2\sigma/\sqrt n$; all settle near $\mathbb{E}[X]=3.5$ and the fluctuations shrink. (b) Log--log plot of $\sigma/\sqrt n$ (line) with the empirical standard deviation of $2000$ simulated batch means at seven sample sizes (circles, annotated with simulation values); the slope is $-1/2$, so standard error falls like $n^{-1/2}$.}
+  \label{fig:lesson12-lln}
+\end{figure}
+
+For $n=100$, twice the standard error is $2(0.1708)=0.3416$, giving $[3.158,3.842]\approx[3.16,3.84]$. The normal approximation puts the probability of lying in this interval at about $0.955$; the exact sum of $100$ dice gives $0.9568$. Chebyshev alone guarantees only $\Pr(|\bar X_{100}-3.5|<2\sigma/\sqrt{100})\ge1-\tfrac14=0.75$. The first edition's ``about $95\%$'' is therefore numerically right, but only as a central-limit approximation. The law of large numbers is convergence in probability: $\bar X_{100}$ still has standard deviation $0.171$ and is far from certainly equal to $3.5$.
+
+\subsection*{Sources of variability and units}
+Probability models enter machine learning at three levels. \emph{Data sampling}: a loss or feature on a random example is a random variable, with expectation the population risk and standard deviation the sampling noise. \emph{Model randomness}: initialisation $W_{ij}\sim\operatorname{Uniform}[-\sqrt{3/d_{\mathrm{in}}},\sqrt{3/d_{\mathrm{in}}}]$ has variance $1/d_{\mathrm{in}}$, and dropout masks $M_i\sim\operatorname{Bernoulli}(p)$ have mean $p$ and variance $p(1-p)$. \emph{Algorithmic randomness}: a mini-batch gradient averages $B$ per-example gradients, so for independent terms its variance is the single-example variance divided by $B$ and its noise scales as $1/\sqrt B$. Keep units attached: expectations in the units of $X$, variances in squared units, standard deviations and standard errors in the original units, probabilities dimensionless. The coefficient of variation $\sigma_X/\mu_X$ is dimensionless ($0.577$ for $\operatorname{Uniform}[0,1]$, $1$ for $\operatorname{Exponential}(1)$); adding variances requires common units, and comparing a variance with a mean is a category error.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item \textbf{``The expectation must be one of the values the variable can take.''} \emph{Why tempting:} an average of observed numbers is an observation. \emph{Correction:} the expectation is a probability-weighted centre between the attainable values; a fair die never shows $3.5$, yet $\mathbb{E}[X]=3.5$ is exact, and a median can likewise be unattainable. \emph{Detection:} compare $\mathbb{E}[X]$ with the support; with positive probability on both sides of a gap, the mean can lie inside it.
+
+  \item \textbf{``The uniform law on $[0,1]$ has the smallest possible variance, $1/12$, among variables on a unit interval.''} \emph{Why tempting:} the uniform law is the most spread-out in the maximum-entropy sense, so its variance is imagined to be a floor. \emph{Correction:} this was a v1 error. A point mass at $\tfrac12$ has variance $0$, and continuous densities sharply peaked near $\tfrac12$ have variances arbitrarily close to $0$; the uniform law sits in the middle. For any $X\in[0,1]$, $0\le\Var(X)\le\tfrac14$, with equality at $\operatorname{Bernoulli}(\tfrac12)$. \emph{Detection:} test the claimed floor against the constant variable; compute $\Var(X)$ for a two-point law on $\{0,1\}$.
+
+  \item \textbf{``Variance is linear like expectation: $\Var(aX+b)=a\Var(X)+b$, and $\Var(X+Y)=\Var(X)+\Var(Y)$ always.''} \emph{Why tempting:} $\mathbb{E}$ is linear, and the same notation suggests the same algebra. \emph{Correction:} a shift cancels inside $Y-\mathbb{E}[Y]$ and a scale enters twice, so $\Var(aX+b)=a^2\Var(X)$ and $\sigma_{aX+b}=|a|\sigma_X$; for instance $\Var(2X-1)=4(35/12)=35/3$, not $2(35/12)-1$. For sums, $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$; with $Y=X$ this is $4\Var(X)$. \emph{Detection:} expand the definition; check units (adding $b$ to a squared-unit quantity is dimensionally impossible); compute $\Cov(X,Y)$ before adding variances.
+
+  \item \textbf{``Chebyshev says about $95\%$ of a distribution lies within two standard deviations, and the law of large numbers says the sample mean equals $\mu$ for large $n$.''} \emph{Why tempting:} the $68$--$95$--$99.7$ rule for normal data is memorised, and ``large $n$'' is read as equality. \emph{Correction:} Chebyshev gives only $\Pr(|X-\mu|<2\sigma)\ge1-\tfrac14=\tfrac34$ for an arbitrary distribution; $95\%$ is a normal or central-limit approximation. For $X$ taking values $0,\pm2$ with probabilities $3/4,1/8,1/8$, the mean is $0$, $\sigma=1$ and $\Pr(|X|\ge2)=1/4$, attaining the bound. The law of large numbers says $\bar X_n\to\mu$ in probability with typical error $\sigma/\sqrt n$; at $n=100$ the die mean still has standard deviation $0.171$. \emph{Detection:} substitute $k=2$ into $1/k^2$; construct a three-point law; check whether a claim concerns a single variable, a sample mean or a limit.
+
+  \item \textbf{``Mean, median and mode are interchangeable names for the centre, and a median is always the point where $F(m)=\tfrac12$.''} \emph{Why tempting:} for symmetric continuous data the three often coincide and $F(m)=\tfrac12$ finds the middle. \emph{Correction:} the mean minimises squared error and is sensitive to tails; the median minimises absolute error and may be an interval (every $m\in[3,4]$ for the fair die); the mode is a peak and may be multiple (all six die outcomes tie). For $\operatorname{Exponential}(1)$, mode $=0<$ median $=\ln2<$ mean $=1$. \emph{Detection:} compute all three separately; for discrete laws inspect $\Pr(X\le m)$ and $\Pr(X\ge m)$.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{A biased coin pays $+1$ with probability $0.4$ and $-1$ with probability $0.6$. Write and verify its PMF, then compute $\mathbb{E}[X]$, $\mathbb{E}[X^2]$, $\Var(X)$ and $\sigma_X$, and interpret the sign of the mean.}{easy}
+  \exercise{Two fair dice are rolled and $S=X_1+X_2$. Using \eqref{eq:12-indep}, compute $\mathbb{E}[S]$, $\Var(S)$ and $\sigma_S$, compare with a single die, and verify $\Var(S)$ through $\mathbb{E}[S^2]$.}{easy}
+  \exercise{Show that $\Var(X)\ge0$, with equality only when $X$ is constant with probability one. Deduce that $\Var(c)=0$ and $\Var(cX)=c^2\Var(X)$ for any constant $c$.}{easy}
+  \exercise{A variable has mean $10$ and standard deviation $2$. Find the mean, variance and standard deviation of $5X+3$ and of $-2X+7$; find $a,b$ so that $aX+b$ has mean $0$ and standard deviation $1$, stating the sign convention for the standardisation.}{medium}
+  \exercise{Let $X\sim\operatorname{Uniform}[0,4]$. Write its density and CDF, verify normalisation, and compute $\mathbb{E}[X]$, $\Var(X)$, $\sigma_X$, $\Pr(1\le X\le3)$ and the standard deviation of $2X-1$.}{medium}
+  \exercise{A report on the fair die states: (i)~$\mathbb{E}[X^2]=(\mathbb{E}[X])^2=12.25$, so $\Var(X)=0$; (ii)~for $Y=2X-1$, $\Var(Y)=2(35/12)-1=29/6$; (iii)~the law is skewed because the mean $3.5$ is unattainable, its median is $3.5$ and its unique mode is $3.5$; (iv)~for $n=100$ rolls, Chebyshev guarantees $\Pr(|\bar X_n-3.5|\le0.34)\ge0.95$; (v)~therefore the law of large numbers says $\bar X_{100}=3.5$ exactly. Identify and correct every error, with correct values and the correct guarantee.}{hard}
+  \exercise{For the eight-token text \texttt{the cat sat on the mat the end}: (a)~form the empirical PMF over word \emph{types}, state the vocabulary size and verify that the probabilities sum to $1$ within $10^{-12}$; (b)~form the length distribution and compute $\mathbb{E}[L]$, $\mathbb{E}[L^2]$, $\Var(L)$ and $\sigma_L$; (c)~explain how the two distributions differ and what goes wrong if counts are divided by vocabulary size rather than token count; (d)~if lengths were i.i.d.\ from the length PMF, how many tokens would make the standard error of mean length at most $0.05$?}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.18em]
+  \item The support is $\{-1,+1\}$ with $p(+1)=\tfrac25$ and $p(-1)=\tfrac35$: both masses are non-negative and sum to $1$. Then
+  \[
+    \mathbb{E}[X]=\tfrac25-\tfrac35=-\tfrac15=-0.2,\qquad
+    \mathbb{E}[X^2]=\tfrac25+\tfrac35=1,\qquad
+    \Var(X)=1-\tfrac1{25}=\tfrac{24}{25}=0.96,
+  \]
+  so $\sigma_X=\sqrt{24/25}=\tfrac{2\sqrt6}{5}\approx0.9798$. Check: $\mathbb{E}[(X+0.2)^2]=(1.2)^2(0.4)+(0.8)^2(0.6)=0.576+0.384=0.96$. The negative mean is an average loss of $0.2$ per play; the standard deviation is almost one unit, so individual plays fluctuate widely around that small drift.
+
+  \item Linearity gives $\mathbb{E}[S]=3.5+3.5=7$. Independence gives $\Var(S)=\Var(X_1)+\Var(X_2)=2\cdot\tfrac{35}{12}=\tfrac{35}{6}\approx5.8333$ and $\sigma_S=\sqrt{35/6}\approx2.4152$. The mean doubles, the variance doubles, but the standard deviation grows only by $\sqrt2$. For the check, $\mathbb{E}[S^2]=2\cdot\tfrac{91}{6}+2\cdot\tfrac{49}{4}=\tfrac{182+147}{6}=\tfrac{329}{6}$, so $\Var(S)=\tfrac{329}{6}-49=\tfrac{35}{6}$.
+
+  \item By definition $\Var(X)=\mathbb{E}[(X-\mu)^2]$. Each squared term and each probability is non-negative, so the sum or integral is non-negative. If $\Var(X)=0$, then $\mathbb{E}[(X-\mu)^2]=0$; a non-negative variable with zero expectation vanishes with probability one, else it would contribute positively on a set of positive probability or measure. Hence $X=\mu$ with probability one, so $X$ is constant. Conversely a constant has variance zero. For a constant $c$, $\Var(c)=\mathbb{E}[(c-c)^2]=0$; with $Y=cX$, $\mathbb{E}[Y]=c\mu$ and $Y-\mathbb{E}[Y]=c(X-\mu)$, so $\Var(cX)=c^2\Var(X)$.
+
+  \item For $Y=5X+3$: $\mathbb{E}[Y]=5(10)+3=53$, $\Var(Y)=25\cdot4=100$, $\sigma_Y=10$. For $Y=-2X+7$: $\mathbb{E}[Y]=-20+7=-13$, $\Var(Y)=4\cdot4=16$, $\sigma_Y=4$. Standardisation takes $a=\tfrac1{\sigma_X}=\tfrac12$ and $b=-\tfrac{\mu_X}{\sigma_X}=-5$, giving $Z=\tfrac{X-10}{2}$ with mean $0$ and variance $\tfrac14\cdot4=1$. Requiring $a>0$ fixes $a=+\tfrac12$; the negative choice also gives mean $0$ and variance $1$ but reverses order.
+
+  \item On $[0,4]$, $f(x)=\tfrac14$ (zero elsewhere) is non-negative with $\int_0^4\tfrac14\,dx=1$. The CDF is $F(x)=0$ for $x<0$, $F(x)=x/4$ on $[0,4]$, and $F(x)=1$ for $x>4$. Then $\mathbb{E}[X]=\int_0^4\tfrac{x}{4}\,dx=\tfrac14\cdot\tfrac{16}{2}=2$ and $\mathbb{E}[X^2]=\int_0^4\tfrac{x^2}{4}\,dx=\tfrac{64}{12}=\tfrac{16}{3}$, so $\Var(X)=\tfrac{16}{3}-4=\tfrac43\approx1.3333$ and $\sigma_X=\tfrac{2}{\sqrt3}\approx1.1547$. Also $\Pr(1\le X\le3)=F(3)-F(1)=\tfrac34-\tfrac14=\tfrac12$, and $\sigma_{2X-1}=2\sigma_X=\tfrac{4}{\sqrt3}\approx2.3094$. The formula $\Var(X)=\tfrac{(4-0)^2}{12}=\tfrac43$ agrees.
+
+  \item Each item is wrong.
+  \begin{enumerate}[label=(\roman*), leftmargin=1.5em, itemsep=0.02em]
+    \item $\mathbb{E}[X^2]\ne(\mathbb{E}[X])^2$: Table~1 gives $\mathbb{E}[X^2]=\tfrac{91}{6}\approx15.167$ and $\mu^2=\tfrac{49}{4}=12.25$, with difference $\Var(X)=\tfrac{35}{12}\approx2.917\ne0$. Equality would require a constant variable.
+    \item $\Var(2X-1)=2^2\Var(X)=4\cdot\tfrac{35}{12}=\tfrac{35}{3}\approx11.667$: the shift does not enter a variance and the factor enters squared.
+    \item An unattainable mean is not skewness. The die is symmetric, $p(x)=p(7-x)$ about $3.5$; every $m\in[3,4]$ is a median, and there is no unique mode: all six outcomes attain the maximal mass $1/6$.
+    \item With $n=100$, $\operatorname{SE}=\sigma/10\approx0.17078$ and $0.34\approx2\operatorname{SE}$. Chebyshev gives $\Pr(|\bar X-3.5|\ge2\operatorname{SE})\le\tfrac14$, hence $\Pr(|\bar X-3.5|<2\operatorname{SE})\ge\tfrac34=0.75$, not $0.95$. The normal approximation gives about $0.955$; exact enumeration of the sum of $100$ dice gives $\Pr(316\le S\le384)=0.95678$.
+    \item The weak law says $\Pr(|\bar X_n-3.5|\ge\varepsilon)\to0$ for each fixed $\varepsilon>0$: convergence in probability, not an identity at finite $n$. At $n=100$, $\bar X_{100}$ still has standard deviation $0.171$ and need not equal $3.5$.
+  \end{enumerate}
+
+  \item (a)~There are eight tokens, so $n=8$, and six observed types: $\text{the},\text{cat},\text{sat},\text{on},\text{mat},\text{end}$. Their counts are $3,1,1,1,1,1$, giving $p(\text{the})=\tfrac38$ and $p(w)=\tfrac18$ for each other type; the total is $\tfrac38+\tfrac58=1$ exactly (and within $10^{-12}$ in floating point).
+
+  (b)~Word lengths are $3$ for seven tokens (\text{the} three times, cat, sat, mat, end) and $2$ for one (on). Thus $\Pr(L=2)=\tfrac18$ and $\Pr(L=3)=\tfrac78$, so
+  \[
+    \mathbb{E}[L]=2\cdot\tfrac18+3\cdot\tfrac78=\tfrac{23}{8}=2.875,\qquad
+    \mathbb{E}[L^2]=4\cdot\tfrac18+9\cdot\tfrac78=\tfrac{67}{8},
+  \]
+  \[
+    \Var(L)=\tfrac{67}{8}-\Bigl(\tfrac{23}{8}\Bigr)^2=\tfrac{536-529}{64}=\tfrac{7}{64}\approx0.109375,\qquad
+    \sigma_L=\tfrac{\sqrt7}{8}\approx0.3307 .
+  \]
+  Direct check: $\tfrac18(\tfrac78)^2+\tfrac78(\tfrac18)^2=\tfrac{49+7}{512}=\tfrac{7}{64}$.
+
+  (c)~The type PMF answers ``which word occurs?''; the length PMF answers ``how long is a token?''. They are different functions of the same token draw. A correct implementation counts tokens, sets $n=\sum_w c(w)$ (not $|V|$), forms $p(w)=c(w)/n$, and asserts $\bigl|\sum_wp(w)-1\bigr|<10^{-12}$. Dividing counts by $|V|=6$ gives total $n/|V|=\tfrac86\ne1$; assigning each type $1/|V|$ restores a unit total but destroys the frequencies (``the'' would get $1/6$ instead of $3/8$). This is the \texttt{s12.py} check: $n=8$, $\sum p=1$, mean $>0$, variance $\ge0$.
+
+  (d)~With $\sigma_L=\sqrt7/8\approx0.3307$, the standard error of the mean of $n_{\text{tok}}$ i.i.d.\ lengths is $\sigma_L/\sqrt{n_{\text{tok}}}$. Requiring this to be at most $0.05$ gives $n_{\text{tok}}\ge(\sigma_L/0.05)^2\approx43.76$, so $44$ tokens. The eight tokens here are a fixed sentence, not an i.i.d.\ sample; this is the sample-size rule for a future corpus from the same length law.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\noindent\textbf{Concept map.} Randomness $\longrightarrow$ random variable $X$ $\longrightarrow$ distribution (PMF/PDF/CDF) $\longrightarrow$ expectation $\mathbb{E}[X]$ (location) and variance $\Var(X)$ (spread) $\longrightarrow$ affine rules and standardisation $\longrightarrow$ sums, independence and covariance $\longrightarrow$ sample mean, Chebyshev and the law of large numbers. This feeds Lesson~13 (named distributions and losses), Lesson~14 (joint distributions), Lessons~17--18 (likelihood and cross-entropy) and Lessons~19--21 (gradient and mini-batch noise).
+
+\noindent\textbf{Lesson check (original \texttt{s12.py}).} For \texttt{the cat sat on the mat the end}, the eight token frequencies form a PMF summing to $1$ within $10^{-12}$; the mean word length is $23/8=2.875>0$ and its variance is $7/64\approx0.109375\ge0$. The generator \texttt{figures/make\_lesson12.py} asserts these values, the worked-example fractions, the exact probability $0.95678$ and the fixed-seed Monte Carlo checks. The implementation task \texttt{counts.py} reads tokens, counts them with \texttt{Counter}, divides by the token count (not the vocabulary size), asserts the unit sum, and compares mean and variance with a hand count.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item Explain Figure~\ref{fig:lesson12-concept} and state the key statement without notes.
+  \item Define valid PMF, PDF and CDF; derive $\Var(X)=\mathbb{E}[X^2]-\mu^2$, affine rules and $\Var(\bar X_n)=\sigma^2/n$.
+  \item Compute the fair-die example and verify it via the table and $\mathbb{E}[Y^2]$.
+  \item Contrast mean, median and mode; state the Markov and Chebyshev bounds.
+  \item Diagnose the five misconceptions and pass the token-frequency check.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

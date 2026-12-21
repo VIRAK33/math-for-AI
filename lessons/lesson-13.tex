@@ -32,20 +32,22 @@ observed frequency.
 \subsection{Step 3: Compare two candidate probabilities}
 
 \[
-\ell(0.6)=3\log0.6+2\log0.4=-3.366,\qquad
-\ell(0.5)=5\log0.5=-3.466 .
+\begin{aligned}
+\ell(0.6)&=3\log0.6+2\log0.4=-3.3650583\approx-3.365,\\
+\ell(0.5)&=5\log0.5=-3.4657359\approx-3.466 .
+\end{aligned}
 \]
-The estimate is better by $0.1$ nat. Small here because five trials carry little information; with
-five hundred trials the same comparison would differ by an order of magnitude.
+The estimate is better by $0.100678$ nats. Here $\mathcal{L}(0.6)=0.03456$ and
+$\mathcal{L}(0.5)=0.03125$; five trials carry little information.
 
 \subsection{Step 4: The negative log-likelihood is a loss}
 
 Flip the sign and divide by the number of trials:
 \[
--\tfrac15\ell(0.6)=0.673 .
+-\tfrac15\ell(0.6)=0.673012\approx0.673 .
 \]
-This is exactly binary cross-entropy per example. Nothing new has to be invented: the loss you import
-from a library is the average negative log-likelihood of the Bernoulli model.
+This is mean binary cross-entropy per example: the library loss is the average
+negative log-likelihood of the Bernoulli model.
 
 \section{Second example: a three-class categorical distribution}
 
@@ -54,13 +56,20 @@ categorical probabilities and compute the loss.
 
 \textbf{Estimate.} The same argument gives $\hat p=(0.5,0.3,0.2)$: the empirical frequencies.
 
-\textbf{Loss.} With one-hot targets, only the true class contributes to each term:
+\textbf{Loss.} With one-hot targets, only the true class contributes:
 \[
+\begin{aligned}
 -\tfrac{1}{10}\bigl[5\log0.5+3\log0.3+2\log0.2\bigr]
-=-\bigl[0.5(-0.693)+0.3(-1.204)+0.2(-1.609)\bigr]=0.947 .
+&=0.5(0.6931472)+0.3(1.2039728)+0.2(1.6094379)\\
+&=1.0296530\ \text{nats}.
+\end{aligned}
 \]
-The entropy of the empirical distribution, $0.947$ nats, is the smallest loss any model can reach on
-this data. It is also the number Lesson 18 calls the entropy of the label distribution.
+Equivalently $\mathcal{L}(\hat p)=0.5^5\cdot0.3^3\cdot0.2^2=3.375\times10^{-5}$ and the
+total NLL is $10.296530$ nats (the v1 value $0.947$ used rounded logs). The entropy
+$H(\hat p)=1.0296530$ is the smallest mean loss for a \emph{constant} predictor:
+$H(\hat p,p)=H(\hat p)+\mathrm{KL}(\hat p\Vert p)\ge H(\hat p)$, with equality at $p=\hat p$.
+A feature-aware model can average below $H(\hat p)$; this marginal entropy is the quantity
+Lesson 18 calls the entropy of the label distribution.
 
 \section{Conceptual overview}
 
@@ -73,9 +82,11 @@ practice, and why choosing a different one is a modelling statement, not a prefe
 
 \begin{keybox}
 \textbf{The mapping.} Binary label $\to$ Bernoulli $\to$ binary cross-entropy. One of $K$ classes
-$\to$ categorical $\to$ cross-entropy. Real value with additive noise $\to$ Gaussian $\to$ squared
-error. Bounded interval with no preferred value $\to$ uniform $\to$ no loss shape at all (only a
-constraint).
+$\to$ categorical $\to$ cross-entropy. Real value with Gaussian noise $\to$ Gaussian $\to$ squared
+error for fixed $\sigma$, or the full NLL when $\sigma$ is learned. Bounded interval $\to$ uniform
+$\to$ NLL $\log\theta$ on $\theta\ge\max_i x_i$: a boundary MLE, not a loss-free constraint.
+Here $\hat\theta=\max_i x_i$ is biased downward, $\mathbb{E}[\hat\theta]=\frac{n}{n+1}\theta$
+($0.675$ for $n=3$, $\theta=0.9$).
 \end{keybox}
 
 \textbf{Why it works.} Maximum likelihood picks the parameters under which the observed data was most
@@ -93,8 +104,8 @@ above look like obvious averages.
 \midrule
 Bernoulli$(p)$ & $\{0,1\}$ & $\hat p=\bar x$ & $-[y\log p+(1-y)\log(1-p)]$\\
 Categorical$(p)$ & $\{1..K\}$ & $\hat p_k=n_k/n$ & $-\log p_y$\\
-Gaussian$(\mu,\sigma^2)$ & $\mathbb{R}$ & $\hat\mu=\bar x$, $\hat\sigma^2=\overline{x^2}-\bar x^2$ & $\frac{1}{2\sigma^2}(\hat y-y)^2$\\
-Uniform$[0,\theta]$ & $[0,\theta]$ & $\hat\theta=\max x_i$ & none\\
+Gaussian$(\mu,\sigma^2)$ & $\mathbb{R}$ & $\hat\mu=\bar x$, $\hat\sigma^2=\overline{x^2}-\bar x^2$ & $\frac12\log(2\pi\sigma^2)+\frac{(y-\hat y)^2}{2\sigma^2}$\\
+Uniform$[0,\theta]$ & $[0,\theta]$ & $\hat\theta=\max x_i$ & $\log\theta$ on $\theta\ge\max x_i$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -136,11 +147,24 @@ predictions per sentence changes.
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $\hat p=0.7$; loss $=-[0.7\log0.7+0.3\log0.3]=0.611$.
   \item $\hat\mu=4$; $\hat\sigma^2=\frac{(4+0+0+4)}{4}=2$ (MLE) or $8/3$ (unbiased).
-  \item $\hat\theta=0.9$, the largest observation; the estimate always sits exactly at a data point and
-  is biased upward --- with three points it is far too optimistic about the true bound.
-  \item It scales the loss so that the noise level sets the weight of the data term; if $\sigma$ is
-  learned too, the model can lower the loss by inflating $\sigma$, which is why the variance is
-  usually fixed or handled separately.
+  \item $\hat\theta=0.9$, the largest observation: $\ell(\theta)=-3\log\theta$ on $\theta\ge0.9$ is
+  strictly decreasing, so the maximum is at the boundary. Also
+  $\mathbb{E}[\hat\theta]=\frac34\theta=0.675<0.9$, so it is biased downward (not upward) and
+  underestimates the true bound.
+  \item With $v=\sigma^2$ and residual sum of squares $S$ at the fitted mean,
+  \[
+    N(v)=\frac n2\log(2\pi v)+\frac{S}{2v},\qquad
+    N'(v)=\frac{nv-S}{2v^2}=0\ \Rightarrow\ \hat v=\frac Sn .
+  \]
+  Fixed $v$ leaves only $\sum_i(y_i-\mu_i)^2$ to minimise: least squares. For $(2,4,4,6)$,
+  $S=8$, $n=4$ and $\hat v=2$; per-example NLL is $1.765512$ at $v=2$ versus $1.862086$ at
+  $v=4$. Beyond $\hat v$, $N'(v)>0$ and
+  \[
+    N(v)-N(\hat v)=\frac n2\Bigl[\log\frac{v}{\hat v}+\frac{\hat v}{v}-1\Bigr]\ge0
+  \]
+  (equality only at $v=\hat v$), so inflating $\sigma$ cannot lower the loss without limit. The only
+  unbounded direction is $v\to0^+$ when residuals are zero ($S=0$, exact interpolation), which needs
+  a variance floor or prior.
   \item Form the Lagrangian $\sum_kn_k\log p_k-\lambda(\sum_kp_k-1)$; differentiating gives
   $n_k/p_k=\lambda$, so $p_k\propto n_k$, and normalisation fixes $p_k=n_k/n$.
 \end{enumerate}

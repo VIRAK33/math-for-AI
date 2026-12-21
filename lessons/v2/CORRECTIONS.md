@@ -4,13 +4,13 @@ The v2 pilots were written from the v1 sheets and their checks, with independent
 verification. That process exposed several places where a v1 statement was ambiguous, used a
 different convention from its own solution, or was wrong.
 
-**Status: corrections backported.** The corrections to Lessons 01, 17, 21, 28 (pilot) and
-Lessons 02–06 (Batch 1) have been applied to the original four-page `lessons/` sources, with
-matching assertions added to checks S01–S06, S17, S21, and S28. The clarifications for Lessons
-07 and 08 are already incorporated in their v2 treatments and are recorded below for a future v1
-copyedit; they do not change a v1 numerical result. The 134-page book was rebuilt, the affected
-lessons still occupy four pages each, and all 31 checks pass. This file remains the record of
-what changed and why.
+**Status: corrections backported.** The corrections to Lessons 01, 17, 21, 28 (pilot),
+Lessons 02–06 (Batch 1), and Lessons 10–16, 18 (Batch 2) have been applied to the original
+four-page `lessons/` sources, with matching assertions added to checks S01–S06, S10–S16, S17,
+S18, S21, and S28. The clarifications for Lessons 07 and 08 are already incorporated in their
+v2 treatments and are recorded below for a future v1 copyedit; they do not change a v1 numerical
+result. The 134-page book was rebuilt, the affected lessons still occupy four pages each, and all
+31 checks pass. This file remains the record of what changed and why.
 
 ## Lesson 01 — Transformer-block parameter count
 
@@ -162,3 +162,148 @@ Central finite differences at kinks have no universal factor-of-two mismatch (va
 the function). The log-derivative identity `(log f)′ = f′/f` requires `f > 0`; at zeros use the
 product rule. `σ′(0) = 1/4` is the saturation maximum, and float64 overflow begins near `exp(709)`.
 For losses, BCE with logits cancels `p(1−p)`, and softmax cross-entropy has gradient `p − e_y`.
+
+## Batch 2 findings — Lessons 10–16 and 18
+
+These corrections were found while converting Batch 2. They have been backported to the original
+four-page sheets, with assertions added to checks S10–S16 and S18; the legacy book remains
+134 pages.
+
+**Lesson 10 — two-layer updates, exercise gradients, softmax VJP, initialisation.**
+
+- In the worked update, the weight changes have the opposite sign from v1’s printed values:
+  `W₁′ = [[2.02, −0.98], [1.02, 1.02]]`, `W₂′ = (1.02, 1.04)`, and re-forward gives
+  `h′ = (1.04, 2.04)`, `ŷ′ = 3.1824`, `L′ = 1.65183488` (down from 2), not `L′ = 0.0052`.
+- Exercise 1 has `∂L/∂W₁ = [[15, 5], [15, 5]]`, not `[[15, 5], [5, 5]]`.
+- With step `η = 1`, the correct Exercise 2 intermediates are `W₁′ = [[4, 1], [3, 3]]`,
+  `W₂′ = (3, 5)`, `h′ = (5, 6)`, `ŷ′ = 45`, `L′ = 800`; v1’s intermediate weights and `h` were
+  wrong although `ŷ′` and the divergence survived.
+- The softmax VJP is `p ⊙ (δ − (δ·p)1)`, not “`δ ⊙ p` then subtract its sum”. For
+  `p = (.2, .3, .5)` and `δ = (1, 2, 3)`, the corrected result is `(−0.26, −0.09, 0.35)`;
+  the literal v1 rule gives `(−2.1, −1.7, −0.8)`.
+- The initialisation scaling numbers `5.12¹⁰` and `0.0512¹⁰` are variance factors; the
+  amplitude/standard-deviation factors use the fifth power, `5.12⁵ ≈ 3518` and `3.52 × 10⁻⁷`.
+  For a ReLU stack, the second-moment factors are half (`2.56` and `0.0256`); ReLU halves the
+  second moment, not the centred variance (factor `1/2 − 1/(2π) ≈ 0.341`). He scaling
+  `√(2/n_in)` preserves the second moment.
+
+**Lesson 11 — gradient sign, LayerNorm VJP, L2, MSE conventions.**
+
+- The gradient points uphill. It is the descent direction `−δ_z` that lowers the true logit and
+  raises the others; the v1 sign sentence was reversed.
+- LayerNorm backward is not just “subtract the mean of `δ`, divide by `σ`”. With
+  `δ_x̂ = δ_y ⊙ γ`, the missing term is `−x̂ ⊙ mean(δ_x̂ ⊙ x̂) / σ`. Counterexample
+  `x = (1,2,3)`, `γ = 1`, `β = 0`, `δ_y = (1,0,0)`: true gradient
+  `(0.204124, −0.408248, 0.204124)` versus shorthand `(0.816497, −0.408248, −0.408248)`.
+- Exercise 4’s answer was inconsistent: `‖W‖_F² = 50` with one entry `1` cannot have “the rest
+  zero”. The `0.02` at `W_{kl} = 1` is correct; other entries are `2λW_{ij}`, and the penalty
+  gradient has norm `0.02√50 = 0.141421`.
+- Clarify that the softmax–CE gradient is componentwise bounded by 1, not bounded by 1 in norm
+  (`‖δ_z‖₂ ≤ √2`, `‖δ_z‖₁ = 2(1 − p_y)`). MSE normalisations differ by a factor of 2 between
+  keybox and table; name the convention. For `K > 2`, the sigmoid `p(1−p)` factor becomes
+  `J = diag(p) − ppᵀ`, so MSE gradient is `2J(p − y)`. The batch `√2` learning-rate remark is
+  a noise heuristic, not an identity (`η_mean = Bη_sum`, covariance `Σ_g/B` under i.i.d.).
+
+**Lesson 12 — variance bounds, malformed table row, two-SE claim, affine variance.**
+
+- `Var(X) = 1/12` for Uniform`[0,1]` is **not** a minimum variance. On `[0,1]`,
+  `0 ≤ Var(X) ≤ 1/4` (maximum attained by Bernoulli(1/2)); point masses have variance 0.
+  Uniform’s `1/12` is the maximum-entropy reference and a variance benchmark, not a floor.
+- The summary-table row “Sum of dice” had mean 7 in the discrete column and variance `35/6` in
+  the continuous column. Both belong to the discrete sum of two independent fair dice. The v2
+  lesson replaces it with an explicit three-law table.
+- “About 95% within two standard errors” lacks assumptions. For `n = 100`, `2σ/√n ≈ 0.34`:
+  Chebyshev guarantees only `≥ 0.75`; the normal/CLT approximation gives `≈ 0.955`, exact
+  enumeration `0.956778`. The 95% statement is a central-limit approximation.
+- Variance is not “linear only for independent sums”: the exact rule is
+  `Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y)`; independence is sufficient, zero covariance
+  already suffices for the sum rule, and `Var(aX + b) = a²Var(X)`.
+
+**Lesson 13 — likelihood values, floor claim, uniform and Gaussian MLEs.**
+
+- Five-trial Bernoulli log-likelihood: `3 ln 0.6 + 2 ln 0.4 = −3.3650583` (rounds to `−3.365`),
+  not `−3.366`.
+- Categorical counts `(5,3,2)`: `H(0.5, 0.3, 0.2) = 1.0296530` nats, total NLL `10.296530`,
+  likelihood `3.375 × 10⁻⁵`; v1’s `0.947` nats was wrong.
+- The “smallest loss any model can reach” is `H(q̂)` only for constant/marginal predictors;
+  feature-aware conditional models can average below it.
+- Uniform likelihood is not “no loss, only a constraint”: the NLL is `ln θ` per draw
+  (`n ln θ` for `n` draws) on `θ ≥ maxᵢ yᵢ`; the boundary MLE is `maxᵢ yᵢ`. Its bias is
+  **downward**, `E[θ̂] = nθ/(n + 1)` (`0.675` for `n = 3`, `θ = 0.9`), not upward.
+- Gaussian learned variance cannot lower loss by inflating `σ` without limit:
+  `N(v) = (n/2) ln(2πv) + S/(2v)` with `v̂ = S/n`. For `(2,4,4,6)`, `v = 2` gives `1.765512`
+  nats/example versus `1.862086` at `v = 4`. Loss is unbounded only as `v → 0⁺` with zero
+  residuals.
+
+**Lesson 14 — grid orientation, table-operations claim, storage and factorisation.**
+
+- With `x` right and `y` up, equal sums `x + y = s` have slope `−1` and run from **upper-left
+  to lower-right**. Equal differences `x − y = s` run lower-left to upper-right. V1 reversed
+  the orientation for equal-sum diagonals.
+- Normalisation, marginalisation, and conditioning are the three basic table operations, not
+  “every probability question in some order”: expectations, variances, and covariances are
+  weighted sums built from them; independence is a separate product test.
+- A `10 × 10` joint table has 100 cells and 99 free parameters and **can** be stored exactly.
+  The exponential growth is `Kⁿ` cells (`2ⁿ − 1` free parameters for binary variables).
+  Factorisation `p(x,y) = p_X(x)p_{Y|x}(y|x)` is an exact rewriting, not a parameter saving by
+  itself; savings need independence, conditional independence, or parameter sharing. An
+  autoregressive output layer parameterises conditionals, not an arbitrary joint table; one
+  softmax outputs a categorical distribution.
+
+**Lesson 15 — rounding inconsistency, logistic weights, prevalence qualification.**
+
+- In Step 4, `P(free) = 0.21 + 0.035 = 0.245` is inconsistent with a rounding explanation for
+  `0.25`: the table gives `p(free|ham) = 4/70 ≈ 5.714%`, evidence `0.25`, posterior `0.84`.
+  A 5% rate is a different scenario giving evidence `0.245` and posterior `6/7 ≈ 0.857`.
+  V2 labels both scenarios separately.
+- A binary feature’s logistic-regression slope is the log-likelihood ratio and its intercept is
+  the log-prior odds; v1’s “weight is, up to a constant, the log-likelihood ratio” was imprecise.
+- Precision is prevalence-dependent and incomplete without prevalence; reporting precision
+  alone is not “meaningless”. The 95%-specificity classifier analogy requires stating its
+  sensitivity (99%) and prevalence (1%). State that `1.79` is a natural-log value.
+
+**Lesson 16 — interval coverage, two-run comparison, temperature effect.**
+
+- Two standard errors give **95.45%** under normality, not exactly 95%; `1.964 SE` gives 95%.
+  Chebyshev guarantees only 75% at 2 SE.
+- Comparing two independent runs by one run’s SE is wrong. With `n = 100`, `SE_diff = √2·0.05 =
+  0.0707` and the 95% margin is `0.139`; comparing on the same test set requires paired-difference
+  SE. Non-significance is not equivalence. Exercise 3 uses `SE_diff = 0.02236` independent and
+  `0.01581` paired (`ρ = 0.5`), not one-model `±1.96·SE = ±0.031`.
+- Temperature “changes the variance, not the mean” is false for ordered labels with logits
+  `(2,1,0)`: changing `T = 1` to `T = 2` moves ordered-label mean from `0.42479` to `0.67984`
+  and variance from `0.42440` to `0.59030` (×1.391). The original `s16` check passes because it
+  compares two `T = 1` means and tests only `v₂ > v₁`; it never asserts equal means across `T`.
+- Dividing probabilities by `T` and renormalising cancels `T` exactly; it does not make variance
+  “ten times too large”. Multiplying logits by `T = 2` gives the sharper `T = 0.5` row.
+- Clarify assumptions: `E[X̄] = μ` needs equal means; `σ²/n` needs only uncorrelatedness;
+  CLT needs independence or weak dependence; the interval needs a valid SE. A 95% CI is
+  repeated-sampling coverage, not the probability for one realised interval. `s²` with `1/n`
+  is biased by `(n − 1)/n`; `t` is exact only for normal data (skewed Gamma coverage 0.921 at
+  `n = 5`, 0.945 at `n = 100`).
+
+**Lesson 18 — entropy ceiling, KL signs, floors, code length, Gaussian penalty.**
+
+- For `P(spam) = 0.3`, `H = 0.610864` nats (`0.881291` bits); `0.673012` nats is `H(0.4)`.
+  From the Lesson 15 spam table, `I(free; spam) = 0.225753` nats (`0.325693` bits), bounded by
+  `min(H(free), H(spam)) = min(0.562335, 0.610864) = 0.562335`.
+- Individual KL summands can be negative. For `p = (0.5, 0.5)`, `q = (0.6, 0.4)`, terms are
+  `−0.091161` and `+0.111572`, sum `0.020411`. Nonnegativity is a sum result (Gibbs/Jensen),
+  not a term-by-term positivity claim.
+- The floor “loss never falls below label entropy; below it means leakage/wrong split” holds
+  only for fixed soft targets or input-independent predictors. A feature-aware predictor can
+  reach `H(Y|X) = H(Y) − I(X;Y)`, which is below marginal `ln 2` and is 0 for deterministic
+  labels; one-hot per-example floor is 0. A below-marginal loss is not by itself leakage evidence.
+- The same qualification applies to “no model can do better than 0.693 nats on such labels”.
+- Swapping `p` and `q` inside the sum gives `KL(q‖p) ≥ 0`, not a negative value. Negative
+  results come from reversing only the log ratio (`Σp ln(q/p) = −KL(p‖q)`), missing weights, or
+  unnormalised inputs. The v1 failure symptom was corrected.
+- `KL(N(μ,σ²)‖N(0,1)) = ½(μ² + σ² − 1 − ln σ²)`, which penalises variance too (minimum at
+  `σ = 1`); only with `σ` fixed at 1 does it reduce to `μ²/2`, an L2 penalty on the latent mean,
+  not weight decay on network weights.
+- Cross-entropy `H(p,q)` is the expected code length using a code built for `q`; KL
+  `H(p,q) − H(p)` is only the excess over the optimal entropy `H(p)`.
+
+V1 values `H(p) = ln 2`, `CE = 1.203973`, `KL(p‖q) = 0.510826`, `KL(q‖p) = 0.368064`,
+Gaussian `μ²/2`, perplexities `9.974` and `50,000`, asymmetry, and the no-triangle example
+were re-verified as correct.

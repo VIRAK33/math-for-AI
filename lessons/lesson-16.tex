@@ -17,11 +17,11 @@ $0.8$ and standard deviation $0.5$. How precise is the reported number?
 \bar L=\frac1n\sum_{i=1}^nL_i,\qquad
 \mathbb{E}[\bar L]=0.8 .
 \]
-The expectation is exact regardless of $n$: averaging does not bias the estimate.
+By linearity, $\mathbb E[\bar L]=0.8$ for any $n$ provided every $L_i$ has mean $0.8$; unbiasedness does not require independence.
 
 \subsection{Step 2: Variance of the sample mean and sample size}
 
-For independent examples,
+For independent (or merely uncorrelated) examples with finite $\sigma^2$,
 \[
 \operatorname{Var}(\bar L)=\frac{1}{n^2}\sum_i\operatorname{Var}(L_i)=\frac{\sigma^2}{n}
 =\frac{0.25}{100}=0.0025,
@@ -30,11 +30,12 @@ so the standard error is $\sqrt{0.0025}=0.05$.
 
 \subsection{Step 3: Construct a confidence interval}
 
-A rough $95\%$ interval is $\pm2$ standard errors:
+For normal data with known $\sigma$, $z_{0.975}=1.96$ gives
 \[
-0.8\pm0.10=[0.70,\,0.90].
+0.8\pm1.96(0.05)=[0.702,\,0.898].
 \]
-Two runs whose reported losses differ by less than $0.1$ are not distinguishable on this test set.
+Using $\pm2$ SE gives $95.45\%$ normal coverage, not $95\%$; Chebyshev guarantees only $75\%$. Without normality the interval is a large-$n$ CLT approximation; if $\sigma$ is estimated by $s$, use $t_{n-1}$.
+For two independent runs with the same SE, $\operatorname{SE}_{\mathrm{diff}}=\sqrt{2(0.05)^2}=0.0707$, so the $95\%$ margin is $0.139$, not $0.098$. A $0.1$ gap has $z=1.41$ ($p\approx0.16$): not significant, but not proof of equivalence. If both models use the same $100$ examples, use the paired-difference SE.
 
 \subsection{Step 4: Effect of sample size on precision}
 
@@ -79,9 +80,9 @@ linearity.
 \textbf{When to use it.} When comparing two runs with different random seeds, sizing a validation set,
 or deciding whether an improvement of $0.3\%$ is real. The standard error answers all three.
 
-\textbf{The idea.} An average of $n$ independent observations concentrates around the true mean with
-spread $\sigma/\sqrt n$. This is the law of large numbers with a rate, and it is the only reason
-empirical measurement works at all.
+\textbf{The idea.} For i.i.d.\ observations with finite variance, an average concentrates around the
+true mean with spread $\sigma/\sqrt n$ (the LLN); the CLT adds that the standardised average
+$\sqrt n(\bar X-\mu)/\sigma$ approaches $N(0,1)$.
 
 \begin{keybox}
 \textbf{Three facts.} $\mathbb{E}[aX+bY]=a\mathbb{E}[X]+b\mathbb{E}[Y]$ always.
@@ -93,6 +94,8 @@ $\operatorname{SE}(\bar X)=\sigma/\sqrt n$.
 independence kills the covariances. Dividing by $n$ inside the variance contributes $1/n^2$ against $n$
 terms, leaving $1/n$ --- the square root of which is the $1/\sqrt n$ rate.
 
+\textbf{Assumptions and corrections.} The mean formula needs only linearity. $\operatorname{Var}(\bar X)=\sigma^2/n$ needs independent or uncorrelated observations with finite $\sigma^2$. The CLT needs i.i.d.\ finite-variance observations (or suitable weak dependence); the $z$ interval needs normal data with known $\sigma$ or a large-$n$ approximation. When $\sigma$ is estimated by $s$, use $\bar X\pm t_{n-1,0.975}s/\sqrt n$ for normal data. $s^2=(n-1)^{-1}\sum_i(X_i-\bar X)^2$ is unbiased for $\sigma^2$; the $n^{-1}$ version underestimates it by $\sigma^2/n$ on average. Under exchangeable dependence, $\operatorname{Var}(\bar X)=\frac{\sigma^2}{n}[1+(n-1)\rho]$ and $n_{\mathrm{eff}}=n/[1+(n-1)\rho]$.
+
 \section{Summary of formulas}
 
 \begin{center}
@@ -103,13 +106,14 @@ terms, leaving $1/n$ --- the square root of which is the $1/\sqrt n$ rate.
 \midrule
 Sample mean & $\bar X=\frac1n\sum_iX_i$\\
 Standard error & $\sigma/\sqrt n$\\
-$95\%$ interval & $\bar X\pm1.96\,\sigma/\sqrt n$\\
+$95\%$ $z$ interval (known $\sigma$) & $\bar X\pm1.96\,\sigma/\sqrt n$\\
+$95\%$ $t$ interval (estimated $\sigma$) & $\bar X\pm t_{n-1,0.975}\,s/\sqrt n$\\
 Variance of a sum & $\sum_i\sigma_i^2+2\sum_{i<j}\operatorname{Cov}(X_i,X_j)$\\
 Indicator variance & $p(1-p)$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\tabcap{1}{The interval is the only line that needs a distributional assumption, and normal is usually close enough.}
+\tabcap{1}{The variance row needs zero covariance; the $z$ row needs normal data with known $\sigma$ or a large-$n$ CLT approximation; the $t$ row is exact for normal data when $\sigma$ is estimated by $s$. Using $\pm2$ SE gives $95.45\%$ normal coverage, not $95\%$.}
 
 \section{Practice exercises}
 
@@ -117,8 +121,7 @@ Indicator variance & $p(1-p)$\\
   \exercise{Losses have mean $1.2$ and standard deviation $0.6$ over $n=36$. Give the standard
   error.}{easy}
   \exercise{How many examples are needed to halve that standard error?}{easy}
-  \exercise{Two models score $0.812$ and $0.818$ on $1000$ examples with $\sigma=0.5$. Is the
-  difference meaningful?}{medium}
+  \exercise{Two models score $0.812$ and $0.818$ on $1000$ examples with $\sigma=0.5$. Give $\operatorname{SE}_{\mathrm{diff}}$ and a $95\%$ interval for the gap for independent losses; does it change if the models share the same $1000$ examples with loss correlation $\rho=0.5$?}{medium}
   \exercise{Show that $\operatorname{Var}(\bar X)=\sigma^2/n$ using the variance-of-a-sum rule.}{medium}
   \exercise{Why does the average of correlated observations have a larger standard error than
   $1/\sqrt n$ would suggest?}{hard}
@@ -128,12 +131,16 @@ Indicator variance & $p(1-p)$\\
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $0.6/6=0.1$.
   \item Four times as many, $n=144$.
-  \item Standard error $0.5/\sqrt{1000}\approx0.016$, so the $95\%$ interval is $\pm0.031$: the
-  $0.006$ gap is well inside noise.
-  \item $\operatorname{Var}((1/n)\sum X_i)=(1/n^2)\sum\operatorname{Var}(X_i)=(1/n^2)n\sigma^2=\sigma^2/n$.
+  \item Each $\operatorname{SE}=0.5/\sqrt{1000}\approx0.0158$. Independent:
+  $\operatorname{SE}_{\mathrm{diff}}=\sqrt{2(0.25)/1000}=0.0224$, so the $95\%$ interval for the gap is
+  $0.006\pm0.0438=[-0.0378,0.0498]$ ($z=0.27$): no evidence of a difference, but not proof of equivalence.
+  Paired with $\rho=0.5$: $\operatorname{SE}_{\mathrm{diff}}=\sqrt{2(0.25)(0.5)/1000}=0.0158$, interval
+  $0.006\pm0.0310=[-0.0250,0.0370]$ ($z=0.38$); the conclusion is unchanged.
+  \item $\operatorname{Var}((1/n)\sum X_i)=(1/n^2)\sum\operatorname{Var}(X_i)=(1/n^2)n\sigma^2=\sigma^2/n$
+  when covariances vanish; otherwise add $(2/n^2)\sum_{i<j}\operatorname{Cov}(X_i,X_j)$.
   \item The covariance terms are positive, so the variance of the mean is
-  $(\sigma^2/n)(1+(n-1)\rho)$, which can be many times larger; duplicated near-identical examples are
-  the usual cause.
+  $(\sigma^2/n)(1+(n-1)\rho)$; duplicated near-identical examples are the usual cause. The effective
+  sample size is $n_{\mathrm{eff}}=n/[1+(n-1)\rho]$, which saturates at $1/\rho$ for fixed $\rho>0$.
 \end{enumerate}
 \end{answerbox}
 
@@ -143,15 +150,17 @@ Indicator variance & $p(1-p)$\\
 \textbf{Three things to report.} The mean, the number of examples, and the standard error. Without the
 second and third the first cannot be interpreted.
 
-If two configurations differ by less than two standard errors, you have not measured a difference; you
-have measured noise twice.
+For two configurations, compare the gap with the SE of the difference: for independent runs with equal
+SE, $\operatorname{SE}_{\mathrm{diff}}=\sqrt2\,\mathrm{SE}$ (at $\mathrm{SE}=0.05$, $0.0707$ and a
+$95\%$ margin of $0.139$). For paired runs use the SE of the paired differences. Failure to reject is
+not proof of equivalence.
 \end{keybox}
 
 \vspace{0.2em}
 \begin{buildbox}
-\textbf{Implementation task (30 min).} \texttt{sample.py} --- sample $10^4$ sequences at $T=1$ and at $T=2$.\\[0.15em]
-\textbf{Verification:} empirical mean and variance within $2\%$ of the analytic values; raising $T$ increases entropy of the sample.\\[0.15em]
-\textbf{Failure symptom:} variance is ten times too large: temperature is dividing the probabilities instead of the logits.
+\textbf{Implementation task (30 min).} \texttt{sample.py} --- draw $2\times10^5$ categorical samples from $\operatorname{softmax}(z/T)$ with $z=(2,1,0)$ at $T=1$ and $T=2$.\\[0.15em]
+\textbf{Verification:} empirical mean and variance within $2\%$ of the analytic values. At $T=1$: $\mathbb E[Y]=0.42479$, $\operatorname{Var}(Y)=0.42440$; at $T=2$: $0.67984$ and $0.59030$ (variance factor $1.391$). Raising $T$ raises entropy and changes the mean of this ordered label; the original check only compared two $T=1$ means.\\[0.15em]
+\textbf{Failure symptom:} dividing the normalised probabilities by $T$ and renormalising cancels $T$ (no change, not a tenfold variance); multiplying the logits by $T=2$ gives the sharper $T=0.5$ row, $\operatorname{Var}=0.1586$. Check $T=1$ against softmax, then each $T$ against its analytic moments.
 \end{buildbox}
 
 \end{document}

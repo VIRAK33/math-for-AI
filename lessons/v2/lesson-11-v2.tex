@@ -1,0 +1,691 @@
+% lesson-11-v2.tex -- Math for AI v2, Lesson 11
+% Gradients of Common Neural Network Layers: formulas and derivations for five
+% standard layers.  Figures 1 and 3 are TikZ; Figures 2, 4 and 5 are generated
+% by figures/make_lesson11.py.  v1 errors corrected here are reported to the
+% lead for CORRECTIONS.md; this source writes only Lesson 11.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{11}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{3em}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\ReLU}{\operatorname{ReLU}}
+\newcommand{\mean}{\operatorname{mean}}
+
+\begin{document}
+
+\concept{11}{Gradients of Common Neural Network Layers}{Formulas and derivations for five standard layers}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 07--10: the chain rule as a Jacobian product, derivatives of
+elementary and activation functions, reverse-mode bookkeeping $\bar v=\partial L/\partial v$, and
+matrix shapes. You should be able to multiply matrices and form outer products.\\[0.1em]
+\textbf{Purpose.} A library's \texttt{backward()} for a layer applies its local Jacobian to an
+upstream gradient. These five rules recur in every standard network; deriving them with shapes and
+reductions explicit makes gradient bugs visible before they become training curves.\\[0.1em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item State the forward and backward rules, and all shapes, for the affine layer, ReLU, softmax
+  with cross-entropy, mean squared error and an L2 penalty.
+  \item Derive each rule from its local Jacobian, including the ReLU mask, the weight outer product
+  and the cancellation $\partial L/\partial z=p-y$.
+  \item Complete a two-layer forward/backward sweep with a ReLU unit and an L2 term, and verify it
+  by finite differences and autograd.
+  \item Predict how pairing, sign, saturation, convention and batch reduction change a gradient,
+  and diagnose the standard errors, including the v1 errors corrected here.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+A layer is a map $v=f(u)$ with a local Jacobian $J_f$; backpropagation is the chain rule in reverse
+on the computation graph. Figure~\ref{fig:lesson11-concept} places each layer's backward rule
+beneath its forward pass. Read the top row left to right, then the bottom row right to left: seed
+$\delta_L=1$ and multiply each incoming message by the transpose of the local Jacobian. Shapes are
+preserved ($\delta_z$ is a column like $z$, $\delta_W$ a matrix like $W$), the forward pass must
+cache the ReLU sign and the softmax probability, and only softmax with cross-entropy collapses to a
+subtraction; with another loss the full softmax Jacobian remains.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  fw/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum height=11mm,
+    inner sep=3pt, align=center},
+  bw/.style={draw=misred!70, rounded corners=3pt, fill=misfill, minimum height=13mm,
+    inner sep=3pt, align=center, font=\scriptsize},
+  arr/.style={->, draw=steel, line width=0.85pt},
+  barr/.style={->, draw=misred!80, line width=0.85pt},
+  lab/.style={font=\scriptsize, text=notegray}
+]
+  \node[fw] (a)  at (0.55,2.35) {$a$};
+  \node[fw, right=4.2mm of a]  (l1) {affine\\$z=Wa+b$};
+  \node[fw, right=4.2mm of l1] (r)  {ReLU\\$a'=(z)^+$};
+  \node[fw, right=4.2mm of r]  (l2) {affine\\$z'=W'a'+b'$};
+  \node[fw, right=4.2mm of l2] (s)  {softmax\\$p=\softmax(z')$};
+  \node[fw, right=4.2mm of s]  (L)  {cross-entropy\\$L=-\log p_y$};
+  \foreach \u/\v in {a/l1,l1/r,r/l2,l2/s,s/L}{\draw[arr] (\u) -- (\v);}
+  \node[lab, above=1pt of l1] {$W\in\mathbb R^{d'\times d}$};
+  \node[lab, above=1pt of r]  {cache $z$};
+  \node[lab, above=1pt of l2] {store $a'$};
+  \node[lab, above=1pt of s]  {store $p$};
+  \node[lab, above=1pt of L]  {scalar};
+  \node[bw, below=11mm of a]  (ba) {$\delta_a$};
+  \node[bw, below=11mm of l1] (b1) {$\delta_a=W^\top\delta_z$};
+  \node[bw, below=11mm of r]  (br) {$\delta_z=\delta_{a'}\odot m$};
+  \node[bw, below=11mm of l2] (b2) {$\delta_{a'}=W'^\top\delta_{z'}$};
+  \node[bw, below=11mm of s]  (bs) {$\delta_{z'}=p-y$};
+  \node[bw, below=11mm of L]  (bL) {seed $\delta_L=1$};
+  \foreach \u/\v in {bL/bs,bs/b2,b2/br,br/b1,b1/ba}{\draw[barr] (\u) -- (\v);}
+  \node[lab, below=2pt of b1] {input message};
+  \node[lab, below=2pt of br] {$m=\mathbf1[z>0]$};
+  \node[lab, below=2pt of b2] {input message};
+  \node[lab, below=2pt of bs] {cancellation};
+  \node[lab, below=2pt of bL] {start here};
+\end{tikzpicture}
+\caption{Forward stores values; backward walks the graph in reverse. Every message $\delta$ has the
+shape of the forward value above it. An affine layer sends $W^\top\delta_z$ to its input and has
+parameter gradients $\nabla_W=\delta_z a^\top$ and $\nabla_b=\delta_z$ (primed for the second
+layer); ReLU multiplies by the cached mask $m=\mathbf1[z>0]$; softmax with cross-entropy collapses
+to $p-y$. An L2 term adds $2\lambda W$ to each weight gradient.}
+\label{fig:lesson11-concept}
+\end{figure}
+
+\section{Concept and derivation}
+
+\textbf{Notation, shapes and the master rule.} Fix one scalar loss $L$ and write
+$\delta_v:=\partial L/\partial v$; it has the same shape as $v$. For a differentiable map $v=f(u)$
+with Jacobian $J_{f,ij}=\partial v_i/\partial u_j$,
+\begin{equation}\label{eq:master}
+  \delta_u=J_f^\top\delta_v,\qquad
+  (\delta_u)_j=\sum_i \delta_{v,i}\,\frac{\partial v_i}{\partial u_j}.
+\end{equation}
+If a value feeds several children, add their messages; tied parameters receive the sum of their
+gradients. The backward pass applies \eqref{eq:master} in reverse topological order after caching
+the forward values $J_f$ needs.
+
+\textbf{Assumptions.} (A1)~$L$ is scalar and differentiable except at the ReLU kink. (A2)~One
+example is treated first; every batch reduction is explicit. (A3)~Vectors are columns. (A4)~Targets
+are normalised: one-hot $y$, or soft $q$ with $q_k>0$, $\sum_kq_k=1$. (A5)~The upstream gradient
+is correct and independent of the parameter differentiated. (A6)~Rules are exact in exact
+arithmetic.
+
+\textbf{Linear (affine) layer.} Let $a\in\mathbb R^{d_{\rm in}}$,
+$W\in\mathbb R^{d_{\rm out}\times d_{\rm in}}$, $b\in\mathbb R^{d_{\rm out}}$ and $z=Wa+b$.
+Since $\partial z_i/\partial W_{kl}=\delta_{ik}a_l$, $\partial z_i/\partial b_k=\delta_{ik}$ and
+$\partial z_i/\partial a_j=W_{ij}$, equation \eqref{eq:master} gives
+\begin{equation}\label{eq:affine}
+  \nabla_WL=\delta_z a^\top,\qquad
+  \nabla_bL=\delta_z,\qquad
+  \delta_a=W^\top\delta_z.
+\end{equation}
+Every entry of $\nabla_WL$ is one upstream component times one input component: the weight gradient
+is the outer product $\delta_z a^\top\in\mathbb R^{d_{\rm out}\times d_{\rm in}}$, not a
+componentwise product. For $B$ examples stored as columns,
+$A\in\mathbb R^{d_{\rm in}\times B}$, $Z=WA+b\mathbf1_B^\top$ and
+$\Delta:=\partial L/\partial Z$,
+\begin{equation}\label{eq:batch-linear}
+  \nabla_WL=\Delta A^\top=\sum_{i=1}^{B}\delta_{z_i}a_i^\top,\qquad
+  \nabla_bL=\Delta\mathbf1_B=\sum_{i=1}^{B}\delta_{z_i},\qquad
+  \nabla_A L=W^\top\Delta.
+\end{equation}
+These hold for whatever reduction defines $L$: for the mean loss
+$\delta_{z_i}=\frac1B\partial\ell_i/\partial z_i$, so the $1/B$ is already present; for the summed
+loss, add the un-scaled per-example gradients. The layer has $d_{\rm out}(d_{\rm in}+1)$
+parameters.
+
+\textbf{ReLU.} ReLU is coordinatewise, $a_i=\max(0,z_i)$, so its Jacobian is diagonal:
+\begin{equation}\label{eq:relu}
+  J_{ij}=\frac{\partial a_i}{\partial z_j}=\mathbf1[z_i>0]\,\delta_{ij},
+  \qquad
+  \delta_z=\delta_a\odot\mathbf1[z>0].
+\end{equation}
+The mask uses the cached pre-activation. A unit with $z_i<0$ on all data is \emph{dead}: its
+outgoing message is exactly zero, so its weights move only under weight decay. For $z_i>0$ the slope
+is exactly $1$: ReLU does not saturate; its failure mode is a hard zero mask. At $z_i=0$ the
+derivative does not exist; the subdifferential is $[0,1]$, libraries choose a value (PyTorch uses
+$0$), and a central finite difference returns $1/2$. Use one-sided differences there or state the
+convention.
+
+\textbf{Softmax with cross-entropy.} Let $z\in\mathbb R^K$, $S=\sum_je^{z_j}$ and
+$p_i=e^{z_i}/S$. Differentiating the ratio gives
+\begin{equation}\label{eq:softmax-jac}
+  \frac{\partial p_i}{\partial z_j}
+  =\frac{e^{z_i}\delta_{ij}}{S}-\frac{e^{z_i}e^{z_j}}{S^2}
+  =p_i\delta_{ij}-p_ip_j=p_i(\delta_{ij}-p_j),
+\end{equation}
+so the softmax Jacobian is $J=\operatorname{diag}(p)-pp^\top$. It satisfies $J\mathbf1=0$ (adding a
+constant to all logits leaves $p$ unchanged), $J=J^\top$ and $\operatorname{rank}J=K-1$: it is
+singular and sends gradients into the sum-zero subspace. For $L=-\sum_kq_k\ln p_k$,
+\begin{align}
+  \delta_{z,j}
+  &=\sum_{i=1}^K\left(-\frac{q_i}{p_i}\right)p_i(\delta_{ij}-p_j)
+  =-q_j+p_j\sum_{i=1}^Kq_i
+  =p_j-q_j.\label{eq:softmax-ce}
+\end{align}
+For one-hot $q=y$ this is $\delta_z=p-y$. The mechanism is a cancellation: differentiating $\ln p_i$
+supplies $1/p_i$, the Jacobian supplies $p_i$, and $\sum_iq_i=1$ removes the remaining term.
+Stable code uses $m=\max_kz_k$ and $L=m+\ln\sum_ke^{z_k-m}-z_y$ (the log-sum-exp form). Figure~\ref{fig:lesson11-jacobian} displays $J$ and
+the cancellation. For one-hot targets $\delta_{z,j}\in(-1,1)$, with true-class entry $p_y-1$ and
+others $p_j$; hence v1's ``bounded by $1$'' is true componentwise but not as a norm:
+$\|\delta_z\|_2\le\sqrt2$ and $\|\delta_z\|_1=2(1-p_y)$. As $p_y\to0$, the true-class component
+tends to $-1$: cross-entropy does not saturate at a confident mistake.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/lesson11-jacobian.pdf}
+\caption{The softmax Jacobian and the cancellation for $z=(2,1,0)^\top$, $y=e_1$. (a)~The
+Jacobian $J=\operatorname{diag}(p)-pp^\top$ has positive diagonal entries, negative off-diagonal
+entries and row sums zero (shift invariance). (b)~After $\partial L/\partial p_j=-y_j/p_j$ the two
+terms of $\delta_z=J^\top\delta_p$ are $-y_j$ and $+p_j$: for class~1 they are $-1$ and $+0.665$,
+summing to $-0.335$; for classes~2 and~3 the first term is zero. The logarithm's $1/p$ has
+cancelled softmax's $p$, leaving $p-y$.}
+\label{fig:lesson11-jacobian}
+\end{figure}
+
+\textbf{Mean squared error.} For $\hat y,y\in\mathbb R^n$, where $n$ counts the scalar entries
+averaged (for $B$ examples with $K$ outputs, $n=BK$ if one averages over both),
+\begin{equation}\label{eq:mse}
+  L=\frac1n\sum_{i=1}^n(\hat y_i-y_i)^2
+  \quad\Longrightarrow\quad
+  \delta_{\hat y}=\frac2n(\hat y-y).
+\end{equation}
+The Hessian is $\frac2nI_n$: the loss is convex in $\hat y$ with no cross-coordinate coupling. The
+minimiser $\hat y=y$ does not depend on the positive factor; the gradient does. Table~1 lists the
+four normalisations in use. v1's keybox uses the half-sum (row~1) and its summary table the plain
+mean (row~3): both right with their own loss, but the gradients differ by $2$. For the mean over a
+batch, $\delta_{\hat y_i}=2(\hat y_i-y_i)/(BK)$; for the summed loss over examples and outputs the
+factor is $2$; for the mean over examples of per-example sums it is $2/B$. The reduction must
+travel with the formula.
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Convention} & \textbf{Loss on one example} & $\boldsymbol{\delta_{\hat y}=\partial L/\partial\hat y}$\\
+\midrule
+half-sum & $\frac12\sum_{i=1}^n(\hat y_i-y_i)^2$ & $\hat y-y$\\
+half-mean & $\frac1{2n}\sum_{i=1}^n(\hat y_i-y_i)^2$ & $(\hat y-y)/n$\\
+mean (v1 Table 1) & $\frac1n\sum_{i=1}^n(\hat y_i-y_i)^2$ & $2(\hat y-y)/n$\\
+sum & $\sum_{i=1}^n(\hat y_i-y_i)^2$ & $2(\hat y-y)$\\
+\bottomrule
+\end{tabular}}
+\tabcap{1}{Four normalisations of squared error. v1's keybox formula $\delta_{\hat y}=\hat y-y$ is
+the half-sum; multiplying by $2/n$ gives the plain mean, row~3.}
+\end{center}
+
+\textbf{L2 penalty.} For $R(W)=\lambda\|W\|_F^2=\lambda\sum_{i,j}W_{ij}^2$,
+\begin{equation}\label{eq:l2}
+  \frac{\partial R}{\partial W_{kl}}=2\lambda W_{kl},\qquad \nabla_WR=2\lambda W.
+\end{equation}
+Subtracting this gradient shrinks each weight in proportion to its size; under plain SGD,
+$W\leftarrow W-\eta(\delta_W+2\lambda W)=(1-2\eta\lambda)W-\eta\delta_W$. Usually only weight
+matrices are regularised. Many texts write $R=\frac{\lambda'}2\|W\|_F^2$, with gradient
+$\lambda'W$; matching \eqref{eq:l2} needs $\lambda'=2\lambda$. Decoupled weight decay (AdamW) is a
+different update. v1's Exercise~4 has the value $0.02$ at $W_{kl}=1$ right, but ``the rest is
+zero'' is inconsistent with $\|W\|_F^2=50$: the other entries are $2\lambda W_{ij}$, and a single
+nonzero entry equal to $1$ would give $\|W\|_F^2=1$, not $50$.
+
+\textbf{Related reduction from v1's table: layer normalisation.} LayerNorm is not one of the five
+rules in v1's keybox, but v1's summary table includes it with an incomplete backward rule. For
+$x\in\mathbb R^N$, let $\mu=\mean(x)$, $\sigma^2=\mean((x-\mu)^2)$ (divide by $N$) and
+$\hat x=(x-\mu)/\sigma$. With gain $\gamma$ and shift $\beta$, $y=\gamma\odot\hat x+\beta$; let
+$\delta_{\hat x}=\delta_y\odot\gamma$. Then
+\begin{equation}\label{eq:ln}
+  \delta_x=\frac1\sigma\Bigl[\delta_{\hat x}-\mean(\delta_{\hat x})
+  -\hat x\odot\mean(\delta_{\hat x}\odot\hat x)\Bigr],
+\end{equation}
+with $\nabla_\gamma L=\delta_y\odot\hat x$ and $\nabla_\beta L=\delta_y$; it follows from
+$\partial\hat x_i/\partial x_j=(\delta_{ij}-1/N)/\sigma-\hat x_i\hat x_j/(N\sigma)$. v1's
+``subtract the mean of $\delta$, divide by $\sigma$'' keeps the first two terms and drops the
+third.
+
+\begin{keybox}
+\textbf{Key statement.} Every layer's backward pass is $\delta_u=J_f^\top\delta_v$. For
+$z=Wa+b$: $\nabla_W=\delta_z a^\top$, $\nabla_b=\delta_z$, $\delta_a=W^\top\delta_z$. ReLU masks
+with $\mathbf1[z>0]$; softmax with cross-entropy cancels to $\delta_z=p-y$ (or $p-q$ for a soft
+target); for $L=\frac1n\sum(\hat y-y)^2$, $\delta_{\hat y}=2(\hat y-y)/n$; for
+$R=\lambda\|W\|_F^2$, $\nabla_WR=2\lambda W$. State the reduction and the $\tfrac12$ convention
+before comparing gradient magnitudes.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A two-layer classifier has input $a^{(0)}=(2,-1)^\top$,
+\[
+W^{(1)}=\begin{pmatrix}1&1\\-1&1\end{pmatrix},\quad b^{(1)}=\begin{pmatrix}0\\0\end{pmatrix},\qquad
+W^{(2)}=\begin{pmatrix}1&2\\-1&1\\\tfrac12&-\tfrac12\end{pmatrix},\quad
+b^{(2)}=\begin{pmatrix}1\\2\\-\tfrac12\end{pmatrix},
+\]
+hidden activation $a^{(1)}=\ReLU(z^{(1)})$, logits
+$z^{(2)}=W^{(2)}a^{(1)}+b^{(2)}$, softmax $p=\softmax(z^{(2)})$ and one-hot target $y=e_1$. The
+loss is $L=L_{\rm CE}+\lambda(\|W^{(1)}\|_F^2+\|W^{(2)}\|_F^2)$ with
+$L_{\rm CE}=-\ln p_1$ and $\lambda=0.01$. (a)~Carry out the forward pass. (b)~Compute every
+gradient. (c)~Verify by finite differences and autograd, and take one step with $\eta=0.1$.
+
+\textbf{Step 1: Forward pass.} From the input,
+\[
+z^{(1)}=\begin{pmatrix}1&1\\-1&1\end{pmatrix}\begin{pmatrix}2\\-1\end{pmatrix}
+=\begin{pmatrix}1\\-3\end{pmatrix},\qquad
+a^{(1)}=\begin{pmatrix}1\\0\end{pmatrix},\qquad
+z^{(2)}=\begin{pmatrix}1\\-1\\ \tfrac12\end{pmatrix}+\begin{pmatrix}1\\2\\-\tfrac12\end{pmatrix}
+=\begin{pmatrix}2\\1\\0\end{pmatrix}.
+\]
+The logits are exactly v1's motivating example. Hence
+\[
+p=\frac{(7.389056,\,2.718282,\,1)^\top}{11.107338}
+=\begin{pmatrix}0.665241\\0.244728\\0.090031\end{pmatrix},\qquad
+L_{\rm CE}=-\ln0.665241=0.407606,
+\]
+and $\|W^{(1)}\|_F^2=4$, $\|W^{(2)}\|_F^2=7.5$, $L_{\rm reg}=0.01(4+7.5)=0.115$,
+$L=0.522606$. Thus the forward state is
+$a^{(0)}=(2,-1)^\top\to z^{(1)}=(1,-3)^\top\to a^{(1)}=(1,0)^\top\to z^{(2)}=(2,1,0)^\top$, with
+mask $(1,0)^\top$; the rounded values $(0.665,0.245,0.090)$, $0.408$ and the gradient below
+reproduce v1's ledger.
+
+\textbf{Step 2: Softmax--cross-entropy backward.} With $y=(1,0,0)^\top$,
+\[
+\delta_{z^{(2)}}=p-y=(-0.334759,\ 0.244728,\ 0.090031)^\top,
+\qquad \sum_j\delta_{z^{(2)},j}=0,\qquad \|\delta_{z^{(2)}}\|_2=0.424336.
+\]
+
+\textbf{Step 3: Affine and ReLU backward, with the L2 term.} For the second affine layer,
+\eqref{eq:affine} with $a=a^{(1)}=(1,0)^\top$ gives
+\begin{align*}
+\nabla_{W^{(2)}}L&=\delta_{z^{(2)}}(a^{(1)})^\top+2\lambda W^{(2)}
+=\begin{pmatrix}-0.314759&0.04\\0.224728&0.02\\0.100031&-0.01\end{pmatrix},\\
+\nabla_{b^{(2)}}L&=\delta_{z^{(2)}},\qquad
+\delta_{a^{(1)}}=(W^{(2)})^\top\delta_{z^{(2)}}=(-0.534472,-0.469805)^\top.
+\end{align*}
+The ReLU uses the mask cached from
+$z^{(1)}=(1,-3)^\top$: $\delta_{z^{(1)}}=\delta_{a^{(1)}}\odot(1,0)^\top=(-0.534472,0)^\top$.
+For the first affine layer, $a^{(0)}=(2,-1)^\top$:
+$\nabla_{W^{(1)}}L=\delta_{z^{(1)}}(a^{(0)})^\top+2\lambda W^{(1)}
+=(-1.048944,\allowbreak\ 0.554472;\allowbreak\ -0.02,\allowbreak\ 0.02)$ (rows separated by a semicolon),
+$\nabla_{b^{(1)}}L=\delta_{z^{(1)}}$ and
+$\delta_{a^{(0)}}=(W^{(1)})^\top\delta_{z^{(1)}}=(-0.534472,\allowbreak-0.534472)^\top$. Table~2 is the complete
+backward ledger. Notice the second hidden unit: $z^{(1)}_2=-3<0$, so its data gradient is zero,
+yet its weight row receives $0.02\,(-1,1)^\top=(-0.02,0.02)$ from the L2 term; a dead unit still
+decays under weight decay.
+
+\begin{table}[htbp]
+\centering
+{\small
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Gradient} & \textbf{Rule} & \textbf{Value}\\
+\midrule
+$\delta_{z^{(2)}}$ & $p-y$ & $(-0.334759,\ 0.244728,\ 0.090031)^\top$\\
+$\nabla_{W^{(2)}}L$ & $\delta_{z^{(2)}}(a^{(1)})^\top+2\lambda W^{(2)}$ &
+$\begin{pmatrix}-0.314759&0.04\\0.224728&0.02\\0.100031&-0.01\end{pmatrix}$\\
+$\nabla_{b^{(2)}}L$ & $\delta_{z^{(2)}}$ & $(-0.334759,\ 0.244728,\ 0.090031)^\top$\\
+$\delta_{a^{(1)}}$ & $(W^{(2)})^\top\delta_{z^{(2)}}$ & $(-0.534472,\ -0.469805)^\top$\\
+$\delta_{z^{(1)}}$ & $\delta_{a^{(1)}}\odot\mathbf1[z^{(1)}>0]$ & $(-0.534472,\ 0)^\top$\\
+$\nabla_{W^{(1)}}L$ & $\delta_{z^{(1)}}(a^{(0)})^\top+2\lambda W^{(1)}$ &
+$\begin{pmatrix}-1.048944&0.554472\\-0.02&0.02\end{pmatrix}$\\
+$\nabla_{b^{(1)}}L$ & $\delta_{z^{(1)}}$ & $(-0.534472,\ 0)^\top$\\
+$\delta_{a^{(0)}}$ & $(W^{(1)})^\top\delta_{z^{(1)}}$ & $(-0.534472,\ -0.534472)^\top$\\
+\bottomrule
+\end{tabular}}
+\tabcap{2}{Complete backward ledger in reverse topological order. Every message has the shape of
+its forward value; $2\lambda W$ is added to weight gradients only.}
+\end{table}
+
+\textbf{Step 4: Independent checks.} Central differences with $h=10^{-6}$ on the full loss agree
+with Table~2 at every one of the fifteen parameters (maximum absolute error $1.1\times10^{-10}$):
+for example $W^{(2)}_{11}$ gives $-0.3147590443$ against $-0.3147590442$, and $W^{(1)}_{22}$ gives
+$0.0200000000$. The finite difference uses none of the backward rules, so this is a genuine check;
+since $z^{(1)}=(1,-3)^\top$, the step never crosses the ReLU kink. PyTorch in \texttt{float64}
+agrees with Table~2 to $2.8\times10^{-17}$. The softmax--CE sum is zero to $10^{-16}$ and shifting
+all logits by a constant leaves $L_{\rm CE}$ and $\delta_{z^{(2)}}$ unchanged; v1's check S11 tests
+these identities at $z=(2,1,0.1)$, $y=0$ and passes. With $\eta=0.1$, one step
+$\theta\leftarrow\theta-\eta\nabla_\theta L$ gives $z^{(1)}_1=(1.318683,-2.994)^\top$ (the mask is
+still $(1,0)^\top$), $p_1=(0.783913,0.134000,0.082087)^\top$ and $L_1=0.360292$, a decrease of
+$0.162314$.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  card/.style={draw=steel!70, rounded corners=4pt, fill=white, text width=3.55cm,
+    align=flush left, inner sep=4pt, anchor=north west}
+]
+  \node[card] (c1) at (0,0) {\textbf{\footnotesize 1 \ $\cdot$ \ Affine 1}\\[1.5pt]
+    \textcolor{steel}{$a=(2,-1)$}\\
+    \textcolor{steel}{$z=Wa+b=(1,-3)$}\\[1pt]
+    \textcolor{misred}{$\delta_z=(-.5345,\ 0)$}\\
+    \textcolor{misred}{$\nabla_W=\delta_z a^\top+0.02W$}\\
+    \textcolor{misred}{$\delta_a=(-.5345,\,-.5345)$}};
+  \node[card] (c2) at (3.99,0) {\textbf{\footnotesize 2 \ $\cdot$ \ ReLU}\\[1.5pt]
+    \textcolor{steel}{$z=(1,-3),\ \ a'=(1,0)$}\\
+    \textcolor{steel}{mask $\mathbf1[z>0]=(1,0)$}\\[1pt]
+    \textcolor{misred}{$\delta_{a'}=(-.5345,\,-.4698)$}\\
+    \textcolor{misred}{$\delta_z=\delta_{a'}\odot\mathrm{mask}$}\\
+    \textcolor{misred}{dead unit: data grad $0$}};
+  \node[card] (c3) at (7.98,0) {\textbf{\footnotesize 3 \ $\cdot$ \ Affine 2}\\[1.5pt]
+    \textcolor{steel}{$a'=(1,0),\ \ z'=(2,1,0)$}\\
+    \textcolor{steel}{$z'=W'a'+b'$}\\[1pt]
+    \textcolor{misred}{$\delta_{z'}=p-y$}\\
+    \textcolor{misred}{$=(-.335,.245,.090)$}\\
+    \textcolor{misred}{$\delta_{a'}=W'^\top\delta_{z'}$}\\
+    \textcolor{misred}{$\nabla_{W'}=\delta_{z'}a'^\top+0.02W'$}};
+  \node[card] (c4) at (11.97,0) {\textbf{\footnotesize 4 \ $\cdot$ \ Softmax + CE}\\[1.5pt]
+    \textcolor{steel}{$z'\ \to\ p=(.665,.245,.090)$}\\
+    \textcolor{steel}{$L_{\rm CE}=.4076$}\\
+    \textcolor{steel}{$L_{\rm reg}=.1150,\quad L=.5226$}\\[1pt]
+    \textcolor{misred}{$\delta_{z'}=p-y,\qquad \delta_L=1$}};
+  \draw[->, draw=steel, line width=1pt] (-0.05,0.75) -- (15.80,0.75)
+    node[midway, above=1pt, font=\scriptsize, text=steel]
+    {forward sweep: cache $z$, the mask $\mathbf1[z>0]$, $a'$, $z'$, $p$ and the loss};
+  \draw[->, draw=misred!85, line width=1pt] (15.80,-3.70) -- (-0.05,-3.70)
+    node[midway, below=1pt, font=\scriptsize, text=misred]
+    {backward sweep: seed $\delta_L=1$, apply each local rule, accumulate parameter gradients};
+\end{tikzpicture}
+\caption{The worked example as a four-card forward/backward procedure. Each card shows the layer's
+cached forward values (steel) and the backward quantities it produces (red); affine cards also
+show the L2 term $2\lambda W$. Card~2 records the inactive hidden unit. The update
+$\theta_1=\theta_0-0.1\nabla_\theta L$ and its re-evaluation ($L:0.5226\to0.3603$) are verified in
+the text.}
+\label{fig:lesson11-procedure}
+\end{figure}
+
+\section{Second example and limiting case}
+
+\textbf{Pairing: cross-entropy against squared error.} For a binary logistic output $p=\sigma(z)$
+with target $y\in\{0,1\}$, binary cross-entropy
+$L_{\rm CE}=-y\ln p-(1-y)\ln(1-p)=\ln(1+e^z)-yz$ has logit gradient
+\begin{equation}\label{eq:bce-logit}
+  \frac{\partial L_{\rm CE}}{\partial z}=p-y,
+\end{equation}
+because the sigmoid slope $\sigma'(z)=p(1-p)$ cancels the $1/(1-p)$ or $1/p$ from the logarithm.
+Squared error on the probability, $L_{\rm SE}=(p-y)^2$, does not cancel:
+\begin{equation}\label{eq:se-logit}
+  \frac{\partial L_{\rm SE}}{\partial z}
+  =2(p-y)\frac{\partial p}{\partial z}=2(p-y)\,p(1-p).
+\end{equation}
+At $y=0$, $p=0.99$: $L_{\rm CE}=-\ln0.01=4.605170$ and $\partial L_{\rm CE}/\partial z=0.99$;
+$L_{\rm SE}=0.980100$, $\partial L_{\rm SE}/\partial p=1.98$, $\partial p/\partial z=0.0099$ and
+$\partial L_{\rm SE}/\partial z=0.019602$; the ratio is $50.505$. Table~3 lists the trend: the
+squared-error logit gradient $2p^2(1-p)$ peaks at $8/27\approx0.296296$ when $p=2/3$ and falls to
+zero as $p\to1$, while the cross-entropy gradient $p$ rises to $1$. Their ratio
+$1/[2p(1-p)]\ge2$, with equality at $p=1/2$, diverges at both endpoints. For a confident
+\emph{correct} prediction both gradients tend to zero (the loss is already small); the pathology
+is specific to confident mistakes.
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}c c c c c c@{}}
+\toprule
+$p$ (wrong, $y=0$) & $-\ln(1-p)$ & $\partial L_{\rm CE}/\partial z=p$ & $p^2$ &
+$2p^2(1-p)$ & ratio\\
+\midrule
+$0.500$ & $0.693147$ & $0.500000$ & $0.250000$ & $0.250000$ & $2.00$\\
+$0.900$ & $2.302585$ & $0.900000$ & $0.810000$ & $0.162000$ & $5.56$\\
+$0.990$ & $4.605170$ & $0.990000$ & $0.980100$ & $0.019602$ & $50.51$\\
+$0.999$ & $6.907755$ & $0.999000$ & $0.998001$ & $0.001996$ & $500.50$\\
+\bottomrule
+\end{tabular}}
+\tabcap{3}{Cross-entropy versus squared error on a binary sigmoid output at a wrong prediction
+($y=0$). The $p=0.99$ row reproduces v1: $0.99$, $0.98$, $1.98\times0.0099=0.0196$.}
+\end{center}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/lesson11-pairing.pdf}
+\caption{Pairing and saturation for a binary sigmoid. (a)~$\sigma'=p(1-p)\le1/4$, with equality at
+$z=0$. (b)~For a wrong prediction ($y=0$) the cross-entropy logit gradient $p$ grows to $1$, while
+the squared-error gradient $2p^2(1-p)$ peaks at $8/27$ when $p=2/3$ and collapses to zero as
+$p\to1$; at $p=0.99$ they are $0.99$ and $0.019602$. (c)~The ratio is $1/[2p(1-p)]$, at least $2$
+and $50.5$ at $p=0.99$.}
+\label{fig:lesson11-pairing}
+\end{figure}
+
+The same failure occurs for $K>1$ classes. With softmax output $p$ and squared error on the
+probabilities, $\delta_z=2J(p-y)$ with $J=\operatorname{diag}(p)-pp^\top$. At $K=3$,
+$p=(0.005,0.005,0.99)^\top$ and $y=e_1$,
+\begin{align*}
+\delta_{z,\rm CE}&=p-y=(-0.995,\ 0.005,\ 0.99)^\top,\\
+\delta_{z,\rm SE}&=2J(p-y)=(-0.019702,\ -0.009702,\ 0.029403)^\top,
+\end{align*}
+with norms $1.403620$ and $0.036699$ (ratio $38.247$). As $p\to e_k$ for a wrong class $k$,
+$p\odot(p-y)\to p$ and $p\cdot(p-y)\to1$, so $J(p-y)\to0$: squared error vanishes at confident
+mistakes for softmax too. v1's Exercise~5 says the squared-error gradient ``contains $p(1-p)$'';
+that is exact for the binary sigmoid (or two-class softmax reduced to one logit gap), but for
+$K>2$ the local factor is the matrix $J$, not a scalar $p(1-p)$.
+
+\textbf{Sign.} The gradient points in the direction of steepest \emph{increase}; descent moves
+against it. For $z=(2,1,0)^\top$ and $\delta_z=(-0.334759,0.244728,0.090031)^\top$, with
+$\eta=0.1$,
+\[
+L(z+\eta\delta_z)=0.425944>L(z)=0.407606,\qquad
+L(z-\eta\delta_z)=0.389928<L(z).
+\]
+The negative true-class component says that increasing $z_1$ lowers $L$, so the gradient direction
+$+\delta_z$ lowers the true logit and raises the others; the descent direction $-\delta_z$ raises
+the true logit and lowers the others. The sentence in v1's Step~3 (``it points in the direction
+that lowers the true logit and raises the others'') describes the descent direction, not the
+gradient, and is inverted. Detection: compare the loss after $z\pm\eta\delta_z$; only the minus
+step should fall for small $\eta$.
+
+\textbf{Batch reduction and the noise scale.} With the v1 values
+$g_1=(-0.335,0.245,0.090)^\top$ and $g_2=(0.1,-0.4,0.3)^\top$,
+\[
+\begin{gathered}
+\bar g=\frac{g_1+g_2}{2}=(-0.1175,-0.0775,0.195)^\top\approx(-0.118,\allowbreak-0.078,\allowbreak0.195)^\top,\\
+g_1+g_2=2\bar g=(-0.235,-0.155,0.390)^\top.
+\end{gathered}
+\]
+With the unrounded $g_1=p-y=(-0.334759,0.244728,0.090031)^\top$ one gets
+$\bar g=(-0.117380,\allowbreak-0.077636,\allowbreak0.195015)^\top$. Each vector sums to zero, and so does any linear
+combination. The mean is the average of the per-example gradients; the sum is $B$ times the mean,
+so a summed-loss rate $\eta_{\rm sum}$ matches a mean-loss rate
+$\eta_{\rm mean}=B\eta_{\rm sum}$ (equivalently $\eta_{\rm sum}=\eta_{\rm mean}/B$). For $B=2$,
+$\eta_{\rm sum}=10^{-3}$ matches $\eta_{\rm mean}=2\times10^{-3}$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/lesson11-batch.pdf}
+\caption{Batch means and their noise. (a)~The two v1 gradients $g_1$ (steel), $g_2$ (amber) and
+their mean (navy); the mean averages the two and still sums to zero. (b)~For uniform logits and
+uniformly random labels with $K=3$, per-example gradients have mean zero and
+$\operatorname{tr}\Sigma_g=2/3$. The RMS norm of the mean gradient falls as $\sqrt{2/(3B)}$, that
+of the summed gradient grows as $\sqrt{2B/3}$; dashed curves are theory, markers are seeded
+simulations.}
+\label{fig:lesson11-batch}
+\end{figure}
+
+For the noise, suppose the per-example gradients $g_i$ are independent with mean $\mu$ and
+covariance $\Sigma_g$ (an assumption, not a theorem). Then
+\[
+\mathbb E[\bar g]=\mu,\qquad \operatorname{Cov}(\bar g)=\frac{\Sigma_g}{B},\qquad
+\mathbb E\Bigl[\sum_{i=1}^Bg_i\Bigr]=B\mu,\qquad
+\operatorname{Cov}\Bigl(\sum_{i=1}^Bg_i\Bigr)=B\Sigma_g.
+\]
+The mean is unbiased with componentwise standard deviation falling as $1/\sqrt B$; the sum has $B$
+times the mean and standard deviation growing as $\sqrt B$. Figure~\ref{fig:lesson11-batch}(b)
+shows this for $z=0$, $K=3$ and uniform labels, where $g=p-e_y$ with $p=(1/3,1/3,1/3)^\top$,
+$\mathbb E[g]=0$ and $\operatorname{tr}\Sigma_g=\mathbb E\|g\|_2^2=2/3$: the RMS norm of the mean
+gradient is $\sqrt{2/(3B)}$ and that of the sum is $\sqrt{2B/3}$, matching the seeded simulation to
+within three per cent. The exact identity is that switching from mean to sum multiplies the
+gradient by $B$ and divides the equivalent learning rate by $B$; v1's $\sqrt2$ learning-rate remark
+is a noise heuristic (it keeps $\eta\sigma/\sqrt B$ fixed), not an identity.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.15em]
+  \item \textbf{``Softmax is elementwise, so its backward pass is diagonal and $\delta_z=p-y$ for
+  any loss.''} \emph{Tempting:} other activations are elementwise and $p-y$ is the only softmax
+  gradient usually shown. \emph{Correction/detection:} $J=\operatorname{diag}(p)-pp^\top$ has
+  negative off-diagonal entries and zero row sums; cross-entropy's $1/p$ cancels the $p$ in $J$,
+  but squared error leaves $2J(p-y)$. Check $\sum_j\delta_{z,j}=0$ and finite-difference a
+  multi-class example.
+  \item \textbf{``The gradient points downhill, so $z\leftarrow z+\eta\delta_z$ is descent.''}
+  \emph{Tempting:} the minus sign in the update is easy to forget. \emph{Correction/detection:}
+  $\delta_z$ is uphill; descent is $z\leftarrow z-\eta\delta_z$. At v1's logits,
+  $L(z+0.1\delta_z)=0.425944$ rises and $L(z-0.1\delta_z)=0.389928$ falls. Check both signs.
+  \item \textbf{``Squared error is just a rescaled cross-entropy, so softmax with MSE trains
+  equally well.''} \emph{Tempting:} both losses are non-negative and vanish at the correct one-hot
+  output. \emph{Correction/detection:} the pairing changes the gradient. With
+  $p=(0.005,0.005,0.99)^\top$, $y=e_1$, $\|\delta_{\rm CE}\|=1.404$ but
+  $\|\delta_{\rm SE}\|=0.0367$; as $p\to e_k$ for a wrong class the MSE gradient tends to zero
+  while cross-entropy tends to norm $\sqrt2$. Compute both on one confidently wrong example.
+  \item \textbf{``Factors of $2$, $n$ and $B$, and the choice of sum or mean, are conventions that
+  do not matter.''} \emph{Tempting:} they do not move the minimiser. \emph{Correction/detection:}
+  they scale the gradient and hence the effective learning rate. v1's keybox uses the half-sum
+  ($\delta_{\hat y}=\hat y-y$) and its summary table the plain mean
+  ($\delta_{\hat y}=2(\hat y-y)/n$); v1's L2 rule uses $2\lambda W$, not $\lambda W$. Check the
+  loss definition in code, finite-difference one coordinate, and compare mean and sum ($B$ times
+  apart).
+  \item \textbf{``A batch mean has $1/B$ less noise, and the mean gradient is the sum of the
+  per-example gradients.''} \emph{Tempting:} the mean divides by $B$ and intuition drops the
+  square root. \emph{Correction/detection:} $\operatorname{Cov}(\bar g)=\Sigma_g/B$ (standard
+  deviation $1/\sqrt B$ smaller), $\operatorname{Cov}(\sum g_i)=B\Sigma_g$; the mean is not the sum.
+  Toggle the reduction and compare norms; for $B=2$ mean and sum differ by $2$, not $\sqrt2$.
+  \item \textbf{``LayerNorm backward is just: subtract the mean of $\delta$ and divide by
+  $\sigma$.''} \emph{Tempting:} this is v1's printed summary and keeps the two visible terms.
+  \emph{Correction/detection:} the correct rule is \eqref{eq:ln}; the term
+  $-\hat x\odot\mean(\delta_{\hat x}\odot\hat x)/\sigma$ is missing. For $x=(1,2,3)$,
+  $\gamma=1$, $\beta=0$ and $\delta_y=(1,0,0)$, the shorthand returns
+  $(0.8165,-0.4082,-0.4082)$ but the true gradient is $(0.2041,-0.4082,0.2041)$. Both sum to
+  zero, so a sum check cannot catch it; use a directional finite difference.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Logits $z=(0,0)$ with true class $1$: compute $p$, the cross-entropy loss and
+  $\delta_z$. Verify that the entries sum to zero and evaluate the gradient norm.}{easy}
+  \exercise{Logits $z=(5,0)$ with true class $1$: compute $p$, the loss and $\delta_z$. What
+  happens to the gradient as the gap grows, and why is this not saturation at a confidently wrong
+  prediction?}{easy}
+  \exercise{With $\hat y=2$, $y=3$ and one example, compute $\delta_{\hat y}$ for
+  $L=\sum_i(\hat y_i-y_i)^2$, $L=\frac1n\sum_i(\hat y_i-y_i)^2$,
+  $L=\frac12\sum_i(\hat y_i-y_i)^2$ and $L=\frac1{2n}\sum_i(\hat y_i-y_i)^2$. Which convention
+  does v1's answer ``$-2$ for the sum form, $-2/n$ for the mean'' use?}{easy}
+  \exercise{A weight matrix has $\|W\|_F^2=50$ and $\lambda=0.01$, and one entry is $W_{kl}=1$.
+  What does $R=\lambda\|W\|_F^2$ contribute at $(k,l)$? What is the Frobenius norm of the whole
+  penalty gradient, and the shrinkage factor after one SGD step with $\eta=0.1$ on the penalty
+  alone? Is that consistent with v1's ``the rest is zero''?}{medium}
+  \exercise{Let $a=(1,2)^\top$, $W=\begin{pmatrix}2&-1\\1&3\end{pmatrix}$,
+  $b=(0.5,-1)^\top$, $z=Wa+b$, $a'=\ReLU(z)$, and $\delta_{a'}=(1,-2)^\top$. Compute $z$, $a'$,
+  $\nabla_W$, $\nabla_b$ and $\delta_a$. Repeat with $b=(0,-1)^\top$ so that $z_1=0$: state
+  your convention at the kink, give the gradient for $1[z>0]$ and for the symmetric subgradient
+  $1/2$, and say what a central finite difference at $z_1=0$ reports.}{medium}
+  \exercise{\textbf{Pairing.} A binary logistic model gives $p=\sigma(z)=0.99$ for the wrong
+  class (target $y=0$). (a)~Compute the cross-entropy loss and $\partial L/\partial z$;
+  squared error on $p$, its derivative through $\sigma'=p(1-p)$, and the ratio. (b)~For
+  general $p$, derive both logit gradients and the maximum of the squared-error gradient and
+  minimum ratio. (c)~For $K=3$ softmax with $p=(0.005,0.005,0.99)^\top$, $y=e_1$, compute
+  $\delta_z$ for cross-entropy and for squared error on $p$, and the norm ratio. (d)~Which
+  sentence of v1's Exercise~5 is exact only for the binary sigmoid case?}{hard}
+  \exercise{\textbf{Batch and LayerNorm diagnosis.} (a)~For the v1 batch
+  $g_1=(-0.335,0.245,0.090)^\top$ and $g_2=(0.1,-0.4,0.3)^\top$, compute the mean and sum (from
+  the printed values) and with the unrounded $g_1=p-y$ for $z=(2,1,0)$. A summed-loss run uses
+  $\eta_{\rm sum}=10^{-3}$; what mean-loss rate gives the same step? How do the covariance and
+  standard deviation of the mean gradient scale with $B$ for i.i.d.\ examples? (b)~A student
+  implements LayerNorm backward as $(\delta_{\hat x}-\mean(\delta_{\hat x}))/\sigma$ and tests
+  $x=(1,2,3)$, $\gamma=1$, $\beta=0$, $\delta_y=(1,0,0)$. Compute the true gradient
+  \eqref{eq:ln}, the student's output and a central-difference check at $h=10^{-6}$; identify the
+  missing term. Why does a sum-to-zero check not detect the bug?}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.03em]
+  \item $z=(0,0)$ gives uniform $p=(0.5,0.5)^\top$, $L=\ln2=0.693147$ and
+  $\delta_z=p-y=(-0.5,0.5)^\top$ for $y=(1,0)^\top$; the sum is zero and
+  $\|\delta_z\|_2=\sqrt{0.5}=0.707107$. The true-class entry is $p_1-1=-0.5$, the other $p_2=0.5$.
+  A central difference in $z_1$ confirms $-0.5$.
+
+  \item $p=\softmax(5,0)=(e^5/(e^5+1),1/(e^5+1))^\top=(0.993307,0.006693)^\top$,
+  $L=\ln(1+e^{-5})=0.006715$ and
+  $\delta_z=p-y=(-0.00669285,0.00669285)^\top$ (norm $0.009465$). With
+  $\Delta=z_1-z_2$, $\delta_z=(-1/(1+e^\Delta),\,1/(1+e^\Delta))^\top$. As $\Delta\to+\infty$
+  (confident correct) it tends to $0$ because the loss is already tiny; as $\Delta\to-\infty$
+  (confident wrong) it tends to $(-1,1)^\top$. This is the opposite of squared-error saturation
+  (Exercise~6); v1's $(-0.007,0.007)$ is this vector rounded.
+
+  \item With $\hat y-y=-1$: $\partial L/\partial\hat y=2(\hat y-y)=-2$ for the sum and for
+  $L=\frac1n\sum_i(\hat y_i-y_i)^2$ at $n=1$; it is $\hat y-y=-1$ for the half-sum
+  $L=\frac12(\hat y-y)^2$ and the half-mean at $n=1$. v1's answer uses the no-half sum and mean,
+  which agree at $n=1$. All four losses are minimised at $\hat y=y=3$ with positive curvature;
+  only the gradient scale differs, and a finite difference returns the convention coded.
+
+  \item At $W_{kl}=1$, $\partial R/\partial W_{kl}=2\lambda W_{kl}=0.02$. The whole gradient is
+  $2\lambda W$, with $\|2\lambda W\|_F=0.02\sqrt{50}=0.141421$; elsewhere it is $2\lambda W_{ij}$
+  (zero only if $W_{ij}=0$). One SGD step on the penalty alone gives $(1-0.002)W=0.998W$. v1's
+  $0.02$ is right, but ``the rest is zero'' is inconsistent with $\|W\|_F^2=50$: one nonzero entry
+  equal to $1$ would give squared norm $1$. Corrected: entrywise $2\lambda W_{ij}$ (half
+  convention $\lambda'=2\lambda$).
+
+  \item \textbf{(a)} $z=(0.5,6)^\top$, $a'=(0.5,6)^\top$, mask $(1,1)^\top$, so
+  $\delta_z=(1,-2)^\top$, $\nabla_W=(1,2;\,-2,-4)$ (semicolons separate rows),
+  $\nabla_b=(1,-2)^\top$, $\delta_a=W^\top\delta_z=(0,-7)^\top$. \textbf{(b)} With
+  $b=(0,-1)^\top$, $z=(0,6)^\top$ is at the kink. Under $1[z>0]$: mask $(0,1)^\top$,
+  $\delta_z=(0,-2)^\top$, $\nabla_W=(0,0;\,-2,-4)$, $\delta_a=(-2,-6)^\top$. Under the symmetric
+  subgradient $1/2$: mask $(1/2,1)^\top$, $\delta_z=(0.5,-2)^\top$, $\nabla_W=(0.5,1;\,-2,-4)$,
+  $\delta_a=(-1,-6.5)^\top$. A central difference of $a'_1$ at $z_1=0$ gives $1/2$. Both
+  subgradients are valid; avoid exact zeros or state the convention.
+
+  \item \textbf{(a)} For $y=0$, $p=0.99$: $L_{\rm CE}=-\ln0.01=4.605170$ and
+  $\partial L_{\rm CE}/\partial z=0.99$; $L_{\rm SE}=0.980100$,
+  $\partial L_{\rm SE}/\partial p=1.98$, $\partial p/\partial z=0.0099$, so
+  $\partial L_{\rm SE}/\partial z=0.019602$; ratio $50.505$. \textbf{(b)} For general $p$:
+  $\partial L_{\rm CE}/\partial z=p$ and $\partial L_{\rm SE}/\partial z=2p^2(1-p)$, with
+  maximum $8/27$ at $p=2/3$; the ratio $1/[2p(1-p)]$ is minimal at $p=1/2$ (value $2$) and diverges
+  at both endpoints. \textbf{(c)} $\delta_{\rm CE}=(-0.995,0.005,0.99)^\top$, norm $1.403620$.
+  With $J=\operatorname{diag}(p)-pp^\top$,
+  $J(p-y)=p\odot(p-y)-p[p\cdot(p-y)]=(-0.00985075,-0.00485075,0.0147015)^\top$, so
+  $\delta_{\rm SE}=2J(p-y)=(-0.0197015,-0.0097015,0.029403)^\top$, norm $0.036699$, ratio $38.247$.
+  \textbf{(d)} ``Contains $p(1-p)$'' is exact for a binary sigmoid (or two-class
+  $\sigma(z_1-z_2)$); for $K>2$ the factor is the matrix $J$, so the MSE gradient is $2J(p-y)$.
+  Both vanish as $p$ becomes a wrong one-hot vector; cross-entropy does not.
+
+  \item \textbf{(a)} From the rounded $g_1,g_2$, $\bar g=(-0.1175,\allowbreak-0.0775,\allowbreak0.195)^\top
+  \approx(-0.118,\allowbreak-0.078,\allowbreak0.195)^\top$ and $g_1+g_2=(-0.235,\allowbreak-0.155,\allowbreak0.390)^\top=2\bar g$; with
+  unrounded $g_1$, $\bar g=(-0.117380,\allowbreak-0.077636,\allowbreak0.195015)^\top$ and
+  $g_1+g_2=(-0.234759,\allowbreak-0.155272,\allowbreak0.390031)^\top$. A summed-loss rate $\eta_{\rm sum}=10^{-3}$
+  matches $\eta_{\rm mean}=B\eta_{\rm sum}=2\times10^{-3}$. For i.i.d.\ $g_i$,
+  $\operatorname{Cov}(\bar g)=\Sigma_g/B$, so standard deviations shrink as $1/\sqrt B$, while
+  $\operatorname{Cov}(\sum g_i)=B\Sigma_g$; the means are $\mu$ and $B\mu$. \textbf{(b)} Here
+  $\sigma=\sqrt{2/3}$, $\hat x=(-1.224745,\allowbreak0,\allowbreak1.224745)^\top$, $\mean(\delta_{\hat x})=1/3$ and
+  $\mean(\delta_{\hat x}\odot\hat x)=-0.408248$. Equation~\eqref{eq:ln} gives
+  $\delta_x=(0.204124,\allowbreak-0.408248,\allowbreak0.204124)^\top$; the shorthand gives
+  $(0.816497,\allowbreak-0.408248,\allowbreak-0.408248)^\top$. The missing term is
+  $-\hat x\odot\mean(\delta_{\hat x}\odot\hat x)/\sigma=(-0.612372,\allowbreak0,\allowbreak0.612372)^\top$.
+  A central difference at $h=10^{-6}$ matches the true formula to $10^{-10}$. Both vectors sum to
+  zero (the third term has zero mean), so only a directional test can see the omission.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\textbf{Concept map.} \emph{Prerequisites:} Lessons 07--10 (chain rule and Jacobians; elementary
+derivatives; reverse-mode bars; matrix shapes and backpropagation). \emph{This lesson:} the local
+Jacobian $J_f$ and master rule $\delta_u=J_f^\top\delta_v$; the five backward rules with shapes and
+reductions; finite-difference and autograd checks. \emph{Next:} likelihood and cross-entropy
+(Lessons 12, 17); descent, stability and optimisers (Lessons 19--20); stable log-sum-exp
+(Lesson 23); attention, LayerNorm and the transformer backward pass (Lessons 28--29).
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:\\
+$\square$~\textbf{1.} Explain Figure~\ref{fig:lesson11-concept} and the key statement without notes.\\
+$\square$~\textbf{2.} Derive the five rules, $p-y$ and the LayerNorm reduction, with shapes and
+conventions.\\
+$\square$~\textbf{3.} Reproduce the worked sweep and its three independent checks.\\
+$\square$~\textbf{4.} Recognise and repair the misconceptions, including the v1 errors above.\\
+$\square$~\textbf{5.} Pass Lesson 11's check S11 and solve a new numerical instance.
+\end{keybox}
+
+
+
+\emph{Implementation and reproducibility.} Implement backward passes for softmax, cross-entropy
+and LayerNorm; verify $\nabla_{\rm logits}=p-y$, $|\sum_i(p_i-y_i)|<10^{-12}$ and S11 at
+$z=(2,1,0.1)$, $y=0$. Figures 2, 4 and 5 are generated and asserted by \texttt{make\_lesson11.py}.
+
+\end{document}

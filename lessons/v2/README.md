@@ -1,8 +1,8 @@
-# Math for AI Lesson Sheets v2 — Expanded Preview (12 of 31 Lessons)
+# Math for AI Lesson Sheets v2 — Expanded Preview (20 of 31 Lessons)
 
-This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28) and Rollout Batch 1
-(Lessons 02–08): **12 converted lessons**. The combined
-[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **144 pages**.
+This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28), Rollout Batch 1
+(Lessons 02–08), and Rollout Batch 2 (Lessons 10–16, 18): **20 converted lessons**. The combined
+[`Math-for-AI-v2-Preview.pdf`](Math-for-AI-v2-Preview.pdf) is **240 pages**.
 
 | Converted lesson | Topic | Pages | Numbered figures | Included Python vector figures |
 |---|---|---:|---:|---:|
@@ -15,19 +15,25 @@ This directory contains the redesign pilot (Lessons 01, 09, 17, 21, 28) and Roll
 | 07 | The Chain Rule | 12 | 5 | 3 |
 | 08 | Elementary Differentiation Rules | 12 | 5 | 5 |
 | 09 | Backpropagation with a Single Parameter | 12 | 4 | 2 |
+| 10 | Backpropagation in a Two-Layer Network | 12 | 5 | 3 |
+| 11 | Gradients of Common Neural Network Layers | 12 | 5 | 3 |
+| 12 | Random Variables and Summary Statistics | 12 | 5 | 5 |
+| 13 | Probability Distributions and Loss Functions | 12 | 4 | 4 |
+| 14 | Joint Distributions on a Discrete Grid | 12 | 4 | 3 |
+| 15 | Conditioning, Independence, and Bayes' Theorem | 12 | 5 | 5 |
+| 16 | Expectation, Variance, and Sampling Distributions | 12 | 5 | 5 |
 | 17 | Maximum Likelihood and Cross-Entropy | 12 | 5 | 5 |
+| 18 | Entropy and Kullback--Leibler Divergence | 12 | 4 | 4 |
 | 21 | Convexity, Curvature, and Saddle Points | 12 | 5 | 5 |
 | 28 | The Causal Transformer Block | 12 | 5 | 3 |
-| **Total** | | **144** | **57** | **43** |
+| **Total** | | **240** | **94** | **75** |
 
-All 12 compile with zero LaTeX warnings, the structural audit passes, and all 44 vector PDFs
-produced by the data scripts (43 embedded plus one supplementary Lesson 06 scaling figure)
-regenerate byte-for-byte on rerun. The generator scripts total 12, one per converted lesson.
-
-The original 31-sheet set keeps its four-page layout and 134-page book while the redesign is
-reviewed. Verified errors found in v1 are recorded in [`CORRECTIONS.md`](CORRECTIONS.md); the
-initial errata and the Batch 1 backports are applied to the four-page sources with checks extended
-to assert the corrected values.
+All 20 compile with zero LaTeX warnings, the structural audit passes, and all **77** vector PDFs
+produced by the 20 data scripts regenerate byte-for-byte on rerun: 75 are embedded in the lessons,
+plus two supplementary figures (Lesson 06 scaling and Lesson 14 sampling). The original 31-sheet
+set keeps its four-page layout and 134-page book while the redesign is reviewed. Verified errors
+found in v1 are recorded in [`CORRECTIONS.md`](CORRECTIONS.md); corrections for converted lessons
+are backported to the four-page sources with checks extended to assert the corrected values.
 
 The existing `lessons/lesson-01.pdf` … `lesson-31.pdf` and the complete book use the four-page
 format during this redesign. The v2 files are intentionally separate so the expanded edition
@@ -104,6 +110,7 @@ lessons/v2/
   lesson-template-v2.tex    skeleton for a new expanded lesson
   lesson-01-v2.tex          … lesson-09-v2.tex, lesson-17/21/28-v2.tex   (pilot)
   lesson-02-v2.tex          … lesson-08-v2.tex                           (Batch 1)
+  lesson-10-v2.tex          … lesson-16-v2.tex, lesson-18-v2.tex          (Batch 2)
   figures/
     visual_style.py         shared Matplotlib palette and save helper
     lessonNN-*.pdf          generated vector figures

@@ -51,9 +51,12 @@ P(\text{spam}\mid\text{free})
 =\frac{P(\text{free}\mid\text{spam})P(\text{spam})}{P(\text{free})}
 =\frac{0.70\times0.30}{0.25}=0.84 .
 \]
-The denominator is the total probability of the evidence,
-$P(\text{free})=0.70\cdot0.30+0.05\cdot0.70=0.21+0.035=0.245$ if $5\%$ of ordinary mail contains the
-word. Rounding explains the small difference from $0.25$; the structure is what matters.
+The denominator is the total probability of the evidence. The table implies
+$P(\text{free}\mid\text{not spam})=4/70=0.05714\ldots$, so
+$P(\text{free})=0.70\cdot0.30+\frac{4}{70}\cdot0.70=0.21+0.04=0.25$, consistent with $21/25$.
+If instead $5\%$ of ordinary mail contains the word---a different scenario---then
+$P(\text{free})=0.21+0.035=0.245$ and $P(\text{spam}\mid\text{free})=0.21/0.245=6/7\approx0.857$.
+The difference is a changed ham likelihood, not rounding.
 
 \section{Second example: a high-specificity test with false positives}
 
@@ -71,9 +74,10 @@ P(D\mid+)=\frac{0.0099}{0.0594}=0.167 .
 \]
 Only one in six positives is a true positive, because the healthy group is ninety-nine times larger.
 
-\textbf{The lesson for models.} A classifier with $95\%$ specificity on a rare class behaves exactly
-like this test. Reporting precision without prevalence is meaningless, which is why Lesson 24 insists
-on the confusion matrix rather than accuracy.
+\textbf{The lesson for models.} A classifier with $99\%$ sensitivity and $95\%$ specificity on a
+$1\%$-prevalence class behaves exactly like this test. Reporting precision without prevalence is
+incomplete: precision depends on prevalence, which is why Lesson 24 insists on the confusion matrix
+rather than accuracy.
 
 \section{Conceptual overview}
 
@@ -125,15 +129,16 @@ P(\text{spam}\mid\text{free})=\frac{0.7\times0.3}{0.7\times0.3+0.05\times0.7}=\f
 \]
 
 \textbf{Why the log form is used in code.} Multiplying hundreds of small likelihoods underflows; summing
-their logs does not. The decision only needs the sign of
+their natural logs does not. The decision only needs the sign of
 \[
-\log0.21-\log0.035=1.79,
+\ln0.21-\ln0.035=\ln 6\approx1.79,
 \]
 so the classifier compares two sums rather than two products.
 
 \textbf{The tie to neural models.} A logistic regression on the same feature computes $\sigma(w\cdot x+b)$;
-the weight $w$ is, up to a constant, the log-likelihood ratio above. The naive Bayes table and the learned
-classifier are the same object seen from two directions.
+the slope $w$ is the log-likelihood ratio $\ln(0.7/0.05)=\ln 14$, and the intercept $b$ is the log prior
+odds $\ln(0.3/0.7)=\ln(3/7)$, so $w+b=\ln 6$. The naive Bayes table and the learned classifier are the
+same object seen from two directions.
 
 \section{Practice exercises}
 

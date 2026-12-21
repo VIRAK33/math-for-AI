@@ -1,0 +1,539 @@
+% lesson-14-v2.tex -- expanded v2 lesson: Joint Distributions on a Discrete Grid
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{14}
+\emergencystretch=2em
+\setlength{\parskip}{0.24em}
+\linespread{1.16}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{3pt plus 1pt}
+\setlength{\belowdisplayshortskip}{4pt plus 1pt}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Corr}{\operatorname{Corr}}
+\newcommand{\indep}{\perp\!\!\!\perp}
+
+\begin{document}
+
+\concept{14}{Joint Distributions on a Discrete Grid}{Discrete probability tables, event enumeration, and dependence}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 12--13 (PMFs, events, expectation and variance) and elementary summation.\\[0.20em]
+\textbf{Purpose.} Treat a joint PMF as a finite table: derive marginals, conditional slices and event probabilities, test independence, and quantify dependence with covariance and correlation, verifying exact results by enumeration and seeded sampling.\\[0.20em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.04em]
+  \item Validate and normalise a joint table by its total weight, and count equal-sum diagonals with $n(s)=k+1-|s-k|$.
+  \item Compute marginals, conditionals and event probabilities; test independence with $p(x,y)=p_X(x)p_Y(y)$ and structural zeros.
+  \item Compute expectations, variances, covariance and correlation for $S=X+Y$ and $P=XY$, and explain the negative correlation here.
+  \item Verify exact results by seeded Monte Carlo and diagnose normalisation, counting, conditioning and variance errors.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+A joint probability mass function (PMF) on a finite grid is a table. Give each cell $(x,y)$ a nonnegative weight $w(x,y)$; its probability is its share of the total weight, $p(x,y)=w(x,y)/W$ with $W=\sum_{x,y}w(x,y)$. Here
+\[
+  w(x,y)=x+y,\qquad x,y\in\{0,1,2,3\},\qquad p(x,y)=c\,(x+y),
+\]
+and $w=0$ outside the $4\times4$ grid. Figure~\ref{fig:lesson14-concept} shows the weights, the row and column sums, and the total $W=48$ before normalisation. The number in each cell is also $s=x+y$, so colour groups equal weights.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,>=Stealth]
+  % 4 x 4 weight grid, rows y=0 at bottom to y=3 at top
+  \foreach \y in {0,1,2,3}{
+    \foreach \x in {0,1,2,3}{
+      \pgfmathtruncatemacro{\s}{\x+\y}
+      \ifcase\s
+        \def\col{cellpink}\or\def\col{cellorange}\or\def\col{cellgold}\or
+        \def\col{celllime}\or\def\col{cellgreen}\or\def\col{cellteal}\or
+        \def\col{cellblue}
+      \fi
+      \fill[\col,draw=white,line width=0.8pt] (0.92*\x,0.78*\y) rectangle ++(0.92,0.78);
+      \node[text=navy,font=\small\bfseries] at (0.92*\x+0.46,0.78*\y+0.39) {$\s$};
+    }
+    \pgfmathtruncatemacro{\rs}{6+4*\y}
+    \node[text=steel,font=\scriptsize\bfseries] at (4.08,0.78*\y+0.39) {$\rs$};
+    \node[text=notegray,anchor=east] at (-0.10,0.78*\y+0.39) {$y=\y$};
+  }
+  \foreach \x in {0,1,2,3}{
+    \pgfmathtruncatemacro{\cs}{4*\x+6}
+    \node[text=steel,font=\scriptsize\bfseries] at (0.92*\x+0.46,-0.42) {$\cs$};
+    \node[text=notegray] at (0.92*\x+0.46,-0.82) {$x=\x$};
+  }
+  \node[text=notegray,anchor=west] at (-0.55,3.50) {weights $w=x+y$};
+  \node[text=notegray,anchor=west] at (3.62,3.42) {row sums};
+  \node[text=notegray,anchor=west] at (3.62,-0.42) {$\sum w=48$};
+  \draw[linegray,line width=0.5pt] (-0.52,3.30)--(4.72,3.30);
+\end{tikzpicture}
+\caption{The joint weight table before normalisation. Each cell holds $w=x+y$; colour marks equal values of $s=x+y$. Column sums (below) are $6,10,14,18=48p_X(x)$ and row sums (right) are $6,10,14,18=48p_Y(y)$; the grand total is $W=48$. Equal-$s$ cells form anti-diagonals running from upper-left to lower-right, not from lower-left to upper-right.}
+\label{fig:lesson14-concept}
+\end{figure}
+
+Four observations turn this picture into the lesson. First, each cell will carry probability $w(x,y)/48$, so the table sums to one. Second, summing a column gives the marginal weight of $X=x$ and summing a row gives that of $Y=y$; marginalising deletes one coordinate by summation, and symmetry makes $p_X=p_Y$. Third, an event is a set of cells, so its probability is the sum of their masses: $S=3$ is the coral anti-diagonal through $(0,3),(1,2),(2,1),(3,0)$, and $S\le2$ is the triangular corner below it. Fourth, $w(0,0)=0$ while both marginals at $0$ are positive, so $X$ and $Y$ cannot be independent. Every formula below is a sum over the cells of this table.
+
+\section{Concept and derivation}
+
+\subsection{Joint PMFs and normalisation}
+Let $X$ and $Y$ take values in $\{0,\ldots,k\}$. Their joint PMF is the array
+\begin{equation}\label{eq:14-joint}
+  p_{xy}=\Pr(X=x,Y=y)\ge0,
+  \qquad
+  \sum_{x=0}^{k}\sum_{y=0}^{k}p_{xy}=1.
+\end{equation}
+For any event $A\subseteq\{0,\ldots,k\}^2$, $\Pr\bigl((X,Y)\in A\bigr)=\sum_{(x,y)\in A}p_{xy}$.
+If a nonnegative table $w_{xy}$ is given, with $W=\sum_{x,y}w_{xy}>0$, then $p_{xy}=w_{xy}/W$ is a valid joint PMF. For $w_{xy}=x+y$,
+\begin{equation}\label{eq:14-W}
+  W=\sum_{x=0}^{k}\sum_{y=0}^{k}(x+y)
+   =2(k+1)\sum_{x=0}^{k}x
+   =2(k+1)\frac{k(k+1)}{2}
+   =k(k+1)^2.
+\end{equation}
+For $k=3$, $W=48$ and $c=1/48$; dividing by the $16$ cells would instead give total mass $3$.
+
+\subsection{Equal-sum diagonals and their counts}
+Let $S=X+Y$ and let $n(s)$ be the number of cells on the anti-diagonal $x+y=s$. For $0\le s\le k$, $x$ runs from $0$ to $s$, giving $s+1$ cells; for $k\le s\le2k$, $x$ runs from $s-k$ to $k$, giving $2k-s+1$ cells. Thus
+\begin{equation}\label{eq:14-counts}
+  n(s)=
+  \begin{cases}
+    s+1, & 0\le s\le k,\\
+    2k-s+1, & k\le s\le 2k,
+  \end{cases}
+  =k+1-|s-k|.
+\end{equation}
+Because the weight is constant along a diagonal, it can be factored out of the cell sum:
+\begin{equation}\label{eq:14-S}
+  \Pr(S=s)=\sum_{x+y=s}\frac{x+y}{W}
+          =\frac{s\,n(s)}{W}.
+\end{equation}
+For $k=3$, $n(s)=1,2,3,4,3,2,1$ for $s=0,\ldots,6$. Notice that $s=0$ has one cell but weight $0$, so $\Pr(S=0)=0$: counting cells is not the same as summing weights.
+
+\subsection{Marginals and conditional slices}
+The marginal PMFs are obtained by summing out the variable not retained: $p_X(x)=\sum_{y=0}^{k}p_{xy}$ and $p_Y(y)=\sum_{x=0}^{k}p_{xy}$.
+For $p_{xy}=c(x+y)$ with $c=1/W$,
+\[
+  p_X(x)=\frac{1}{W}\sum_{y=0}^{k}(x+y)
+        =\frac{(k+1)x+k(k+1)/2}{k(k+1)^2}
+        =\frac{2x+k}{2k(k+1)}.
+\]
+For $k=3$, $p_X=(6,10,14,18)/48$; by symmetry $p_Y=p_X$, and both sum to $1$.
+
+For a value $x$ with $p_X(x)>0$, the conditional PMF of $Y$ given $X=x$ is the slice of the table in column $x$, renormalised by its mass:
+\begin{equation}\label{eq:14-conditional}
+  p_{Y\mid X}(y\mid x)=\frac{p_{xy}}{p_X(x)},\qquad
+  \sum_{y=0}^{k}p_{Y\mid X}(y\mid x)=1.
+\end{equation}
+For $k=3$ this is $p(y\mid x)=(x+y)/(4x+6)$. The conditional mean is
+\[
+  \E[Y\mid X=x]=\sum_{y=0}^{3}y\,\frac{x+y}{4x+6}
+  =\frac{6x+14}{4x+6}=\frac{3x+7}{2x+3},
+\]
+which gives $7/3,2,13/7,16/9$ for $x=0,1,2,3$. It decreases with $x$, a first signal of negative covariance. The law of total expectation, $\E[Y]=\sum_{x=0}^{k}p_X(x)\,\E[Y\mid X=x]$, is a weighted average of these slice means and a check on both marginals and conditionals.
+
+\subsection{Independence and the product test}
+$X$ and $Y$ are independent, written $X\indep Y$, if and only if
+\begin{equation}\label{eq:14-independence}
+  p_{xy}=p_X(x)\,p_Y(y)
+  \quad\text{for every }(x,y)\in\{0,\ldots,k\}^2.
+\end{equation}
+Equivalently, the table is an outer product of its marginals. For our table,
+\[
+  p_X(0)\,p_Y(0)=\frac18\cdot\frac18=\frac1{64}>0,
+  \qquad p(0,0)=0.
+\]
+The product criterion fails at $(0,0)$, so $X$ and $Y$ are dependent; the structural zero is a certificate. Independence must be checked cell by cell, and zero covariance is necessary but not sufficient (Misconception~4).
+
+\subsection{Covariance, correlation and variance of a sum}
+For any function $g$ on the grid, $\E[g(X,Y)]=\sum_{x,y}g(x,y)\,p_{xy}$. The variance and covariance are $\Var(X)=\E[X^2]-\E[X]^2$ and $\Cov(X,Y)=\E[XY]-\E[X]\E[Y]$, and the correlation is $\Corr(X,Y)=\Cov(X,Y)/(\sigma_X\sigma_Y)$ when both variances are positive. Covariance is bilinear, so $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$ and $\Var(aX+bY)=a^2\Var(X)+b^2\Var(Y)+2ab\Cov(X,Y)$.
+If $X\indep Y$ then $\Cov(X,Y)=0$ and $\Var(X+Y)=\Var(X)+\Var(Y)$; the converse of the first implication is false in general. For this table the moments are
+\[
+  \E[X]=\E[Y]=\frac{23}{12},\qquad
+  \E[X^2]=\E[Y^2]=\frac{19}{4},\qquad
+  \E[XY]=\frac72,
+\]
+so $\Var(X)=\Var(Y)=155/144$, $\Cov(X,Y)=-25/144$, $\Corr(X,Y)=-5/31\approx-0.1613$ and $\Var(S)=65/36$. Section~\ref{sec:14-worked} shows every step.
+
+\textbf{Why is the correlation negative?} Although $p(x,y)$ increases in both arguments, it is the mixture $p(x,y)=\frac12 u(x)v(y)+\frac12 v(x)u(y)$, where $u(x)=1/4$ is uniform and $v(y)=y/6$ is size-biased. Its two product components have means $(3/2,7/3)$ and $(7/3,3/2)$ on opposite sides of $(23/12,23/12)$, giving $\Cov=-25/144$; skewed marginals and this mixture make the linear association negative.
+
+\subsection{Functions of the variables}
+For $S=X+Y$, use the diagonal counts \eqref{eq:14-S}; for $P=XY$, group cells with equal $xy$ and sum their probabilities. Here $\E[P]=7/2=\E[XY]$ and $\Var(P)=35/4$; the product distribution is in Section~\ref{sec:14-second}.
+
+
+\textbf{Assumptions and boundaries.} The grid is finite with nonnegative weights and $W>0$; conditioning requires $p_X(x)>0$, covariance needs finite second moments (automatic here), and independence is stronger than zero covariance. Monte Carlo checks assume i.i.d.\ draws.
+
+\begin{keybox}
+\textbf{Key statement.} A joint PMF is a nonnegative table with total mass one; marginals, conditional slices, event probabilities, expectations and covariances are all sums over its cells, possibly restricted and renormalised. Independence is exactly the outer-product case $p(x,y)=p_X(x)p_Y(y)$; covariance measures only linear dependence.
+\end{keybox}
+
+\section{Worked example}\label{sec:14-worked}
+
+\textbf{Problem.} A random pair $(X,Y)$ has joint PMF $p(x,y)=c(x+y)$ for $x,y\in\{0,1,2,3\}$ and zero otherwise. (a) Find $c$. (b) Enumerate the diagonals $s=x+y$ and find $\Pr(S=3)$ and $\Pr(S\le2)$. (c) Find $p_X$ and $p_Y$ and test independence. (d) Compute $\E[X]$, $\Var(X)$, $\E[XY]$, $\Cov(X,Y)$, $\Corr(X,Y)$ and $\Var(S)$. (e) Compute $\Pr(X=0\mid S=1)$ and $\E[Y\mid X=x]$ for each $x$.
+
+\subsection*{Step 1: Identify the objects and normalise}
+By \eqref{eq:14-W} with $k=3$,
+\[
+  W=\sum_{x=0}^{3}\sum_{y=0}^{3}(x+y)=3\cdot4^2=48,
+  \qquad c=\frac1{48}.
+\]
+Hence
+\[
+  p(x,y)=\frac{x+y}{48},\qquad x,y\in\{0,1,2,3\}.
+\]
+Figure~\ref{fig:lesson14-worked} displays the weight table and the normalised PMF with the two event regions marked.
+
+\subsection*{Step 2: Count diagonals and evaluate the events}
+The counts $n(s)$ rise to a peak at $s=3$ and fall. Multiplying by the common weight $s$ and dividing by $48$ gives Table~\ref{tab:lesson14-diagonal}.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    $s$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 \\
+    \midrule
+    $n(s)$ & 1 & 2 & 3 & 4 & 3 & 2 & 1 \\
+    $s\,n(s)$ & 0 & 2 & 6 & 12 & 12 & 10 & 6 \\
+    $\Pr(S=s)$ & $0$ & $1/24$ & $1/8$ & $1/4$ & $1/4$ & $5/24$ & $1/8$ \\
+    $\Pr(S\le s)$ & $0$ & $1/24$ & $1/6$ & $5/12$ & $2/3$ & $7/8$ & $1$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Diagonal enumeration: counts sum to $16$, weights to $48$, probabilities to $1$.}
+  \label{tab:lesson14-diagonal}
+\end{table}
+
+Therefore
+\[
+  \Pr(S=3)=\frac{4\cdot3}{48}=\frac{12}{48}=\frac14,
+  \qquad
+  \Pr(S\le2)=\frac{0\cdot1+1\cdot2+2\cdot3}{48}
+             =\frac{8}{48}=\frac16.
+\]
+The event $S=3$ has four equal-weight cells; $S\le2$ has six cells but total weight only $8/48$.
+
+\subsection*{Step 3: Marginals and the independence test}
+Using $p_X(x)=\sum_{y=0}^{3}(x+y)/48$,
+\[
+  p_X(x)=\frac{4x+6}{48},\qquad x=0,1,2,3,
+\]
+so $p_X=(6,10,14,18)/48=(1/8,\,5/24,\,7/24,\,3/8)$. By symmetry $p_Y(y)=(4y+6)/48$ has the same values, and $p_X$ sums to $48/48=1$. Table~\ref{tab:lesson14-marginal} lays out the marginal moments.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    $x$ & 0 & 1 & 2 & 3 & total \\
+    \midrule
+    $p_X(x)$ & $6/48$ & $10/48$ & $14/48$ & $18/48$ & $48/48=1$ \\
+    $x\,p_X(x)$ & $0$ & $10/48$ & $28/48$ & $54/48$ & $92/48=23/12$ \\
+    $x^2p_X(x)$ & $0$ & $10/48$ & $56/48$ & $162/48$ & $228/48=19/4$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Marginal ledger for $X$. The row sums give $\E[X]=23/12$ and $\E[X^2]=19/4$; the $p_X$ row sums to one.}
+  \label{tab:lesson14-marginal}
+\end{table}
+
+For independence we need $p(x,y)=p_X(x)p_Y(y)$ in every cell. At $(0,0)$,
+\[
+  p(0,0)=0,\qquad p_X(0)p_Y(0)=\frac18\cdot\frac18=\frac1{64}>0.
+\]
+The product criterion fails, so $X$ and $Y$ are dependent. The product table and its difference from the joint table are shown in Figure~\ref{fig:lesson14-marginals}; the structural zero alone already settles the question.
+
+\subsection*{Step 4: Moments, covariance and correlation}
+From Table~\ref{tab:lesson14-marginal},
+\[
+  \E[X]=\frac{23}{12},\qquad
+  \E[X^2]=\frac{19}{4},\qquad
+  \Var(X)=\frac{19}{4}-\left(\frac{23}{12}\right)^2
+          =\frac{684-529}{144}=\frac{155}{144}.
+\]
+By symmetry $\E[Y]=23/12$ and $\Var(Y)=155/144$. For the product moment,
+\[
+  \E[XY]=\frac1{48}\left[\Bigl(\sum_{x=0}^{3}x^2\Bigr)\Bigl(\sum_{y=0}^{3}y\Bigr)
+          +\Bigl(\sum_{x=0}^{3}x\Bigr)\Bigl(\sum_{y=0}^{3}y^2\Bigr)\right]
+        =\frac{14\cdot6+6\cdot14}{48}
+        =\frac{168}{48}=\frac72.
+\]
+Hence
+\[
+  \Cov(X,Y)=\E[XY]-\E[X]\E[Y]
+           =\frac72-\frac{529}{144}
+           =\frac{504-529}{144}=-\frac{25}{144},
+\]
+\[
+  \Corr(X,Y)=\frac{-25/144}{\sqrt{155/144}\sqrt{155/144}}
+            =-\frac{25}{155}=-\frac5{31}\approx-0.1613.
+\]
+Finally, by the variance-of-a-sum identity,
+\[
+  \Var(S)=\frac{155}{144}+\frac{155}{144}+2\left(-\frac{25}{144}\right)
+         =\frac{260}{144}=\frac{65}{36}\approx1.8056.
+\]
+Check: $\E[S^2]=\sum_s s^2\Pr(S=s)=792/48=33/2$, so $\Var(S)=33/2-(23/6)^2=65/36$.
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson14-worked.pdf}
+  \caption{Worked example in one view. (a) Weights $w=x+y$ with row sums (right) and column sums (below); the grand total is $W=48$. (b) Normalised PMF $p=w/48$ with the anti-diagonal $S=3$ in coral and the staircase $S\le2$ dashed in green. (c) The four operations: weights, normalisation, summing a region (event, marginal or conditional), and renormalising a slice.}
+  \label{fig:lesson14-worked}
+\end{figure}
+
+\subsection*{Step 5: Conditioning and the total-expectation check}
+For $x\in\{0,1,2,3\}$,
+\[
+  p(y\mid x)=\frac{p(x,y)}{p_X(x)}=\frac{(x+y)/48}{(4x+6)/48}
+           =\frac{x+y}{4x+6}.
+\]
+In particular $\Pr(X=0\mid S=1)$ can be read from the two cells on $S=1$:
+\[
+  \Pr(X=0\mid S=1)
+  =\frac{p(0,1)}{p(0,1)+p(1,0)}
+  =\frac{1/48}{1/48+1/48}=\frac12.
+\]
+The conditional means are
+\[
+  \E[Y\mid X=x]=\frac{6x+14}{4x+6}=\frac{3x+7}{2x+3},
+  \qquad x=0,1,2,3,
+\]
+giving $7/3,2,13/7,16/9$. They decrease with $x$, consistent with $\Cov(X,Y)<0$ and the mixture representation above. As a check on the whole conditional table,
+\[
+  \sum_{x=0}^{3}p_X(x)\E[Y\mid X=x]
+  =\frac{6}{48}\cdot\frac73+\frac{10}{48}\cdot2
+   +\frac{14}{48}\cdot\frac{13}{7}+\frac{18}{48}\cdot\frac{16}{9}
+  =\frac{92}{48}=\frac{23}{12}=\E[Y].
+\]
+
+\subsection*{Step 6: Verify and interpret}
+The probability rows sum to $1$, the diagonal counts to $16$ and the weights to $48$; $\Corr\in[-1,1]$ is small and negative. Independence would give $\Var(S)=2(155/144)=155/72\approx2.153$, whereas the actual $65/36\approx1.806$ is smaller by $25/72=2|\Cov|$. Section~\ref{sec:14-second} cross-checks the exact enumeration by seeded sampling.
+
+\section{Second example and limiting case}\label{sec:14-second}
+
+The worked example fixed the table. We now view it through its marginals, diagonal and event contrasts, the product $P=XY$, general grid size $k$, and sampling.
+
+\subsection{Marginals versus product: how much dependence?}
+The marginals are identical, $p_X(x)=p_Y(x)=(2x+3)/24$, so the independence candidate is the outer product
+\[
+  p_X(x)p_Y(y)=\frac{(2x+3)(2y+3)}{576}.
+\]
+Figure~\ref{fig:lesson14-marginals} compares this product table with the joint table and their difference. The joint has a structural zero at $(0,0)$ where the product assigns $1/64\approx0.0156$; at $(3,3)$ the product is $9/64=0.1406$ while the joint is $1/8=0.125$. Both discrepancies have size $1/64$. Summing the absolute differences gives
+\[
+  \mathrm{TV}(p,p_Xp_Y)=\frac12\sum_{x,y}\bigl|p(x,y)-p_X(x)p_Y(y)\bigr|
+                       =\frac1{18}\approx0.0556.
+\]
+Thus the tables differ by about $5.6\%$ of total mass: the joint puts too much mass on high-sum cells such as $(0,3),(3,0)$ (difference $+1/64$) and too little on $(0,0),(3,3)$ (difference $-1/64$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson14-marginals.pdf}
+  \caption{Marginals and the product test. (a) Joint PMF $p(x,y)$; tick labels give the marginal masses $p_X(x)$ and $p_Y(y)$ in units of $1/48$. (b) Product of the marginals $p_Xp_Y$; the structural zero of the joint at $(0,0)$ is replaced by $1/64>0$. (c) Difference $p-p_Xp_Y$ (coral negative, steel positive); the total variation distance is $1/18\approx0.0556$.}
+  \label{fig:lesson14-marginals}
+\end{figure}
+
+\subsection{Diagonal counts versus event mass}
+The contrast between $S=3$ and $S\le2$ is the main counting lesson. The anti-diagonal $S=3$ has four cells, each of weight $3/48$, so its mass is $12/48=1/4$. The triangle $S\le2$ has six cells, with weights $0,1/48,1/48,2/48,2/48,3/48$: more cells, but only $8/48=1/6$ total mass. The average weight per cell is $3$ on $S=3$ and $4/3$ on $S\le2$. A cell count is a probability only when all cells in the event have equal weight.
+
+The same distinction separates the two diagonals of the square. The main diagonal $X=Y$ has cells $(0,0),(1,1),(2,2),(3,3)$ with weights $0,2,4,6$, so
+\[
+  \Pr(X=Y)=\frac{0+2+4+6}{48}=\frac{12}{48}=\frac14,
+  \qquad
+  \Pr(X\ne Y)=\frac34.
+\]
+It happens that $\Pr(S=3)=1/4$ as well, but the events differ: $S=3$ is the anti-diagonal with four equal weights $3$, while $X=Y$ has weights $0,2,4,6$. The equality is a coincidence of this table.
+
+\subsection{The product \texorpdfstring{$P=XY$}{P=XY}}
+Grouping cells with equal product gives Table~\ref{tab:lesson14-product}. The value $0$ has seven cells (the axes) but probability only $12/48=1/4$; the value $9$ has one cell $(3,3)$ but probability $6/48=1/8$.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    $p$ & 0 & 1 & 2 & 3 & 4 & 6 & 9 \\
+    \midrule
+    weight sum & 12 & 2 & 6 & 8 & 4 & 10 & 6 \\
+    $\Pr(P=p)$ & $1/4$ & $1/24$ & $1/8$ & $1/6$ & $1/12$ & $5/24$ & $1/8$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Distribution of $P=XY$; weights sum to $48$ and probabilities to $1$.}
+  \label{tab:lesson14-product}
+\end{table}
+
+From the table,
+\[
+  \E[P]=\frac{0\cdot12+1\cdot2+2\cdot6+3\cdot8+4\cdot4+6\cdot10+9\cdot6}{48}
+       =\frac{168}{48}=\frac72=\E[XY],
+\]
+and
+\[
+  \E[P^2]=\frac{0+2+24+72+64+360+486}{48}
+         =\frac{1008}{48}=21,
+  \qquad
+  \Var(P)=21-\left(\frac72\right)^2=\frac{35}{4}.
+\]
+Notice that $\E[XY]=7/2$ while $\E[X]\E[Y]=529/144\approx3.674$; the difference is exactly the covariance, $-25/144$. A product of random variables is not a product of their expectations.
+
+\subsection{Conditional slices and the variance budget}
+Figure~\ref{fig:lesson14-conditionals}(a) shows the conditional PMFs $p(y\mid x)$ for all four columns. Each row sums to one, and the row means $7/3,2,13/7,16/9$ decrease with $x$. The conditional probability of $S=3$ is $\Pr(S=3\mid X=x)=(1/2,3/10,3/14,1/6)$; weighting by $p_X(x)$ gives $(3+3+3+3)/48=1/4=\Pr(S=3)$, the law of total probability for the partition by $X$.
+
+Figure~\ref{fig:lesson14-conditionals}(b) shows the variance budget: $155/144$ from each marginal variance, $2(-25/144)=-25/72\approx-0.347$ from the covariance, and $65/36\approx1.806$ in total, below the independent benchmark $155/72\approx2.153$.
+
+\subsection{General grid size and the limiting case}
+For $w(x,y)=x+y$ on $\{0,\ldots,k\}^2$, the same derivations give
+\begin{equation}\label{eq:14-general}
+  \begin{gathered}
+    W=k(k+1)^2,\qquad c=\frac1W,\qquad
+    p_X(x)=\frac{2x+k}{2k(k+1)},\\
+    \Cov(X,Y)=-\frac{(k+2)^2}{144},\qquad
+    \Corr(X,Y)=-\frac{(k+2)^2}{11k^2+20k-4},\\
+    \Var(S)=\frac{5k^2+8k-4}{36}.
+  \end{gathered}
+\end{equation}
+For $k=1,2,3$ the correlations are $-1/3,-1/5,-5/31$; for $k=10$ it is $-1/9$; as $k\to\infty$,
+\[
+  \Corr(X,Y)\longrightarrow-\frac1{11}\approx-0.0909.
+\]
+The negative dependence persists as the grid grows, approaching a nonzero limit: $c$ and $\Pr(S=2k)=2/(k+1)^2$ tend to zero, but the standardised association does not. Figure~\ref{fig:lesson14-conditionals}(c) plots $\Corr$ against $k$; Exercise~7 derives \eqref{eq:14-general}.
+
+\subsection{Sampling interpretation and Monte Carlo checks}
+Exact enumeration gives the probabilities; sampling approximates them. Draw i.i.d.\ pairs $(X_i,Y_i)$ from $p$; for an event $A$ of probability $p_A$, $\widehat{\Pr}_N(A)=N_A/N$ is unbiased with standard error $\sqrt{p_A(1-p_A)/N}$. For $N=200{,}000$ this is $0.000968$ for $S=3$ and $0.000833$ for $S\le2$. With seed $20261414$ the estimates are $0.249775$, $0.167510$, $\widehat{\E}[XY]=3.503595$ and $\widehat{\Corr}(X,Y)=-0.158351$, and the largest cell error in the empirical $S$ distribution is $0.001235$. Exact enumeration remains the ground truth; $N\ge p_A(1-p_A)/\varepsilon^2$ gives $N\ge187{,}500$ for $p_A=1/4$, $\varepsilon=0.001$ (Exercise~7).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/lesson14-conditionals.pdf}
+  \caption{Conditional slices, the variance budget and the limiting correlation. (a) $p(y\mid x)$ for $x=0,1,2,3$; each row sums to one and the row means (left) decrease with $x$. (b) $\Var(S)=\Var(X)+\Var(Y)+2\Cov(X,Y)$: the negative covariance term reduces the sum variance from the independent value $2.153$ to $1.806$. (c) $\Corr(X,Y)$ for grid maximum $k=1,\ldots,40$; the correlation starts at $-1/3$ and approaches $-1/11$ as $k\to\infty$.}
+  \label{fig:lesson14-conditionals}
+\end{figure}
+
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{Normalise by the cell count.} \emph{Why tempting:} $16$ cells suggest the uniform rule $c=1/16$. \emph{Correction and detection:} the weights are unequal, so $c=1/W=1/48$; with $c=1/16$ the total is $3$. Sum the final table.
+
+  \item \textbf{Equal-sum diagonals run lower-left to upper-right.} \emph{Why tempting:} confusing $x+y=s$ with $x-y=s$, or drawing $y$ downwards (this was an error in the first edition). \emph{Correction and detection:} with $x$ to the right and $y$ upward, $x+y=s$ has slope $-1$ and runs from upper-left to lower-right: $(0,3),(1,2),(2,1),(3,0)$ for $s=3$. As $x$ increases, $y$ must decrease; the counts are $1,2,3,4,3,2,1$.
+
+  \item \textbf{More cells means more probability.} \emph{Why tempting:} equally likely outcomes. \emph{Correction and detection:} sum weights, not counts. $S\le2$ has six cells but mass $8/48=1/6$, while $S=3$ has four cells and mass $12/48=1/4$; the average weights are $4/3$ versus $3$.
+
+  \item \textbf{Zero covariance means independence.} \emph{Why tempting:} independent variables have zero covariance. \emph{Correction and detection:} the converse fails. Take $X\in\{-1,0,1\}$ uniform and $Y=X^2$: $\E[X]=0$, $\E[Y]=2/3$ and $\E[XY]=\E[X^3]=0$, so $\Cov=0$, but $\Pr(Y=0\mid X=0)=1\ne1/3=\Pr(Y=0)$. Test the product on every cell; here $p(0,0)=0$ versus $p_X(0)p_Y(0)=1/64$.
+
+  \item \textbf{Variances always add.} \emph{Why tempting:} true for independent variables. \emph{Correction and detection:} $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$; here $65/36\approx1.806$, not $155/72\approx2.153$, the gap being $2\Cov=-25/72$. Compute $\Cov$ first.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{For the $4\times4$ table $p(x,y)=(x+y)/48$, compute (a) $p_X(0)$ and $p_Y(3)$; (b) $\Pr(X=Y)$; (c) $\Pr(X=0\mid Y=0)$. Explain the last value.}{easy}
+
+  \exercise{From the diagonal table for $S=X+Y$, compute $\E[S]$, $\E[S^2]$ and $\Var(S)$. Verify $\E[S]=\E[X]+\E[Y]$.}{easy}
+
+  \exercise{(a) Compute the conditional row $p(y\mid X=1)$ for $y=0,1,2,3$. (b) Compute $\Pr(X=0\mid S=1)$. (c) Compute $\E[Y\mid X=x]$ for each $x$ and verify the law of total expectation.}{medium}
+
+  \exercise{Repeat the main construction for the $3\times3$ grid $x,y\in\{0,1,2\}$ with $p(x,y)=c(x+y)$: find $c$, $p_X$, $\Pr(S=2)$, $\Corr(X,Y)$ and $\Var(S)$. Compare with the $4\times4$ values.}{medium}
+
+  \exercise{(a) For the $4\times4$ table, compare $p(0,0)$ with $p_X(0)p_Y(0)$ and explain why this proves dependence. (b) Compute the total variation distance $\mathrm{TV}=\frac12\sum|p-p_Xp_Y|$ and the largest cell difference. (c) A colleague says a joint distribution over two ten-valued variables can never be stored exactly in a model. Critically assess, including the parameter count and what factorisation does and does not do.}{medium}
+
+  \exercise{A draft solution for the $4\times4$ table states: (i) $c=1/16$ because there are $16$ cells; (ii) $\Pr(S\le2)=6/16=3/8$ because six cells lie in the triangle; (iii) $\Pr(S=3)=4/16=1/4$; (iv) $X$ and $Y$ are independent because $\E[XY]=7/2$ is close to $\E[X]\E[Y]=529/144$; (v) $\Var(S)=\Var(X)+\Var(Y)=155/72\approx2.153$. For each item, identify the first error, give the correct statement or value, and explain what check would detect it. Which item has the right final number for the wrong reason?}{hard}
+
+  \exercise{(a) For the $(k+1)\times(k+1)$ grid with $p(x,y)=c(x+y)$, derive $W$, $p_X(x)$, $\E[X]$, $\E[X^2]$, $\Cov(X,Y)$ and $\Corr(X,Y)$; show $\Corr(X,Y)\to-1/11$ as $k\to\infty$. (b) For $k=3$, how many i.i.d.\ draws guarantee that the standard error of $\widehat{\Pr}(S=3)$ is at most $0.001$? (c) A Monte Carlo run of $N=10{,}000$ gives $\widehat{\Pr}(S\le2)=0.171$. Is this consistent with the exact value $1/6$? Justify with a standard error.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item \textbf{Marginals and a conditional zero.} (a) $p_X(0)=\sum_{y=0}^{3}(0+y)/48=6/48=1/8$ and $p_Y(3)=\sum_{x=0}^{3}(x+3)/48=18/48=3/8$. (b) On $X=Y$ the weights are $0,2,4,6$, so $\Pr(X=Y)=12/48=1/4$. (c) $\Pr(X=0\mid Y=0)=p(0,0)/p_Y(0)=0/(1/8)=0$: $Y=0$ has positive probability, but $X=0$ and $Y=0$ never occur together.
+
+  \item \textbf{Moments of $S$.} From Table~\ref{tab:lesson14-diagonal},
+  \[
+    \E[S]=\frac{0+2+12+36+48+50+36}{48}=\frac{184}{48}=\frac{23}{6},
+  \]
+  \[
+    \E[S^2]=\frac{0+2+24+108+192+250+216}{48}=\frac{792}{48}=\frac{33}{2}.
+  \]
+  Thus $\Var(S)=33/2-(23/6)^2=(594-529)/36=65/36$. From Table~\ref{tab:lesson14-marginal}, $\E[X]=\E[Y]=23/12$, so $\E[X]+\E[Y]=23/6=\E[S]$. The variance is below $2\Var(X)=155/72$ because $\Cov<0$.
+
+  \item \textbf{Conditional row, event and means.} (a) $p(y\mid X=1)=p(1,y)/p_X(1)=(1+y)/10$, giving $(1/10,1/5,3/10,2/5)$; the entries sum to $1$. (b) The cells on $S=1$ are $(0,1)$ and $(1,0)$, each of weight $1/48$, so $\Pr(X=0\mid S=1)=(1/48)/(2/48)=1/2$. (c) $\E[Y\mid X=x]=\sum_{y=0}^{3}y(x+y)/(4x+6)=(6x+14)/(4x+6)=(3x+7)/(2x+3)$, giving $7/3,2,13/7,16/9$. The total-expectation check is $\frac{6}{48}\cdot\frac73+\frac{10}{48}\cdot2+\frac{14}{48}\cdot\frac{13}{7}+\frac{18}{48}\cdot\frac{16}{9}=\frac{14+20+26+32}{48}=\frac{23}{12}=\E[Y]$.
+
+  \item \textbf{The $3\times3$ grid.} Here $k=2$ and $W=2\cdot3^2=18$, so $c=1/18$. The marginal weights are $\sum_{y=0}^{2}(x+y)=3x+3$, giving $p_X(x)=(x+1)/6=(1/6,1/3,1/2)$. The diagonal counts are $1,2,3,2,1$, so $\Pr(S=2)=2\cdot3/18=6/18=1/3$. For the moments, $\E[X]=4/3$ and $\E[X^2]=7/3$, so $\Var(X)=5/9$; $\E[XY]=\frac1{18}[(0^2+1^2+2^2)(0+1+2)+(0+1+2)(0^2+1^2+2^2)]=5/3$; hence $\Cov=5/3-16/9=-1/9$, $\Corr=-1/5=-0.2$ and $\Var(S)=2(5/9)+2(-1/9)=8/9$. Compared with $k=3$, the smaller grid has stronger negative correlation ($-0.2$ versus $-0.161$) and smaller sum variance ($0.889$ versus $1.806$); \eqref{eq:14-general} reproduces these values.
+
+  \item \textbf{Product test, total variation and storage.} (a) $p(0,0)=0$ while $p_X(0)p_Y(0)=(1/8)^2=1/64>0$; equality fails at one cell, so independence is refuted. (b) The absolute differences are $1/64$ at $(0,0)$ and $(3,3)$ and smaller elsewhere, summing to $1/9$; hence $\mathrm{TV}=\frac12\cdot\frac19=\frac1{18}\approx0.0556$. The largest cell difference is $1/64\approx0.0156$. (c) A $10\times10$ table has $100$ cells and $99$ free parameters, easily stored exactly, so ``never'' is false. The problem is scaling: $K^n$ cells for $n$ variables ($2^n-1$ free parameters for binary variables). The chain rule $p(x,y)=p_X(x)p_{Y\mid X}(y\mid x)$ is an exact rewriting, not a saving by itself: unrestricted conditionals still need $99$ parameters. Independence or conditional-independence assumptions reduce the count; autoregressive neural output layers parameterise conditionals such as $p(x_t\mid x_{<t})$, not an arbitrary joint table, so the claim that factorisation is ``exactly what a neural network's output layer does'' is too strong.
+
+  \item \textbf{Diagnosis.} (i) First error: dividing by the cell count; the correct constant is $c=1/48$ (with $c=1/16$ the total is $48/16=3$). Detection: sum the table. (ii) First error: treating cells as equally likely; $\Pr(S\le2)=(0+2+6)/48=8/48=1/6$, not $6/16$ (sum the six weights). (iii) The final $1/4$ is correct, but the reasoning is not: the four cells on $S=3$ all have weight $3/48$, so $4\cdot(3/48)=1/4$. The count-only argument fails for $S=4$, where $3/16\ne1/4$. (iv) First error: treating ``close'' as a test. Independence requires $p(x,y)=p_X(x)p_Y(y)$ in every cell; $\E[XY]=7/2\ne529/144=\E[X]\E[Y]$, and $p(0,0)=0$ versus $p_X(0)p_Y(0)=1/64$ already refutes it. Correct values: $\Cov=-25/144$, $\Corr=-5/31$. (v) First error: omitting the covariance term; $\Var(S)=155/144+155/144+2(-25/144)=260/144=65/36\approx1.806$, not $155/72\approx2.153$. Check $2\Cov$, or $\E[S^2]-\E[S]^2=65/36$.
+
+  \item \textbf{General $k$ and sample size.} (a) From \eqref{eq:14-W}, $W=k(k+1)^2$. Summing over $y$,
+  \[
+    p_X(x)=\frac{(k+1)x+k(k+1)/2}{k(k+1)^2}=\frac{2x+k}{2k(k+1)}.
+  \]
+  Using $\sum_{x=0}^{k}x=k(k+1)/2$ and $\sum_{x=0}^{k}x^2=k(k+1)(2k+1)/6$,
+  \[
+    \E[X]=\frac{7k+2}{12},\qquad
+    \E[X^2]=\frac{k(5k+4)}{12},\qquad
+    \Var(X)=\frac{11k^2+20k-4}{144}.
+  \]
+  Also $\E[XY]=\frac{2}{W}\bigl(\sum_x x^2\bigr)\bigl(\sum_y y\bigr)=\frac{k(2k+1)}{6}$, so
+  \[
+    \Cov(X,Y)=\frac{k(2k+1)}{6}-\frac{(7k+2)^2}{144}=-\frac{(k+2)^2}{144},
+  \]
+  and $\Corr(X,Y)=-(k+2)^2/(11k^2+20k-4)$. As $k\to\infty$, numerator and denominator are quadratic with leading coefficients $1$ and $11$, so the limit is $-1/11$. (Also $\Var(S)=2\Var(X)+2\Cov=(5k^2+8k-4)/36$.) (b) For $p=\Pr(S=3)=1/4$,
+  \[
+    \operatorname{SE}=\sqrt{\frac{p(1-p)}{N}}\le0.001
+    \iff N\ge\frac{0.25\cdot0.75}{(0.001)^2}=187{,}500.
+  \]
+  (c) For $p=1/6$ and $N=10{,}000$,
+  \[
+    \operatorname{SE}=\sqrt{\frac{(1/6)(5/6)}{10{,}000}}\approx0.003727.
+  \]
+  The deviation $0.171-1/6\approx0.004333$ is $1.16$ standard errors, and the 95\% interval $0.1667\pm1.96(0.00373)=(0.1594,0.1740)$ contains $0.171$; the run is consistent with $1/6$.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\textbf{Prerequisites:} Lessons 12--13 (PMFs, expectation, variance). The table is central: marginals, conditionals and events are sums over cells; independence is the outer-product case; covariance and correlation measure the departure.
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.70cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.76cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.70cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[core, text width=2.45cm] (joint) at (-5.75,0) {\textbf{Joint table}\\$p(x,y)=w/W$};
+  \node[core, text width=2.35cm] (marg) at (-2.85,0) {\textbf{Marginals}\\$p_X,\ p_Y$};
+  \node[core, text width=2.35cm] (cond) at (0.05,0) {\textbf{Conditionals}\\$p(y\mid x)$};
+  \node[core, text width=2.65cm] (indep) at (3.05,0) {\textbf{Independence}\\$p=p_Xp_Y$; $\Cov$, $\Corr$};
+  \node[core, text width=2.65cm] (fns) at (6.15,0) {\textbf{Sums and products}\\$S=X+Y$, $P=XY$; sampling};
+
+  \draw[ar] (joint) -- (marg);
+  \draw[ar] (marg) -- (cond);
+  \draw[ar] (cond) -- (indep);
+  \draw[ar] (indep) -- (fns);
+
+\end{tikzpicture}
+\end{center}
+
+\textbf{Later:} Lesson 15 (Bayes), Lesson 16 (standard errors), Lessons 17--18 (likelihood, KL), Lesson 28 (masked attention).
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:\\
+$\square$~\textbf{1.} Explain Figure~\ref{fig:lesson14-concept} and the key statement; draw equal-$s$ diagonals correctly.\quad
+$\square$~\textbf{2.} Reproduce $c=1/48$, the counts, $\Pr(S=3)=1/4$ and $\Pr(S\le2)=1/6$.\quad
+$\square$~\textbf{3.} Compute marginals, conditionals, $\E$, $\Var$, $\Cov$, $\Corr$ from the table.\quad
+$\square$~\textbf{4.} Test independence, distinguish $\Cov=0$ from independence, and repair the five misconceptions.\quad
+$\square$~\textbf{5.} Pass the Lesson 14 check and reproduce a seeded Monte Carlo estimate.
+\end{keybox}
+
+\end{document}

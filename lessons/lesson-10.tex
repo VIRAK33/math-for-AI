@@ -34,16 +34,15 @@ W_1x=\begin{pmatrix}2-1\\1+1\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix},
 \[
 \frac{\partial L}{\partial W_2}=\delta_2\,a^\top=-2\,(1,2)=(-2,-4).
 \]
-To continue we need the gradient with respect to the hidden activations. It is the transpose of the
-weight times the incoming gradient:
+The hidden-layer gradient is the weight transpose times the incoming gradient:
 \[
 \delta_a=W_2^\top\delta_2=(1,1)\cdot(-2)=(-2,-2).
 \]
 
 \subsection{Step 4: Backpropagate through ReLU into $W_1$}
 
-ReLU's derivative is a mask: it passes the gradient where the pre-activation was positive. Here
-$h=(1,2)>0$, so the mask is $(1,1)$ and $\delta_h=(-2,-2)$. Then
+ReLU's derivative is a mask, passing gradient where the pre-activation is positive. Here
+$h=(1,2)>0$, so the mask is $(1,1)$, $\delta_h=(-2,-2)$, and
 \[
 \frac{\partial L}{\partial W_1}=\delta_h\,x^\top
 =\begin{pmatrix}-2\\-2\end{pmatrix}(1,1)
@@ -53,11 +52,12 @@ $h=(1,2)>0$, so the mask is $(1,1)$ and $\delta_h=(-2,-2)$. Then
 \subsection{Step 5: Update and verify}
 
 \[
-W_1\leftarrow W_1-0.01\,\nabla W_1=\begin{pmatrix}2.02&0.98\\1.02&1.02\end{pmatrix},
+W_1\leftarrow W_1-0.01\,\nabla W_1=\begin{pmatrix}2.02&-0.98\\1.02&1.02\end{pmatrix},
 \qquad
-W_2\leftarrow(0.98,\,0.96).
+W_2\leftarrow(1.02,\,1.04).
 \]
-New forward: $h=(3.00,\,2.04)$, $\hat y=0.98\cdot3+0.96\cdot2.04=4.898$, $L=0.0052$ --- down from $2$.
+New forward: $h=(1.04,2.04)$, $\hat y=1.02(1.04)+1.04(2.04)=3.1824$,
+$L=\tfrac12(3.1824-5)^2=1.65183488$ --- down from $2$.
 
 \begin{center}
 \begin{tikzpicture}[font=\small,x=1cm,y=1cm]
@@ -88,18 +88,17 @@ pre-activation is exactly zero, so $\delta_h=(-2,0)$.
 =\begin{pmatrix}-2\\0\end{pmatrix}(1,-1)
 =\begin{pmatrix}-2&2\\0&0\end{pmatrix}.
 \]
-The second row receives nothing: that hidden unit is on the flat part of the ReLU for this input, and
-a unit that stays there for every input is permanently dead. This is the mechanism behind dead
-neurons, seen in one matrix.
+The second row receives nothing: that unit is on ReLU's flat part for this input; stuck there for
+every input, it is permanently dead.
 
 \section{Conceptual overview}
 
-\textbf{When to use it.} Whenever you implement a layer yourself, or debug a gradient that is zero for
-no visible reason. The mask is usually the culprit.
+\textbf{When to use it.} Whenever you implement a layer or debug a gradient that is zero for no
+visible reason: the mask is usually the culprit.
 
-\textbf{The idea.} For a linear layer followed by an elementwise nonlinearity, the backward pass is
-four operations: multiply the incoming gradient by the weight transpose, apply the elementwise
-derivative, take an outer product with the input, and accumulate over the batch.
+\textbf{The idea.} For a linear layer plus an elementwise nonlinearity, backward is four operations:
+multiply the incoming gradient by the weight transpose, apply the elementwise derivative, take an
+outer product with the input, and accumulate over the batch.
 
 \begin{keybox}
 \textbf{The four lines.} $\delta_{\text{out}}$ arrives. Then
@@ -109,9 +108,8 @@ $\delta_{\text{in}}\leftarrow\delta_{\text{in}}\odot f'(z)$.
 Every layer you will ever write is a variation on these.
 \end{keybox}
 
-\textbf{Why it works.} Each of the four lines is the chain rule for one local operation, and the
-transpose appears because the gradient of $y=Wx$ with respect to $x$ is $W^\top$: sensitivities flow
-back along the same connections, reversed.
+\textbf{Why it works.} Each line is the chain rule for one local operation; the transpose appears
+because the gradient of $y=Wx$ with respect to $x$ is $W^\top$.
 
 \section{Summary of formulas}
 
@@ -124,7 +122,7 @@ back along the same connections, reversed.
 Linear & $y=Wx+b$ & $\nabla W=\delta x^\top$, $\nabla b=\delta$, $\delta_x=W^\top\delta$\\
 ReLU & $a=\max(0,z)$ & $\delta\odot\mathbf{1}[z>0]$\\
 Sigmoid & $a=\sigma(z)$ & $\delta\odot a(1-a)$\\
-Softmax & $p=\operatorname{softmax}(z)$ & $\delta\odot p$ then subtract its sum\\
+Softmax & $p=\operatorname{softmax}(z)$ & $p\odot(\delta-(\delta\cdot p)\mathbf 1)$\\
 Batch mean & $L=\frac1B\sum L_i$ & gradients averaged over $B$\\
 \bottomrule
 \end{tabular}
@@ -145,17 +143,20 @@ $\sigma_w$ keeps it at $1$?
 Keeping the variance constant therefore needs $\sigma_w^2=1/n$, i.e. standard deviation
 $1/\sqrt n\approx0.044$ for $n=512$.
 
-\textbf{What goes wrong otherwise.} With $\sigma_w=0.1$ the factor is $n\sigma_w^2=5.12$ per layer, so
-after ten layers the activations are $5.12^{10}\approx1.2\times10^{7}$ times too large --- the forward
-pass overflows and the gradients follow. With $\sigma_w=0.01$ the factor is $0.051$ and after ten
-layers the signal is $10^{-13}$: nothing left to learn from.
+\textbf{What goes wrong otherwise.} With $\sigma_w=0.1$, the per-layer variance factor is
+$n\sigma_w^2=5.12$: ten layers multiply variance by $5.12^{10}\approx1.24\times10^{7}$ and standard
+deviation by $5.12^5\approx3518$ --- the forward pass overflows. With $\sigma_w=0.01$ the factor is
+$0.0512$: variance falls by $1.24\times10^{-13}$, standard deviation by $3.52\times10^{-7}$.
+(ReLU halves these second-moment factors to $2.56$ and $0.0256$.)
 
-\textbf{The refinement used in practice.} ReLU zeroes half its inputs, halving the variance, so the
-Kaiming rule uses $2/n$ instead of $1/n$. Residual connections add an identity path, which is why
-transformers can use a slightly different constant and still train.
+\textbf{The refinement used in practice.} ReLU halves the second moment,
+$\mathbb{E}[a^2]=\tfrac12\mathbb{E}[z^2]$, so $\sigma_w^2=2/n$ (std $\sqrt{2/512}=0.0625$)
+preserves it. Its positive mean makes the centred variance only
+$(\tfrac12-\tfrac{1}{2\pi})n\sigma_w^2\approx0.341\,n\sigma_w^2$; ``halving the variance'' means
+the second moment. Residual paths explain why transformers use other constants and still train.
 
-\textbf{The diagnostic.} Print the standard deviation of activations at every layer on the first
-batch. A monotone trend across layers is an initialisation bug, not a data bug.
+\textbf{The diagnostic.} Print activation standard deviations at every layer on the first batch: a
+monotone trend across layers is an initialisation bug, not a data bug.
 
 \section{Practice exercises}
 
@@ -174,13 +175,13 @@ batch. A monotone trend across layers is an initialisation bug, not a data bug.
 \begin{answerbox}
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.4em, itemsep=0.25em]
   \item $h=(3,2)$, $\hat y=5$, $\delta_2=5$; $\nabla W_2=5(3,2)=(15,10)$; $\delta_h=(5,5)$;
-  $\nabla W_1=\begin{pmatrix}15&5\\5&5\end{pmatrix}$.
-  \item $W_1$ becomes $\begin{pmatrix}4&2\\3&3\end{pmatrix}$ and $W_2=(3,3)$; the new prediction is
-  $\hat y=3\cdot9+3\cdot6=45$, the loss explodes --- the step overshoots by two orders of magnitude.
-  \item $W_1$ is $(2,2)$ and its gradient must match, so each entry $W_{1,ij}$ pairs one output
+  $\nabla W_1=\begin{pmatrix}15&5\\15&5\end{pmatrix}$.
+  \item $W_1$ becomes $\begin{pmatrix}4&1\\3&3\end{pmatrix}$ and $W_2=(3,5)$; then $h'=(5,6)$,
+  $\hat y'=3\cdot5+5\cdot6=45$ and $L'=\tfrac12(45-5)^2=800$: the step overshoots and the loss explodes.
+  \item $W_1$ is $2\times2$ and its gradient must match, so each entry $W_{1,ij}$ pairs one output
   sensitivity with one input value: all four combinations, i.e. an outer product.
-  \item Its activation is zero, its local derivative is zero, so the mask is zero and no gradient
-  reaches its weights; a leaky slope ($0.01z$ for $z<0$) or a different initialisation avoids it.
+  \item Its activation and local derivative are zero, so the mask is zero and no gradient reaches
+  its weights; a leaky slope ($0.01z$ for $z<0$) or a different initialisation avoids it.
   \item Mean over the batch: $\frac12\big[(-2)(1,2)+(1)(0,3)\big]=\frac12(-2,-4)+(0,1.5)=(-1,-0.5)$.
 \end{enumerate}
 \end{answerbox}
@@ -188,12 +189,8 @@ batch. A monotone trend across layers is an initialisation bug, not a data bug.
 \section{Checklist for implementing a layer}
 
 \begin{keybox}
-\textbf{Test with one example.} Compare your analytic gradient against a finite difference for a
-single input and a single weight. Then test a batch of two and confirm the gradient is averaged, not
-summed.
-
-Shape agreement is necessary but not sufficient: a transposed weight still produces a matrix of the
-right shape.
+\textbf{Test with one example.} Check analytic gradients against finite differences for one weight,
+then average over a batch of two. Matching shape does not catch a transposed weight.
 \end{keybox}
 
 \vspace{0.2em}

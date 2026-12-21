@@ -1,0 +1,379 @@
+% lesson-16-v2.tex -- expanded v2 lesson: Expectation, Variance, and Sampling Distributions
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{16}
+\emergencystretch=2.5em
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3.5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3.5pt plus 1pt}
+
+\begin{document}
+\linespread{1.14}\selectfont
+\setlength{\parskip}{0.27em}
+
+\concept{16}{Expectation, Variance, and Sampling Distributions}{Variability of sample means and interval estimation}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 12--15: random variables and summary statistics; probability distributions and their moments; joint distributions, covariance and independence.\\[0.16em]
+\textbf{Purpose.} To derive the sampling distribution of a sample mean, separate the standard deviation of observations from the standard error of their average, quantify the damage done by dependence, and construct and interpret confidence intervals with their finite-sample caveats.\\[0.16em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item Derive $\mathbb E[\bar X]=\mu$ and $\operatorname{Var}(\bar X)=\sigma^2/n$ from linearity and the covariance rule, stating where independence is used.
+  \item Distinguish SD from SE, standardise a sample mean, and state the assumptions and conclusions of the LLN and the CLT.
+  \item Quantify dependence through $\frac{\sigma^2}{n}[1+(n-1)\rho]$, effective sample size and the common-shock floor.
+  \item Construct and interpret confidence intervals, estimate the standard error, explain $t$ versus $z$ and coverage, and verify claims by simulation.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson16-concept.pdf}
+  \caption{Two different spreads. (a) Population of individual losses: mean $\mu=0.80$, SD $\sigma=0.50$, skewness $1.25$. (b) Exact sampling distributions of $\bar L$ for $n=5,25,100$ from the same $\mathrm{Gamma}(2.56,0.3125)$ population: centres $\mu=0.80$, standard errors $\sigma/\sqrt n=0.224,0.100,0.050$; the shapes become more symmetric. Precision is the spread in (b), not in (a).}
+  \label{fig:lesson16-concept}
+\end{figure}
+
+Figure~\ref{fig:lesson16-concept} separates two spreads that are routinely confused. Panel (a) is the population of individual losses: mean $\mu=0.80$, SD $\sigma=0.50$, right-skewed. Panel (b) is the exact sampling distribution of the average $\bar L$ from the same population; the Gamma reproduction property ($L_i\sim\mathrm{Gamma}(k,\theta)$ independently implies $\bar L\sim\mathrm{Gamma}(nk,\theta/n)$) makes the curves exact. Every distribution in (b) is centred at $\mu=0.80$, but its width is the \emph{standard error} $\operatorname{SE}=\sigma/\sqrt n$: $0.224,0.100,0.050$ for $n=5,25,100$. The population SD remains $0.50$. The skewness of $\bar L$, $1.25/\sqrt n$, also falls: the sampling distribution becomes more symmetric and, after standardisation, approaches a standard normal curve. Averaging concentrates the estimator at rate $1/\sqrt n$ (the LLN with a rate) and normalises its shape (the CLT). Neither makes individual losses less variable or guarantees that a given $n$ suffices.
+
+\section{Concept and derivation}
+
+\subsection{Estimator, expectation and the covariance rule}
+
+Let $X_1,\dots,X_n$ have common mean $\mu$ and variance $\sigma^2$. The sample mean $\bar X=\frac1n\sum_{i=1}^nX_i$ is an \emph{estimator} (random before sampling); $\bar x$ is an \emph{estimate}. By linearity of expectation, with no independence needed,
+\begin{equation}\label{eq:lesson16-mean}
+  \mathbb E[\bar X]=\frac1n\sum_{i=1}^n\mathbb E[X_i].
+\end{equation}
+Thus $\bar X$ is unbiased for $\mu$ if every $\mathbb E[X_i]=\mu$; unbiasedness fixes the centre but says nothing about precision.
+
+Write $Y_i=X_i-\mathbb E[X_i]$. Expanding $\mathbb E[(\sum_i a_iY_i)^2]$ gives
+\begin{equation}\label{eq:lesson16-varsum}
+  \operatorname{Var}\!\Big(\sum_{i=1}^n a_iX_i\Big)
+  =\sum_{i=1}^n a_i^2\operatorname{Var}(X_i)
+   +2\sum_{1\le i<j\le n}a_i a_j\operatorname{Cov}(X_i,X_j),
+\end{equation}
+where $\operatorname{Cov}(X_i,X_j)=\mathbb E[Y_iY_j]$. With $a_i=1/n$ and $\operatorname{Var}(X_i)=\sigma^2$,
+\begin{equation}\label{eq:lesson16-varmean}
+  \operatorname{Var}(\bar X)=\frac{\sigma^2}{n}+\frac{2}{n^2}\sum_{1\le i<j\le n}\operatorname{Cov}(X_i,X_j).
+\end{equation}
+Independence kills every covariance, so
+\begin{equation}\label{eq:lesson16-se}
+  \operatorname{Var}(\bar X)=\frac{1}{n^2}\sum_{i=1}^n\sigma^2=\frac{\sigma^2}{n},
+  \qquad
+  \operatorname{SE}(\bar X)=\frac{\sigma}{\sqrt n}.
+\end{equation}
+Uncorrelatedness suffices for \eqref{eq:lesson16-se}; independence or weak dependence is needed for the CLT. The $n$ terms of size $\sigma^2$ acquire the weight $1/n^2$, leaving $1/n$, whose square root is $1/\sqrt n$: quadrupling $n$ halves the SE. The SD $\sigma$ measures one observation; the SE $\sigma/\sqrt n$ measures the estimator $\bar X$. As $n\to\infty$, the SE tends to zero while the SD stays fixed.
+
+\subsection{Dependence and effective sample size}
+
+For exchangeable observations with common variance and pairwise correlation $\rho$, $\operatorname{Cov}(X_i,X_j)=\rho\sigma^2$ for $i\ne j$, and the $n(n-1)/2$ pairs in \eqref{eq:lesson16-varmean} give
+\begin{equation}\label{eq:lesson16-rho}
+  \operatorname{Var}(\bar X)=\frac{\sigma^2}{n}\bigl(1+(n-1)\rho\bigr),
+  \qquad
+  n_{\mathrm{eff}}=\frac{n}{1+(n-1)\rho}\quad(\rho\ge0).
+\end{equation}
+For fixed $\rho>0$, $\operatorname{Var}(\bar X)\to\rho\sigma^2$ and $\operatorname{SE}(\bar X)\to\sigma\sqrt\rho$, while $n_{\mathrm{eff}}\to1/\rho$: no sample size removes a shared component. The common-shock model $X_i=\mu+A+\varepsilon_i$ with $\operatorname{Var}(A)=\rho\sigma^2$ and independent $\operatorname{Var}(\varepsilon_i)=(1-\rho)\sigma^2$ gives $\bar X=\mu+A+\bar\varepsilon$ and the same formula. For two variables $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2$, so variances add only when $\rho=0$.
+
+\subsection{Standardisation, the LLN and the CLT}
+
+Since $\mathbb E[aX+b]=a\mathbb E[X]+b$ and $\operatorname{Var}(aX+b)=a^2\operatorname{Var}(X)$, standardising gives
+\begin{equation}\label{eq:lesson16-z}
+  Z_n=\frac{\bar X-\mu}{\sigma/\sqrt n}=\frac{\sqrt n\,(\bar X-\mu)}{\sigma},
+  \qquad \mathbb E[Z_n]=0,\quad \operatorname{Var}(Z_n)=1.
+\end{equation}
+The \emph{weak law of large numbers} says i.i.d.\ finite-mean variables satisfy $\bar X\to\mu$ in probability. Finite variance gives Chebyshev's inequality,
+\begin{equation}\label{eq:lesson16-cheb}
+  \Pr(|\bar X-\mu|\ge\varepsilon)\le\frac{\sigma^2}{n\varepsilon^2},
+\end{equation}
+which equals $0.25$ for the worked numbers ($\varepsilon=0.1$), against the normal $4.55\%$ outside; it certifies convergence but is not sharp. The \emph{central limit theorem} (Lindeberg--Lévy) adds the shape: i.i.d.\ variables with finite $\mu$ and $\sigma^2>0$ satisfy
+\begin{equation}\label{eq:lesson16-clt}
+  \Pr(Z_n\le z)\longrightarrow \Phi(z),
+  \qquad\text{i.e.}\qquad
+  \frac{\sqrt n\,(\bar X-\mu)}{\sigma}\ \xrightarrow{\ d\ }\ N(0,1).
+\end{equation}
+Thus $\bar X$ is approximately $N(\mu,\sigma^2/n)$ for large $n$. This is an approximation, not an identity, and it neither assumes nor implies a normal population. Finite variance is essential: the Cauchy sample mean retains the Cauchy law, and Pareto laws with $1<\alpha<2$ fluctuate faster than $n^{-1/2}$. Under dependence, $\sigma/\sqrt n$ is the wrong scale.
+
+\subsection{Confidence intervals, estimated standard errors and bias}
+
+Assume $\sigma$ is known and the data are normal or $n$ is large. With $z_{1-\alpha/2}$ the normal quantile satisfying $\Pr(|Z|\le z_{1-\alpha/2})=1-\alpha$,
+\begin{equation}\label{eq:lesson16-ci}
+  1-\alpha
+  =\Pr\!\left(\bar X-z_{1-\alpha/2}\frac{\sigma}{\sqrt n}\le\mu\le
+  \bar X+z_{1-\alpha/2}\frac{\sigma}{\sqrt n}\right).
+\end{equation}
+The random interval covers the fixed $\mu$ with probability $1-\alpha$ over repeated samples. For $95\%$, $z_{0.975}=1.959964\approx1.960$; the value $2$ gives normal coverage $0.9545$, not $0.9500$, and Chebyshev guarantees only $0.75$. Coverage is a property of the procedure: a realised interval contains $\mu$ or not; nor is it a $95\%$ interval for individual losses ($\mu\pm1.96\sigma$ is about $\sqrt n$ times wider).
+
+When $\sigma$ is unknown, $s^2=(n-1)^{-1}\sum_i(X_i-\bar X)^2$ is unbiased because
+\begin{equation}\label{eq:lesson16-s}
+  \sum_{i=1}^n(X_i-\bar X)^2=\sum_{i=1}^n(X_i-\mu)^2-n(\bar X-\mu)^2
+\end{equation}
+has expectation $n\sigma^2-n(\sigma^2/n)=(n-1)\sigma^2$. With $\widehat{\operatorname{SE}}=s/\sqrt n$ and normal data, $T=(\bar X-\mu)/(s/\sqrt n)\sim t_{n-1}$, so
+\begin{equation}\label{eq:lesson16-t}
+  \bar X\pm t_{n-1,1-\alpha/2}\,\frac{s}{\sqrt n}
+\end{equation}
+has exact coverage $1-\alpha$ for every $n\ge2$. For non-normal data $T$ is not $t$-distributed; the $z$ interval with $s$ is only asymptotic (CLT plus Slutsky). For two independent means the variance of the difference is $\sigma_1^2/n_1+\sigma_2^2/n_2$; for paired data apply the one-sample formula to the differences.
+
+Unbiasedness does not guarantee the smallest error: for any estimator with finite second moment,
+\begin{equation}\label{eq:lesson16-mse}
+  \operatorname{MSE}(\hat\theta)=\operatorname{Var}(\hat\theta)+\bigl(\mathbb E[\hat\theta]-\theta\bigr)^2.
+\end{equation}
+For example, $c\bar X$ has bias $(c-1)\mu$ and variance $c^2\sigma^2/n$, with minimum MSE at $c^*=\mu^2/(\mu^2+\sigma^2/n)$; at our numbers $c^*=0.9961$ and the gain is only $0.39\%$. Raw $s_n^2=n^{-1}\sum_i(X_i-\bar X)^2$ has expectation $(n-1)\sigma^2/n$ ($100/n$ per cent low on average); the $n-1$ denominator removes that bias. Even $s$ is biased downward for $\sigma$ under normality (concavity of $\sqrt{\cdot}$), though consistent.
+
+\begin{keybox}
+\textbf{Key statement.} For uncorrelated observations with common mean $\mu$ and variance $\sigma^2$, $\mathbb E[\bar X]=\mu$, $\operatorname{Var}(\bar X)=\sigma^2/n$ and $\operatorname{SE}(\bar X)=\sigma/\sqrt n$. With i.i.d.\ finite-variance data the CLT gives $Z_n=\sqrt n(\bar X-\mu)/\sigma\Rightarrow N(0,1)$; hence $\bar X\pm1.96\,\sigma/\sqrt n$ is an approximate $95\%$ interval, or $\bar X\pm t_{n-1,0.975}s/\sqrt n$ when $\sigma$ is estimated from normal data. Dependence replaces $\sigma^2/n$ by $\frac{\sigma^2}{n}[1+(n-1)\rho]$, with floor $\sigma\sqrt\rho$.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} A model's loss is measured on $n=100$ random examples. Each example's loss $L_i$ has mean $\mu=0.8$ and standard deviation $\sigma=0.5$. Assume the losses are i.i.d.\ (or at least uncorrelated) with finite variance, and that the reported mean is $0.800$. Determine the variance and standard error of $\bar L$, give an approximate $95\%$ confidence interval, quantify the effect of $n=400$, and state what is required to compare two runs.
+
+\subsection*{Step 1: Estimand and assumptions}
+
+The target is $\mu=\mathbb E[L_i]$, estimated by $\bar L=100^{-1}\sum_{i=1}^{100}L_i$; $0.800$ is one realisation and $\sigma^2=0.25$. Independence (or zero covariance) eliminates the $4{,}950$ covariance terms in \eqref{eq:lesson16-varmean}; finite variance makes the standard error finite and supports the CLT. Normality is not needed for the expectation and variance formulas, but it justifies the multiplier $1.96$; if $\sigma$ were unknown, $1.96$ would be replaced by $t_{99,0.975}$ and $\sigma$ estimated by $s$.
+
+\subsection*{Step 2: Expectation and variance}
+
+Linearity gives $\mathbb E[\bar L]=100^{-1}\sum_i\mathbb E[L_i]=100(0.8)/100=0.800$. With zero covariances, \eqref{eq:lesson16-se} gives
+\[
+  \operatorname{Var}(\bar L)=\frac{\sigma^2}{n}=\frac{0.25}{100}=0.0025,
+  \qquad
+  \operatorname{SE}(\bar L)=\sqrt{0.0025}=0.050=\frac{0.5}{\sqrt{100}}.
+\]
+The standard error $0.05$ is one tenth of the SD $0.5$: averaging $100$ examples shrinks the estimator's spread by $\sqrt{100}=10$.
+
+\subsection*{Step 3: Multiplier and interval}
+
+With $z_{0.975}=1.959964$, the half-width is $1.959964(0.050)=0.097998\approx0.098$, so
+\[
+  0.800\pm0.098=[0.702,\ 0.898].
+\]
+The rule $\pm2\,\operatorname{SE}$ gives $[0.700,0.900]$, whose normal coverage is $0.9545$, not $0.9500$; a nominal $95\%$ report should state the multiplier $1.96$. Using $s$ from normal data, $t_{99,0.975}=1.9842$ gives $0.800\pm1.9842(0.050)=[0.701,0.899]$.
+
+\subsection*{Step 4: Intermediate values, sample size and check}
+
+Table~\ref{tab:lesson16-worked} records every stage and Figure~\ref{fig:lesson16-procedure} presents the calculation as a four-step flow. At $n=400$, $\operatorname{Var}(\bar L)=0.25/400=0.000625$, $\operatorname{SE}=0.025$ and the interval is $0.800\pm0.049=[0.751,0.849]$; at $n=25$ the SE is $0.100$ and the half-width $0.196$. The report narrows only like $1/\sqrt n$: ten times the precision costs one hundred times the data. An independent check is
+\[
+  \operatorname{Var}\!\Big(\sum_{i=1}^{100}L_i\Big)=100(0.25)=25,
+  \qquad
+  \operatorname{Var}(\bar L)=\frac{25}{100^2}=0.0025,
+\]
+and the interval width $2(0.098)=0.196$ is consistent.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth} >{\raggedright\arraybackslash}p{0.30\linewidth} >{\raggedright\arraybackslash}p{0.43\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{Formula} & \textbf{Substitution and value}\\
+\midrule
+Expectation & $\mathbb E[\bar L]=n^{-1}\sum_i\mathbb E[L_i]$ & $100(0.80)/100=0.800$\\
+Variance of the mean & $\operatorname{Var}(\bar L)=\sigma^2/n$ & $0.25/100=0.0025$\\
+Standard error & $\operatorname{SE}=\sqrt{\operatorname{Var}(\bar L)}$ & $\sqrt{0.0025}=0.050$\\
+$95\%$ half-width & $z_{0.975}\,\operatorname{SE}$ & $1.95996\times0.050=0.097998\approx0.098$\\
+$95\%$ interval & $\bar L\pm$ half-width & $0.800\pm0.098=[0.702,\ 0.898]$\\
+$n=400$ & $\sigma^2/n$ and $\sqrt{\cdot}$ & $0.25/400=0.000625$; $\operatorname{SE}=0.025$; half-width $0.0490$; interval $[0.751,\ 0.849]$\\
+\bottomrule
+\end{tabular}
+\caption{Intermediate values for the worked example. Quadrupling the sample size halves both the standard error and the confidence half-width.}
+\label{tab:lesson16-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson16-procedure.pdf}
+  \caption{The worked example as an annotated procedure: model and assumptions $\to$ variance and standard error $\to$ normal multiplier $\to$ interval. The lower panel compares the $95\%$ intervals at $n=25,100,400$ around the same centre $0.80$; the half-widths are $0.196$, $0.098$ and $0.049$. Quadrupling $n$ halves the standard error and the interval width.}
+  \label{fig:lesson16-procedure}
+\end{figure}
+
+\subsection*{Step 5: Interpretation and comparing two runs}
+
+The interval $[0.702,0.898]$ refers to the procedure: over repeated independent samples, about $95\%$ of such random intervals contain the fixed $\mu$. It does not say that $95\%$ of individual losses lie in it; a $95\%$ normal interval for one loss is roughly $0.8\pm1.96(0.5)=[-0.18,1.78]$, about ten times wider. For two independent runs with $n=100$ and the same $\sigma$,
+\[
+  \operatorname{SE}(\bar L_1-\bar L_2)=\sqrt{0.0025+0.0025}=0.07071,
+\]
+so the $95\%$ half-width for the difference is $1.96(0.07071)=0.1386$, not $0.098$. A difference of $0.10$ has $z=0.10/0.07071=1.41$ and two-sided $p\approx0.16$: it is not significant at $5\%$, but the interval $0.10\pm0.139=[-0.039,0.239]$ still allows differences up to $0.24$, so this is not proof of equivalence.
+
+\section{Second example and limiting case}
+
+\subsection{Dependence: two layers, a common shock and effective sample size}
+
+\textbf{Problem (v1 two-layer example).} Two layers each add noise with standard deviation $0.1$. If the noises are independent, $\operatorname{Var}(X+Y)=0.01+0.01=0.02$ and the SD of the sum is $0.1414$, not $0.2$: variances add, SDs do not, so the noise partially cancels. If their correlation is $\rho=0.5$, then $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2=0.01+0.01+2(0.5)(0.1)(0.1)=0.03$, so the SD is $0.1732$.
+
+For $n=100$, $\sigma=0.5$ and equicorrelation $\rho$, \eqref{eq:lesson16-rho} gives at $\rho=0.1$: $\operatorname{SE}=0.165$ (over three times the i.i.d.\ $0.050$) and $n_{\mathrm{eff}}=9.17$; at $\rho=0.5$: $\operatorname{SE}=0.355$ and $n_{\mathrm{eff}}=1.98$. As $n\to\infty$, $\operatorname{SE}\to\sigma\sqrt\rho$ ($0.158$ at $\rho=0.1$, $0.354$ at $\rho=0.5$), so no sample size removes the shared component. Figure~\ref{fig:lesson16-dependence} plots these curves and verifies the variance formula by simulation to within $0.0047$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson16-dependence.pdf}
+  \caption{Dependence changes the curve and its limit. (a) SE of $\bar X$ against $n$ for $\sigma=0.5$ and $\rho=0,0.1,0.5,0.9$; positive $\rho$ produces the floor $\sigma\sqrt\rho$ (dotted), while the i.i.d.\ curve tends to zero as $1/\sqrt n$. (b) Simulated $\operatorname{Var}(\bar X)$ at $n=100$ (40,000 equicorrelated normal draws per $\rho$) against the theoretical $\rho+(1-\rho)/n$; maximum deviation $0.0047$.}
+  \label{fig:lesson16-dependence}
+\end{figure}
+
+\subsection{Indicator variables: expectation without independence}
+
+\textbf{Problem (v1 indicator example).} Among $T=128$ tokens, a special token appears with probability $p=0.05$ at each position. With $I_t$ the indicator and $N=\sum_tI_t$, linearity gives
+\[
+  \mathbb E[N]=128(0.05)=6.4
+\]
+without independence: each indicator needs only its marginal mean. The variance does need the joint behaviour. For exchangeable positions,
+\[
+  \operatorname{Var}(N)=Tp(1-p)+T(T-1)\operatorname{Cov}(I_1,I_2),
+\]
+with $p(1-p)=0.05(0.95)=0.0475$. Independence gives $128(0.0475)=6.08$ (SD $2.466$). If every pair of indicators has correlation $\rho$, then $\operatorname{Cov}(I_s,I_t)=\rho p(1-p)$ and $\operatorname{Var}(N)=6.08(1+127\rho)$: at $\rho=0.01$ this is $13.80$ (SD $3.72$), at $\rho=0.1$ it is $83.30$ (SD $9.13$). The expectation stays at $6.4$: linearity handles expectations; variances need covariances.
+
+\subsection{The limiting case: the CLT on a skewed population}
+
+The Gamma population of Figure~\ref{fig:lesson16-concept} has skewness $1.25$ and finite variance. Figure~\ref{fig:lesson16-sampling} simulates $200{,}000$ sample means at each of $n=2,10,50$ against $N(\mu,\sigma^2/n)$. The skewness of $\bar X$ falls from $0.88$ to $0.40$ to $0.18$: at $n=2$ the normal curve misplaces tail mass, by $n=10$ the fit is good and by $n=50$ excellent. The simulated SDs match $\sigma/\sqrt n$ to within $0.3\%$, and the means match $0.80$. At $n=100$ the normal approximation gives $\Pr(|\bar L-0.8|\le0.1)\approx0.9545$, while Chebyshev \eqref{eq:lesson16-cheb} gives only $0.25$ outside. The individual losses remain skewed: the CLT concerns the mean, not the population, and fails when the variance is infinite.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson16-sampling.pdf}
+  \caption{Sampling distributions of $\bar X$ for $n=2,10,50$ from the skewed $\mathrm{Gamma}(2.56,0.3125)$ population of Figure~\ref{fig:lesson16-concept}. Each histogram uses 200,000 simulated means; the coral curve is $N(\mu,\sigma^2/n)$. The SE falls as $\sigma/\sqrt n$ and the skewness as $1.25/\sqrt n$: $0.88$, $0.40$, $0.18$. The normal approximation is poor at $n=2$ and adequate by $n=10$--$50$.}
+  \label{fig:lesson16-sampling}
+\end{figure}
+
+\subsection{Estimated standard errors and coverage}
+
+If $\sigma$ is estimated by $s$, the $t$ interval \eqref{eq:lesson16-t} is exact for normal data; using $z_{0.975}=1.96$ with $s$ ignores the variability of $s$ and undercovers. Figure~\ref{fig:lesson16-coverage} reports $R=50{,}000$ repeated samples per $n$. For normal losses, $z$ with known $\sigma$ and $t$ with $s$ track $0.950$, while $z$ with $s$ undercovers ($0.879$ at $n=5$, $0.946$ at $n=100$). For skewed Gamma losses, $z$ with known $\sigma$ stays near $0.95$ even at $n=3$, but $t$ with $s$ covers only $0.921$ at $n=5$ and $0.945$ at $n=100$. Thus $t$ is exact only under normality; for non-normal small samples use a bootstrap or more data.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figures/lesson16-coverage.pdf}
+  \caption{Empirical coverage of nominal $95\%$ intervals over $R=50{,}000$ repeated samples per $n$. (a) Normal losses: $z$ with known $\sigma$ and $t$ with $s$ are calibrated at $0.950$; the $z$ interval with $s$ plugged in undercovers ($0.879$ at $n=5$, $0.919$ at $n=10$, $0.946$ at $n=100$). (b) Skewed Gamma losses: $z$ with known $\sigma$ is close to $0.95$ even at $n=3$, but $t$ with $s$ covers only $0.921$ at $n=5$ and $0.945$ at $n=100$; $z$ with $s$ is worse. $t$ is exact only under normality.}
+  \label{fig:lesson16-coverage}
+\end{figure}
+
+\subsection{Temperature sampling: the original Lesson 16 check}
+
+The supplied implementation task belongs to the categorical distribution of Lessons 13 and 30. With logits $z=(2,1,0)$ and
+\[
+  p_k(T)=\frac{e^{z_k/T}}{\sum_{j=1}^{3}e^{z_j/T}},\qquad k\in\{0,1,2\},
+  \qquad Y\sim\mathrm{Categorical}\big(p(T)\big),
+\]
+we have $\mathbb E[Y]=\sum_k k\,p_k$, $\mathbb E[Y^2]=\sum_k k^2p_k$, $\operatorname{Var}(Y)=\mathbb E[Y^2]-\mathbb E[Y]^2$ and $H(p)=-\sum_kp_k\ln p_k$. Table~\ref{tab:lesson16-temperature} lists analytic values and a fixed-seed simulation of $200{,}000$ draws per temperature. At $T=1$, $p=(0.6652,0.2447,0.0900)$, $\mathbb E[Y]=0.4248$ and $\operatorname{Var}(Y)=0.4244$. At $T=2$, $p=(0.5065,0.3072,0.1863)$; entropy rises from $0.8324$ to $1.0202$ nats and variance rises to $0.5903$ (factor $1.391$), but the mean rises to $0.6798$: it is \emph{not} unchanged, because the ordered labels are reweighted asymmetrically.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+$T$ & $p(T)=(p_0,p_1,p_2)$ & $\mathbb E[Y]$ & $\mathbb E[Y^2]$ & $\operatorname{Var}(Y)$ & $H(p)$ (nats) & $\bar y_{\mathrm{sim}}$ & $s_{\mathrm{sim}}^2$\\
+\midrule
+$0.5$ & $(0.8668,\,0.1173,\,0.0159)$ & $0.1491$ & $0.1808$ & $0.1586$ & $0.4411$ & $0.1488$ & $0.1588$\\
+$1$   & $(0.6652,\,0.2447,\,0.0900)$ & $0.4248$ & $0.6049$ & $0.4244$ & $0.8324$ & $0.4242$ & $0.4233$\\
+$2$   & $(0.5065,\,0.3072,\,0.1863)$ & $0.6798$ & $1.0525$ & $0.5903$ & $1.0202$ & $0.6788$ & $0.5893$\\
+\bottomrule
+\end{tabular}
+\caption{Temperature sampling with logits $(2,1,0)$: analytic moments and entropy compared with $200{,}000$ fixed-seed draws per temperature (seeds $1603,1601,1602$); the simulation agrees within $0.0012$.}
+\label{tab:lesson16-temperature}
+\end{table}
+
+The original \texttt{s16.py} check passes unchanged: it draws $200{,}000$ samples at $T=1$ and $T=2$, asserts that the $T=1$ sample mean is within $0.02$ of an independent $T=1$ sample mean, and asserts that the $T=2$ sample variance exceeds the $T=1$ variance. It never asserts equality of means across $T$, and the summary ``temperature changes the variance, not the mean'' is false for these ordered asymmetric labels. For each fixed $T$ the empirical mean converges to $\mathbb E_T[Y]$; raising $T$ raises entropy and, here, variance. The v1 failure note also errs: dividing normalised probabilities by $T$ and renormalising cancels $T$ (no change, not a tenfold variance); multiplying logits by $T=2$ gives the sharper $T=0.5$ row ($\operatorname{Var}=0.1586$). Check $T=1$ against softmax and each $T$ against its analytic moments.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{``The standard error is the standard deviation of the data.''} \emph{Why tempting:} both are spreads in loss units. \emph{Correction:} the SD $\sigma$ describes individual losses; the SE $\sigma/\sqrt n$ describes the mean's variability and shrinks with $n$ ($\sigma=0.5$, $n=100$: $0.50$ versus $0.05$). \emph{Detection:} ask whether the spread would change with $n$; if not, it is an SD.
+
+  \item \textbf{``A $95\%$ interval is $\pm2$ standard errors with no assumption, and has a $95\%$ probability of containing $\mu$.''} \emph{Why tempting:} $2\approx1.96$, and the confidence level is attached to the displayed interval. \emph{Correction:} $2$ SE gives normal coverage $0.9545$, not $0.9500$; $1.96$ gives $0.9500$, and Chebyshev only $0.75$. The interval needs normality with known $\sigma$ or a CLT approximation with a valid SE. Coverage is long-run: $\mu$ is fixed and a realised interval contains it or not. It is not a $95\%$ interval for individual losses (that is $\mu\pm1.96\sigma$, about $\sqrt n$ wider). \emph{Detection:} use $1.96$, state the assumptions, and ask what is random.
+
+  \item \textbf{``Two runs differing by less than two standard errors are not different; overlapping intervals prove it.''} \emph{Why tempting:} it looks like a visual test. \emph{Correction:} compare with the SE of the \emph{difference}. For independent equal-SE means it is $\sqrt2\,s$, so the $95\%$ half-width is $2.77s$, not $1.96s$; in the worked example $\operatorname{SE}_{\mathrm{diff}}=0.0707$ and the margin is $0.139$. Failure to reject is not equivalence, and overlapping intervals can coexist with significance. \emph{Detection:} compute the contrast and its own interval or test; for paired data use the SE of differences.
+
+  \item \textbf{``Variances always add, or SDs add; dependence is a minor detail.''} \emph{Why tempting:} $\operatorname{Var}(X+Y)=\operatorname{Var}X+\operatorname{Var}Y$ is familiar and data are treated as i.i.d. \emph{Correction:} $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2$; SDs never add. An equicorrelated sample has $\operatorname{Var}(\bar X)=\sigma^2[1+(n-1)\rho]/n$, up to $n$-fold inflation and floor $\sigma\sqrt\rho$ ($n=100$, $\rho=0.5$: SE $0.355$ versus $0.050$). \emph{Detection:} look for duplicates, overlapping windows, shared seeds or common shocks; compare replication variance with $\sigma^2/n$ and report $n_{\mathrm{eff}}$.
+
+  \item \textbf{``The CLT makes the data normal, $n>30$ suffices, and $t$ with $s$ fixes skewness.''} \emph{Why tempting:} the CLT is summarised as ``means are normal for large $n$'', and $30$ is a textbook threshold. \emph{Correction:} the CLT concerns $\bar X$, requires finite variance and independence or weak dependence, and its quality depends on skewness and tails. The $t$ pivot is exact only for normal data: skewed Gamma coverage is $0.921$ at $n=5$ and $0.945$ at $n=100$. \emph{Detection:} inspect skewness and tails, simulate coverage for the actual design, and use $t$, bootstrap or more data as appropriate.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Losses have mean $1.2$ and standard deviation $0.6$ over $n=36$ independent examples. (a) Give $\operatorname{Var}(\bar L)$ and the standard error. (b) Taking the reported mean as $1.2$ and $\sigma$ as known, give an approximate $95\%$ interval using $1.96$. (c) State in one sentence what the interval covers.}{easy}
+
+  \exercise{How many examples are needed to halve the standard error of Exercise~1? How many to reduce it to one quarter of its original value? Justify from the $1/\sqrt n$ rate.}{easy}
+
+  \exercise{Two models score $0.812$ and $0.818$ on $1000$ examples with $\sigma=0.5$. (a) Give each mean's standard error and $95\%$ margin. (b) Assuming independent losses, give the standard error of the difference, a $95\%$ interval and a $z$ statistic; is the $0.006$ gap meaningful? (c) If both models are scored on the same $1000$ examples with loss correlation $\rho=0.5$, give the standard error of the difference and the $95\%$ interval; does the conclusion change? (d) Why is ``their intervals overlap, so there is no difference'' not a valid test?}{medium}
+
+  \exercise{From the covariance rule, prove $\operatorname{Var}(\bar X)=\sigma^2/n$ for (a) i.i.d.\ observations and (b) uncorrelated observations with common variance $\sigma^2$. (c) Derive $\operatorname{Var}(\bar X)=\frac{\sigma^2}{n}[1+(n-1)\rho]$ for exchangeable observations with common correlation $\rho$. (d) Identify exactly which step uses independence.}{medium}
+
+  \exercise{A validation set contains $n=100$ examples with $\sigma=0.5$ and common pairwise correlation $\rho=0.1$. (a) Compute $\operatorname{Var}(\bar L)$, the standard error and the effective sample size. (b) Find the limit of the standard error as $n\to\infty$ at this $\rho$. (c) Can any finite $n$ bring it down to $0.05$, the i.i.d.\ value? Explain. (d) Compare adding $100$ new examples of the same kind ($n=200$, same $\rho$) with duplicating each original example once.}{hard}
+
+  \exercise{A normal sample of $n=16$ losses has $\bar x=0.86$ and $s=0.8$. (a) Compute $\widehat{\operatorname{SE}}$ and a $95\%$ interval using $t_{15,0.975}=2.13145$; compare with the interval using $1.96$ and $s$. (b) Explain why the $t$ interval is exact for normal data with unknown $\sigma$ while the $z$ version undercovers, and give the coverage of the $z$ version. (c) For $s_n^2=n^{-1}\sum_i(X_i-\bar X)^2$, show $\mathbb E[s_n^2]=(n-1)\sigma^2/n$; explain the $n-1$ correction and why even corrected $s$ is biased for $\sigma$. (d) State the distributional fact that makes the $t$ ratio exact.}{medium}
+
+  \exercise{A report states: ``On $n=100$ examples the mean loss is $0.80$ with standard deviation $s=0.50$, so the standard error is $0.50$ and a $95\%$ interval is $0.80\pm2(0.50)=[-0.20,1.80]$. A second run scoring $0.70$ lies inside this interval, so the runs are indistinguishable. Since $n=100>30$, the CLT makes the individual losses normal. For categorical sampling from logits $(2,1,0)$ at $T=2$, the mean stays $0.425$ while the variance doubles.'' (a) Identify each incorrect statement and give the corrected value or statement. (b) Give a fixed-seed simulation plan that checks $95\%$ coverage and the temperature-sampling claims, listing the assertion for each.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.13em]
+  \item \textbf{Standard error and interval.} $\operatorname{Var}(\bar L)=0.36/36=0.01$, so $\operatorname{SE}=0.6/6=0.10$. The half-width is $1.96(0.10)=0.196$, giving $[1.004,1.396]$. Over repeated independent samples, about $95\%$ of intervals constructed this way contain the fixed $\mu=1.2$; this is a statement about the procedure and the mean, not about $95\%$ of individual losses (SD $0.6$).
+
+  \item \textbf{Sample size.} Initially $\operatorname{SE}=0.6/\sqrt{36}=0.10$. Halving needs $0.6/\sqrt n=0.05$, so $n=144=4\times36$; quartering needs $0.6/\sqrt n=0.025$, so $n=576=16\times36$. In general $n=(\sigma/\operatorname{SE})^2$: dividing the SE by $k$ multiplies $n$ by $k^2$.
+
+  \item \textbf{Comparing two models.} (a) Each $\operatorname{SE}=0.5/\sqrt{1000}=0.015811$ and $95\%$ margin $0.030990$. (b) For independent losses, $\operatorname{SE}_{\mathrm{diff}}=\sqrt{2(0.25)/1000}=0.022361$; the $95\%$ interval is $0.006\pm0.043827=[-0.0378,0.0498]$, with $z=0.268$ and $p=0.788$. There is no evidence of a difference; the interval still allows differences up to $0.05$ either way, so this is not equivalence. (c) For paired losses, $\operatorname{Var}(\bar D)=2\sigma^2(1-\rho)/1000=0.00025$, so $\operatorname{SE}_{\mathrm{diff}}=0.015811$ and $0.006\pm0.030990=[-0.0250,0.0370]$, with $z=0.379$ and $p=0.704$. Pairing reduces the SE by $\sqrt{1-\rho}=0.707$, but the difference remains non-significant. (d) Overlapping marginal intervals are not a test. With equal independent SE $s$, the test rejects at $5\%$ when $|\Delta|>1.96\sqrt2\,s=2.77s$, whereas the intervals fail to overlap only when $|\Delta|>3.92s$; overlap can coexist with significance, and non-significance is not equivalence.
+
+  \item \textbf{Variance of the sample mean.} With $a_i=1/n$, \eqref{eq:lesson16-varsum} becomes $\operatorname{Var}(\bar X)=\sigma^2/n+2n^{-2}\sum_{i<j}\operatorname{Cov}(X_i,X_j)$. (a) For i.i.d.\ observations all covariances vanish, giving $\sigma^2/n$. (b) The same holds when the observations are merely uncorrelated; independence is sufficient but not necessary. (c) If every variance is $\sigma^2$ and every pairwise correlation $\rho$, then $\operatorname{Cov}(X_i,X_j)=\rho\sigma^2$, and the $n(n-1)/2$ pairs give $\sigma^2/n+2n^{-2}\cdot n(n-1)\rho\sigma^2/2=\sigma^2[1+(n-1)\rho]/n$. (d) Independence is used only to set the covariances to zero (and later for the CLT), not for linearity or the averaging weights.
+
+  \item \textbf{Correlated validation set.} (a) The factor is $1+99(0.1)=10.9$; $\operatorname{Var}=0.25(10.9)/100=0.02725$, $\operatorname{SE}=0.165076$ and $n_{\mathrm{eff}}=100/10.9=9.174$. (b) $\operatorname{Var}=0.25[1+0.1(n-1)]/n=0.25(0.1+0.9/n)\to0.025$, so $\operatorname{SE}\to0.158114=\sigma\sqrt{0.1}$. (c) No finite $n$ reaches $0.05$: the target variance $0.0025$ lies ten times below the floor $0.025$. (d) Doubling with the same $\rho$: factor $20.9$, $\operatorname{Var}=0.25(20.9)/200=0.026125$, $\operatorname{SE}=0.161633$, only $2.1\%$ below $0.1651$. Duplicating each original example once leaves $\bar L$ unchanged and gives exactly the same SE $0.1651$: duplicates add no information and increase the correlation. Raw row count is not effective sample size.
+
+  \item \textbf{Finite-sample $t$ interval and variance bias.} (a) $\widehat{\operatorname{SE}}=0.8/4=0.2$. The $t$ half-width is $2.13145(0.2)=0.42629$, so the interval is $[0.4337,1.2863]$; the $z$ interval with $s$ is $0.86\pm0.392=[0.468,1.252]$, narrower by $2.13145/1.96=1.0875$ ($8.7\%$). (b) For normal data $T=(\bar X-\mu)/(s/\sqrt n)\sim t_{n-1}$, so \eqref{eq:lesson16-t} is exact; replacing $t_{15}$ by $1.96$ gives coverage $\Pr(|t_{15}|\le1.96)=0.9312$, because $t$ has heavier tails. (c) Taking expectations in \eqref{eq:lesson16-s} gives $n\sigma^2-n(\sigma^2/n)=(n-1)\sigma^2$, so $\mathbb E[s_n^2]=(n-1)\sigma^2/n$; at $n=16$ this is $15\sigma^2/16$, a bias $-\sigma^2/16$. Dividing by $n-1$ instead of $n$ multiplies by $16/15$ and removes the bias. Even then $s$ is concave in $s^2$, so Jensen gives $\mathbb E[s]<\sigma$; at $n=16$, $\mathbb E[s]/\sigma\approx0.9835$. The bias vanishes as $n\to\infty$, so $s$ is consistent for $\sigma$. (d) For a normal sample, $\bar X$ and $s^2$ are independent, $(n-1)s^2/\sigma^2\sim\chi^2_{n-1}$, and the standard normal divided by the root of an independent $\chi^2_{n-1}/(n-1)$ is $t_{n-1}$; this ratio is $T$.
+
+  \item \textbf{Diagnosis and simulation plan.} (a) (i) SD used as SE: $\operatorname{SE}=0.50/\sqrt{100}=0.050$, not $0.50$. (ii) $0.80\pm2(0.50)$ is an interval for one loss, not the mean. The mean's interval is $0.80\pm1.96(0.050)=[0.702,0.898]$ (or $t_{99,0.975}=1.9842$ with $s$: $[0.701,0.899]$); $\pm2$ SE gives $[0.70,0.90]$ with normal coverage $0.9545$, not $0.95$. (iii) A difference of $0.10$ needs the SE of the difference: for independent runs $\sqrt{2(0.050)^2}=0.07071$, so the $95\%$ interval is $0.10\pm0.1386=[-0.0386,0.2386]$, with $z=1.414$ and $p\approx0.157$; not significant at $5\%$, but not proof of equivalence. (iv) The CLT makes $\bar X$ approximately normal as $n$ grows, under finite variance and independence or weak dependence; it does not make individual losses normal, and $n>30$ is a rule of thumb, not a theorem. (v) At $T=2$, $p=(0.50648,0.307196,0.186324)$, $\mathbb E[Y]=0.679843$, $\mathbb E[Y^2]=1.052491$ and $\operatorname{Var}(Y)=0.590304$; at $T=1$, $\mathbb E[Y]=0.424790$ and $\operatorname{Var}(Y)=0.424405$. The mean changes by $0.255$ and the variance increases by $1.391$, not $2$; entropy rises from $0.832396$ to $1.020191$ nats.
+  (b) \emph{Coverage:} fix a distribution and $n$; with a seeded generator, repeat $R=50{,}000$ times: draw $X_1,\dots,X_n$, compute $\bar X$ and $s$, form the $z$ interval with known $\sigma$ and the $t$ interval with $s$, and count those containing $\mu$. The Monte Carlo standard error of a coverage near $0.95$ is $\sqrt{0.95(0.05)/50{,}000}\approx0.0010$. Assert: normal-data $t$ coverage within $0.005$ of $0.95$; $z$-with-$s$ coverage near $0.879$ at $n=5$ and $0.946$ at $n=100$; Gamma $t$ coverage at $n=5$ below $0.93$. \emph{Temperature:} compute the analytic $p(T)$, $\mathbb E[Y]$, $\mathbb E[Y^2]$ and $\operatorname{Var}(Y)$ for $T=1,2$; draw $200{,}000$ samples at fixed seeds; assert that empirical means and variances agree with the analytic values within $0.003$, that $\operatorname{Var}_{T=2}>\operatorname{Var}_{T=1}$, that $H(p(2))>H(p(1))$, and that $\mathbb E_{T=2}[Y]\ne\mathbb E_{T=1}[Y]$; check that $T=1$ equals softmax.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.66cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=2.5pt, text=navy, minimum height=0.80cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=navy, minimum height=0.70cm},
+  ar/.style={-{Stealth[length=1.5mm]}, draw=linegray, line width=0.65pt}
+]
+  \node[pre, text width=10.6cm] (pre) at (5.3,1.02)
+    {\textbf{Prerequisites:} random variables and moments (12) $\cdot$ distributions (13) $\cdot$ joint laws, covariance and independence (14--15)};
+
+  \node[core, text width=3.10cm] (mean) at (2.00,0)  {\textbf{Sample mean}\\$\mathbb E[\bar X]=\mu$};
+  \node[core, text width=3.35cm] (var)  at (6.00,0)  {\textbf{Covariance rule}\\$\operatorname{Var}(\bar X)=\frac{\sigma^2}{n}[1+(n-1)\rho]$};
+  \node[core, text width=3.10cm] (clt)  at (10.00,0) {\textbf{Standardise}\\$Z_n\Rightarrow N(0,1)$};
+  \node[core, text width=3.15cm] (ci)   at (14.00,0) {\textbf{Intervals}\\$\bar X\pm z\,\mathrm{SE}$ or $t_{n-1}$};
+
+  \draw[ar] (pre.south) -- (mean.north);
+  \draw[ar] (mean) -- (var);
+  \draw[ar] (var) -- (clt);
+  \draw[ar] (clt) -- (ci);
+
+  \node[future, text width=15.2cm] (later) at (7.80,-1.22)
+    {\textbf{Later:} maximum likelihood (17) $\cdot$ mini-batch noise (20) $\cdot$ evaluation metrics (24) $\cdot$ LM evaluation and bootstrap intervals (29, 31) $\cdot$ temperature sampling and the \texttt{s16.py} check (Section~4.5)};
+  \foreach \n in {mean,var,clt,ci}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{Reporting checklist.} Report the estimate, $n$ and the SE (or CI), stating whether a spread is SD or SE, whether $\sigma$ was known or estimated, and which multiplier ($z$, $t$, bootstrap) was used. For comparisons report the SE of the contrast and its interval ($\sqrt{\operatorname{SE}_1^2+\operatorname{SE}_2^2}$ independent; paired differences otherwise), check for duplication or shared shocks, and report $n_{\mathrm{eff}}$ under dependence; non-rejection is not equivalence.
+
+\textbf{Lesson check.} The original \texttt{build/checks/s16.py} passes unchanged: with $200{,}000$ draws at $T=1,2$, the $T=2$ variance exceeds $T=1$ ($0.5875$ versus $0.4216$ in population form) and the $T=1$ mean agrees with an independent $T=1$ sample within $0.02$. It never asserts equal means across $T$: as Section~4.5 shows, the mean changes from $0.4248$ to $0.6798$, so ``mean unchanged'' is false for these ordered labels. \texttt{make\_lesson16.py} asserts every quoted number.
+
+\begin{keybox}
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item Explain Figure~\ref{fig:lesson16-concept} and distinguish SD from SE.
+  \item Derive the mean, variance and equicorrelated formulas with their assumptions.
+  \item Compute the worked example, its interval, its check and the two-run comparison.
+  \item Interpret coverage, use $t$ when $\sigma$ is estimated, and explain dependence caveats.
+  \item Repair the misconceptions, pass the original check and solve Exercise~7.
+\end{enumerate}
+\end{keybox}
+
+\end{document}

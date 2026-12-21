@@ -1,0 +1,494 @@
+% lesson-18-v2.tex -- expanded v2 lesson: Entropy and Kullback--Leibler Divergence
+\documentclass[11pt]{article}
+\usepackage{lesson-v2}
+\renewcommand{\thelesson}{18}
+\newcommand{\KL}{\mathrm{KL}}
+\emergencystretch=2em
+\setlength{\parskip}{0.19em}
+\linespread{1.13}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\begin{document}
+
+\concept{18}{Entropy and Kullback--Leibler Divergence}{Information content and distributional discrepancy}
+
+\begin{objectivesbox}
+\textbf{Prerequisites.} Lessons 12--14 (probability mass functions, expectation, conditioning); Lesson 8 (logarithms, differentiation); Lesson 17 (likelihood and cross-entropy); Lesson 21 (concavity).\\[0.1em]
+\textbf{Purpose.} Quantify surprise, average it into entropy, and measure the excess cost of predicting or coding with the wrong distribution; these yield loss floors, mutual information, perplexity and the variational KL term.\\[0.1em]
+\textbf{After completing this lesson, you should be able to:}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item Define surprisal and entropy, convert nats and bits, and derive the binary entropy and its concavity.
+  \item Prove Gibbs' inequality, derive $H(p,q)=H(p)+\KL(p\Vert q)$, and state the support conditions for finiteness.
+  \item Compute a complete ledger for entropies, both KL directions and perplexity, with an independent check.
+  \item Derive conditional entropy and mutual information from a joint table, and interpret the variational ELBO.
+  \item Diagnose common errors, including termwise sign errors, wrong floors and invalid perplexity comparisons.
+\end{enumerate}
+\end{objectivesbox}
+
+\section{Visual intuition}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson18-conceptual.pdf}
+  \caption{(a)~Surprisal $-\ln p$ falls from $4.605$ nats at $p=0.01$ to $0$ at $p=1$; a fair coin costs $\ln2=0.693$ nats ($1$ bit). (b)~For $p=(0.5,0.25,0.125,0.125)$, light bars are per-outcome surprisals and dark bars their $p$-weighted contributions; entropy is the weighted mean $1.213$ nats ($1.75$ bits), below the four-outcome maximum $\ln4=1.386$ nats.}
+  \label{fig:lesson18-concept}
+\end{figure}
+
+Information is surprise: observing an outcome of probability $p$ gives $I(p)=-\ln p$---none for a certain event, $\ln2\approx0.693$ nats for a fair coin, $\ln100\approx4.605$ nats for a one-in-a-hundred event. The logarithm is forced by additivity for independent events. \emph{Entropy} averages this surprise \emph{before} the outcome is seen, $H(p)=\sum_kp_kI(p_k)$ (Figure~\ref{fig:lesson18-concept}(b)); the uniform law on $K$ outcomes maximises it at $\ln K$.
+
+If data come from $p$ but we price them with $q$, the expected surprise is the cross-entropy $H(p,q)=-\sum_kp_k\ln q_k$: weights $p_k$, heights $-\ln q_k$. The excess over $H(p)$ is the Kullback--Leibler divergence $\KL(p\Vert q)=H(p,q)-H(p)$, which vanishes when the heights agree, is asymmetric, and is infinite when $p$ has mass where $q$ has none.
+
+\section{Concept and derivation}
+
+\subsection{Surprisal, entropy and concavity}
+For a probability mass function $p=(p_1,\dots,p_K)$ on a finite set, the \emph{surprisal} (information content) of outcome $k$ is
+\begin{equation}\label{eq:18-surprisal}
+  I(k)=-\ln p_k\ \ge\ 0,\qquad I(k)=0\iff p_k=1,
+\end{equation}
+Natural logarithms give \emph{nats}; base-two logarithms give \emph{bits}, with $1$ nat $=1/\ln2\approx1.442695$ bits and $1$ bit $=\ln2\approx0.693147$ nats.
+
+The \emph{entropy} is the expected surprisal under $p$:
+\begin{equation}\label{eq:18-entropy}
+  H(p)=\mathbb{E}_{K\sim p}\bigl[-\ln p_K\bigr]=-\sum_{k=1}^{K}p_k\ln p_k=\sum_{k=1}^{K}p_k\ln\frac1{p_k}\ \ge\ 0.
+\end{equation}
+Hence $H(p)\ge0$, with equality iff $p$ is a point mass. Concavity of $\ln$ gives
+\[
+  H(p)=\sum_kp_k\ln\frac1{p_k}\ \le\ \ln\!\left(\sum_kp_k\cdot\frac1{p_k}\right)=\ln K,
+\]
+with equality iff $p$ is uniform. For a binary variable with $P(X=1)=t$,
+\begin{equation}\label{eq:18-binary}
+\begin{aligned}
+  h(t)&=-t\ln t-(1-t)\ln(1-t),\qquad h(0)=h(1)=0,\\
+  h'(t)&=\ln\frac{1-t}{t},\qquad h''(t)=-\frac{1}{t(1-t)}<0.
+\end{aligned}
+\end{equation}
+Thus $h$ is strictly concave, symmetric about $t=\tfrac12$, and uniquely maximised there with $h(\tfrac12)=\ln2=0.693147$ nats; $h(0.1)=h(0.9)=0.325083$. In general $\varphi(x)=-x\ln x$ has $\varphi''(x)=-1/x<0$, so $H$ is concave: for $m=\lambda p+(1-\lambda)r$,
+\begin{equation}\label{eq:18-jensen-gap}
+  H(m)-\lambda H(p)-(1-\lambda)H(r)=\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)\ \ge\ 0.
+\end{equation}
+
+\subsection{Joint entropy, conditional entropy and mutual information}
+For a joint mass $p(x,y)$,
+\begin{equation}\label{eq:18-cond}
+\begin{aligned}
+  H(X,Y)&=-\sum_{x,y}p(x,y)\ln p(x,y),\\
+  H(Y\mid X)&=-\sum_{x,y}p(x,y)\ln p(y\mid x)=H(X,Y)-H(X).
+\end{aligned}
+\end{equation}
+The second identity averages the chain rule $\ln p(x,y)=\ln p(x)+\ln p(y\mid x)$ under $p(x,y)$. By symmetry $H(X,Y)=H(Y)+H(X\mid Y)$, and $H(Y\mid X)\le H(Y)$. The amount of uncertainty removed is the \emph{mutual information}:
+\begin{equation}\label{eq:18-mi}
+\begin{aligned}
+  I(X;Y)&=\sum_{x,y}p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}
+  =\KL\bigl(p_{XY}\Vert p_Xp_Y\bigr)\\
+  &=H(X)+H(Y)-H(X,Y)=H(Y)-H(Y\mid X).
+\end{aligned}
+\end{equation}
+Gibbs' inequality below gives $I(X;Y)\ge0$. It is symmetric, $I(X;X)=H(X)$, zero exactly when $p(x,y)=p(x)p(y)$ (independence), and $0\le I(X;Y)\le\min\{H(X),H(Y)\}$.
+
+\subsection{Cross-entropy and KL divergence}
+With $q_k>0$ wherever $p_k>0$, the \emph{cross-entropy} is the expected surprisal assigned by $q$ to data from $p$:
+\begin{equation}\label{eq:18-ce}
+  H(p,q)=-\sum_{k=1}^{K}p_k\ln q_k=\mathbb{E}_{K\sim p}\bigl[-\ln q_K\bigr].
+\end{equation}
+Adding and subtracting $\sum_kp_k\ln p_k$ gives
+\begin{equation}\label{eq:18-decomp}
+  H(p,q)=\underbrace{-\sum_kp_k\ln p_k}_{H(p)}+\underbrace{\sum_kp_k\ln\frac{p_k}{q_k}}_{\KL(p\Vert q)}.
+\end{equation}
+The \emph{Kullback--Leibler divergence} (relative entropy) is
+\begin{equation}\label{eq:18-kl}
+  \KL(p\Vert q)=\sum_{k=1}^{K}p_k\ln\frac{p_k}{q_k}=\mathbb{E}_{K\sim p}\!\left[\ln\frac{p_K}{q_K}\right]=H(p,q)-H(p).
+\end{equation}
+
+
+\subsection{Gibbs' inequality and non-negativity}
+\begin{keybox}[top=3pt,bottom=3pt]
+\textbf{Gibbs' inequality.} If $p_k=0$ whenever $q_k=0$, then
+$\KL(p\Vert q)=\sum_kp_k\ln(p_k/q_k)\ \ge\ 0$, with equality iff $p=q$. Equivalently $H(p,q)\ge H(p)$, with equality iff $p=q$.
+\end{keybox}
+\emph{Proof via $\ln t\le t-1$.} For $t>0$, $\ln t\le t-1$ with equality iff $t=1$. With $t=q_k/p_k$ on the support of $p$,
+\[
+  \KL(p\Vert q)=-\sum_{k:p_k>0}p_k\ln\frac{q_k}{p_k}
+  \ \ge\ -\sum_{k:p_k>0}p_k\left(\frac{q_k}{p_k}-1\right)
+  =-\sum_{k:p_k>0}q_k+\sum_{k:p_k>0}p_k
+  \ \ge\ -\sum_kq_k+1=0.
+\]
+Equality requires $q_k=p_k$ on the support of $p$ and $q_k=0$ off it; with $\sum_kq_k=1$, $q=p$. \emph{Jensen route.} Convexity of $-\ln$ gives the same bound and equality condition in one line: $\KL(p\Vert q)=\mathbb{E}_p[-\ln(q_K/p_K)]\ge-\ln\mathbb{E}_p[q_K/p_K]\ge0$, with equality iff $q=p$. Hence $H(p,q)=H(p)+\KL(p\Vert q)\ge H(p)$; for $p=e_y$, $H(p)=0$ and $H(e_y,q)=-\ln q_y$.
+
+\subsection{Support, zeros and the direction of fit}
+Use the extended-real conventions
+\[
+  0\ln0=0,\qquad 0\ln\frac{0}{q_k}=0,\qquad p_k\ln\frac{p_k}{0}=+\infty\quad(p_k>0).
+\]
+Hence $\KL(p\Vert q)<\infty$ iff $p_k=0$ whenever $q_k=0$, written $p\ll q$. If $p_k>0=q_k$ for some $k$, both $\KL(p\Vert q)$ and $H(p,q)$ are $+\infty$. A cell with $p_k=0<q_k$ contributes zero: $q$ may waste mass where $p$ has none without penalty in $\KL(p\Vert q)$. For $p=(0.5,0.5,0)$ and $q=(0.5,0.25,0.25)$, $\KL(p\Vert q)=0.346574<\infty$ while $\KL(q\Vert p)=+\infty$, and smoothing $q$ cannot repair the latter (Section~\ref{sec:18-support}). Since $\lim_{\epsilon\to0^+}\epsilon\ln\epsilon=0$, $H$ is continuous at zero; mask terms with $p_k=0$ in code.
+
+KL is non-negative and zero only at $p=q$, but it is not a distance: it is asymmetric and violates the triangle inequality (Section~\ref{sec:18-kl}). Direction is part of the model: $\KL(p\Vert q)$ is \emph{mass-covering} (mean-seeking: $q$ must cover all modes of $p$, and tends to overestimate spread), while $\KL(q\Vert p)$ is \emph{zero-forcing} (mode-seeking: $q$ may ignore modes, and tends to underestimate spread). Variational inference minimises $\KL(q\Vert p_{\text{posterior}})$, so it inherits mode-seeking.
+
+\subsection{Perplexity as exponentiated cross-entropy}
+The \emph{perplexity} is
+\begin{equation}\label{eq:18-ppl}
+  \mathrm{PPL}(p,q)=\exp\bigl(H(p,q)\bigr)=2^{H_2(p,q)},
+\end{equation}
+where $H_2$ is cross-entropy in bits. For a sample with mean cross-entropy $\bar L=-\frac1n\sum_i\ln q(y_i)$, $\mathrm{PPL}=e^{\bar L}=(\prod_iq(y_i))^{-1/n}$, the geometric mean of the inverse probability assigned to the realised tokens. Since $H(p,q)\ge0$, $\mathrm{PPL}\ge1$; a perfect deterministic model has $\mathrm{PPL}=1$. For the uniform model on $V$ outcomes, $H(p,q)=\ln V$ for every $p$, so $\mathrm{PPL}=V$: perplexity is the effective number of equally likely choices.
+
+\subsection{The variational objective and the ELBO gap}
+Let $p(x,z)$ be a joint model and $q(z)$ any distribution over the latent variable. Concavity of $\ln$ gives
+\begin{align}
+  \ln p(x)&=\ln\int q(z)\frac{p(x,z)}{q(z)}\,dz
+  \ \ge\ \int q(z)\ln\frac{p(x,z)}{q(z)}\,dz\notag\\
+  &=\mathbb{E}_{q(z)}\bigl[\ln p(x,z)-\ln q(z)\bigr]\ =:\ \mathrm{ELBO}(q).\label{eq:18-elbo}
+\end{align}
+Since $p(z\mid x)=p(x,z)/p(x)$,
+\begin{equation}\label{eq:18-elbo-gap}
+  \ln p(x)-\mathrm{ELBO}(q)=\KL\bigl(q(z)\Vert p(z\mid x)\bigr)\ \ge\ 0.
+\end{equation}
+Maximising the ELBO over $q$ is exactly minimising $\KL(q\Vert p(\cdot\mid x))$, the mode-seeking direction. With $p(x,z)=p(x\mid z)p(z)$,
+\[
+  \mathrm{ELBO}(q)=\mathbb{E}_{q(z)}\bigl[\ln p(x\mid z)\bigr]-\KL\bigl(q(z)\Vert p(z)\bigr).
+\]
+The second term is the VAE prior regulariser on the \emph{latent} distribution, not weight decay.
+
+\begin{keybox}
+\textbf{Key statement.} Surprisal $I(k)=-\ln p_k$; entropy $H(p)=\mathbb{E}_p[I]$. Cross-entropy $H(p,q)=\mathbb{E}_p[-\ln q_K]$ splits as $H(p)+\KL(p\Vert q)$. Gibbs' inequality (or Jensen for $-\ln$) gives $\KL\ge0$ with equality iff $p=q$; KL is asymmetric and violates the triangle inequality. Mutual information is the KL between a joint law and the product of its marginals; perplexity is $e^{H(p,q)}$.
+\end{keybox}
+
+\section{Worked example}
+
+\textbf{Problem.} For $p=(0.5,0.5)$ and $q=(0.9,0.1)$, compute $H(p)$, $H(q)$, $H(p,q)$, $H(q,p)$, both KLs and both perplexities; decompose each cross-entropy; verify independently.
+
+With $K=2$ and full support, use natural logs (nats; bits follow on dividing by $\ln2=0.693147$). Every expectation is weighted by the true $p_k$:
+\[
+  H(p)=-0.5\ln0.5-0.5\ln0.5=0.346574+0.346574=0.693147=\ln2\ (1\ \text{bit}),
+\]
+\[
+  H(q)=-0.9\ln0.9-0.1\ln0.1=0.094824+0.230259=0.325083\ \text{nats}\ (0.468996\ \text{bits}).
+\]
+The cross-entropy is
+\begin{align*}
+  H(p,q)&=-0.5\ln0.9-0.5\ln0.1=0.052680+1.151293\\
+  &=1.203973\ \text{nats}=1.736966\ \text{bits}=\ln(10/3).
+\end{align*}
+Directly from \eqref{eq:18-kl},
+\[
+  \KL(p\Vert q)=0.5\ln\frac{0.5}{0.9}+0.5\ln\frac{0.5}{0.1}=-0.293893+0.804719=0.510826=\ln\frac53,
+\]
+with first term negative because $q_1=0.9>p_1=0.5$; subtracting, $H(p,q)-H(p)=1.203973-0.693147=0.510826$. Reversing the arguments,
+\[
+  \KL(q\Vert p)=0.9\ln\frac{0.9}{0.5}+0.1\ln\frac{0.1}{0.5}=0.529008-0.160944=0.368064,
+\]
+checked by $H(q,p)-H(q)=\ln2-0.325083=0.368064$. The two KL values differ: KL is not symmetric. Finally,
+\[
+  \mathrm{PPL}(p,q)=e^{1.203973}=\frac{10}{3}=3.333333,\qquad \mathrm{PPL}(q,p)=e^{\ln2}=2.
+\]
+Checks: $0.693147+0.510826=1.203973$; $e^{1.203973}=10/3$; $H(q)+\KL(q\Vert p)=0.693147=H(q,p)$; both KLs are non-negative and both cross-entropies exceed their floors. Thus $q$ is overconfident on outcome~1 and underconfident on outcome~2; the expected code length rises by $0.510826$ nats per outcome. Table~\ref{tab:lesson18-ledger} is the ledger, Table~\ref{tab:lesson18-summary} collects the quantities, and Figure~\ref{fig:lesson18-procedure} shows the flow.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}cccccccc@{}}
+    \toprule
+    $k$ & $p_k$ & $q_k$ & $-\ln p_k$ & $-\ln q_k$ & $p_k(-\ln p_k)$ & $p_k(-\ln q_k)$ & $p_k\ln(p_k/q_k)$ \\
+    \midrule
+    1 & 0.5 & 0.9 & 0.693147 & 0.105361 & 0.346574 & 0.052680 & $-0.293893$ \\
+    2 & 0.5 & 0.1 & 0.693147 & 2.302585 & 0.346574 & 1.151293 & $+0.804719$ \\
+    \midrule
+    $\Sigma$ & 1 & 1 & --- & --- & 0.693147 & 1.203973 & $+0.510826$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Per-outcome ledger for $p=(0.5,0.5)$, $q=(0.9,0.1)$. Column six sums to $H(p)$, column seven to $H(p,q)$, column eight to $\KL(p\Vert q)$. The first KL term is negative; only the total is non-negative.}
+  \label{tab:lesson18-ledger}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.115\linewidth}>{\raggedright\arraybackslash}p{0.235\linewidth}rr>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+    \toprule
+    \textbf{Quantity} & \textbf{Formula / route} & \textbf{Nats} & \textbf{Bits} & \textbf{Independent check} \\
+    \midrule
+    $H(p)$ & $-\sum_kp_k\ln p_k$ & 0.693147 & 1.000000 & $=\ln2$ \\
+    $H(q)$ & $-\sum_kq_k\ln q_k$ & 0.325083 & 0.468996 & $=\ln10-1.8\ln3$ \\
+    $H(p,q)$ & $-\sum_kp_k\ln q_k$ & 1.203973 & 1.736966 & $=\ln(10/3)=H(p)+\KL(p\Vert q)$ \\
+    $H(q,p)$ & $-\sum_kq_k\ln p_k$ & 0.693147 & 1.000000 & $=\ln2$ because $p$ is uniform \\
+    $\KL(p\Vert q)$ & $\sum_kp_k\ln(p_k/q_k)$ & 0.510826 & 0.736966 & $=\ln(5/3)=H(p,q)-H(p)$ \\
+    $\KL(q\Vert p)$ & $\sum_kq_k\ln(q_k/p_k)$ & 0.368064 & 0.531004 & $=H(q,p)-H(q)$ \\
+    $\mathrm{PPL}(p,q)$ & $e^{H(p,q)}$ & 3.333333 & --- & $=10/3$ \\
+    $\mathrm{PPL}(q,p)$ & $e^{H(q,p)}$ & 2.000000 & --- & $=2$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Summary of the worked example. Entropies and divergences are in nats unless the bits column is used; perplexities are dimensionless. The two KL directions differ by $0.142761$ nats.}
+  \label{tab:lesson18-summary}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\linewidth]{figures/lesson18-procedure.pdf}
+  \caption{Annotated procedure for the worked example: entropy plus KL equals cross-entropy, and exponentiation gives perplexity. The lower panels give the per-outcome ledgers and the independent checks ($0.693147+0.510826=1.203973$; reverse-direction value $0.368064$).}
+  \label{fig:lesson18-procedure}
+\end{figure}
+
+\section{Second example and limiting case}
+
+The worked example kept both distributions on the same two-point support. We now vary the shape, the direction, the support, the approximating family and the number of variables.
+
+\subsection{Binary entropy, concavity and a Jensen gap}
+For $h$ in \eqref{eq:18-binary}, $h''<0$, with maximum $h(\tfrac12)=\ln2=0.693147$. The chord from $t=0.1$ to $0.9$ lies at $0.325083$, $0.368064$ nats below the curve at $t=0.5$ (Figure~\ref{fig:lesson18-binary}(a)). For $m=\lambda p+(1-\lambda)r$ with $p=(0.9,0.1)$ and $r=(0.1,0.9)$, \eqref{eq:18-jensen-gap} gives
+\[
+  h(m)-\bigl[\lambda h(p)+(1-\lambda)h(r)\bigr]
+  =\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)\ \ge\ 0.
+\]
+At $\lambda=\tfrac12$, $m=(0.5,0.5)$ and the gap is $0.368064$ nats. By symmetry both KL terms equal
+\[
+  \KL((0.9,0.1)\Vert(0.5,0.5))=0.9\ln1.8+0.1\ln0.2=0.368064
+\]
+(Figure~\ref{fig:lesson18-binary}(b)).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson18-binary-entropy.pdf}
+  \caption{(a)~Binary entropy $h(p)$ in nats (left) and bits (right): the chord at $0.325083$ nats lies $0.368064$ nats below the peak $\ln2=0.693147$. (b)~Mixing $(0.9,0.1)$ and $(0.1,0.9)$ with weight $\lambda$: mixture entropy (navy) exceeds the weighted average (coral) by $0.368064$ nats at $\lambda=\tfrac12$.}
+  \label{fig:lesson18-binary}
+\end{figure}
+
+\subsection{Asymmetry, the triangle inequality and direction of fit}\label{sec:18-kl}
+Fix $q=(0.9,0.1)$ and let $p_t=(t,1-t)$ vary (Figure~\ref{fig:lesson18-kl}(a)). At $t=0.5$,
+\[
+  \KL(p_{0.5}\Vert q)=0.510826\ \ne\ 0.368064=\KL(q\Vert p_{0.5}).
+\]
+KL is not a distance: with $P=(0.99,0.01)$, $R=(0.01,0.99)$, $Q=(0.5,0.5)$,
+\[
+  \KL(P\Vert R)=4.503217>0.637146+1.614463=2.251609=\KL(P\Vert Q)+\KL(Q\Vert R),
+\]
+
+
+Figure~\ref{fig:lesson18-kl}(b) shows how direction changes both terms. For $p=(0.5,0.5)$, $q=(0.9,0.1)$, $r=(0.99,0.01)$, the directed cross-entropies are $H(p,q)=1.203973$, $H(q,p)=0.693147$, $H(p,r)=2.307610$ and $H(r,p)=0.693147$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/lesson18-kl-asymmetry.pdf}
+  \caption{(a)~For $q=(0.9,0.1)$ and $p_t=(t,1-t)$, $\KL(p_t\Vert q)$ (steel) and $\KL(q\Vert p_t)$ (coral) both vanish at $t=0.9$, but at $t=0.5$ are $0.510826$ and $0.368064$. (b)~Directional decompositions for $p=(0.5,0.5)$, $q=(0.9,0.1)$, $r=(0.99,0.01)$.}
+  \label{fig:lesson18-kl}
+\end{figure}
+
+\subsection{Zero probabilities and support: one direction can be infinite}\label{sec:18-support}
+Let $p=(0.5,0.5,0)$ and $q=(0.5,0.25,0.25)$. Then $H(p)=\ln2=0.693147$,
+\[
+  H(p,q)=-0.5\ln0.5-0.5\ln0.25=1.039721,\quad \KL(p\Vert q)=H(p,q)-H(p)=0.346574=\tfrac12\ln2,
+\]
+because the third cell is zero: $0\cdot\ln(0/0.25)=0$. In the reverse direction the third cell is $0.25\ln(0.25/0)=+\infty$, so $\KL(q\Vert p)=+\infty$ and $H(q,p)=+\infty$ too.
+
+Smoothing the model, $q_\epsilon=(1-\epsilon)q+\epsilon u$ with $u=(1/3,1/3,1/3)$, gives
+\[
+  q_{0.1}=(0.483333,0.258333,0.258333)
+\]
+and
+\begin{align*}
+  \KL(p\Vert q_{0.1})&=0.347129,\qquad \KL(p\Vert q_{0.01})=0.346579,\\
+  \KL(p\Vert q_\epsilon)&\to0.346574=\KL(p\Vert q).
+\end{align*}
+But $\KL(q_\epsilon\Vert p)=+\infty$ for every $\epsilon>0$, since $p_3=0<q_{\epsilon,3}$: smoothing the model cannot repair a zero in the target. Smoothing the target does. With
+\[
+  p_\delta=(0.5(1-\delta),0.5(1-\delta),\delta),
+\]
+we get $\KL(q\Vert p_{0.01})=0.638970$, finite and diverging as $\delta\to0^+$.
+
+\subsection{Variational objective: Gaussian KL and what it penalises}
+For $q=\mathcal{N}(\mu,\sigma^2)$ and $p=\mathcal{N}(0,1)$,
+\begin{align}
+  \KL(q\Vert p)
+  &=\mathbb{E}_q\bigl[\ln q(z)-\ln p(z)\bigr]\notag\\
+  &=\mathbb{E}_q\!\left[-\tfrac12\ln(2\pi\sigma^2)-\frac{(z-\mu)^2}{2\sigma^2}
+    +\tfrac12\ln(2\pi)+\frac{z^2}{2}\right]\notag\\
+  &=\tfrac12\Bigl(\mu^2+\sigma^2-1-\ln\sigma^2\Bigr),\label{eq:18-gauss-kl}
+\end{align}
+using $\mathbb{E}_q[(z-\mu)^2]=\sigma^2$ and $\mathbb{E}_q[z^2]=\mu^2+\sigma^2$. The gradients $\partial_\mu\KL=\mu$ and $\partial_\sigma\KL=\sigma-1/\sigma$ pull $\mu$ to $0$ and $\sigma$ to $1$; the unique minimum is $0$ at $(0,1)$, since $\mu^2\ge0$ and $x-1-\ln x\ge0$ for $x=\sigma^2>0$ with equality only at $x=1$. With $\sigma$ fixed at $1$ the term is $\mu^2/2$ (so at $\mu=2$ it is $2$ nats and at $\mu=0.5$ it is $0.125$), an $L_2$ penalty on the \emph{variational mean} $\mu$, not on network weights; with $\sigma$ free it also penalises a collapsed ($\sigma\to0$, $+\infty$) or over-spread (quadratic) posterior.
+
+\subsection{Mutual information from the Lesson 15 spam table}
+Lesson~15 counted $100$ e-mails: $30$ spam; ``free'' appears in $25$, $21$ of them spam. The proportions are
+\[
+  \begin{array}{c|cc|c}
+    & \text{spam} & \text{not spam} & \text{marginal}\\ \hline
+    \text{free} & 0.21 & 0.04 & 0.25\\
+    \text{not free} & 0.09 & 0.66 & 0.75\\ \hline
+    \text{marginal} & 0.30 & 0.70 & 1
+  \end{array}
+\]
+The marginals are $P(\text{spam})=0.30$, $P(\text{free})=0.25$; $H(\text{spam})=0.610864$, $H(\text{free})=0.562335$, $H(\text{free},\text{spam})=0.947446$ nats. By \eqref{eq:18-mi}, MI is the KL between the joint and the product of marginals; Table~\ref{tab:lesson18-spam} computes it cell by cell:
+\[
+  I(\text{free};\text{spam})=0.216220-0.059036-0.082466+0.151035=0.225753\ \text{nats}=0.325693\ \text{bits}.
+\]
+Using \eqref{eq:18-cond},
+\[
+  H(\text{spam}\mid\text{free})=0.947446-0.562335=0.385111,
+\]
+\[
+  H(\text{free}\mid\text{spam})=0.947446-0.610864=0.336582\ \text{nats}.
+\]
+Checks: $I=H(\text{spam})-H(\text{spam}\mid\text{free})=0.610864-0.385111=0.225753$, and the other two identities agree. The bound is
+\[
+  I(\text{free};\text{spam})\le\min\{H(\text{free}),H(\text{spam})\}=\min\{0.562335,0.610864\}=0.562335\ \text{nats}.
+\]
+``Free'' removes $0.225753$ nats, $36.96\%$ of $H(\text{spam})$ and $40.15\%$ of $H(\text{free})$.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Cell} & \textbf{Count} & $p(x,y)$ & $p(x)p(y)$ & $p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}$ & \textbf{Ratio} \\
+    \midrule
+    free, spam & 21 & 0.21 & 0.075 & $+0.216220$ & $2.8$ \\
+    free, not spam & 4 & 0.04 & 0.175 & $-0.059036$ & $0.228571$ \\
+    not free, spam & 9 & 0.09 & 0.225 & $-0.082466$ & $0.4$ \\
+    not free, not spam & 66 & 0.66 & 0.525 & $+0.151035$ & $1.257143$ \\
+    \midrule
+    $\Sigma$ & 100 & 1 & 1 & $+0.225753$ & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mutual information from the Lesson 15 spam table: each cell contributes its probability times the log ratio of the joint to the product of marginals. The sum is $I(\text{free};\text{spam})=0.225753$ nats.}
+  \label{tab:lesson18-spam}
+\end{table}
+
+
+\subsection{Perplexity: from nats per token to effective choices}
+A model reporting $2.30$ nats per token on a $50{,}000$-token vocabulary has $\mathrm{PPL}=e^{2.30}=9.974182$ and $2.30/\ln2=3.318199$ bits per token. A uniform model has $H=\ln50{,}000=10.819778$ nats $=15.609640$ bits and $\mathrm{PPL}=50{,}000$; the model beats it by $50{,}000/9.974182=5012.94$ ($8.519778$ nats). Perplexity is per token and tokeniser-dependent; for cross-tokeniser comparisons use bits per character or byte on the same text.
+
+\section{Common misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{Entropy is the surprise of the outcome observed.} \emph{Why tempting:} a loss returns one outcome's negative log-probability. \emph{Correction and detection:} $-\ln p_k$ is surprisal; entropy averages it under $p$ before the draw.
+
+  \item \textbf{KL is symmetric and non-negative term by term.} \emph{Why tempting:} it is non-negative and zero on the diagonal. \emph{Correction and detection:} for $p=(0.5,0.5)$, $q=(0.6,0.4)$ the KL terms are $-0.091161$ and $+0.111572$, summing to $0.020411$; non-negativity is global via Gibbs. Also $\KL(p\Vert q)=0.510826\ne0.368064=\KL(q\Vert p)$ for $p=(0.5,0.5)$, $q=(0.9,0.1)$, and $\KL(P\Vert R)=4.503217>2.251609=\KL(P\Vert Q)+\KL(Q\Vert R)$ for $P=(0.99,0.01)$, $Q=(0.5,0.5)$, $R=(0.01,0.99)$.
+
+  \item \textbf{Cross-entropy and KL are the same.} \emph{Why tempting:} for one-hot labels $H(p)=0$, so $\KL(p\Vert q)=H(p,q)=-\ln q_y$. \emph{Correction and detection:} $H(p,q)=H(p)+\KL(p\Vert q)$: cross-entropy is the full expected code length, KL the excess. For $p=(0.5,0.5)$, $q=(0.9,0.1)$, $1.203973=0.693147+0.510826$.
+
+  \item \textbf{Entropy floors every classifier.} \emph{Why tempting:} $H(p,q)\ge H(p)$ and a fair coin has entropy $\ln2$. \emph{Correction and detection:} the bound is for a fixed target or an input-independent predictor. A feature-aware model's loss is $H(Y\mid X)=H(Y)-I(X;Y)$, which can be below $H(Y)$ and is zero for deterministic labels; one-hot per-example targets have floor $0$. A loss below marginal entropy is not leakage.
+
+  \item \textbf{The KL directions are interchangeable; Gaussian KL is weight decay.} \emph{Why tempting:} both vanish at $p=q$, and $\KL(\mathcal{N}(\mu,1)\Vert\mathcal{N}(0,1))=\mu^2/2$ looks like an $L_2$ penalty. \emph{Correction and detection:} $\KL(p\Vert q)$ is mass-covering (infinite if $p$ has mass where $q$ is zero); $\KL(q\Vert p)$ is zero-forcing and can ignore modes. Moreover $\KL(\mathcal{N}(\mu,\sigma^2)\Vert\mathcal{N}(0,1))=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2)$ penalises variance; only at $\sigma=1$ is it an $L_2$ penalty on the latent mean.
+
+  \item \textbf{Perplexity is accuracy, or comparable across tokenisers.} \emph{Why tempting:} ``perplexity $10$'' sounds like a $10\%$ error rate. \emph{Correction and detection:} $\mathrm{PPL}=e^{H(p,q)}=(\prod_iq(y_i))^{-1/n}$ is a per-token geometric mean inverse probability; it is at least $1$, equals $V$ for a uniform $V$-way model, and depends on the tokeniser.
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{Practice exercises}
+
+\begin{practice}
+  \exercise{Surprisal and basic entropy. (a)~Compute the surprisal in nats and bits for probabilities $0.01$ and $0.5$. (b)~Compute $H(1,0,0)$ and $H(0.25,0.25,0.25,0.25)$ in nats and bits. (c)~Prove $H(p)\le\ln K$ and state the equality condition.}{easy}
+
+  \exercise{Directional ledger. For $p=(0.5,0.5)$ and $q=(0.6,0.4)$ compute $H(p)$, $H(q)$, $H(p,q)$, $H(q,p)$, $\KL(p\Vert q)$, $\KL(q\Vert p)$, $\mathrm{PPL}(p,q)$ and $\mathrm{PPL}(q,p)$. Verify both decompositions and show one KL term for $\KL(p\Vert q)$ is negative.}{easy}
+
+  \exercise{Binary entropy and Jensen. (a)~Differentiate $h(t)=-t\ln t-(1-t)\ln(1-t)$ twice; show strict concavity and the unique maximum at $t=\tfrac12$ (value $\ln2$). (b)~For $p=(0.9,0.1)$, $r=(0.1,0.9)$ and $\lambda=\tfrac12$, compute $m=\lambda p+(1-\lambda)r$, $h(m)$, $\lambda h(p)+(1-\lambda)h(r)$, and the Jensen gap. (c)~Show that the gap equals $\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)$ and evaluate both terms.}{medium}
+
+  \exercise{Zero probability and support. Let $p=(0.5,0.5,0)$ and $q=(0.5,0.25,0.25)$. (a)~Compute $H(p)$, $H(p,q)$ and $\KL(p\Vert q)$; explain why the zero-mass cell contributes nothing. (b)~Compute $\KL(q\Vert p)$ and $H(q,p)$. (c)~For $q_\epsilon=(1-\epsilon)q+\epsilon u$ with $u=(1/3,1/3,1/3)$, compute $q_{0.1}$ and $\KL(p\Vert q_{0.1})$; is $\KL(q_{0.1}\Vert p)$ finite? (d)~For $p_\delta=(0.5(1-\delta),0.5(1-\delta),\delta)$, compute $\KL(q\Vert p_{0.01})$.}{medium}
+
+  \exercise{Mutual information from the spam table. Using $P(\text{free},\text{spam})=0.21$, $P(\text{free},\text{not spam})=0.04$, $P(\text{not free},\text{spam})=0.09$, $P(\text{not free},\text{not spam})=0.66$: (a)~compute the marginals and $H(\text{free})$, $H(\text{spam})$, $H(\text{free},\text{spam})$; (b)~compute $H(\text{spam}\mid\text{free})$, $H(\text{free}\mid\text{spam})$ and $I(\text{free};\text{spam})$; (c)~verify $I=H(\text{spam})-H(\text{spam}\mid\text{free})=H(\text{free})-H(\text{free}\mid\text{spam})=H(\text{free})+H(\text{spam})-H(\text{free},\text{spam})$; (d)~check $I\le\min\{H(\text{free}),H(\text{spam})\}$ and compute $I/H(\text{spam})$.}{medium}
+
+  \exercise{Variational Gaussian KL. (a)~Derive $\KL(\mathcal{N}(\mu,\sigma^2)\Vert\mathcal{N}(0,1))=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2)$. (b)~Evaluate it at $(\mu,\sigma)=(0,1),(2,1),(0.5,1),(0,0.5),(0,2),(1,2)$ and give the gradients with respect to $\mu$ and $\sigma$. (c)~Show that the minimum is at $(0,1)$. (d)~Derive $\ln p(x)-\mathrm{ELBO}(q)=\KL(q\Vert p(\cdot\mid x))$ and explain why minimising $\KL(q\Vert p)$ is mode-seeking while minimising $\KL(p\Vert q)$ is mass-covering.}{hard}
+
+  \exercise{Perplexity ledger and diagnosis. A language model reports mean cross-entropy $2.30$ nats per token on a $50{,}000$-token vocabulary. (a)~Compute its perplexity, bits per token, the uniform-model cross-entropy and perplexity, and the factor by which it beats uniform. (b)~A $32{,}000$-token model reports $2.25$ nats per token. Is it better? What else is needed? (c)~Diagnose: (i)~``perplexity $10$ means $10\%$ error''; (ii)~``every term $p_k\ln(p_k/q_k)$ is non-negative''; (iii)~``a loss below $\ln2$ on balanced labels proves leakage''; (iv)~``swapping $p$ and $q$ makes KL negative''.}{hard}
+\end{practice}
+
+\section{Complete solutions}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{Surprisal and basic entropy.} (a)~$-\ln0.01=4.605170$ nats $=6.643856$ bits; $-\ln0.5=0.693147$ nats $=1$ bit. (b)~$H(1,0,0)=0$; $H(0.25,0.25,0.25,0.25)=-4(0.25\ln0.25)=\ln4=1.386294$ nats $=2$ bits. (c)~Concavity of $\ln$ gives $H(p)=\sum_kp_k\ln(1/p_k)\le\ln(\sum_kp_k/p_k)=\ln K$, with equality iff $1/p_k$ is constant on the support, i.e.\ $p$ is uniform.
+
+  \item \textbf{Directional ledger.} $H(p)=\ln2=0.693147$. $H(q)=-0.6\ln0.6-0.4\ln0.4=0.673012$ nats $=0.971$ bits. $H(p,q)=-\tfrac12\ln0.6-\tfrac12\ln0.4=0.713558$ nats $=\ln(5/\sqrt6)$. $H(q,p)=\ln2$ since $p$ is uniform. $\KL(p\Vert q)=\tfrac12\ln(0.5/0.6)+\tfrac12\ln(0.5/0.4)=-0.091161+0.111572=0.020411$ nats $=\tfrac12\ln(25/24)$: the first term is negative because $q_1=0.6>0.5$. $\KL(q\Vert p)=0.6\ln(0.6/0.5)+0.4\ln(0.4/0.5)=0.020136$ nats. $\mathrm{PPL}(p,q)=e^{0.713558}=2.041241=5/\sqrt6$; $\mathrm{PPL}(q,p)=2$.
+
+  \item \textbf{Binary entropy and Jensen.} (a)~$h'(t)=\ln((1-t)/t)$; $h''(t)=-1/[t(1-t)]<0$, so $h$ is strictly concave on $(0,1)$. $h'(t)=0\iff t=\tfrac12$, the unique maximum, with $h(\tfrac12)=\ln2$. (b)~$m=(0.5,0.5)$, $h(m)=\ln2=0.693147$; since $h(0.9)=h(0.1)=0.325083$, the gap is $0.368064$ nats. (c)~Expanding $\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)$ gives $\lambda\sum p_k\ln p_k+(1-\lambda)\sum r_k\ln r_k-\sum m_k\ln m_k=H(m)-\lambda H(p)-(1-\lambda)H(r)$, which at $\lambda=\tfrac12$ is $0.693147-0.325083=0.368064$. Both KL terms equal $0.368064$, so the average matches.
+
+  \item \textbf{Zero probability and support.} (a)~$H(p)=\ln2=0.693147$; $H(p,q)=-\tfrac12\ln0.5-\tfrac12\ln0.25=1.039721$; $\KL(p\Vert q)=1.039721-0.693147=0.346574=\tfrac12\ln2$. The third term is zero because $p_3=0$, even though $q_3=0.25>0$. (b)~$\KL(q\Vert p)$ has third term $0.25\ln(0.25/0)=+\infty$, so $\KL(q\Vert p)=H(q,p)=+\infty$: the second argument $p$ has a zero where the first has mass. (c)~$q_{0.1}=(0.483333,0.258333,0.258333)$ and $\KL(p\Vert q_{0.1})=\tfrac12\ln(0.5/0.483333)+\tfrac12\ln(0.5/0.258333)=0.016951+0.330179=0.347129$. But $\KL(q_{0.1}\Vert p)=+\infty$, since its third term is $0.258333\ln(0.258333/0)=+\infty$: $p_3=0$ and $q_{\epsilon,3}>0$ for every $\epsilon>0$. Smoothing the model cannot fix a zero in the target. (d)~$p_{0.01}=(0.495,0.495,0.01)$ and $\KL(q\Vert p_{0.01})=0.5\ln(0.5/0.495)+0.25\ln(0.25/0.495)+0.25\ln(0.25/0.01)=0.005025-0.170774+0.804719=0.638970$, finite and diverging as $\delta\to0^+$.
+
+  \item \textbf{Mutual information from the spam table.} (a)~$P(\text{free})=0.25$, $P(\text{spam})=0.30$; $H(\text{free})=0.562335$, $H(\text{spam})=0.610864$, $H(\text{free},\text{spam})=-[0.21\ln0.21+0.04\ln0.04+0.09\ln0.09+0.66\ln0.66]=0.327736+0.128755+0.216715+0.274240=0.947446$. (b)~$H(\text{spam}\mid\text{free})=0.947446-0.562335=0.385111$ and $H(\text{free}\mid\text{spam})=0.947446-0.610864=0.336582$. The MI is
+  \begin{align*}
+    I&=0.21\ln(0.21/0.075)+0.04\ln(0.04/0.175)\\
+    &\quad+0.09\ln(0.09/0.225)+0.66\ln(0.66/0.525)\\
+    &=0.216220-0.059036-0.082466+0.151035=0.225753.
+  \end{align*}
+  nats $=0.325693$ bits. (c)~$H(\text{spam})-H(\text{spam}\mid\text{free})=H(\text{free})-H(\text{free}\mid\text{spam})=H(\text{free})+H(\text{spam})-H(\text{free},\text{spam})=0.225753$. (d)~$\min\{0.562335,0.610864\}=0.562335\ge0.225753$, so $I\le H(\text{free}),H(\text{spam})$. $I/H(\text{spam})=0.3696$: about $37\%$ of the spam uncertainty is removed. (The $0.673$ nats sometimes quoted for $P(\text{spam})=0.3$ is $H(0.4)$.)
+
+  \item \textbf{Variational Gaussian KL.} (a)~With $q=\mathcal{N}(\mu,\sigma^2)$ and $p=\mathcal{N}(0,1)$,
+  \[
+    \KL(q\Vert p)=\mathbb{E}_q[\ln q(z)-\ln p(z)]
+    =\mathbb{E}_q\!\left[-\tfrac12\ln(2\pi\sigma^2)-\frac{(z-\mu)^2}{2\sigma^2}+\tfrac12\ln(2\pi)+\frac{z^2}{2}\right].
+  \]
+  Using $\mathbb{E}_q[(z-\mu)^2]=\sigma^2$ and $\mathbb{E}_q[z^2]=\mu^2+\sigma^2$ gives
+  \[
+    \KL=-\tfrac12\ln\sigma^2-\tfrac12+\tfrac12(\mu^2+\sigma^2)=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2).
+  \] (b)~At the six points the values are
+  \[
+    0,\ 2,\ 0.125,\ 0.318147,\ 0.806853,\ 1.306853,
+  \]
+  and the gradients $(\partial_\mu\KL,\partial_\sigma\KL)$ are
+  \[
+    (0,0),\ (2,0),\ (0.5,0),\ (0,-1.5),\ (0,1.5),\ (1,1.5).
+  \]
+  (c)~$\mu^2\ge0$ with equality iff $\mu=0$. For $x=\sigma^2>0$, $g(x)=x-1-\ln x$ is strictly convex with unique minimum at $x=1$, where $g(1)=0$; hence $\KL\ge0$ with equality iff $\mu=0$, $\sigma=1$. (d)~From \eqref{eq:18-elbo}, $\ln p(x)-\mathrm{ELBO}(q)=\mathbb{E}_q[\ln(q(z)/p(z\mid x))]=\KL(q\Vert p(\cdot\mid x))\ge0$. Maximising the ELBO minimises $\KL(q\Vert p(\cdot\mid x))$: $q$ is first, so the fit is zero-forcing and tends to lock onto one mode and underestimate spread. Minimising $\KL(p\Vert q)$ puts the target first: all modes with positive mass must be covered, so the fit is mass-covering and tends to overestimate spread.
+
+  \item \textbf{Perplexity ledger and diagnosis.} (a)~$\mathrm{PPL}=e^{2.30}=9.974182$; bits per token $=2.30/\ln2=3.318199$. Uniform: $H=\ln50{,}000=10.819778$ nats $=15.609640$ bits, $\mathrm{PPL}=50{,}000$. The model beats uniform by $50{,}000/9.974182=5012.94$ ($8.519778$ nats). (b)~No: perplexity is a per-token geometric mean depending on the tokeniser and vocabulary, so $2.25$ nats on a $32$k vocabulary and $2.30$ on a $50$k vocabulary are not comparable. You need the same held-out text and preprocessing and a common unit (bits per character or byte), or a common tokenisation. (c)~(i)~False: perplexity is $e^{H(p,q)}=(\prod_iq(y_i))^{-1/n}$, not an error rate; PPL $10$ means about $10$ effective choices. (ii)~False: for $p=(0.5,0.5)$, $q=(0.6,0.4)$ the terms are $-0.091161$ and $+0.111572$, summing to $0.020411\ge0$; non-negativity is global via Gibbs. (iii)~False: $\ln2$ floors only an input-independent predictor; a feature-aware model has loss $H(Y\mid X)=H(Y)-I(X;Y)$, which can be below $\ln2$ and is $0$ when $x$ determines $y$ (one-hot per-example floor $0$). Check whether predictions depend on $x$ and verify the split. (iv)~False: swapping both arguments gives $\KL(q\Vert p)\ge0$; $\KL(p\Vert q)=0.510826$ versus $\KL(q\Vert p)=0.368064$.
+\end{enumerate}
+\end{solutionbox}
+
+\section{Concept map and checklist}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.82cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.82cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (prob) at (1.9,1.12)  {Probability \& expectation\\Lessons 12--14};
+  \node[pre]  (log)  at (5.55,1.12) {Logarithms \& concavity\\Lessons 8, 21};
+  \node[pre]  (ce)   at (13.25,1.12){Cross-entropy \& MLE\\Lesson 17};
+
+  \node[core] (surp) at (1.9,0)   {\textbf{Surprisal}\\$I(k)=-\ln p_k$};
+  \node[core] (ent)  at (5.55,0)  {\textbf{Entropy}\\$H(p)=\mathbb{E}_p[I]$};
+  \node[core] (cross)at (9.35,0)  {\textbf{Cross-entropy}\\$H(p,q)=\mathbb{E}_p[-\ln q_K]$};
+  \node[core] (kl)   at (13.25,0) {\textbf{KL divergence}\\$\KL(p\Vert q)=H(p,q)-H(p)$};
+
+  \node[core] (mi)   at (5.55,-1.28) {\textbf{Mutual information}\\$I(X;Y)=\KL(p_{XY}\Vert p_Xp_Y)$};
+  \node[core] (ppl)  at (13.25,-1.28) {\textbf{Perplexity}\\$\mathrm{PPL}=e^{H(p,q)}$};
+
+  \draw[ar] (surp) -- (ent);
+  \draw[ar] (ent) -- (cross);
+  \draw[ar] (cross) -- (kl);
+  \draw[ar] (prob.south) -- (surp.north);
+  \draw[ar] (log.south) -- (ent.north);
+  \draw[ar] (ce.south) -- (kl.north);
+  \draw[ar] (ent.south) -- (mi.north);
+  \draw[ar] (kl.south) -- (ppl.north);
+
+  \node[future, text width=15.0cm] (later) at (7.75,-2.62)
+    {\textbf{Later connections:} variational inference and the ELBO (Section~2.7) $\cdot$ Gaussian priors (Lesson 22) $\cdot$ log-sum-exp and log-softmax (Lesson 23) $\cdot$ calibration and perplexity (Lesson 24) $\cdot$ tokenisation units (Lesson 27) $\cdot$ validation cross-entropy and held-out perplexity (Lessons 29--31)};
+  \foreach \n in {mi,ppl}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{Completion checklist.} You have completed this lesson when you can:
+\begin{enumerate}[label=$\square$~\arabic*., leftmargin=1.8em, itemsep=0.01em]
+  \item Explain Figure~\ref{fig:lesson18-concept} and define surprisal, entropy and cross-entropy.
+  \item Derive $H(p,q)=H(p)+\KL(p\Vert q)$, prove Gibbs, and state equality and support conditions.
+  \item Repeat the worked ledger: $\KL(p\Vert q)=\ln(5/3)=0.510826$, $\KL(q\Vert p)=0.368064$, $\mathrm{PPL}=10/3$.
+  \item Compute mutual information and conditional entropy from a $2\times2$ table.
+  \item Pass the Lesson 18 check ($\KL(p\Vert p)=0$, $\KL\ge0$, asymmetry, $H(p,q)-H(p)=\KL(p\Vert q)$) and solve Exercise~7.
+\end{enumerate}
+\end{keybox}
+
+\end{document}
