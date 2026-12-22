@@ -1,5 +1,7 @@
 # Generated PDFs are build outputs, not source deliverables.
 *.pdf
+# Exception: the final combined book is the single uploaded PDF artifact.
+!Math-for-AI-v2-Khmer.pdf
 
 # LaTeX / Tectonic intermediates and local previews
 *.log

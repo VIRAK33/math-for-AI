@@ -26,3 +26,9 @@ lessons/master/_preview*
 
 # Local third-party reference copy; verify redistribution rights before publishing
 mml-book.pdf
+
+# Upload policy: only the final combined Khmer book is tracked as a PDF.
+# Every other lesson, cover, glossary, preview and figure PDF is a local
+# build output (the master PDF from the English line is not kept on this branch).
+*.pdf
+!lessons/khmer/Math-for-AI-v2-Khmer.pdf
