@@ -270,6 +270,11 @@ def collect_fig_texts(fig, renderer) -> list[dict[str, Any]]:
             if not (xlo - xpad <= loc <= xhi + xpad):
                 tick.label1.set_visible(False)
                 tick.label2.set_visible(False)
+                # Some out-of-view tick Text artists get regenerated during
+                # savefig even after set_visible(False); clear their strings
+                # as well so no DejaVu fallback glyph can leak into art PDFs.
+                tick.label1.set_text("")
+                tick.label2.set_text("")
                 continue
             for lbl in (tick.label1, tick.label2):
                 add_text(lbl, "xtick", ax=ax, is_tick=True)
@@ -279,6 +284,8 @@ def collect_fig_texts(fig, renderer) -> list[dict[str, Any]]:
             if not (ylo - ypad <= loc <= yhi + ypad):
                 tick.label1.set_visible(False)
                 tick.label2.set_visible(False)
+                tick.label1.set_text("")
+                tick.label2.set_text("")
                 continue
             for lbl in (tick.label1, tick.label2):
                 add_text(lbl, "ytick", ax=ax, is_tick=True)
@@ -292,6 +299,8 @@ def collect_fig_texts(fig, renderer) -> list[dict[str, Any]]:
                 if not (zlo - zpad <= loc <= zhi + zpad):
                     tick.label1.set_visible(False)
                     tick.label2.set_visible(False)
+                    tick.label1.set_text("")
+                    tick.label2.set_text("")
                     continue
                 for lbl in (tick.label1, tick.label2):
                     add_text(lbl, "ztick", ax=ax, is_tick=True)
@@ -485,6 +494,13 @@ def run_lesson_figures(lesson_num: str, *, dump_only: bool = False, strict: bool
             r["_obj"].set_visible(False)
         # Also hide any remaining stray empty/uncollected Text artists.
         for ax in fig.axes:
+            # Tick visibility can be recomputed during savefig. Disable tick
+            # labels at the axis level (not only per Text artist), otherwise an
+            # out-of-view tick such as 1.25 on a [-0.16, 1.22] axis can be
+            # redrawn with DejaVuSans and leak into the "font-free" art layer.
+            ax.tick_params(axis="both", which="both",
+                           labelbottom=False, labeltop=False,
+                           labelleft=False, labelright=False)
             for t in ax.texts:
                 t.set_visible(False)
             for t in (ax.title, getattr(ax, "_left_title", None), getattr(ax, "_right_title", None),
@@ -495,11 +511,15 @@ def run_lesson_figures(lesson_num: str, *, dump_only: bool = False, strict: bool
                         list(ax.yaxis.get_major_ticks()) + list(ax.yaxis.get_minor_ticks()):
                 tick.label1.set_visible(False)
                 tick.label2.set_visible(False)
+                tick.label1.set_text("")
+                tick.label2.set_text("")
             if hasattr(ax, "zaxis"):
                 ax.zaxis.label.set_visible(False)
                 for tick in list(ax.zaxis.get_major_ticks()) + list(ax.zaxis.get_minor_ticks()):
                     tick.label1.set_visible(False)
                     tick.label2.set_visible(False)
+                    tick.label1.set_text("")
+                    tick.label2.set_text("")
             leg = ax.get_legend()
             if leg is not None:
                 for t in leg.get_texts():
