@@ -4,7 +4,7 @@
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
 \renewcommand{\thelesson}{19}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 19 \textperiodcentered\ Gradient Descent}
+\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ មេរៀន 19}
 \newcommand{\code}[1]{\textbf{#1}}
 \setlength{\emergencystretch}{2.5em}
 \hbadness=3000
@@ -32,7 +32,7 @@
 % Keep the difficulty label inline so it never wraps alone to the left margin.
 \renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
 
-\concept{19}{Gradient Descent}{ការធ្វើបច្ចុប្បន្នភាពដោយ gradient និងស្ថិរភាពនៃ learning rate}
+\concept{19}{ការចុះតាម Gradient}{ការធ្វើបច្ចុប្បន្នភាពដោយ gradient និងស្ថិរភាពនៃ learning rate}
 
 \begin{objectivesbox}
 \textbf{តម្រូវការជាមុន។} មេរៀនទី 04 (ទម្រង់ការេ និង eigenvalue របស់វា); មេរៀនទី 07--09 (gradient និងការធ្វើបច្ចុប្បន្នភាពមួយ parameter); មេរៀនទី 12 និង 16 (តម្លៃរំពឹងទុក និង variance)។\\[0.1em]
@@ -383,7 +383,7 @@ Recursion deterministic មានស្ថិរភាពពេល $|a|<1$, គ�
 \end{tikzpicture}
 \end{center}
 
-\textbf{ការត្រួតពិនិត្យមេរៀន (វិសាលភាពដើម)។} ក្នុង \code{build/checks/s19.py} ($f=w^2$, $w_0=2$, $g=2w$), ក្រោយ $60$ ជំហាន $|w|=3.064991\times10^{-6}<10^{-3}$ នៅ $\eta=0.1$ និង $|w|=2>10^{-2}$ នៅ $\eta=1$; ក្រោយ $120$ ជំហាននៅ $\eta=1.1$, $|w|=6.350085\times10^9>10^4$។ វានៅតែពណ៌បៃតង ដូចការត្រួតពិនិត្យ v2 លើចំនួនកែហើយ លំដាប់ និងរូបមន្ត noise។
+\textbf{ការត្រួតពិនិត្យមេរៀន (វិសាលភាពដើម)។} ក្នុង \code{build/checks/s19.py} ($f=w^2$, $w_0=2$, $g=2w$), ក្រោយ $60$ ជំហាន $|w|=3.064991\times10^{-6}<10^{-3}$ នៅ $\eta=0.1$ និង $|w|=2>10^{-2}$ នៅ $\eta=1$; ក្រោយ $120$ ជំហាននៅ $\eta=1.1$, $|w|=6.350085\times10^9>10^4$។ វានៅតែពណ៌បៃតង ដូចការត្រួតពិនិត្យលើចំនួនកែហើយ លំដាប់ និងរូបមន្ត noise។
 
 \begin{keybox}[top=4pt,bottom=4pt]
 \textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖

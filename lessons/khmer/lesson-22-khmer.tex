@@ -4,7 +4,7 @@
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
 \renewcommand{\thelesson}{22}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 22 \textperiodcentered\ Regularisation and Generalisation}
+\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ មេរៀន 22}
 \newcommand{\code}[1]{\textbf{#1}}
 \setlength{\emergencystretch}{2.5em}
 \hbadness=3000
@@ -381,7 +381,7 @@ Double descent (រូបភាព~\ref{fig:lesson22-concept}(c)) ព្រម�
 \end{tikzpicture}
 \end{center}
 
-\textbf{ការត្រួតពិនិត្យមេរៀន។} Check ដើម \code{build/checks/s22.py} ត្រូវបានរក្សាទុក៖ seeded weight matrix $10\times10$ ដែល update ដោយ $W\leftarrow W-0.1\cdot0.01\,W$ សម្រាប់ $20$ ជំហាន បង្រួម norm ដោយ $0.999^{20}\approx0.980189<1$, ហើយ random mask ដែលមាន keep probability $0.5$ មាន shape ដូចគ្នា។ Figure script v2 បង្កើត check នេះឡើងវិញពិតប្រាកដ ហើយបន្ថែម assertion ខ្លាំងជាងខាងលើ; check ដើមសាកល្បងតែ shrinkage និង mask shape, មិនមែន generalisation ទេ។
+\textbf{ការត្រួតពិនិត្យមេរៀន។} Check ដើម \code{build/checks/s22.py} ត្រូវបានរក្សាទុក៖ seeded weight matrix $10\times10$ ដែល update ដោយ $W\leftarrow W-0.1\cdot0.01\,W$ សម្រាប់ $20$ ជំហាន បង្រួម norm ដោយ $0.999^{20}\approx0.980189<1$, ហើយ random mask ដែលមាន keep probability $0.5$ មាន shape ដូចគ្នា។ Figure script បង្កើត check នេះឡើងវិញពិតប្រាកដ ហើយបន្ថែម assertion ខ្លាំងជាងខាងលើ; check ដើមសាកល្បងតែ shrinkage និង mask shape, មិនមែន generalisation ទេ។
 
 \begin{keybox}[top=4pt,bottom=4pt]
 \textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖\\

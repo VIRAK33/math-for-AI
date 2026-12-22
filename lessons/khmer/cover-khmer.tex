@@ -1,5 +1,5 @@
-% cover-khmer.tex -- bilingual cover for the Khmer v2 pilot
-% The following agent can prepend cover-khmer.pdf when uniting the pilot book.
+% cover-khmer.tex -- bilingual cover for the complete Khmer v2 edition
+% The combined book builder generates its own cover; keep this standalone cover in sync.
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
 \pagestyle{empty}
@@ -30,44 +30,55 @@
   % Title block inside the panel
   \node[anchor=north west, text width=12.4cm, align=left, inner sep=0, text=white]
     at ([xshift=2.5cm,yshift=-2.2cm]current page.north west) {%
-      {\fontsize{9}{12}\selectfont\bfseries\color{cellteal} MATH FOR AI \textperiodcentered\ LESSON SHEETS v2}\\[0.75em]
+      {\fontsize{9}{12}\selectfont\bfseries\color{cellteal} MATH FOR AI \textperiodcentered\ KHMER EDITION}\\[0.75em]
       {\fontsize{40}{57}\selectfont\bfseries មូលដ្ឋាន\\គណិតវិទ្យា\\សម្រាប់ AI}\\[0.95em]
       {\color{cellteal}\rule{3.2cm}{1.2pt}}\\[0.8em]
-      {\fontsize{20}{26}\selectfont Math for AI --- The Visual Path}\\[0.55em]
-      {\fontsize{12.5}{17}\selectfont\color{cellteal} ស៊េរីមេរៀន v2 \textperiodcentered\ សាកល្បងភាសាខ្មែរ}\\[0.9em]
-      {\fontsize{9.5}{12}\selectfont\bfseries KHMER PILOT EDITION}\quad
-      {\fontsize{9.5}{12}\selectfont\color{cellteal} \textperiodcentered\ DRAFT FOR REVIEW}
+      {\fontsize{20}{26}\selectfont Math for AI}\\[0.55em]
+      {\fontsize{12.5}{17}\selectfont\color{cellteal} សៀវភៅមេរៀនពេញលេញ \textperiodcentered\ កំណែភាសាខ្មែរ \textperiodcentered\ 31 មេរៀន}\\[0.9em]
+      {\fontsize{9.5}{12}\selectfont\bfseries KHMER EDITION}\quad
+      {\fontsize{9.5}{12}\selectfont\color{cellteal} \textperiodcentered\ កំណែពេញលេញ}
   };
 
   % Contents heading
   \node[anchor=north west, inner sep=0]
-    at ([xshift=2.5cm,yshift=-17.75cm]current page.north west) {%
-      {\color{navy}\fontsize{15}{18}\selectfont\bfseries ខ្លឹមសារនៃការសាកល្បង}\quad
-      {\color{notegray}\fontsize{9}{11}\selectfont\bfseries PILOT CONTENTS}
+    at ([xshift=2.5cm,yshift=-17.05cm]current page.north west) {%
+      {\color{navy}\fontsize{15}{18}\selectfont\bfseries ខ្លឹមសារនៃកំណែពេញលេញ}
   };
 
   % Contents box
   \node[anchor=north west, draw=linegray!55, fill=softblue!45, rounded corners=6pt,
-        line width=0.7pt, inner sep=12pt, text width=14.6cm, align=left]
-    at ([xshift=2.5cm,yshift=-19.0cm]current page.north west) {%
-    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.15cm}>{\raggedright\arraybackslash}X@{}}
-      {\color{navy}\bfseries\fontsize{17}{20}\selectfont 00} &
-      {\bfseries\color{navy}Orientation 00}\quad មគ្គុទ្ទេសក៍សម្រាប់ការសិក្សា\\[0.12em]
-      & {\small\color{notegray}រចនាសម្ព័ន្ធមេរៀន v2 ទាំង 9 ផ្នែក ការអានរូបមន្ត និងលក្ខណៈវិនិច្ឆ័យបញ្ចប់}\\[0.62em]
-      {\color{navy}\bfseries\fontsize{17}{20}\selectfont 01} &
-      {\bfseries\color{navy}Lesson 01}\quad Tensors and Shapes\\[0.12em]
-      & {\small\color{notegray}Tensor និង shape — shape ជាមូលដ្ឋាននៃការគណនា neural network}\\[0.62em]
-      {\color{navy}\bfseries\fontsize{17}{20}\selectfont G} &
-      {\bfseries\color{navy}Glossary}\quad បញ្ជីពាក្យបច្ចេកទេសខ្មែរ–អង់គ្លេស\\[0.12em]
-      & {\small\color{notegray}ពាក្យបច្ចេកទេស 42 ពាក្យ ជាមួយការពន្យល់ និងកំណត់សម្គាល់ការប្រើប្រាស់}
+        line width=0.7pt, inner sep=8pt, text width=14.6cm, align=left]
+    at ([xshift=2.5cm,yshift=-18.05cm]current page.north west) {%
+    \linespread{1.02}\selectfont\setlength{\emergencystretch}{2em}
+    \renewcommand{\arraystretch}{0.92}
+    \begin{tabularx}{\dimexpr\linewidth-0.35cm\relax}{@{}>{\raggedright\arraybackslash}p{1.15cm}>{\raggedright\arraybackslash}X@{}}
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont 00} &
+      {\bfseries\color{navy}Orientation 00}\quad មគ្គុទ្ទេសក៍សម្រាប់ការសិក្សា\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont I} &
+      {\bfseries\color{navy}ពិជគណិតលីនេអ៊ែរ}\quad មេរៀន 01--06\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont II} &
+      {\bfseries\color{navy}គណនាវិភាគ}\quad មេរៀន 07--11\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont III} &
+      {\bfseries\color{navy}ប្រូបាប៊ីលីតេ និងព័ត៌មាន}\quad មេរៀន 12--18\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont IV} &
+      {\bfseries\color{navy}វិធីសាស្ត្រ Optimisation}\quad មេរៀន 19--21\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont V} &
+      {\bfseries\color{navy}Regularisation និង Metric}\quad មេរៀន 22--24\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont VI} &
+      {\bfseries\color{navy}Training Loop និង Tokenisation}\quad មេរៀន 25--27\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont VII} &
+      {\bfseries\color{navy}Transformer និង Generation}\quad មេរៀន 28--31\\[0.02em]
+      {\color{navy}\bfseries\fontsize{11.0}{13.2}\selectfont G} &
+      {\bfseries\color{navy}Glossary}\quad បញ្ជីពាក្យបច្ចេកទេសខ្មែរ--អង់គ្លេស\\[0.02em]
+      & {\small\color{notegray}ពាក្យបច្ចេកទេស 139 ពាក្យ ជាមួយការពន្យល់ និងកំណត់សម្គាល់ការប្រើប្រាស់}
     \end{tabularx}
   };
 
   % Footer line
   \node[anchor=north west, text width=15.9cm, align=left, inner sep=0]
-    at ([xshift=2.5cm,yshift=-27.0cm]current page.north west) {%
-      {\color{notegray}\small Math for AI \textperiodcentered\ The Visual Path}\hfill
-      {\color{notegray}\small Khmer Pilot Edition \textperiodcentered\ 2026}\\[0.35em]
+    at ([xshift=2.5cm,yshift=-28.10cm]current page.north west) {%
+      {\color{notegray}\small Math for AI \textperiodcentered\ កំណែភាសាខ្មែរ}\hfill
+      {\color{notegray}\small កំណែពេញលេញ \textperiodcentered\ 2026}\\[0.35em]
       {\color{linegray}\small Google Sans (OFL) \textperiodcentered\ XeTeX/Tectonic \textperiodcentered\ Math in Latin Modern Math}
   };
 \end{tikzpicture}

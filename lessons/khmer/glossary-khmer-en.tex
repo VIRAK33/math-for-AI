@@ -1,8 +1,10 @@
-% glossary-khmer-en.tex -- bilingual glossary for Orientation 00 and Lessons 01--08
+% glossary-khmer-en.tex -- bilingual glossary for Orientation 00 and Lessons 01--31
 % English terms stay in Latin script; explanations and usage notes are Khmer.
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ Khmer edition \textperiodcentered\ Glossary}
+\providecommand{\softmax}{\operatorname{softmax}}
+\providecommand{\logsumexp}{\operatorname{logsumexp}}
+\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ កំណែភាសាខ្មែរ \textperiodcentered\ បញ្ជីពាក្យបច្ចេកទេស}
 
 \begin{document}
 
@@ -11,13 +13,13 @@
 \begin{center}
   {\color{navy}\bfseries\LARGE បញ្ជីពាក្យបច្ចេកទេសខ្មែរ–អង់គ្លេស}\\[0.30em]
   {\color{steel}\large Khmer--English Glossary of Technical Terms}\\[0.30em]
-  {\color{notegray} For Orientation 00 and Lessons 01--08 \textperiodcentered\ Math for AI v2 Khmer edition}
+  {\color{notegray} សម្រាប់ Orientation 00 និងមេរៀនទី 01--31 \textperiodcentered\ កំណែភាសាខ្មែរ}
 \end{center}
 \vspace{0.1em}
 {\color{linegray}\hrule height 0.5pt}
 \vspace{0.5em}
 
-បញ្ជីនេះប្រមូលពាក្យបច្ចេកទេសសំខាន់ៗដែលប្រើនៅក្នុង Orientation 00 និងមេរៀនទី 01 ដល់ 08 ចាប់ពី tensor និង shape រហូតដល់ determinant, SVD, attention និងដេរីវេ។ ពាក្យអង់គ្លេសត្រូវបានរក្សាជាអក្សរឡាតាំង ដើម្បីឱ្យអ្នកសិក្សាអាចភ្ជាប់វាជាមួយកូដ ឯកសារ និងការពិភាក្សាបច្ចេកទេសបានដោយងាយ។ ជួរឈរ «ការពន្យល់ជាភាសាខ្មែរ» ផ្តល់អត្ថន័យខ្លីៗឱ្យបានច្បាស់ រីឯជួរឈរ «កំណត់សម្គាល់ការប្រើប្រាស់» បង្ហាញទីតាំងដែលពាក្យនោះលេចឡើង ឬចំណុចដែលអ្នកសិក្សាច្រើនភាន់ច្រឡំ។ ការអានបញ្ជីនេះមិនចាំបាច់ធ្វើតាមលំដាប់ទេ៖ សូមត្រឡប់មកមើលពេលជួបពាក្យមិនធ្លាប់ស្គាល់។
+បញ្ជីនេះប្រមូលពាក្យបច្ចេកទេសសំខាន់ៗដែលប្រើនៅក្នុង Orientation 00 និងមេរៀនទី 01 ដល់ 31 ចាប់ពី tensor និង shape រហូតដល់ determinant, SVD, attention, ដេរីវេ, optimisation, regularisation, generation និងការវាយតម្លៃ។ ពាក្យអង់គ្លេសត្រូវបានរក្សាជាអក្សរឡាតាំង ដើម្បីឱ្យអ្នកសិក្សាអាចភ្ជាប់វាជាមួយកូដ ឯកសារ និងការពិភាក្សាបច្ចេកទេសបានដោយងាយ។ ជួរឈរ «ការពន្យល់ជាភាសាខ្មែរ» ផ្តល់អត្ថន័យខ្លីៗឱ្យបានច្បាស់ រីឯជួរឈរ «កំណត់សម្គាល់ការប្រើប្រាស់» បង្ហាញទីតាំងដែលពាក្យនោះលេចឡើង ឬចំណុចដែលអ្នកសិក្សាច្រើនភាន់ច្រឡំ។ ការអានបញ្ជីនេះមិនចាំបាច់ធ្វើតាមលំដាប់ទេ៖ សូមត្រឡប់មកមើលពេលជួបពាក្យមិនធ្លាប់ស្គាល់។
 
 \section{វត្ថុ និង shape}
 
@@ -256,5 +258,126 @@ entropy / cross-entropy & entropy វាស់ភាពមិនច្បាស�
 gradient descent & វិធីកែ parameter ដោយបោះជំហានទៅទិសផ្ទុយនឹង gradient។ & $\theta\leftarrow\theta-\eta\nabla_\theta L$ ដែល $\eta$ ជា learning rate។ \\
 \end{longtable}
 \endgroup
+
+\section{ប្រូបាប៊ីលីតេ និងស្ថិតិ}
+មេរៀនទី 12--16 ពន្យល់អថេរចៃដន្យ ការចែកចាយ តម្លៃរំពឹងទុក variance និងការយកគំរូ។ ពាក្យក្នុងផ្នែកនេះក៏ប្រើនៅមេរៀនទី 16 និង 24 សម្រាប់ standard error និង bootstrap interval។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ប្រូបាប៊ីលីតេ និងស្ថិតិ។}\label{tab:glossary-probability}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+random variable & អថេរដែលតម្លៃរបស់វាជាលទ្ធផលនៃព្រឹត្តិការណ៍ចៃដន្យ។ & សរសេរ $X$; បែងចែកជា discrete (PMF) និង continuous (PDF)។ តម្លៃអាចជាចំនួនពិត ឬចំនួនគត់។ \\
+expectation & តម្លៃមធ្យមថ្លឹងទម្ងន់តាមប្រូបាប៊ីលីតេ៖ $\mathbb E[X]=\sum_x xP(X=x)$ ឬ $\int xp(x)\,dx$។ & ជាបន្ទាត់ ($\mathbb E[aX+b]=a\mathbb E[X]+b$) និងមានឯកតារបស់ $X$។ សម្រាប់ផលបូក មិនត្រូវការភាពឯករាជ្យ។ \\
+variance & ការរំពឹងទុកនៃការប្រែប្រួលការេពីមធ្យម៖ $\operatorname{Var}(X)=\mathbb E[(X-\mu)^2]$។ & មានឯកតាការេ; គម្លាតស្តង់ដារជាឫសការេ។ $\operatorname{Var}(aX)=a^2\operatorname{Var}(X)$ ហើយបូកបានតែពេល covariance សូន្យ។ \\
+standard deviation & ឫសការេនៃ variance ដែលមានឯកតាដូច $X$។ & វាស់ការសាយភាយក្នុងឯកតាដើម។ មិនដូច variance វាមិនបូកបញ្ចូលគ្នាដោយផ្ទាល់ទេ។ \\
+covariance & រង្វាស់ការផ្លាស់ប្តូររួម៖ $\operatorname{Cov}(X,Y)=\mathbb E[(X-\mathbb E X)(Y-\mathbb E Y)]$។ & វិជ្ជមាន=ផ្លាស់ប្តូរជាមួយគ្នា, អវិជ្ជមាន=ផ្ទុយគ្នា។ $\operatorname{Var}(X+Y)=\operatorname{Var}(X)+\operatorname{Var}(Y)+2\operatorname{Cov}(X,Y)$។ \\
+conditional probability & ប្រូបាប៊ីលីតេនៃ $A$ ពេលដឹងថា $B$ កើតឡើង៖ $P(A\mid B)=P(A\cap B)/P(B)$។ & ត្រូវការ $P(B)>0$។ វាមិនមែនការបញ្ច្រាស $P(B\mid A)$ ទេ លុះត្រាប្រើ Bayes។ \\
+independence & $X$ និង $Y$ ឯករាជ្យបើ $P(X=x,Y=y)=P(X=x)P(Y=y)$ ចំពោះគ្រប់តម្លៃ។ & សមមូលនឹង $P(Y\mid X)=P(Y)$ និង covariance សូន្យសម្រាប់គូ តែ covariance សូន្យមិនធានាភាពឯករាជ្យទេ។ \\
+Bayes' theorem & ការបញ្ច្រាស conditional probability៖ $P(H\mid D)=P(D\mid H)P(H)/P(D)$។ & ត្រូវការ prior $P(H)$, likelihood $P(D\mid H)$ និង evidence $P(D)$។ ក្នុង machine learning posterior អាស្រ័យលើ data និង prior។ \\
+standard error & គម្លាតស្តង់ដារនៃ estimator ដូចជា $\mathrm{SE}(\bar X)=s/\sqrt n$។ & វាវាស់ sampling noise មិនមែនការសាយភាយរបស់ទិន្នន័យទេ។ វាតូចជាងគម្លាតស្តង់ដារដោយកត្តា $\sqrt n$ បើឯករាជ្យ។ \\
+bootstrap & ការយកគំរូឡើងវិញដោយ replacement ពីទិន្នន័យ ដើម្បីប៉ាន់ស្មានការចែកចាយនៃស្ថិតិ។ & សម្រាប់ទិន្នន័យអាស្រ័យគ្នា ត្រូវ resample ជា block ឬ document មិនមែនតាម token ទេ។ ប្រើ percentile $2.5\%$ និង $97.5\%$ សម្រាប់ 95\% interval។ \\
+\end{longtable}
+\endgroup
+
+\section{Optimisation និង regularisation}
+មេរៀនទី 19--23 ពន្យល់វិធី gradient, momentum, Adam និង AdamW ព្រមទាំង curvature, convexity, regularisation និង dropout។ ពាក្យទាំងនេះក៏លេចឡើងក្នុងមេរៀនទី 25 និង 29 ដែរ។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ optimisation និង regularisation។}\label{tab:glossary-optimisation}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+learning rate & ទំហំជំហាន $\eta$ ក្នុងការធ្វើបច្ចុប្បន្នភាព parameter។ & សម្រាប់ gradient descent ស្ថិរភាពត្រូវការ $0<\eta<2/L$។ តម្លៃសមស្របអាស្រ័យលើ scale នៃ loss និង optimiser។ \\
+stochastic gradient descent (SGD) & ការធ្វើបច្ចុប្បន្នភាពដោយប្រើ gradient ប៉ាន់ស្មានពី minibatch៖ $w_{t+1}=w_t-\eta g_t$។ & វា unbiased បើ minibatch ត្រូវបានយកដោយចៃដន្យ ហើយមាន noise floor ពេលជំហានថេរ។ \\
+minibatch & ក្រុមតូចនៃឧទាហរណ៍ដែលប្រើសម្រាប់ប៉ាន់ស្មាន gradient ក្នុងមួយជំហាន។ & ទំហំ $B$ បែងចែក variance នៃ gradient ប៉ាន់ស្មាន តែមិនប្តូរចំនួន parameter។ \\
+momentum & វិធីដែលរក្សា velocity ជាមធ្យមថ្លឹងទម្ងន់នៃ gradient មុនៗ៖ $u_t=\beta u_{t-1}+g_t$។ & សម្រាប់ gradient ថេរ ជំហានមានប្រសិទ្ធភាព $\eta/(1-\beta)$។ $\beta$ កំណត់រយៈពេលចងចាំ មិនមែនល្បឿនទេ។ \\
+Adam & Optimiser ដែលរក្សា moment ទីមួយ និងទីពីរ ធ្វើ bias correction ហើយចែក moment ទីមួយដោយឫសការេនៃ moment ទីពីរ។ & ជំហានប្រហែល $\eta$ ក្នុងមួយ coordinate ពេល gradient ថេរ។ ព្រំដែនពិតគឺ $\eta B_t$ ពេល $\beta_1\ne\beta_2$។ \\
+AdamW & Adam ដែលប្រើ decoupled weight decay៖ $w\leftarrow(1-\eta\lambda)w-\eta\hat m/(\sqrt{\hat v}+\varepsilon)$។ & Decay ស្មើគ្នាលើគ្រប់ coordinate ឯករាជ្យពី gradient scale។ ជាធម្មតាប្រើសម្រាប់ transformer។ \\
+weight decay & Penalty $\frac12\lambda\|w\|^2$ ដែលទាញ weight ទៅសូន្យ។ & ក្នុង AdamW វាជា decoupled shrinkage $(1-\eta\lambda)$។ ក្នុង coupled $L^2$ វាចូល gradient ហើយត្រូវបាន preconditioned ដោយ $\sqrt{\hat v}$។ \\
+convexity & អនុគមន៍ $f$ convex បើ $f((1-t)x+ty)\le(1-t)f(x)+tf(y)$ ចំពោះ $t\in[0,1]$។ & គ្រប់ local minimum ជា global ហើយ $H\succeq0$ លើ convex domain។ Neural-network loss ជាធម្មតាមិន convex ទេ។ \\
+curvature & អត្រានៃការផ្លាស់ប្តូរនៃ gradient តាមទិស ដែលវាស់ដោយ Hessian។ & តម្លៃ eigenvalue ជា curvature គោល; សមាមាត្រ $\lambda_{\max}/\lambda_{\min}$ ជា condition number។ Curvature ខ្ពស់កំណត់ជំហានតូចជាង។ \\
+Hessian & Matrix $H_{ij}=\partial^2 f/(\partial w_i\partial w_j)$ នៃដេរីវេទីពីរ។ & សម្រាប់ $C^2$ វា symmetric ហើយ eigenvalue ពិត។ នៅ stationary point សញ្ញា eigenvalue ចាត់ថ្នាក់ min/max/saddle។ \\
+saddle point & Stationary point ដែល Hessian មាន eigenvalue វិជ្ជមាន និងអវិជ្ជមាន។ & វាជា min តាមទិសមួយ និង max តាមទិសមួយទៀត។ នៅក្បែរ saddle ការផ្លាស់ទីតាមទិស curvature អវិជ្ជមាននឹងរត់ចេញ។ \\
+regularisation & ការបន្ថែម penalty ឬកំណត់ capacity ដើម្បីបន្ថយ generalisation error។ & L2/weight decay, L1, dropout, augmentation និង early stopping សុទ្ធតែជា regulariser។ កម្លាំងត្រូវជ្រើសលើ validation។ \\
+overfitting & ស្ថានភាពដែល training loss ទាប តែ validation loss ខ្ពស់ ឬកើនឡើង។ & វាបង្ហាញ variance ខ្ពស់ ឬការទន្ទេញ noise។ បញ្ច្រាសនឹង underfitting។ \\
+underfitting & ស្ថានភាពដែល loss ទាំង training និង validation ខ្ពស់។ & វាបង្ហាញ bias ខ្ពស់ ឬ capacity តូចពេក។ ដំណោះស្រាយរួមមាន model ធំជាង ឬហ្វឹកហ្វឺនយូរជាង។ \\
+dropout & Regulariser stochastic ដែលលុប activation ដោយចៃដន្យក្នុង training។ & ប្រូបាប៊ីលីតេរក្សា $1-p$; ពេល inference ត្រូវ scale ឬប្រើ inverted dropout។ វាមិនមែនការកែ calibration ទេ។ \\
+early stopping & ការឈប់ការហ្វឹកហ្វឺនពេល validation loss ឈានអប្បបរមា។ & វាជា regulariser និង spectral filter ប្រហាក់ ridge។ ត្រូវការ validation set ដាច់ដោយឡែក។ \\
+data augmentation & ការបន្ថែមច្បាប់ចម្លងបំប្លែងនៃទិន្នន័យដែលរក្សា label។ & វាសរសេរ invariance prior និងបន្ថយ variance។ ការបំប្លែងត្រូវរក្សា label និងសមស្របនឹង distribution។ \\
+gradient clipping & ការកំណត់ norm របស់ gradient មិនឱ្យលើស $c$៖ $g\leftarrow g\min(1,c/\|g\|_2)$។ & Global-norm clipping រក្សាទិស តែ per-coordinate clipping មិនរក្សា។ វាមិនជួសជុល learning rate ឬ target bug ទេ។ \\
+\end{longtable}
+\endgroup
+
+\section{Language model, generation និងការវាយតម្លៃ}
+មេរៀនទី 27--31 គ្របដណ្តប់ tokenisation, causal block, generation ជាមួយ KV cache និង likelihood metric។ ពាក្យក្នុងផ្នែកនេះភ្ជាប់ទៅ entropy, cross-entropy និងការវាយតម្លៃដែលបានរៀនពីមុន។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ language model, generation និងការវាយតម្លៃ។}\label{tab:glossary-lm}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+tokeniser & ការបំប្លែង text ទៅ token id និងត្រឡប់មកវិញ។ & Byte tokeniser ប្រើ $V=256$ គ្មាន unknown token តែ sequence វែងជាង។ Subword tokeniser (BPE, WordPiece) ប្រើ $V\approx10^4$--$10^5$។ \\
+UTF-8 & Encoding byte នៃ Unicode ដែលប្រើ 1--4 byte ក្នុងមួយ code point។ & Byte tokeniser បំប្លែង text ទៅ byte id ក្នុង $0$--$255$។ ការបំប្លែងរក្សា lossless round-trip សម្រាប់ valid UTF-8។ \\
+code point & ឯកតា Unicode ដែលសរសេរជា $U+XXXX$។ & មិនត្រូវភាន់ជាមួយ byte ឬអក្សរទេ៖ មួយ code point អាចមាន 1--4 byte ក្នុង UTF-8។ \\
+autoregressive & Model ដែលទស្សន៍ទាយ token បន្ទាប់ដោយ condition លើ token មុនៗ៖ $p(x_t\mid x_{<t})$។ & Chain rule ផ្តល់ $p(x_{1:L})=\prod_t p(x_t\mid x_{<t})$។ Causal mask ធានាថា model មិនមើលអនាគត។ \\
+KV cache & ការរក្សា key និង value របស់ token មុនៗ ដើម្បីជៀសវាងគណនាឡើងវិញពេល generation។ & វាជា optimisation ពិតប្រាកដ មិនមែនការប៉ាន់ស្មានទេ បើ global position និង mask ត្រឹមត្រូវ។ Memory $2BTLHd_h$ លេខក្នុងមួយ layer។ \\
+greedy decoding & ការជ្រើស token ដែលមានប្រូបាប៊ីលីតេខ្ពស់បំផុតនៅគ្រប់ជំហាន។ & វា deterministic និងលឿន តែមិនធានាប្រូបាប៊ីលីតេ sequence ខ្ពស់បំផុតទេ។ Seed មិនសំខាន់សម្រាប់ greedy។ \\
+top-$k$ & Truncation ដែលរក្សា $k$ token ដែលមានប្រូបាប៊ីលីតេខ្ពស់បំផុត រួច renormalise។ & បើមាន tie នៅព្រំដែន $k$ អាចរក្សាច្រើនជាង $k$។ វាកំណត់ចំនួន candidate មិនមែន mass ទេ។ \\
+top-$p$ (nucleus) & Truncation ដែលរក្សា prefix តូចបំផុតនៃ token ដែលមាន cumulative mass យ៉ាងតិច $q$។ & វាកំណត់ mass ហើយ adapt ចំនួន candidate តាម peakedness។ Boundary convention ($S_k\ge q$ vs $S_{k-1}\le q$) អាចប្តូរលទ្ធផល។ \\
+log-softmax & $\log p_k=z_k-\logsumexp(z)$ ដែលគណនា log probability ដោយស្ថិរភាព។ & ត្រូវប្រើជំនួស $\ln(\softmax(z))$ ព្រោះវាមិន underflow នៅ logit ធំ។ វាជាមូលដ្ឋាននៃ cross-entropy ជាមួយ logit។ \\
+log-sum-exp & $\operatorname{logsumexp}(z)=\ln\sum_k e^{z_k}=m+\ln\sum_k e^{z_k-m}$ ជាមួយ $m=\max_k z_k$។ & ការប្តូរ $m$ ធ្វើឱ្យ exponent មិន overflow។ វាជាតួសំខាន់ក្នុង softmax, log-softmax និង cross-entropy ស្ថិរភាព។ \\
+negative log-likelihood (NLL) & $-\ln p_\theta(y\mid x)$ ឬមធ្យមលើ target មានសុពលភាព។ & សម្រាប់ classification វាស្មើ cross-entropy ជាមួយ one-hot target។ ត្រូវប្រើ stable log-softmax និង ignore sentinel target។ \\
+perplexity & $\mathrm{PPL}=e^{\mathrm{NLL}}$ ជាមធ្យមធរណីមាត្រនៃ inverse target probability។ & វាជាការបង្ហាញ monotone នៃ NLL មិនមែនឯកតាថ្មីទេ។ ត្រូវរាយការណ៍ tokeniser និង unit ជាមួយវា។ \\
+bits per byte & $\mathrm{NLL}_{\mathrm{bits}}/\text{bytes per token}=N\mathrm{NLL}/(B\ln2)$។ & វាជាឯកតារួមឆ្លង tokeniser បើប្រើ text និង normalisation ដដែល។ វាអាចបញ្ច្រាស ranking ធៀបនឹង per-token perplexity។ \\
+calibration & ភាពស្មោះត្រង់នៃប្រូបាប៊ីលីតេ៖ $\Pr(Y=1\mid \hat p=p)=p$។ & Calibration ខុសពី discrimination។ Temperature scaling អាចកែ monotone miscalibration តែមិនបង្កើត discrimination ទេ។ \\
+Brier score / log loss & Proper scoring rules៖ $\mathrm{BS}=\frac1n\sum(\hat p-y)^2$ និង $\mathrm{LL}=-\frac1n\sum[y\ln\hat p+(1-y)\ln(1-\hat p)]$។ & ទាំងពីរត្រូវបានធ្វើឱ្យអប្បបរមានៅ $\hat p=q$។ Brier មានព្រំដែន $[0,1]$; log loss គ្មានព្រំដែន។ \\
+confusion matrix & តារាង $2\times2$ នៃ TP, FP, FN, TN នៅ threshold មួយ។ & Rows = ថ្នាក់ពិត, columns = ថ្នាក់ដែលទស្សន៍ទាយ។ ពីវាគណនា precision, recall, specificity និង $F_1$។ \\
+precision / recall & $\mathrm{PPV}=\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})$ និង $\mathrm{TPR}=\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})$។ & Precision អាស្រ័យលើ prevalence ខណៈ recall មិនអាស្រ័យ។ ការបន្ថយ threshold បង្កើន recall តែ precision អាចថយចុះ។ \\
+F1 score & មធ្យម harmonic នៃ precision និង recall៖ $F_1=2\mathrm{PPV}\,\mathrm{TPR}/(\mathrm{PPV}+\mathrm{TPR})$។ & វាមិនយកចិត្តទុកដាក់ TN ទេ ហើយអាស្រ័យលើ threshold និង prevalence។ មិនមែនមធ្យមនព្វន្តទេ។ \\
+ROC-AUC / average precision & ROC-AUC ជាប្រូបាប៊ីលីតេ ranking នៃគូ positive-negative; AP ជាមធ្យម precision ថ្លឹងទម្ងន់តាមជំហានលើ recall។ & ROC-AUC មិនប្រែប្រួលតាម class balance; AP អាស្រ័យ prevalence និងមាន no-skill ស្មើ $\pi$។ \\
+leakage & ការចម្លង ឬការជ្រាបទិន្នន័យ evaluation ទៅ training ឬ preprocessing។ & វាធ្វើឱ្យ validation loss ទាបជាងការពិត ហើយមិនអាចជួសជុលដោយ regularisation។ ត្រូវបែងចែកតាម document ឬពេលវេលា មុន windowing។ \\
+\end{longtable}
+\endgroup
+
 
 \end{document}

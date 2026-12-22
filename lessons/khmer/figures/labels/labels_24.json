@@ -2,9 +2,9 @@
   "translations": {
     "(a) One table, two readings": "(a) តារាងមួយ ការអានពីរ",
     "TP": "TP",
-    "hit": "hit",
+    "hit": "ត្រូវ",
     "FN": "FN",
-    "miss": "miss",
+    "miss": "ខកខាន",
     "FP": "FP",
     "false\nalarm": "false\nalarm",
     "TN": "TN",

@@ -204,13 +204,11 @@ def build_cover(lesson_count: int, total_terms: int) -> str:
 
   \node[anchor=north west, text width=12.4cm, align=left, inner sep=0, text=white]
     at ([xshift=2.5cm,yshift=-2.1cm]current page.north west) {{%
-      {{\fontsize{{9.5}}{{12}}\selectfont\bfseries\color{{cellteal}} MATH FOR AI \textperiodcentered\ LESSON SHEETS v2 \textperiodcentered\ KHMER EDITION}}\\[0.75em]
+      {{\fontsize{{9.5}}{{12}}\selectfont\bfseries\color{{cellteal}} MATH FOR AI \textperiodcentered\ KHMER EDITION}}\\[0.75em]
       {{\fontsize{{40}}{{55}}\selectfont\bfseries មូលដ្ឋាន\\គណិតវិទ្យា\\សម្រាប់ AI}}\\[0.85em]
       {{\color{{cellteal}}\rule{{3.4cm}}{{1.3pt}}}}\\[0.75em]
-      {{\fontsize{{20}}{{26}}\selectfont Math for AI --- The Visual Path}}\\[0.45em]
-      {{\fontsize{{12.5}}{{17}}\selectfont\color{{cellteal}} កំណែពេញលេញជាភាសាខ្មែរ \textperiodcentered\ {lesson_count} មេរៀន}}\\[0.8em]
-      {{\fontsize{{9.5}}{{12}}\selectfont\bfseries DRAFT FOR REVIEW}}\quad
-      {{\fontsize{{9.5}}{{12}}\selectfont\color{{cellteal}} \textperiodcentered\ សេចក្តីព្រាងសម្រាប់ពិនិត្យ}}
+      {{\fontsize{{20}}{{26}}\selectfont Math for AI}}\\[0.45em]
+      {{\fontsize{{12.5}}{{17}}\selectfont\color{{cellteal}} សៀវភៅមេរៀនពេញលេញ \textperiodcentered\ កំណែភាសាខ្មែរ \textperiodcentered\ {lesson_count} មេរៀន}}
   }};
 
   % Summary card
@@ -238,7 +236,7 @@ def build_cover(lesson_count: int, total_terms: int) -> str:
   % Seven parts at a glance
   \node[anchor=north west, text=steel, inner sep=0]
     at ([xshift=2.5cm,yshift=-20.95cm]current page.north west)
-    {{\fontsize{{10}}{{12}}\selectfont\bfseries ផ្នែកទាំងប្រាំពីរ \textperiodcentered\ SEVEN PARTS}};
+    {{\fontsize{{10}}{{12}}\selectfont\bfseries ផ្នែកទាំងប្រាំពីរ}};
   \node[anchor=north west, text width=7.55cm, align=left, inner sep=0]
     at ([xshift=2.60cm,yshift=-21.95cm]current page.north west)
     {{\fontsize{{10.6}}{{15}}\selectfont
@@ -251,15 +249,15 @@ def build_cover(lesson_count: int, total_terms: int) -> str:
     {{\fontsize{{10.6}}{{15}}\selectfont
       \textcolor{{steel}}{{\bfseries V}}\hspace{{0.6em}}\textcolor{{navy}}{{ប្រធានបទគាំទ្រ (23--24)}}\\[0.28em]
       \textcolor{{steel}}{{\bfseries VI}}\hspace{{0.6em}}\textcolor{{navy}}{{ការរួមបញ្ចូល និងការអនុវត្ត (25--26)}}\\[0.28em]
-      \textcolor{{steel}}{{\bfseries VII}}\hspace{{0.6em}}\textcolor{{navy}}{{Machine Learning អនុវត្ត (27--31)}}}};
+      \textcolor{{steel}}{{\bfseries VII}}\hspace{{0.6em}}\textcolor{{navy}}{{ការអនុវត្ត Machine Learning (27--31)}}}};
 
-  % Draft notice & footer
+  % Footer
   \draw[linegray!60, line width=0.5pt]
     ([xshift=2.5cm,yshift=-25.50cm]current page.north west) --
     ([xshift=18.5cm,yshift=-25.50cm]current page.north west);
   \node[anchor=north west, text width=16.0cm, align=left, inner sep=0]
     at ([xshift=2.5cm,yshift=-25.78cm]current page.north west) {{%
-      {{\color{{notegray}}\small Math for AI v2 \textperiodcentered\ Khmer Edition (Draft — pending independent native Khmer review)}}\hfill
+      {{\color{{notegray}}\small Math for AI \textperiodcentered\ កំណែភាសាខ្មែរ}}\hfill
       {{\color{{steel}}\small\bfseries 2026}}\\[0.30em]
       {{\color{{linegray}}\small Google Sans (OFL, Script=Khmer) \textperiodcentered\ XeTeX/Tectonic \textperiodcentered\ Math in Latin Modern Math}}
   }};
@@ -276,12 +274,12 @@ def build_toc(lessons: list[dict], has_ori: bool, has_gl: bool) -> str:
         r"% ===========================================================================",
         r"% CLICKABLE CONTENTS -- computed automatically with \pageref",
         r"% ===========================================================================",
-        r"\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មាតិកា (Contents)}",
+        r"\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ មាតិកា}",
         r"\thispagestyle{fancy}",
-        r"\pdfbookmark[0]{Contents — មាតិកា}{contents}",
-        r"\noindent{\color{steel}\small\bfseries MATH FOR AI v2 \enspace\textperiodcentered\enspace KHMER EDITION}\par",
+        r"\pdfbookmark[0]{មាតិកា}{contents}",
+        r"\noindent{\color{steel}\small\bfseries MATH FOR AI \enspace\textperiodcentered\enspace KHMER EDITION}\par",
         r"\vspace{0.3em}",
-        r"{\color{navy}\fontsize{28}{34}\selectfont\bfseries មាតិកា \enspace{\Large\color{steel}Contents}}\par",
+        r"{\color{navy}\fontsize{28}{34}\selectfont\bfseries មាតិកា}\par",
         r"\vspace{0.25em}",
         r"{\color{linegray}\hrule height 0.6pt}\par",
         r"\vspace{0.35em}",
@@ -294,7 +292,7 @@ def build_toc(lessons: list[dict], has_ori: bool, has_gl: bool) -> str:
         included = [n for n in range(first, last + 1) if n in by_num]
         if not included:
             continue
-        lines.append(rf"\tocpart{{Part {roman}}}{{{en_title} \textperiodcentered\ {km_title}}}{{lesson:{included[0]:02d}}}")
+        lines.append(rf"\tocpart{{ផ្នែកទី {roman}}}{{{km_title}}}{{lesson:{included[0]:02d}}}")
         for n in included:
             l = by_num[n]
             safe_title = l["title"].replace("{", "").replace("}", "")
@@ -302,7 +300,7 @@ def build_toc(lessons: list[dict], has_ori: bool, has_gl: bool) -> str:
         if roman == "III" and split_after_iii:
             lines.extend([
                 r"\clearpage",
-                r"\noindent{\color{navy}\LARGE\bfseries មាតិកា}\enspace{\color{notegray}\small (បន្ត / continued)}\par",
+                r"\noindent{\color{navy}\LARGE\bfseries មាតិកា}\enspace{\color{notegray}\small (បន្ត)}\par",
                 r"\vspace{0.22em}",
                 r"{\color{linegray}\hrule height 0.5pt}\par",
                 r"\vspace{0.30em}",
@@ -317,7 +315,6 @@ def build_toc(lessons: list[dict], has_ori: bool, has_gl: bool) -> str:
         r"\begin{keybox}[colback=softblue!75, top=7pt, bottom=7pt]",
         rf"\textbf{{\color{{navy}}សេចក្តីណែនាំអំពីការប្រើប្រាស់។}} ឯកសារនេះប្រើលេខទំព័ររួមតែមួយ ({{\pageref{{LastPage}}}} ទំព័រសរុប)៖ "
         rf"ក្របនៅទំព័រ 1, មាតិកានៅទំព័រ 2, ហើយមេរៀនទី {first_lesson:02d} ចាប់ផ្តើមនៅទំព័រ \pageref{{lesson:{first_lesson:02d}}}។ "
-        r"ចំណាំ៖ អត្ថបទភាសាខ្មែរនេះជាសេចក្តីព្រាងសម្រាប់ពិនិត្យ និងត្រូវការការពិនិត្យផ្ទៀងផ្ទាត់ឯករាជ្យដោយអ្នកជំនាញគណិតវិទ្យាជាភាសាខ្មែរ។",
         r"\end{keybox}",
     ])
     return "\n".join(lines)
@@ -383,8 +380,8 @@ def build_book(lesson_nums: list[int], out_path: Path) -> None:
         *pkg_lines,
         tikz_line,
         r"\hypersetup{",
-        r"  pdftitle={Math for AI v2 — Khmer Edition},",
-        r"  pdfsubject={Orientation 00, Lessons 01-31, and Khmer-English Glossary (Draft for Review)},",
+        r"  pdftitle={Math for AI — កំណែភាសាខ្មែរ},",
+        r"  pdfsubject={Orientation 00, Lessons 01-31, and Khmer-English Glossary},",
         r"  pdfkeywords={Math for AI, Khmer, tensors, linear algebra, calculus, probability, optimisation, transformers},",
         r"  pdflang={km}",
         r"}",
@@ -422,11 +419,11 @@ def build_book(lesson_nums: list[int], out_path: Path) -> None:
             r"\clearpage",
             r"\begingroup",
             r"\renewcommand{\thelesson}{00}",
-            r"\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ Orientation 00}",
+            r"\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ Orientation 00}",
             *reset_counters_tex("ORI"),
             *ori["local_preamble"],
             r"\normalsize",
-            r"\pdfbookmark[0]{Orientation 00 — មគ្គុទ្ទេសក៍សម្រាប់ការសិក្សា}{ori.00}",
+            r"\pdfbookmark[0]{Orientation 00៖ មគ្គុទ្ទេសក៍សម្រាប់ការសិក្សា}{ori.00}",
             r"\phantomsection",
             r"\label{ori:start}",
             ori["body"],
@@ -445,15 +442,15 @@ def build_book(lesson_nums: list[int], out_path: Path) -> None:
         parts_out.append(r"\clearpage")
         if part_start:
             roman, en_title, km_title = part_start
-            parts_out.append(rf"\pdfbookmark[0]{{Part {roman}: {en_title} — {km_title}}}{{part.{roman}}}")
+            parts_out.append(rf"\pdfbookmark[0]{{ផ្នែកទី {roman}៖ {km_title}}}{{part.{roman}}}")
         parts_out.extend([
             r"\begingroup",
             rf"\renewcommand{{\thelesson}}{{{nn}}}",
-            rf"\renewcommand{{\khmerfooter}}{{Math for AI v2 \textperiodcentered\ មេរៀន {nn}}}",
+            rf"\renewcommand{{\khmerfooter}}{{Math for AI \textperiodcentered\ មេរៀន {nn}}}",
             *reset_counters_tex(f"L{nn}"),
             *comp["local_preamble"],
             r"\normalsize",
-            rf"\pdfbookmark[1]{{Lesson {nn}: {comp['title']}}}{{lesson.{nn}}}",
+            rf"\pdfbookmark[1]{{មេរៀន {nn}៖ {comp['title']}}}{{lesson.{nn}}}",
             r"\phantomsection",
             rf"\label{{lesson:{nn}}}",
             comp["body"],
@@ -465,11 +462,11 @@ def build_book(lesson_nums: list[int], out_path: Path) -> None:
         parts_out.extend([
             r"\clearpage",
             r"\begingroup",
-            r"\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ បញ្ជីពាក្យបច្ចេកទេស (Glossary)}",
+            r"\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ បញ្ជីពាក្យបច្ចេកទេស}",
             *reset_counters_tex("GL"),
             *gl["local_preamble"],
             r"\normalsize",
-            r"\pdfbookmark[0]{Glossary — បញ្ជីពាក្យបច្ចេកទេស}{gl.00}",
+            r"\pdfbookmark[0]{បញ្ជីពាក្យបច្ចេកទេស}{gl.00}",
             r"\phantomsection",
             r"\label{gl:start}",
             gl["body"],

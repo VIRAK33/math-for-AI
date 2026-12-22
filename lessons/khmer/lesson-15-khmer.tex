@@ -4,7 +4,7 @@
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
 \renewcommand{\thelesson}{15}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 15 \textperiodcentered\ Conditioning, Independence, and Bayes' Theorem}
+\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ មេរៀន 15}
 \newcommand{\spam}{\mathrm{spam}}
 \newcommand{\ham}{\mathrm{ham}}
 \newcommand{\free}{\mathrm{free}}
@@ -37,7 +37,7 @@
 % Keep the difficulty label inline so it never wraps alone to the left margin.
 \renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
 
-\concept{15}{Conditioning, Independence, និងទ្រឹស្តីបទ Bayes}{ការវែកញែកដោយប្រើ joint និង conditional distributions}
+\concept{15}{Conditioning, Independence និងទ្រឹស្តីបទ Bayes}{ការវែកញែកដោយប្រើ joint និង conditional distributions}
 
 \begin{objectivesbox}
 \textbf{តម្រូវការជាមុន។} មេរៀនទី 12--14៖ events, probability mass និង density functions, joint និង marginal distributions, conditional probability និង independence; ភាពស្ទាត់ជាមួយការរាប់ ប្រភាគ និងភាគរយ។\\[0.15em]
@@ -314,7 +314,7 @@ A ត្រូវបានប្រើក្នុងស្រទាប់ធ្
 
   \exercise{រក្សា prior $p(\spam)=0.30$ និង likelihood $p(\free\mid\spam)=0.70$។ (a)~បើ $2\%$ នៃអ៊ីមែល ham មាន «free» គណនា $p(\free)$ និង $p(\spam\mid\free)$។ (b)~ធ្វើម្តងទៀតជាមួយ $5\%$ នៃអ៊ីមែល ham ដែលមានពាក្យនេះ។ (c)~សម្រាប់ prior ធ្ងរកម្សត់ $(0.5,0.5)$ និង likelihoods $(0.8,0.3)$ សម្រាប់ spam និង ham គណនា scores មិនទាន់ normalise, evidence និង posterior ហើយផ្ទៀងផ្ទាត់ថា posterior បូកស្មើមួយ (S15 check)។}{easy}
 
-  \exercise{(a)~តើ spam និង «free» ឯករាជ្យគ្នាក្នុងតារាង~\ref{tab:lesson15-counts} ឬទេ? សាកល្បងនិយមន័យលើក្រឡាទាំងបួន ឬផ្តល់ក្រឡាមួយដែលបដិសេធវា។ (b)~ឱ្យ $X,Y$ ជា independent fair bits ហើយ $Z=X\oplus Y$។ បង្ហាញថា $X$ និង $Y$ marginallarly independent តែមិនមែន conditionally independent ឱ្យ $Z=0$។ (c)~ពន្យល់មួយប្រយោគថាហេតុអ្វីការនេះមិនផ្ទុយនឹងនិយមន័យនៃ conditional independence។}{medium}
+  \exercise{(a)~តើ spam និង «free» ឯករាជ្យគ្នាក្នុងតារាង~\ref{tab:lesson15-counts} ឬទេ? សាកល្បងនិយមន័យលើក្រឡាទាំងបួន ឬផ្តល់ក្រឡាមួយដែលបដិសេធវា។ (b)~ឱ្យ $X,Y$ ជា independent fair bits ហើយ $Z=X\oplus Y$។ បង្ហាញថា $X$ និង $Y$ marginally independent តែមិនមែន conditionally independent ឱ្យ $Z=0$។ (c)~ពន្យល់មួយប្រយោគថាហេតុអ្វីការនេះមិនផ្ទុយនឹងនិយមន័យនៃ conditional independence។}{medium}
 
   \exercise{ចាប់ផ្តើមពីការកត្តាពីរនៃ $p(x,y)$ ទាញយកទ្រឹស្តីបទ Bayes និងទម្រង់ odds~\eqref{eq:15-odds} ដោយចែងលក្ខខណ្ឌ positivity លើ $p_X(x)$ និង analogue បន្ត។ បន្ទាប់មកអនុវត្តលទ្ធផលទៅតេស្តដែលមាន prevalence $0.1$, sensitivity $0.9$ និង specificity $0.9$៖ គណនា $p(\disease\mid+)$ និង posterior odds ហើយផ្ទៀងផ្ទាត់ថា posterior odds $=$ likelihood ratio $\times$ prior odds។}{medium}
 

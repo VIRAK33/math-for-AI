@@ -5,7 +5,7 @@
 \usepackage{lesson-v2-khmer}
 \usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
 \renewcommand{\thelesson}{25}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 25 \textperiodcentered\ The Training Loop: Computation and Memory}
+\renewcommand{\khmerfooter}{Math for AI \textperiodcentered\ មេរៀន 25}
 \newcommand{\Ntok}{N_{\mathrm{tok}}}
 \newcommand{\FLOPs}{\mathrm{FLOPs}}
 \newcommand{\Tmax}{T_{\max}}
@@ -36,7 +36,7 @@
 % Keep the difficulty label inline so it never wraps alone to the left margin.
 \renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
 
-\concept{25}{The Training Loop៖ Computation និង Memory}{ចំនួន parameter, throughput, memory និង diagnostic}
+\concept{25}{Training Loop៖ ការគណនា និង Memory}{ចំនួន parameter, throughput, memory និង diagnostic}
 
 \begin{objectivesbox}
 \textbf{តម្រូវការជាមុន។} មេរៀនទី 01, 03, 28 (shape, parameter, transformer block), 06 (attention), 17--18 (cross-entropy), 19--21 (descent, Adam, ស្ថិរភាព)។\\[0.08em]
@@ -543,7 +543,7 @@ Loss spike ឬផ្ទុះ & batch ខុស, step មិនស្ថិរ�
 \end{tabular}
 \end{center}
 
-\noindent\textbf{ការត្រួតពិនិត្យមេរៀន។} \code{build/checks/s25.py} ដើមមិនប្តូរ ហើយពណ៌បៃតង៖ វា assert $12d^2=7{,}077{,}888$, block ដប់ពីរ $\approx84.9$M, $BT=4096$, legacy $6\cdot104\times10^6\cdot4096\approx2.6\times10^{12}$ FLOPs, និងតារាង tied $50{,}000\cdot768=38.4$M។ Ledger v2 រក្សាតម្លៃ block និងតារាងទាំងនោះ តែប្រើ $N_{\mathrm{tied}}=123{,}334{,}656$, $C_{\mathrm{step}}=3.263\times10^{12}$ រួមទាំង attention, និង peak $4.837$\,GB; \code{make\_lesson25.py} assert ledger និងទិន្នន័យរូបភាព។
+\noindent\textbf{ការត្រួតពិនិត្យមេរៀន។} \code{build/checks/s25.py} ដើមមិនប្តូរ ហើយពណ៌បៃតង៖ វា assert $12d^2=7{,}077{,}888$, block ដប់ពីរ $\approx84.9$M, $BT=4096$, legacy $6\cdot104\times10^6\cdot4096\approx2.6\times10^{12}$ FLOPs, និងតារាង tied $50{,}000\cdot768=38.4$M។ Ledger រក្សាតម្លៃ block និងតារាងទាំងនោះ តែប្រើ $N_{\mathrm{tied}}=123{,}334{,}656$, $C_{\mathrm{step}}=3.263\times10^{12}$ រួមទាំង attention, និង peak $4.837$\,GB; \code{make\_lesson25.py} assert ledger និងទិន្នន័យរូបភាព។
 
 \begin{keybox}
 \textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
