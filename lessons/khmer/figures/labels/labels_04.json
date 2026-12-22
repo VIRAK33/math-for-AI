@@ -9,7 +9,7 @@
     "(a) Defective shear: one eigenvector": "(a) Shear បែប defective៖ eigenvector មួយ",
     "$\\lambda=1$ (double), $\\dim E_1=1$\n$S^k e_2=(k,1)$: linear growth": "$\\lambda=1$ (ទ្វេ), $\\dim E_1=1$\\\\$S^k e_2=(k,1)$៖ កំណើនលីនេអ៊ែរ",
     "(b) Rotation $60^\\circ$: no real eigenvector": "(b) ការបង្វិល $60^\\circ$៖ គ្មាន eigenvector ពិត",
-    "(c) Non-normal: $\\rho(N)=0.9$, yet growth": "(c) Non-normal៖ $\\rho(N)=0.9$ តែមានកំណើន",
+    "(c) Non-normal: $\\rho(N)=0.9$, yet growth": "(c) Non-normal៖ $\\rho(N)=0.9$",
     "iteration $k$": "ជុំ $k$",
     "spectral norm (log scale)": "spectral norm (មាត្រដ្ឋាន log)",
     "peak $k=9$: $\\|N^{k}\\|_2=19.38$": "កំពូល $k=9$៖ $\\|N^{k}\\|_2=19.38$",
@@ -28,14 +28,27 @@
     "magnitude": "ទំហំ",
     "symmetric\n$A$": "symmetric\\\\$A$",
     "Hessian\n$H$": "Hessian\\\\$H$",
-    "non-normal\n$N$": "non-normal\\\\$N$"
+    "non-normal\n$N$": "non-normal\\\\$N$",
+    "$\\lambda=e^{\\pm i\\pi/3}$\n$|\\lambda|=1$, $R^6=I$": "$\\lambda=e^{\\pm i\\pi/3}$, $|\\lambda|=1$, $R^6=I$"
   },
   "figures": {
     "lesson04-geometry": {
       "target_width_cm": 15.2
     },
     "lesson04-cases": {
-      "target_width_cm": 15.6
+      "target_width_cm": 15.5,
+      "nodes": {
+        "peak $k=9$: $\\|N^{k}\\|_2=19.38$": {
+          "dx": -0.55
+        },
+        "$\\lambda=1$ (double), $\\dim E_1=1$\n$S^k e_2=(k,1)$: linear growth": {
+          "dy": -3.2
+        },
+        "$\\lambda=e^{\\pm i\\pi/3}$\n$|\\lambda|=1$, $R^6=I$": {
+          "dx": -0.55,
+          "dy": -1.14
+        }
+      }
     },
     "lesson04-power": {
       "target_width_cm": 15.4

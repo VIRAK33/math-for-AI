@@ -1,0 +1,528 @@
+% lesson-07-khmer.tex -- Khmer edition of Lesson 07, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 3--5 are overlaid with native XeTeX Google Sans via figures/lesson07-*.tex.
+% Figures 1--2 are native TikZ diagrams.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{07}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 07 \textperiodcentered\ The Chain Rule}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.72em}{0.16em}
+\titlespacing*{\subsection}{0pt}{0.42em}{0.06em}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\setlength{\parskip}{0.20em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{07}{The Chain Rule}{ការគណនាដេរីវេនៃមុខងារផ្គុំ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 01--03 (vector, matrix, shape និងផលគុណ matrix--vector) និងចំណេះដឹងមូលដ្ឋានអំពីដេរីវេនៃមុខងារ scalar ជាជម្រាល local។ ក្បួនបឋមត្រូវបានប្រមូលផ្តុំក្នុងមេរៀនទី 08; នៅទីនេះពួកវាលេចឡើងតែជាជម្រាល local នៃ node សាមញ្ញៗប៉ុណ្ណោះ។\\[0.22em]
+\textbf{គោលបំណង។} ស្ទើរតែគ្រប់ model គឺជាការផ្គុំនៃ map សាមញ្ញៗ ហើយ training ត្រូវការដេរីវេនៃ loss scalar ធៀបនឹង parameter នីមួយៗ។ chain rule បំលែងសំណួរសកលនោះទៅជាដេរីវេ local តាមគែមរបស់ computation graph។ មេរៀននេះទាញយកក្បួននេះ ហើយអនុវត្តវាទៅលើ linear layer, batch និង elementwise nonlinearity។\\[0.22em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.05em]
+  \item អានការផ្គុំមួយជា computation graph ហើយពន្យល់ថាហេតុអ្វីដេរីវេ local គុណគ្នាតាមផ្លូវមួយ ហើយបូកគ្នាឆ្លងកាត់ផ្លូវជាច្រើន។
+  \item ទាញយក $(f\circ g)'(x)=f'(g(x))\,g'(x)$ ពី local-linear approximation ហើយចែងលក្ខខណ្ឌសម្មតិកម្មរបស់វា។
+  \item សរសេរក្បួនពហុអថេរជាមួយ shape របស់ Jacobian ច្បាស់លាស់៖ reverse mode $g_x=J^Tg_y$, ក្បួនស្រទាប់ $g_x=W^Tg_z$, $G_W=g_zx^T$ និង Jacobian អង្កត់ទ្រូងនៃ elementwise nonlinearity។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ($\partial L/\partial w=14$) និងស្រទាប់ $\tanh$ ពីរកូអរដោនេ ជាមួយតម្លៃកម្រិតកណ្តាល និង Jacobian ទាំងអស់ ហើយផ្ទៀងផ្ទាត់ធាតុនីមួយៗដោយ finite difference។
+  \item ធ្វើរោគវិនិច្ឆ័យលើកត្តាដែលខ្វះ ការបូកខុស កំហុសលំដាប់ matrix និង shape ព្រមទាំង saturation ដែលបង្កឱ្យ gradient រលាយបាត់។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+model មួយគឺជាខ្សែសង្វាក់នៃប្រតិបត្តិការ៖ input ត្រូវបានគុណនឹង weight រំកិលដោយ bias ឆ្លងកាត់ nonlinearity ហើយប្រៀបធៀបជាមួយ target។ រូបភាព~\ref{fig:lesson07-concept} បង្ហាញរឿងពីរតែប៉ុណ្ណោះដែលអាចកើតឡើងចំពោះការរំខាន (perturbation) នៃការផ្គុំបែបនេះ។ នៅខាងឆ្វេង វាដើរតាមផ្លូវតែមួយ៖ map ខាងក្នុងគុណវានឹង $g'(x)$ រីឯ map ខាងក្រៅគុណវានឹងជម្រាលខាងក្រៅនៅតម្លៃកម្រិតកណ្តាល ដូច្នេះជម្រាលទាំងពីរគុណគ្នា។ នៅខាងស្តាំ វាបំបែកជាផ្លូវពីរ ដែលឥទ្ធិពលរបស់ពួកវាបូកគ្នា។ ផលគុណតាមផ្លូវ និងផលបូកឆ្លងកាត់ផ្លូវ គឺជាខ្លឹមសារទាំងស្រុងនៃ chain rule។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  blk/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum height=9mm, minimum width=13mm,
+    align=center, inner sep=2.5pt},
+  op/.style={draw=navy, rounded corners=3pt, fill=white, line width=0.8pt, minimum height=9mm,
+    minimum width=16mm, align=center, inner sep=2.5pt},
+  edge/.style={->, draw=steel, line width=0.85pt},
+  lab/.style={font=\footnotesize, text=notegray, inner sep=2pt},
+  res/.style={draw=boxblue!45, rounded corners=3pt, fill=softblue, inner sep=4pt}
+]
+  % Left: one route.
+  \node[blk] (x) at (0.55,0.85) {$x$};
+  \node[op]  (u) at (2.60,0.85) {$u=g(x)$};
+  \node[op]  (y) at (4.75,0.85) {$y=f(u)$};
+  \draw[edge] (x) -- (u) node[lab, above=1pt] {$g'(x)$};
+  \draw[edge] (u) -- (y) node[lab, above=1pt] {$f'(u)$};
+  \node[font=\small\bfseries, text=navy] at (2.65,2.35) {ផ្លូវតែមួយ៖ ជម្រាលគុណគ្នា};
+  \node[res] at (2.65,-0.60) {$\displaystyle \frac{dy}{dx}=f'(g(x))\,g'(x)$};
+
+  % Right: two routes.
+  \node[blk] (x2) at (8.35,0.80) {$x$};
+  \node[op]  (u2) at (10.85,1.55) {$u=g_1(x)$};
+  \node[op]  (v2) at (10.85,0.05) {$v=g_2(x)$};
+  \node[op]  (y2) at (13.45,0.80) {$y=f(u,v)$};
+  \draw[edge] (x2) -- (u2) node[lab, above left=-2pt, pos=0.55] {$g_1'(x)$};
+  \draw[edge] (x2) -- (v2) node[lab, below left=-2pt, pos=0.55] {$g_2'(x)$};
+  \draw[edge] (u2) -- (y2) node[lab, above left=-1pt, pos=0.65] {$\partial_u f$};
+  \draw[edge] (v2) -- (y2) node[lab, below left=-1pt, pos=0.65] {$\partial_v f$};
+  \node[font=\small\bfseries, text=navy] at (11.05,2.35) {ផ្លូវពីរ៖ ការរួមចំណែកបូកគ្នា};
+  \node[res] at (11.05,-0.95) {$\displaystyle \frac{dy}{dx}=\partial_u f\,g_1'(x)+\partial_v f\,g_2'(x)$};
+\end{tikzpicture}
+\caption{ការរាប់បញ្ជី perturbation។ ខាងឆ្វេង៖ ផ្លូវតែមួយគុណ perturbation នឹងជម្រាលខាងក្នុង
+$g'(x)$ បន្ទាប់មកនឹងជម្រាលខាងក្រៅ $f'(g(x))$។ ខាងស្តាំ៖ ផ្លូវពីរចេញពី $x$ បូកគ្នា; ផ្លូវនីមួយៗជាផលគុណនៃ
+ជម្រាល local។ ការផ្គុំ matrix ប្រើដ្យាក្រាមដដែល ដោយមាន Jacobian លើព្រួញនីមួយៗ និងលំដាប់គុណថេរ។}
+\label{fig:lesson07-concept}
+\end{figure}
+
+អានផ្ទាំងខាងឆ្វេងពីឆ្វេងទៅស្តាំ៖ ការប្រែប្រួល $\delta x$ ក្លាយជា $\delta u\simeq g'(x)\,\delta x$ ដែលបន្ទាប់មកក្លាយជា $\delta y\simeq f'(u)\,\delta u$។ ការស្កេនថយក្រោយ (backward sweep) គឺជាផលគុណដដែលក្នុងលំដាប់បញ្ច្រាស ដែលជាលំដាប់ដែល reverse-mode differentiation ទៅទស្សនាកាត់ node នីមួយៗ។ ក្នុងផ្ទាំងខាងស្តាំ perturbation បំបែក ហើយឥទ្ធិពលបូកគ្នា ព្រោះការប្រែប្រួលលំដាប់ទីមួយបូកគ្នា។ ក្នុង network មួយ ជម្រាលពណ៌ប្រផេះនីមួយៗក្លាយជា Jacobian ហើយផលគុណក្លាយជាផលគុណ matrix; នៅតែមានកត្តាមួយក្នុងមួយព្រួញ ផលគុណមួយក្នុងមួយផ្លូវ និងផលបូកនៅគ្រប់កន្លែងដែលផ្លូវជួបគ្នា។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{ការផ្គុំ និង local-linear approximation}
+
+សូមឱ្យ $F:\mathbb R^n\to\mathbb R^m$ កំណត់នៅជិត $x$។ វា \emph{differentiable នៅ $x$} ប្រសិនបើមាន matrix $m\times n$ គឺ $J_F(x)$ ដែល
+\[
+  F(x+h)=F(x)+J_F(x)\,h+o(\|h\|)\qquad(h\to0).
+\]
+នោះ $J_F(x)$ គឺជា Jacobian, $(J_F)_{ij}=\partial F_i/\partial x_j$, ជា linear approximation ល្អបំផុតនៃ $F$ នៅជិត $x$។ ចំពោះ scalar $f$, $J_f=f'$ ជា $1\times1$; ចំពោះ $L:\mathbb R^n\to\mathbb R$ ដែលមានតម្លៃ scalar, $J_L$ ជាជួរ $1\times n$ គឺ $\nabla L^\top$ រីឯ $g_x:=\nabla_xL$ ជា column $n$-vector។
+
+សូមឱ្យ $g:\mathbb R^n\to\mathbb R^m$ differentiable នៅ $x$ ហើយ $f:\mathbb R^m\to\mathbb R^k$ differentiable នៅ $g(x)$; នោះ $f\circ g$ differentiable នៅ $x$ ហើយ
+\begin{equation}\label{eq:07-chain-matrix}
+  J_{f\circ g}(x)=J_f(g(x))\,J_g(x)\qquad(k\times n).
+\end{equation}
+ចំពោះ map បែប scalar នេះគឺ
+\begin{equation}\label{eq:07-chain-scalar}
+  (f\circ g)'(x)=f'(g(x))\,g'(x).
+\end{equation}
+
+\emph{ការទាញយកសម្រាប់ scalar។} ដាក់ $\delta:=g(x+h)-g(x)=g'(x)h+o(h)$។ ភាព differentiable នៃ $f$ នៅ $g(x)$ ផ្តល់
+\[
+  f(g(x+h))-f(g(x))=f'(g(x))\,\delta+o(\delta)=f'(g(x))\,g'(x)\,h+o(h),
+\]
+ព្រោះ $\delta=O(h)$ និង $o(\delta)=o(h)$; ចែកនឹង $h$ រួចឱ្យ $h\to0$។ ចំពោះ map ការប៉ាន់ស្មានដដែលគឺជាការផ្គុំនៃ linear map៖ $g(x+h)=g(x)+J_g(x)h+o(\|h\|)$ ដូច្នេះ $f(g(x+h))=f(g(x))+J_f(g(x))J_g(x)h+o(\|h\|)$។ ការធ្វើម្តងហើយម្តងទៀតផ្តល់ $J_F=J_{F_k}(x_{k-1})\cdots J_{F_1}(x_0)$៖ ខាងក្នុងបំផុតនៅខាងស្តាំ ហើយ Jacobian ខាងក្រៅនីមួយៗវាយតម្លៃនៅ output ខាងក្នុង; លំដាប់មិនសូវសំខាន់លុះត្រាតែជា scalar។
+
+\subsection{Computation graph, ផ្លូវ និង adjoint}
+
+computation graph មួយមាន leaf (input និង parameter), node ដែលវាយតម្លៃ elementary map នៃ parent របស់វា និង loss scalar $L$ ជា sink; forward pass រក្សាទុកគ្រប់តម្លៃ។ សម្រាប់ node $v$ កំណត់ adjoint របស់វា $\bar v:=\partial L/\partial v$ នៅតម្លៃទាំងនោះ ហើយដាក់ seed $\bar L=1$។ តាមលំដាប់ topological បញ្ច្រាស,
+\begin{equation}\label{eq:07-adjoint}
+  \bar v=\sum_{w\in\operatorname{children}(v)}\bar w\,\frac{\partial w}{\partial v}\ \ \text{(scalar)},\qquad
+  \bar v=\sum_{w\in\operatorname{children}(v)}J_{wv}^{\top}\,\bar w\ \ \text{(vector)}.
+\end{equation}
+ផ្លូវនីមួយៗពី $v$ ទៅ $L$ រួមចំណែកជាផលគុណនៃដេរីវេ local តាមផ្លូវនោះ ហើយ adjoint បូកលើផ្លូវទាំងនោះ។ ខ្សែសង្វាក់មួយមានផ្លូវតែមួយ ដូច្នេះ \eqref{eq:07-adjoint} ជាផលគុណ; fan-out ឬ fan-in ផ្តល់ផលបូកនៃផលគុណ។
+
+product rule គឺជា branching graph សាមញ្ញបំផុត៖ ចំពោះ $P=uv$ ជាមួយ $u=f(x)$ និង $v=g(x)$ ជម្រាល local គឺ $\partial P/\partial u=v$ និង $\partial P/\partial v=u$ ដូច្នេះ $P'=vf'+ug'$។
+
+\subsection{សម្មតិកម្ម និងការផ្ទៀងផ្ទាត់ដោយ finite difference}
+
+\textbf{(A1) ភាព differentiable នៅចំណុចដែលបានវាយតម្លៃ។} map ខាងក្នុងត្រូវ differentiable នៅ $x$ ហើយ map ខាងក្រៅនៅ $g(x)$។ ចំពោះ $h(x)=|x^2-1|$ នៅ $x=1$ map ខាងក្រៅ $|\cdot|$ គ្មានដេរីវេនៅ $g(1)=0$ ហើយជម្រាលម្ខាងៗរបស់ $h$ គឺ $\pm2$៖ $h'(1)$ មិនមាន។ ផ្ទុយទៅវិញ $f(u)=|u|$ ជាមួយ $g(x)=x^2$ ផ្តល់ $h(x)=x^2$ ដែល differentiable នៅ $0$ ទោះបី $f'(0)$ មិនកំណត់ក៏ដោយ; សម្មតិកម្មទាំងនោះគឺគ្រប់គ្រាន់ តែមិនចាំបាច់ទេ។ នៅ ReLU kink $z=0$ framework ជ្រើសរើស subgradient មួយ (ជាទូទៅ $0$) រីឯ central difference ផ្តល់ $0.5$។
+
+\textbf{(A2) ការវាយតម្លៃនៅតម្លៃ forward ដែលបានរក្សាទុក។} កត្តានីមួយៗជាចំនួន ឬ matrix ដែលបានគណនាក្នុងអំឡុង forward pass; ការផ្លាស់ទីចំណុចត្រូវការ pass ថ្មី។
+
+\textbf{(A3) លំដាប់ និង shape។} Jacobian ទៅមុខជា output-by-input ហើយត្រូវគុណដោយខាងក្នុងបំផុតនៅខាងស្តាំ; reverse mode អនុវត្ត $g_x=J_{yx}^{\top}g_y$ ដូច្នេះ $g_x$ មាន shape របស់ $x$។ gradient របស់ parameter មាន shape របស់ parameter នោះ។
+
+\textbf{(A4) ភាព local។} ចំពោះ scalar $f$ រលោង,
+\begin{equation}\label{eq:07-fd}
+\begin{aligned}
+  D_h^+f(x)&=\frac{f(x+h)-f(x)}{h}=f'(x)+\tfrac12f''(x)h+O(h^2),\\
+  D_hf(x)&=\frac{f(x+h)-f(x-h)}{2h}=f'(x)+\tfrac16f'''(x)h^2+O(h^4).
+\end{aligned}
+\end{equation}
+ផ្នែក~3 បង្ហាញលំដាប់កំហុសទាំងពីរ៖ នៅ $h=10^{-3}$ កំហុស forward គឺ $0.002$ ហើយ central difference ពិតប្រាកដចំពោះ quadratic នោះ។ round-off កើនដូច $\varepsilon_{\rm mach}/h$ ដូច្នេះ $h\approx10^{-5}$--$10^{-6}$ ជាទូទៅក្នុង double precision។ ដើម្បីផ្ទៀងផ្ទាត់ $\partial L/\partial x_j$ សូមរំខានតែកូអរដោនេ $j$ ប៉ុណ្ណោះ។
+
+\subsection{Gradient និង shape របស់ Jacobian សម្រាប់ស្រទាប់}
+
+\textbf{linear layer មួយ។} ចំពោះ $z=Wx+b$ ដែល $W$ មាន shape $m\times n$, $x\in\mathbb R^n$ និង $b\in\mathbb R^m$ ភាព affine ផ្តល់ $J_{zx}=W$ ដូច្នេះ $g_x=W^{\top}g_z\in\mathbb R^n$ និង $g_b=g_z\in\mathbb R^m$។ ដោយ $\partial z_i/\partial W_{ij}=x_j$ និង $\partial z_i/\partial W_{ij'}=0$ ចំពោះ $j'\ne j$, $\partial L/\partial W_{ij}=g_{z,i}\,x_j$; ក្នុងទម្រង់ matrix
+\begin{equation}\label{eq:07-weight}
+  G_W:=\frac{\partial L}{\partial W}=g_zx^{\top}\in\mathbb R^{m\times n},\qquad
+  g_x=W^{\top}g_z,\qquad g_b=g_z.
+\end{equation}
+ចំពោះ batch ដែលមានជួរ $x_\beta^\top$ ($X$ ជា $B\times n$, $Z=XW^\top+\mathbf 1b^\top$ ជា $B\times m$) និង $G_Z:=\partial L/\partial Z$,
+\[
+  G_X=G_ZW\ (B\times n),\qquad
+  G_W=G_Z^{\top}X\ (m\times n),\qquad
+  g_b=G_Z^{\top}\mathbf 1=\sum_{\beta=1}^{B}G_{Z,\beta,:}.
+\]
+ចំពោះ mean loss ភាពរសើបក្នុងមួយឧទាហរណ៍នីមួយៗផ្ទុក $1/B$ ដូច្នេះ gradient របស់ bias ជាមធ្យម; ចំពោះ summed loss វាជាផលបូករបស់ពួកវា។ «bias gradient បូកលើ batch» សំដៅលើផលបូកនៃភាពរសើបក្នុងមួយឧទាហរណ៍នោះ មិនមែនលើកត្តាបន្ថែម $B$ ក្នុងគោលបំណង mean loss ទេ។
+
+\textbf{elementwise nonlinearity។} ប្រសិនបើ $a=\varphi(z)$ ធ្វើសកម្មភាពតាមកូអរដោនេនីមួយៗលើ $z\in\mathbb R^n$ នោះ $\partial a_i/\partial z_j=\delta_{ij}\varphi'(z_i)$ ហើយ
+\[
+  J_{az}=\operatorname{diag}\bigl(\varphi'(z_1),\dots,\varphi'(z_n)\bigr),\qquad
+  g_z=\varphi'(z)\odot g_a,
+\]
+ដូច្នេះ nonlinearity ធ្វើ rescale សមាសធាតុនីមួយៗដោយឯករាជ្យ ហើយមិនដែលលាយកូអរដោនេឡើយ។ ចំពោះ $a=\varphi(Wx+b)$, $J_{ax}=J_{az}J_{zx}=DW$ ដែល $D=\operatorname{diag}(\varphi'(z_i))$ ហើយក្នុងទិសថយក្រោយ $g_z=Dg_a$, $g_x=W^{\top}g_z$, $G_W=g_zx^\top$។ លំដាប់គឺ $DW$ មិនមែន $WD$៖ nonlinearity ធ្វើសកម្មភាពក្រោយ linear map។ ជម្រាលស្តង់ដារគឺ $\sigma'(z)=\sigma(z)(1-\sigma(z))\in(0,\tfrac14]$ និង $\tanh'(z)=1-\tanh^2(z)\in(0,1]$។ តារាង~\ref{tab:lesson07-shapes} ប្រមូលក្បួនទាំងនេះ។
+
+\begin{table}[htbp]
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}L{0.24\linewidth}L{0.36\linewidth}L{0.36\linewidth}@{}}
+\toprule
+\textbf{ការគណនា} & \textbf{Jacobian និង shape} & \textbf{ក្បួន reverse-mode}\\
+\midrule
+ខ្សែសង្វាក់ scalar៖ $y=f(u)$, $u=g(x)$ & $J_{yx}=f'(u)\,g'(x)$,\ $1\times1$ & $\bar u=\bar y\,f'(u)$;\ \ $\bar x=\bar u\,g'(x)$\\
+Elementwise៖ $a=\varphi(z)$, $z,a\in\mathbb R^n$ & $J_{az}=\operatorname{diag}(\varphi'(z_i))$,\ $n\times n$ & $g_z=\varphi'(z)\odot g_a$; គ្មានការលាយ\\
+Linear layer៖ $z=Wx+b$, $W$ $m\times n$ & $J_{zx}=W$,\ $m\times n$; $J_{zb}=I_m$ & $g_x=W^{\top}g_z$ $(n)$;\ \ $G_W=g_zx^{\top}$ $(m\times n)$;\ \ $g_b=g_z$\\
+Batch៖ $Z=XW^{\top}+\mathbf 1b^{\top}$ & $X$ $B\times n$, $Z,G_Z$ $B\times m$; Jacobian តាមជួរ $W$ & $G_X=G_ZW$;\ \ $G_W=G_Z^{\top}X$;\ \ $g_b=G_Z^{\top}\mathbf 1$\\
+ស្រទាប់ $+$ nonlinearity៖ $a=\varphi(Wx+b)$ & $J_{ax}=DW$,\ $D=\operatorname{diag}(\varphi'(z_i))$,\ $m\times m$ & $g_z=Dg_a$;\ \ $g_x=W^{\top}g_z$;\ \ $G_W=g_zx^{\top}$\\
+\bottomrule
+\end{tabular}}
+\caption{វេយ្យាករណ៍ shape សម្រាប់ chain rule ($g$៖ column gradient របស់ $L$; $\bar v$៖ adjoint)។ Jacobian នីមួយៗជា
+output-by-input; ជំហានថយក្រោយនីមួយៗ contract ជាមួយ transpose របស់វា ដែលធ្វើឱ្យវិមាត្របិទគ្នា។}
+\label{tab:lesson07-shapes}
+\end{table}
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះ map ដែល differentiable $J_{f\circ g}=J_fJ_g$៖ គុណ Jacobian local តាមលំដាប់ទៅមុខ (ខាងក្នុងបំផុតនៅខាងស្តាំ); ក្នុង reverse mode loss scalar បញ្ជូន $g_x=J^{\top}g_y$ ថយក្រោយតាមព្រួញនីមួយៗ ដោយគុណតាមផ្លូវ និងបូកលើផ្លូវទាំងនោះ។ ចំពោះ scalar, $(f\circ g)'(x)=f'(g(x))g'(x)$។ កត្តានីមួយៗវាយតម្លៃនៅតម្លៃ forward ដែលបានរក្សាទុក។ ចំពោះ $z=Wx+b$៖ $g_x=W^{\top}g_z$, $G_W=g_zx^{\top}$, $g_b=g_z$; ចំពោះ elementwise $\varphi$៖ $J_{az}=\operatorname{diag}(\varphi'(z_i))$។ ផ្ទៀងផ្ទាត់ធាតុមួយដោយ central difference ដែលមានទំហំសមស្រប។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} ការគណនាពីរជំហានយក $x=2$ គុណនឹង $w=3$ បន្ថែម $b=1$ បន្ទាប់មកលើកលទ្ធផលជាការ៉េ ហើយចែកពាក់កណ្តាល៖ $z=wx+b$, $a=z^2$, $L=\tfrac12a$។ នៅ $x=2$, $w=3$, $b=1$៖ គណនា $z,a,L$; គណនាដេរីវេ local និង adjoint $\bar L,\bar a,\bar z,\bar w,\bar b,\bar x$; បង្ហាញ $\partial L/\partial w$ ជាផលគុណតាមខ្សែ; ហើយផ្ទៀងផ្ទាត់វាដោយការពន្លាតពហុធា និង finite difference។
+
+\subsection*{ជំហានទី 1៖ តម្លៃ forward និងដេរីវេ local}
+
+ជំនួស $x=2$, $w=3$, $b=1$៖
+\[
+  z_0=wx+b=3\cdot2+1=7,\qquad a_0=z_0^2=49,\qquad L_0=\tfrac12a_0=24.5.
+\]
+node នីមួយៗជា elementary ដូច្នេះដេរីវេ local របស់វាត្រូវបានដឹងនៅតម្លៃដែលបានរក្សាទុក៖
+\[
+  \frac{\partial z}{\partial w}=x=2,\qquad
+  \frac{\partial z}{\partial x}=w=3,\qquad
+  \frac{\partial z}{\partial b}=1,\qquad
+  \frac{\partial a}{\partial z}=2z=14,\qquad
+  \frac{\partial L}{\partial a}=\frac12 .
+\]
+ចំនួនប្រាំនេះជាដេរីវេតែមួយគត់ដែលគណនាដោយដៃ; អ្វីដែលនៅសល់គឺការធ្វើបញ្ជីគណនេយ្យ។ សម្គាល់ថា $\partial a/\partial z=2z$ ត្រូវបានវាយតម្លៃនៅ $z_0=7$ មិនមែននៅ $x=2$ ទេ។
+
+\subsection*{ជំហានទី 2៖ Reverse sweep និងផលគុណតាមខ្សែ}
+
+ដាក់ seed $\bar L=1$ រួចផ្លាស់ពីស្តាំទៅឆ្វេង ដោយអនុវត្ត \eqref{eq:07-adjoint} ម្តងក្នុងមួយ node៖
+\[
+  \bar L=1,\qquad
+  \bar a=\bar L\,\frac{\partial L}{\partial a}=1\cdot\frac12=\frac12,\qquad
+  \bar z=\bar a\,\frac{\partial a}{\partial z}=\frac12\cdot14=7,
+\]
+\[
+  \bar w=\bar z\,\frac{\partial z}{\partial w}=7\cdot2=14,\qquad
+  \bar b=\bar z\,\frac{\partial z}{\partial b}=7\cdot1=7,\qquad
+  \bar x=\bar z\,\frac{\partial z}{\partial x}=7\cdot3=21.
+\]
+សមមូលនឹងវា តាមផ្លូវតែមួយពី $L$ ទៅ $w$,
+\begin{equation}\label{eq:07-worked}
+  \frac{\partial L}{\partial w}
+  =\frac{\partial L}{\partial a}\cdot\frac{\partial a}{\partial z}\cdot\frac{\partial z}{\partial w}
+  =\frac12\cdot14\cdot2=14 .
+\end{equation}
+តារាង~\ref{tab:lesson07-ledger} កត់ត្រាបញ្ជីគណនេយ្យពេញលេញ ហើយរូបភាព~\ref{fig:lesson07-procedure} បង្ហាញការគណនាដូចគ្នាជា graph ដែលមានកំណត់សម្គាល់ ដោយតម្លៃ forward ជាពណ៌ navy ជម្រាល local ពណ៌ប្រផេះលើព្រួញ និង adjoint ពណ៌ក្រហម។
+
+\begin{table}[htbp]
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+\textbf{Node $v$} & \textbf{និយមន័យ} & \textbf{តម្លៃ forward} & \textbf{ជម្រាល local របស់ consumer} & $\bar v=\partial L/\partial v$\\
+\midrule
+$L$ & $\tfrac12a$ & $\tfrac12(49)=24.5$ & seed & $1$\\
+$a$ & $z^2$ & $7^2=49$ & $\partial L/\partial a=\tfrac12$ & $1\cdot\tfrac12=\tfrac12$\\
+$z$ & $wx+b$ & $3\cdot2+1=7$ & $\partial a/\partial z=2z=14$ & $\tfrac12\cdot14=7$\\
+$w$ & parameter & $3$ & $\partial z/\partial w=x=2$ & $7\cdot2=14$\\
+$b$ & parameter & $1$ & $\partial z/\partial b=1$ & $7\cdot1=7$\\
+$x$ & input & $2$ & $\partial z/\partial x=w=3$ & $7\cdot3=21$\\
+\bottomrule
+\end{tabular}}
+\caption{បញ្ជីគណនេយ្យ forward និង reverse ពេញលេញសម្រាប់ $x=2$, $w=3$, $b=1$។ ជួរឈរទីបួនជាជម្រាល
+local របស់ consumer នៅតម្លៃ forward ដែលបានរក្សាទុក; adjoint នីមួយៗជាផលគុណនៃ adjoint របស់ consumer នឹងជម្រាលនោះ។
+នៅទីនេះមានតែ $w$ និង $b$ ប៉ុណ្ណោះដែលត្រូវបាន train; $\bar x$ ជាការវិនិច្ឆ័យ។}
+\label{tab:lesson07-ledger}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  leaf/.style={draw=steel!75, rounded corners=3pt, fill=cellblue, minimum height=11mm, inner sep=3.5pt, align=center},
+  opn/.style={draw=navy!80, rounded corners=3pt, fill=white, line width=0.8pt, minimum height=11mm, inner sep=4pt, align=center},
+  edge/.style={->, draw=steel, line width=0.85pt},
+  slope/.style={font=\footnotesize, text=notegray, inner sep=2pt},
+  back/.style={-{Stealth[length=1.8mm]}, dashed, draw=misred, line width=0.9pt}
+]
+  \node[opn]  (z) at (0.00,0.90) {\textcolor{navy}{$z=wx+b$}\\[1pt]\textcolor{navy}{$z=7$}\\[1pt]\textcolor{misred}{$\bar z=7$}};
+  \node[opn]  (a) at (3.35,0.90) {\textcolor{navy}{$a=z^2$}\\[1pt]\textcolor{navy}{$a=49$}\\[1pt]\textcolor{misred}{$\bar a=\tfrac12$}};
+  \node[opn]  (L) at (6.70,0.90) {\textcolor{navy}{$L=\tfrac12a$}\\[1pt]\textcolor{navy}{$L=24.5$}\\[1pt]\textcolor{misred}{$\bar L=1$}};
+  \node[leaf] (w) at (-5.20,2.05) {\textcolor{navy}{$w=3$}\\[1pt]\textcolor{misred}{$\bar w=14$}};
+  \node[leaf] (x) at (-5.20,0.90) {\textcolor{navy}{$x=2$}\\[1pt]\textcolor{misred}{$\bar x=21$}};
+  \node[leaf] (b) at (-5.20,-0.25) {\textcolor{navy}{$b=1$}\\[1pt]\textcolor{misred}{$\bar b=7$}};
+
+  \draw[edge] (w) -- (z) node[slope, above, pos=0.48] {$\partial z/\partial w=x=2$};
+  \draw[edge] (x) -- (z) node[slope, above, pos=0.50] {$\partial z/\partial x=w=3$};
+  \draw[edge] (b) -- (z) node[slope, below, pos=0.52] {$\partial z/\partial b=1$};
+  \draw[edge] (z) -- (a);
+  \node[slope] at (1.675,2.02) {$\partial a/\partial z=2z=14$};
+  \draw[edge] (a) -- (L);
+  \node[slope] at (5.025,2.02) {$\partial L/\partial a=\tfrac12$};
+
+  \draw[back] (7.80,-1.40) -- (-6.25,-1.40)
+    node[midway, below=2pt, font=\footnotesize, text=misred, align=center]
+    {reverse sweep៖ គុណ adjoint ពណ៌ក្រហមនីមួយៗនឹងជម្រាលពណ៌ប្រផេះលើព្រួញ;\\leaf នីមួយៗទទួលសារផ្ទាល់ខ្លួន};
+\end{tikzpicture}
+\caption{Graph ដែលមានកំណត់សម្គាល់សម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ ចំនួនពណ៌ navy ជាតម្លៃ forward; ចំនួនពណ៌ក្រហមជា adjoint
+$\bar v=\partial L/\partial v$; ស្លាកពណ៌ប្រផេះជាជម្រាល local។ leaf ទាំងបី $w,x,b$ បញ្ចូនទៅ node តែមួយ ដូច្នេះនីមួយៗទទួលសារមួយ៖ $\bar w=7\cdot2=14$, $\bar x=7\cdot3=21$, $\bar b=7\cdot1=7$។}
+\label{fig:lesson07-procedure}
+\end{figure}
+
+នៅទីនេះ $\bar w=14>0$ ដូច្នេះ gradient descent នឹងរំកិល $w$ ចុះក្រោម គឺ $w\leftarrow w-\eta\,\bar w$។
+
+\subsection*{ជំហានទី 3៖ ការផ្ទៀងផ្ទាត់ដោយឯករាជ្យ}
+
+\textbf{(a) ការពន្លាតពហុធា។} ជាមួយ $x=2$, $b=1$,
+\[
+  L(w)=\tfrac12(2w+1)^2=2w^2+2w+\tfrac12,\qquad L'(w)=4w+2,\qquad L'(3)=14,
+\]
+ដែលប្រើតែការដេរីវេពហុធាប៉ុណ្ណោះ។ ដោយ $L''=4$, $L(3.1)=\tfrac12(7.2)^2=25.92$ ផ្តល់ជម្រាល secant $(25.92-24.5)/0.1=14.2$ មិនមែនជម្រាលតង់សង់ $14$ ទេ៖ ដេរីវេគឺជាជម្រាលនៅចំណុចមួយ មិនមែនជាជម្រាលមធ្យមទេ។
+
+\textbf{(b) forward finite difference ក្នុង $w$។} នៅ $w=3.001$៖ $z=7.002$, $a=49.028004$, $L=24.514002$ ដូច្នេះ
+\[
+  \frac{L(3.001)-L(3)}{0.001}=\frac{0.014002}{0.001}=14.002=14+\tfrac12L''h
+\]
+ជាមួយ $h=0.001$ ដែលជាតួ truncation $O(h)$ នៃ \eqref{eq:07-fd}។ central difference ជាមួយ $h=10^{-3}$ ប្រើ $L(2.999)=24.486002$ ហើយផ្តល់ $(24.514002-24.486002)/0.002=14.000$ ពិតប្រាកដ ព្រោះតួ cubic នៃ quadratic រលាយបាត់។ ចំពោះ bias, $b=1.001$ ផ្តល់ $z=7.001$ និង $L=24.5070005$ ដូច្នេះជម្រាល forward គឺ $7.0005=7+\tfrac12(1)(0.001)$; រីឯ central difference គឺ $7.000$។
+
+\textbf{(c) លំដាប់កំហុសលេខ។} រូបភាព~\ref{fig:lesson07-tangent}(a) បង្ហាញតង់សង់ និង secant សម្រាប់ quadratic។ រូបភាព~\ref{fig:lesson07-tangent}(b) បែរទៅរកការផ្គុំដែលមិនមែន quadratic ពិតប្រាកដ គឺ $f(w)=\tanh(2w+1)$ នៅ $w=0.5$ ដែល $f'(0.5)=0.141302$។ កំហុស forward ថយតាម $h$ ហើយកំហុស central ថយតាម $h^2$ រហូតដល់ round-off នៅជិត $h\approx10^{-8}$; នៅ $h=10^{-3}$ កំហុសធៀបគឺ $1.9\times10^{-3}$ និង $2.4\times10^{-6}$។ ភាពមិនស៊ីគ្នាធំជាងនេះច្រើន ជាភស្តុតាងនៃកំហុស algebraic; រីឯនៅ $h=0.1$ មិនមែនទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson07-tangent.tex}
+  \caption{(a)~ជម្រាលតង់សង់ $14$ នៅ $w_0=3$ (ពណ៌ coral) និងជម្រាល secant $14.2$ លើ $h=0.1$ (ពណ៌ teal) សម្រាប់
+  $L(w)=\tfrac12(2w+1)^2$។ (b)~កំហុសធៀបនៃ forward និង central difference សម្រាប់ $f(w)=\tanh(2w+1)$ នៅ
+  $w=0.5$៖ $O(h)$ និង $O(h^2)$ រហូតដល់ round-off កើនឡើងចំពោះ $h$ តូច។}
+  \label{fig:lesson07-tangent}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{matrix layer ពីរកូអរដោនេ}
+
+\textbf{បញ្ហា។} សូមឱ្យ
+\[
+  W=\begin{pmatrix}0.5&0.25\\-0.25&0.5\end{pmatrix},\qquad
+  x=\begin{pmatrix}1\\-1\end{pmatrix},\qquad
+  b=\begin{pmatrix}0.25\\0.25\end{pmatrix},\qquad
+  y=\begin{pmatrix}1\\0\end{pmatrix},
+\]
+ហើយកំណត់ $z=Wx+b$, $a=\tanh(z)$ តាម elementwise និង $L=\tfrac12\|a-y\|^2=\tfrac12\sum_i(a_i-y_i)^2$។ គណនា $z,a,L$, Jacobian $J_{az}$ និង $J_{ax}$ ព្រមទាំង adjoint ទាំងអស់ $g_a,g_z,G_W,g_b,g_x$; ពិនិត្យ shape។
+
+\textbf{Forward pass។} ជាដំបូង
+\[
+  Wx=\begin{pmatrix}0.5\cdot1+0.25(-1)\\-0.25\cdot1+0.5(-1)\end{pmatrix}
+  =\begin{pmatrix}0.25\\-0.75\end{pmatrix},\qquad
+  z=Wx+b=\begin{pmatrix}0.5\\-0.5\end{pmatrix}.
+\]
+ជាមួយ $t:=\tanh(0.5)=0.462117157$ និង $\tanh(-0.5)=-t$,
+\[
+  a=\begin{pmatrix}t\\-t\end{pmatrix}=\begin{pmatrix}0.462117\\-0.462117\end{pmatrix},\qquad
+  L=\tfrac12\bigl[(t-1)^2+t^2\bigr]=0.251435 .
+\]
+ដេរីវេ local របស់ $\tanh$ គឺ $1-a_i^2=1-t^2=0.786447733$ នៅកូអរដោនេទាំងពីរ ដូច្នេះ
+\[
+  J_{az}=\begin{pmatrix}0.786448&0\\0&0.786448\end{pmatrix},\qquad
+  J_{ax}=J_{az}J_{zx}=J_{az}W
+  =\begin{pmatrix}0.393224&0.196612\\-0.196612&0.393224\end{pmatrix}.
+\]
+នៅទីនេះ $J_{zx}=W$ ហើយលំដាប់គឺ $J_{az}W$ មិនមែន $WJ_{az}$ ទេ។
+
+\textbf{Reverse pass។} ចាប់ផ្តើមពី $g_a=a-y$,
+\[
+  g_a=\begin{pmatrix}t-1\\-t\end{pmatrix}=\begin{pmatrix}-0.537883\\-0.462117\end{pmatrix},\qquad
+  g_z=(1-a^2)\odot g_a=\begin{pmatrix}-0.423017\\-0.363431\end{pmatrix}.
+\]
+បន្ទាប់មក ដោយប្រើ $x=(1,-1)^\top$,
+\[
+  G_W=g_zx^\top=\begin{pmatrix}-0.423017&0.423017\\-0.363431&0.363431\end{pmatrix},\qquad
+  g_b=g_z,\qquad
+  g_x=W^\top g_z=\begin{pmatrix}-0.120651\\-0.287470\end{pmatrix}.
+\]
+gradient នីមួយៗមាន shape ដូចអ្វីដែលវាគណនាដេរីវេ៖ $g_a,g_z,g_b,g_x$ ជា column $2\times1$ ហើយ $G_W$ ជា $2\times2$; Jacobian ទាំងពីរជា $2\times2$ output-by-input ហើយ $g_x=J_{ax}^\top g_a$ ត្រឹមត្រូវតាមលេខ។
+
+\textbf{ការផ្ទៀងផ្ទាត់ដោយ finite difference។} ការរំខាន $W_{11}$ ដោយ $h=10^{-5}$ ផ្តល់ quotient កណ្តាល $-0.4230167423$ ដែលត្រូវគ្នានឹងធាតុ analytic ដល់ដប់ខ្ទង់សំខាន់។ Jacobian លេខនៃ $a=\tanh(Wx+b)$ ធៀបនឹង $x$ ដែលសាងសង់តាមធាតុនីមួយៗដោយ $h=10^{-6}$ ត្រូវគ្នានឹង $J_{ax}$ ដោយកំហុសដាច់ខាតអតិបរមា $2.0\times10^{-11}$។ សម្គាល់ថាតើការត្រួតពិនិត្យណាជាអ្វី៖ $G_W$ ត្រូវបានផ្ទៀងផ្ទាត់ដោយការរំខាន \emph{parameter} ក្នុង loss scalar រីឯ $J_{ax}$ ត្រូវបានផ្ទៀងផ្ទាត់ដោយការរំខាន \emph{input} នៃ vector output $a$។
+
+រូបភាព~\ref{fig:lesson07-jacobian} បង្ហាញរឿងនេះចំពោះបួនកូអរដោនេ៖ Jacobian elementwise ជាអង្កត់ទ្រូង រីឯ $J_{ax}=DW$ ជា dense ដោយជួរ $i$ ស្មើនឹង $\varphi'(z_i)$ គុណនឹងជួរ $i$ នៃ $W$។ កូអរដោនេដែលឆ្អែតមានជួរតូចជាង ហើយជាទូទៅ $DW\ne WD$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson07-jacobian.tex}
+  \caption{Jacobian សម្រាប់ស្រទាប់បួនកូអរដោនេជាឧទាហរណ៍ ដែលមាន $z=(0.5,-0.5,1.0,-1.5)$។ (a)~Jacobian
+  elementwise $\operatorname{diag}(1-a_i^2)$ rescale កូអរដោនេដោយឯករាជ្យ។ (b)~Jacobian ផ្គុំ $J_{ax}=DW$ ជា dense៖ ជួរ $i$ គឺ
+  $\varphi'(z_i)$ គុណនឹងជួរ $i$ នៃ $W$ ដោយជួរតូចជាងចំពោះកូអរដោនេដែលឆ្អែតជាង។ ធាតុនីមួយៗត្រូវគ្នានឹង finite difference តាមធាតុនៃ
+  $\tanh(Wx+b)$ ប្រសើរជាង $10^{-8}$។}
+  \label{fig:lesson07-jacobian}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់៖ saturation, ជម្រៅ និងចំណុចមិន differentiable}
+
+\textbf{Saturation។} រក្សា $W$, $x$ និង $y$ ដដែល តែប្តូរ bias ទៅជា $b=(4.75,-4.25)^\top$ ដូច្នេះ $z=(5,-5)^\top$។ ឥឡូវ $a=(0.9999092,-0.9999092)^\top$ ហើយ $1-a_i^2=1.8158\times10^{-4}$។ gradient input គឺ $g_a=(-9.08\times10^{-5},-0.999909)^\top$; ក្រោយ node $\tanh$,
+\[
+  g_z=(1-a^2)\odot g_a=(-1.6487\times10^{-8},\,-1.8157\times10^{-4})^\top .
+\]
+output ទីមួយឆ្អែត ហើយស្ទើរតែត្រឹមត្រូវ ដូច្នេះភាពរសើបរបស់វាបានថយពី $0.423$ មក $1.65\times10^{-8}$ (មេគុណ $2.6\times10^7$)។ output ទីពីរខុសស្ទើរតែ $1$ ប៉ុន្តែភាពរសើបរបស់វាគឺ $1.82\times10^{-4}$ ជំនួសឱ្យ $0.363$៖ បាត់បង់មេគុណ $2.0\times10^3$ តែនៅក្នុង nonlinearity ប៉ុណ្ណោះ។ រូបភាព~\ref{fig:lesson07-scaling}(a) គូសក្រាហ្វ $1-\tanh^2(z)$៖ $1$ នៅគល់តម្រុយ, $0.071$ នៅ $z=2$ ហើយថយជាអិចស្ប៉ូណង់ស្យែល។
+
+\textbf{ជម្រៅ។} ចំពោះ stack scalar $h_k=\tanh(z_k)$ ដែល $z_k$ អាស្រ័យលើ $h_{k-1}$ chain rule ផ្តល់
+\[
+  \frac{\partial L}{\partial h_0}
+  =\prod_{k=1}^{d}\tanh'(z_k)\,\frac{\partial L}{\partial h_d},
+  \qquad \tanh'(z_k)=1-\tanh^2(z_k).
+\]
+នេះជាផលគុណនៃកត្តាមួយក្នុងមួយស្រទាប់ មិនមែនកត្តាមួយក្នុងមួយ unit ទេ។ នៅ pre-activation $1$ កត្តាគឺ $0.419974$ ហើយស្រទាប់ដប់ផ្តល់ $1.7\times10^{-4}$; នៅ $2$ កត្តាគឺ $0.070651$ ហើយស្រទាប់ដប់ផ្តល់ $3.1\times10^{-12}$។ កត្តា $0.75$ ($|a|=0.5$) ផ្តល់ $0.75^{10}=0.0563$ គឺបង្រួមតូច $17.8$ ដង; determinant នៃ Jacobian elementwise ទទឹង $n$ គឺជាផលគុណនៃកត្តា $n$ បែបនេះ ប៉ុន្តែសមាសធាតុ gradient តែមួយមិនត្រូវបានគុណឆ្លងកាត់ unit ទេ លុះត្រាតែ dense layer លាយពួកវា។ residual update $h_k=z_k+\tanh(z_k)$ ជំនួស $0.786448$ ដោយ $1.786448$ ហើយ $1.786448^{10}=331$៖ identity shortcut បំប្លែងការថយចុះទៅជាកំណើន លុះត្រាតែ weight ត្រូវបាន scale ដើម្បីទូទាត់។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson07-scaling.tex}
+  \caption{(a)~ជម្រាលរបស់ $\tanh$ ថយចុះពេលឆ្អែត៖ $1$ នៅ $0$ ហើយ $0.786$, $0.420$, $0.071$ នៅ
+  $z=0.5,1,2$។ (b)~កត្តាថេរ $q$ ផ្គុំគុណតាមជម្រៅ៖ ស្រទាប់ដប់នៃ $q=0.786$ បន្សល់ $9.1\%$ នៃភាពរសើប, $q=0.071$ បន្សល់ $3\times10^{-12}$ ហើយកត្តា residual $1+q=1.786$ កើនដល់ $331$។}
+  \label{fig:lesson07-scaling}
+\end{figure}
+
+\textbf{ដេរីវេ local សូន្យ ឬមិនមាន។} ចំពោះ $h(x)=|x^2-1|$ នៅ $x=1$ map ខាងក្រៅ $|\cdot|$ មិន differentiable នៅ $g(1)=0$; ជម្រាលម្ខាងៗគឺ $\pm2$ ដូច្នេះរូបមន្តផលគុណមិនអនុវត្តទេ។ នៅ ReLU kink $z=0$ ដេរីវេមិនកំណត់; finite difference ផ្តល់ $0$ ពីខាងឆ្វេង, $1$ ពីខាងស្តាំ និង $0.5$ នៅកណ្តាល រីឯ implementation ប្រើអនុសញ្ញាដូចជា $0$។ ដេរីវេ local សូន្យខុសពីដេរីវេដែលបាត់៖ $h(x)=\sin(x^2)$ មាន $h'(0)=0$ ដែលជាតង់សង់ផ្ដេកពិតប្រាកដ។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{«គណនាដេរីវេនៃមុខងារខាងក្រៅ រួចឈប់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ក្រោយ $u=3x+1$ ស្វ័យគុណ $u^2$ គឺជាប្រតិបត្តិការដែលមើលឃើញ ហើយ linear map ខាងក្នុងលាក់ជម្រាលរបស់វា។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $u=3x+1$, $y=u^2$ ផ្តល់ $y'=2u\cdot u'=2(3x+1)\cdot3$; នៅ $x=2$ នេះគឺ $42$ មិនមែន $14=2(3x+1)$ ហើយក៏មិនមែន $21=3(3x+1)$ ដែរ។ ការពន្លាតផ្តល់ $(3x+1)^2=9x^2+6x+1$ និង $18x+6=42$ នៅ $x=2$។ កត្តាដែលខ្វះលេចឡើងជាផលធៀបថេរក្នុងការផ្ទៀងផ្ទាត់ដោយ finite difference។
+
+  \item \textbf{«ផ្លូវស្របគ្នាគុណគ្នា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «គុណតាមខ្សែសង្វាក់» ជាឃ្លាងាយចងចាំ ហើយ $e^{2x}\sin x$ គឺជាផលគុណ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ជាមួយ $u=e^{2x}$, $v=\sin x$ និង $y=uv$ node fan-in មាន $\partial y/\partial u=v$ និង $\partial y/\partial v=u$ ដូច្នេះ $y'=vu'+uv'=e^{2x}(2\sin x+\cos x)$។ ការគុណជម្រាល local ផ្តល់ $2e^{2x}\cos x$ រីឯការបូកពួកវាផ្តល់ $2e^{2x}+\cos x$; នៅ $x=0$ ទាំងនេះគឺ $2$ និង $3$ ខណៈតម្លៃពិតគឺ $1$ ហើយ central difference បញ្ជាក់វា។
+
+  \item \textbf{«កត្តា matrix ផ្លាស់ប្តូរគ្នាបាន ហើយ gradient មាន shape របស់ activation។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការគុណ scalar ផ្លាស់ប្តូរគ្នាបាន ហើយជួរ និងជួរឈរងាយច្រឡំគ្នា។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $J$ ជា output-by-input ហើយ reverse mode អនុវត្ត $J^\top$; gradient របស់ parameter មាន shape របស់ parameter។ ចំពោះ $z=Wx$ ដែល $W$ មាន shape $2\times3$ និង $g_z$ ជា $2$-vector, $g_x=W^\top g_z$ ជា $3$-vector ហើយ $G_W=g_zx^\top$ ជា $2\times3$ មិនមែន $3\times2$ ទេ។ ចំពោះ $a=\varphi(Wx+b)$, $J_{ax}=DW$ មិនមែន $WD$ ទេ (រូបភាព~\ref{fig:lesson07-jacobian} មាន $DW\ne WD$); គុណ shape ជាមុនសិនមុនពេលគិតលេខ។
+
+  \item \textbf{«elementwise nonlinearity រួមចំណែកជាជម្រាល scalar តែមួយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ក្នុងខ្សែសង្វាក់ scalar $\varphi'(z)$ ជាចំនួនតែមួយ ហើយ $1-a^2$ លាក់សន្ទស្សន៍កូអរដោនេ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $J_{az}=\operatorname{diag}(\varphi'(z_i))$ ហើយ $g_z=g_a\odot\varphi'(z)$; កូអរដោនេនីមួយៗប្រើជម្រាលរបស់ខ្លួន។ ក្នុងស្រទាប់ $\tanh$ ការជំនួស $g_z$ ដោយ $g_a$ នឹងផ្តល់ $G_{W,11}=-0.537883$ ជំនួសឱ្យតម្លៃ finite difference $-0.423016742$។ កូអរដោនេដែលមាន $|a_i|\approx1$ ត្រូវទទួលសមាសធាតុ gradient តូចស្ទើរតែសូន្យ ដោយមិនអាស្រ័យលើកូអរដោនេផ្សេងទៀត (ផ្នែក~4.2)។
+
+  \item \textbf{«batch gradient បូក gradient ក្នុងមួយឧទាហរណ៍ជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} រូបមន្ត bias មាន $\sum_\beta$ ហើយគេនិយាយថា gradient ប្រមូលផ្តុំលើ batch។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ចំពោះ summed loss $L=\sum_\beta L_\beta$ gradient គឺ $\sum_\beta g_\beta$; ចំពោះ mean loss $L=\frac1B\sum_\beta L_\beta$ វាគឺ $\frac1B\sum_\beta g_\beta$ ដែលជាអ្វីដែល $G_Z$ ផ្ទុកក្នុងរូបមន្ត batch។ សាកល្បងចម្លងឧទាហរណ៍មួយក្នុង batch រួចគណនាឡើងវិញ៖ gradient នៃ mean loss មិនប្រែប្រួល ខណៈ gradient នៃ sum loss កើនឡើង; ភាពមិនស៊ីគ្នាកត្តា $B$ គឺជាសញ្ញាសម្គាល់។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{គណនាដេរីវេនៃ $f(x)=(3x-1)^4$។ ចំពោះ $y=(3x+1)^2$ នៅ $x=2$ ចូរគណនាដេរីវេ analytic ហើយផ្ទៀងផ្ទាត់វាដោយ central difference នៅ $h=10^{-6}$ ដោយរាយកំហុសធៀប។ តើតម្លៃដែលរាយថា $21$ បានបោះបង់អ្វីចោល?}{easy}
+
+  \exercise{ប្រើ computation graph ដើម្បីគណនាដេរីវេនៃ $f(x)=e^{2x}\sin x$៖ កំណត់ផ្លូវពីរ និងដេរីវេ local ហើយផ្ទៀងផ្ទាត់ $f'(0)=1$ ដោយ central difference។}{easy}
+
+  \exercise{ចំពោះ $z=wx+b$, $a=\sigma(z)$ និង $L=\tfrac12(a-y)^2$ ចូរទាញយក $\partial L/\partial w$ និង $\partial L/\partial b$ ជាអនុគមន៍នៃ $x,a,y$។ វាយតម្លៃនៅ $x=0.5$, $w=0$, $b=0$, $y=1$។ ពន្យល់ថាហេតុអ្វី $|z|$ ធំខ្លាំងធ្វើឱ្យ gradient តូច ទោះបីការទស្សន៍ទាយខុសក៏ដោយ; វាយតម្លៃនៅ $y=0$, $z=10$, $x=0.5$។}{medium}
+
+  \exercise{(a) គណនាដេរីវេនៃ softplus $f(x)=\log(1+e^x)$ ហើយវាយតម្លៃ $f'(0)$។ (b) ចំពោះ $g(z)=\log\sum_{k=1}^K e^{z_k}$ ចូរបង្ហាញថា $\partial g/\partial z_i=p_i$ ដែល $p=\operatorname{softmax}(z)$ ហើយទាញយក Jacobian $\partial p/\partial z=\operatorname{diag}(p)-pp^\top$។ ផ្ទៀងផ្ទាត់រូបមន្តសម្រាប់ $K=2$ នៅ $z=(0,0)$។}{medium}
+
+  \exercise{ចំពោះ $W=\begin{pmatrix}1&-1\\0.5&2\end{pmatrix}$, $x=(2,1)^\top$, $b=(-1,-0.5)^\top$, $y=(0.5,0)^\top$ សូមឱ្យ $z=Wx+b$, $a=\tanh(z)$ តាម elementwise និង $L=\tfrac12\|a-y\|^2$។ គណនា $z$, $a$, $L$, $g_a$, $g_z$, $G_W$, $g_b$ និង $g_x$ (បួនខ្ទង់ទសភាគ) ហើយផ្ទៀងផ្ទាត់ $G_{W,12}$ ដោយ central difference។}{medium}
+
+  \exercise{ដំណោះស្រាយរបស់និស្សិតម្នាក់សម្រាប់ស្រទាប់ក្នុងផ្នែក~4.1 មានដូចតទៅ៖
+  \[
+    z=(0.5,-0.5)^\top,\ \ a=(0.462117,-0.462117)^\top,\ \ L=0.251435,\ \ g_a=a-y;
+  \]
+  «ដោយ $\tanh$ ជា elementwise, $g_z=g_a$ និង $G_W=g_ax^\top$ ដូច្នេះ $G_{W,11}=-0.537883$។ ម្យ៉ាងទៀត $g_x=Wg_a=(-0.384471,-0.096588)^\top$។ finite difference នៃ $L$ ក្នុង $W_{11}$ គឺ $-0.423017$ ដូច្នេះភាពខុសគ្នា $21\%$ គឺ round-off; shape ត្រឹមត្រូវ ដូច្នេះ gradient ក៏ត្រឹមត្រូវ។» ចូរកំណត់ជំហានមិនត្រឹមត្រូវនីមួយៗ ផ្តល់តម្លៃត្រឹមត្រូវ ហើយវាយតម្លៃការអះអាងអំពី round-off។}{hard}
+
+  \exercise{stack scalar ជម្រៅ $d$ មាន $h_k=\tanh(z_k)$ ដោយ $\tanh'(z_k)=q_k$ ថេរឆ្លងកាត់ស្រទាប់ទាំងអស់។ (a)~បង្ហាញថា $\partial L/\partial h_0=(\prod_{k=1}^d q_k)\,\partial L/\partial h_d$។ (b)~ចំពោះ $d=10$ ចូរគណនាមេគុណនៅពេលគ្រប់ $z_k=1$ និងនៅពេលគ្រប់ $z_k=2$។ (c)~ចំពោះ $q=0.75$ តើត្រូវការប៉ុន្មានស្រទាប់ទើបមេគុណធ្លាក់ក្រោម $10^{-3}$ ហើយចំពោះ $q=\tanh'(2)$ វិញ? (d)~residual block $h_k=z_k+\tanh(z_k)$ ជំនួសកត្តា $q$ ដោយ $1+q$; ចូរវាយតម្លៃផលគុណដប់ស្រទាប់នៅ $z_k=1$ រួចផ្តល់យោបល់។ (e)~ហេតុអ្វីរូបមន្តផលគុណមិនអនុវត្តចំពោះ $h(x)=|x^2-1|$ នៅ $x=1$?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item \textbf{ខ្សែសង្វាក់មួយ និងការត្រួតពិនិត្យមួយ។} សរសេរ $f(x)=u^4$ ជាមួយ $u=3x-1$; នោះ $f'(x)=4u^3u'=4(3x-1)^3\cdot3=12(3x-1)^3$។ ចំពោះ $y=(3x+1)^2$ ដាក់ $u=3x+1$ (ដូច្នេះ $u'=3$)៖ $y'=2u\,u'=2(3x+1)\cdot3$ ដែលនៅ $x=2$ គឺ $2\cdot7\cdot3=42$។ central difference នៅ $h=10^{-6}$ ផ្តល់ $41.9999999970$ (កំហុសធៀប $7.2\times10^{-11}$) ហើយពិតប្រាកដចំពោះ quadratic រហូតដល់ round-off ព្រោះដេរីវេទីបីរលាយបាត់។ ការពន្លាត $(3x+1)^2=9x^2+6x+1$ ផ្តល់ $18x+6=42$ នៅ $x=2$។ តម្លៃរាយថា $21=3(3x+1)$ បានរក្សាជម្រាលខាងក្នុង $3$ តែបានបោះបង់កត្តាខាងក្រៅ $2u=14$; រីឯ $14=2(3x+1)$ បានធ្វើផ្ទុយពីនោះ។
+
+  \item \textbf{ផ្លូវពីរ។} សូមឱ្យ $u=e^{2x}$ និង $v=\sin x$ ដូច្នេះ $f=uv$។ graph fan-out នៅ $x$ ហើយ fan-in នៅផលគុណ; ដេរីវេ local គឺ $u'=2e^{2x}$, $v'=\cos x$, $\partial(uv)/\partial u=v$ និង $\partial(uv)/\partial v=u$។ បូកការរួមចំណែកតាមផ្លូវ,
+  \[
+    f'(x)=vu'+uv'=2e^{2x}\sin x+e^{2x}\cos x=e^{2x}(2\sin x+\cos x).
+  \]
+  នៅ $x=0$៖ $f(0)=0$ និង $f'(0)=1$; central difference នៅ $h=10^{-6}$ ផ្តល់ $1.0000000000018$។ ការគុណជម្រាល local នឹងផ្តល់ $2e^0\cos0=2$ រីឯការបូកពួកវាផ្តល់ $2+1=3$; ការត្រួតពិនិត្យបែងចែកបេក្ខជនទាំងបី។
+
+  \item \textbf{sigmoid node មួយ។} ជាមួយ $a=\sigma(z)$, $z=wx+b$ និង $L=\tfrac12(a-y)^2$៖ $g_a=a-y$, $g_z=g_a\,\sigma'(z)=(a-y)a(1-a)$ ហើយ
+  \[
+    \frac{\partial L}{\partial w}=g_zx=(a-y)a(1-a)x,\qquad
+    \frac{\partial L}{\partial b}=g_z=(a-y)a(1-a).
+  \]
+  នៅ $x=0.5$, $w=b=0$, $y=1$៖ $z=0$, $a=\tfrac12$, $L=\tfrac18=0.125$, $g_a=-\tfrac12$, $g_z=-\tfrac18$, $g_w=-\tfrac1{16}=-0.0625$ និង $g_b=-\tfrac18$។ ចំពោះ $|z|$ ធំ កត្តា $a(1-a)\le\tfrac14$ តូចជាអិចស្ប៉ូណង់ស្យែល៖ ជាមួយ $y=0$, $z=10$, $a=0.9999546$, $a(1-a)=4.5396\times10^{-5}$ ដូច្នេះ $g_z=4.5394\times10^{-5}$ និង $g_w=0.5g_z=2.2697\times10^{-5}$៖ ការទស្សន៍ទាយខុសស្ទើរតែ $1$ ប៉ុន្តែជម្រាលបញ្ជូនសារបានតែ $4.5\times10^{-5}$ ប៉ុណ្ណោះ។
+
+  \item \textbf{Softplus, softmax និង Jacobian របស់វា។} (a) $f(x)=\log(1+e^x)$ មាន map ខាងក្នុង $1+e^x$ និង map ខាងក្រៅ $\log$ ដូច្នេះ $f'(x)=\dfrac{e^x}{1+e^x}=\sigma(x)$ និង $f'(0)=\tfrac12$។ (b) សរសេរ $S=\sum_ke^{z_k}$ និង $g=\log S$; នោះ $\partial g/\partial z_i=e^{z_i}/S=p_i$។ ដោយ $\partial p_i/\partial z_j=\delta_{ij}p_i-p_ip_j$,
+  $\partial p/\partial z=\operatorname{diag}(p)-pp^\top$៖ ជួរនីមួយៗបូកស្មើ $p_i-p_i\sum_jp_j=0$ ហើយ matrix ជា symmetric។ ចំពោះ $K=2$ នៅ $z=(0,0)$, $p=(\tfrac12,\tfrac12)$ ហើយ
+  \[
+    \frac{\partial p}{\partial z}
+    =\begin{pmatrix}\tfrac14&0\\0&\tfrac14\end{pmatrix}
+    -\begin{pmatrix}\tfrac14&\tfrac14\\\tfrac14&\tfrac14\end{pmatrix}
+    =\begin{pmatrix}\tfrac14&-\tfrac14\\-\tfrac14&\tfrac14\end{pmatrix}.
+  \]
+  តួអង្កត់ទ្រូងគណនាដេរីវេនៃភាគយករបស់ $\operatorname{softmax}$ រីឯតួ rank-one គណនាដេរីវេនៃ normaliser របស់វា។
+
+  \item \textbf{ស្រទាប់ពីរកូអរដោនេដែលឆ្អែត។} នៅទីនេះ $Wx=(2-1,\ 1+2)^\top=(1,3)^\top$ ដូច្នេះ $z=(0,2.5)^\top$, $a=(0,0.986614)^\top$ និង $L=\tfrac12[(-0.5)^2+0.986614^2]=0.611704$។ reverse pass ផ្តល់ $g_a=(-0.5,0.986614)^\top$, $(1-a^2)=(1,0.026592)^\top$ ដូច្នេះ
+  \[
+    g_z=(-0.5,\ 0.026236)^\top,\qquad
+    G_W=g_zx^\top=\begin{pmatrix}-1&-0.5\\0.052473&0.026236\end{pmatrix},
+  \]
+  $g_b=g_z$ និង $g_x=W^\top g_z=(1(-0.5)+0.5(0.026236),\ -1(-0.5)+2(0.026236))^\top=(-0.486882,\ 0.552473)^\top$។ ជួរទីពីរនៃ $G_W$ តូចខ្លាំង ព្រោះ $z_2=2.5$ ឆ្អែត ($1-a_2^2=0.0266$) ទោះបីកំហុស output $0.9866$ ធំក៏ដោយ។ លើ $W_{12}=-1$៖ ការរំខានវាដោយ $h$ ប្តូរតែ $z_1$ ទៅ $h$ ដូច្នេះ $[L(-1+h)-L(-1-h)]/(2h)\to g_{a,1}\tanh'(0)x_2=-0.5$ ដែលបានបញ្ជាក់តាមលេខថា $-0.49999999999$។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យ។} កំហុសដំបូងគឺខ្វះ Jacobian elementwise៖ «$\tanh$ ជា elementwise» មិនមានន័យថាដេរីវេរបស់វាជា identity ទេ។ សារត្រឹមត្រូវគឺ $g_z=(1-a^2)\odot g_a=(0.786448)(-0.537883,-0.462117)^\top=(-0.423017,-0.363431)^\top$ មិនមែន $g_a$ ទេ។ កំហុសទីពីរគឺលំដាប់ក្នុង $g_x$៖ reverse mode ត្រូវការ $W^\top g_z$ មិនមែន $Wg_z$ ទេ (scalar គឺជាករណីតែមួយគត់ដែលលំដាប់មិនសូវសំខាន់)។ ជាមួយ $g_z=g_a$ ខុស បេក្ខជនទាំងពីរគឺ $Wg_a=(-0.384471,-0.096588)^\top$ និង $W^\top g_a=(-0.153412,-0.365529)^\top$; ទាំងពីរខុស ព្រោះ $g_z$ ខុស។ ត្រឹមត្រូវ,
+  \[
+    G_W=\begin{pmatrix}-0.423017&0.423017\\-0.363431&0.363431\end{pmatrix},\qquad
+    g_x=W^\top g_z=(-0.120651,-0.287470)^\top .
+  \]
+  តម្លៃលេខ $-0.423016742$ មិនមែន round-off ទេ៖ វាជាធាតុ analytic $g_{z,1}x_1$ ដល់ដប់ខ្ទង់សំខាន់ ហើយភាពខុសគ្នា $21\%$ គឺ $2.1\times10^7$ ដងនៃភាពជាក់លាក់នៃ finite difference។ shape ត្រឹមត្រូវគឺចាំបាច់ តែមិនគ្រប់គ្រាន់ទេ៖ $G_W$ ជា $2\times2$ ក្នុងកំណែទាំងពីរ ហើយ $Wg_z$ មាន shape ដូច $W^\top g_z$ ព្រោះ $W$ ជា square ដូច្នេះមានតែការទាញយកតាមធាតុ ឬការត្រួតពិនិត្យតាមលេខប៉ុណ្ណោះដែលអាចរកឃើញកំហុស transpose។
+
+  \item \textbf{ជម្រៅ, residual និងការផ្គុំដែលមិន differentiable។} (a) chain rule លើ $L(h_d(h_{d-1}(\cdots h_1(h_0))))$ ផ្តល់ $\partial L/\partial h_0=\prod_{k=1}^d(\partial h_k/\partial h_{k-1})\,\partial L/\partial h_d=\prod_{k=1}^d q_k\,\partial L/\partial h_d$។ (b) ជាមួយ $q_1=\tanh'(1)=0.419974$ ស្រទាប់ដប់ផ្តល់ $q_1^{10}=1.7\times10^{-4}$; ជាមួយ $q_2=\tanh'(2)=0.070651$, $q_2^{10}=3.1\times10^{-12}$។ (c) ពី $q^d<10^{-3}$៖ ចំពោះ $q=0.75$, $d>\ln(10^{-3})/\ln(0.75)=24.01$ ដូច្នេះ $d=25$ ($0.75^{25}=7.53\times10^{-4}$); ចំពោះ $q=0.070651$ ផលធៀបគឺ $2.61$ ដូច្នេះ $d=3$ ($q^3=3.53\times10^{-4}$)។ (d) $h_k=z_k+\tanh(z_k)$ មានដេរីវេ $1+\tanh'(z_k)=1.419974$ នៅ $z_k=1$ ដូច្នេះ $(1.419974)^{10}=33.33$។ ផ្លូវ identity បំប្លែងការបង្រួមតូច $1.7\times10^{-4}$ ទៅជាកំណើនមេគុណ $33$; residual network ប្រើវាដើម្បីរក្សា gradient flow ខណៈការធ្វើ scale weight ឬ normalisation កំណត់កំណើននោះ។ (e) $h(x)=|x^2-1|$ ផ្គុំ $f(u)=|u|$ ជាមួយ $g(x)=x^2-1$។ នៅ $x=1$, $g(1)=0$ ដែល $f$ មិន differentiable ដូច្នេះ $f'(g(1))g'(1)$ មិនកំណត់។ ដោយផ្ទាល់ ចំពោះ $h>0$, $h(1+h)=2h+h^2$ និង $h(1-h)=2h-h^2$ ដូច្នេះ quotient ផលធៀបខាងស្តាំ និងខាងឆ្វេងខិតទៅ $+2$ និង $-2$; គ្មានដេរីវេទេ។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+មេរៀននេះភ្ជាប់មេរៀនទី 01--03 (វត្ថុ និង shape) ជាមួយមេរៀនទី 09--11 (backpropagation)។ ដើម្បីគណនាដេរីវេនៃការគណនាថ្មីមួយ សូមសួរថា node មានអ្វីខ្លះ តើ local map ណាខ្លះ differentiable តើ Jacobian របស់ពួកវាជាអ្វី និងតើផ្លូវណាខ្លះទៅដល់ loss។
+
+\begin{center}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}L{0.225\linewidth}L{0.39\linewidth}L{0.325\linewidth}@{}}
+\toprule
+\textbf{តម្រូវការជាមុន} & \textbf{មេរៀននេះ (07)} & \textbf{បន្ទាប់ និងការប្រើប្រាស់}\\
+\midrule
+មេរៀនទី 01--03៖ vector, matrix, shape; ជម្រាល local &
+ផលគុណតាមផ្លូវ ផលបូកឆ្លងកាត់ផ្លូវ;\newline
+$J_{f\circ g}=J_fJ_g$; $g_x=J^\top g_y$;\newline
+$g_x=W^\top g_z$, $G_W=g_zx^\top$;\newline
+$J_{az}=\operatorname{diag}(\varphi'(z_i))$; ការផ្ទៀងផ្ទាត់ដោយ finite difference &
+មេរៀនទី 08--11៖ ក្បួនបឋម, backpropagation, ស្រទាប់;\newline
+មេរៀនទី 19, 23៖ optimisation និង log-sum-exp;\newline
+គ្រប់ library backward pass និង gradient check\\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson07-concept} និងសេចក្តីថ្លែងសំខាន់។
+  \item ផលិតឡើងវិញនូវ \eqref{eq:07-chain-scalar}--\eqref{eq:07-chain-matrix} និង (A1)--(A4)។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ($\bar w=14$) និងស្រទាប់ $\tanh$។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំទាំងប្រាំ។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀនទី 07 និងផ្ទៀងផ្ទាត់ gradient របស់ matrix តាមលេខ។
+\end{enumerate}
+\end{keybox}
+
+\emph{កំណត់សម្គាល់អំពីភាពអាចផលិតឡើងវិញ។} រូបភាព~\ref{fig:lesson07-tangent}--\ref{fig:lesson07-scaling} មកពី \code{figures/make\_lesson07.py} ដែល assert បញ្ជីគណនេយ្យ scalar, ស្រទាប់ និង Jacobian លំដាប់កំហុស និងផលគុណដប់ស្រទាប់; \code{s07.py} assert ដេរីវេ $42$ នៃ $(3x+1)^2$ នៅ $x=2$។
+
+\end{document}

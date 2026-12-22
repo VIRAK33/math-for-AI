@@ -104,7 +104,13 @@ case "$cmd" in
     build_foundation
     build_lessons
     build_book
-    run_check
+    # While the Khmer edition is being translated in waves, validate every
+    # available lesson; once all 31 exist, enforce the complete-edition check.
+    if [ "$(discover_lessons | wc -l | tr -d ' ')" -lt 31 ]; then
+      run_check --partial
+    else
+      run_check
+    fi
     ;;
   figures)
     build_figures "$@"

@@ -1,0 +1,527 @@
+% lesson-08-khmer.tex -- Khmer edition of Lesson 08, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson08-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{08}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 08 \textperiodcentered\ Elementary Differentiation Rules}
+\newcommand{\ReLU}{\operatorname{ReLU}}
+\newcommand{\softplus}{\operatorname{softplus}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.65em}{0.15em}
+\titlespacing*{\subsection}{0pt}{0.40em}{0.05em}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.10}\selectfont
+\setlength{\parskip}{0.16em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{08}{Elementary Differentiation Rules}{ក្បួន power, sum, product, chain និង exponential-logarithmic}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 07 (chain rule ជាផលគុណនៃ local derivatives); ភាពស្ទាត់ជាមួយ power, exponential និង logarithm; ជម្រាលនៃបន្ទាត់ និងគំនិតលីមីតនៃតង់សង់។\\[0.22em]
+\textbf{គោលបំណង។} ដេរីវេគឺជាមេគុណនៃតួលំដាប់ទីមួយក្នុង local linear model មួយ; ក្បួនបឋមគណនាវាសម្រាប់មុខងារ និង loss ក្នុងគ្រប់ network ហើយកំណត់ព្រំដែនដែលការគណនានៅតែមានសុពលភាព។\\[0.22em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item កំណត់ភាពអាចដេរីវេបានជា local linearisation $f(x+h)=f(x)+f'(x)h+o(h)$ ហើយបញ្ជាក់សម្មតិកម្មរបស់វា។
+  \item ទាញយកក្បួន power, sum, product, quotient, chain និង exponential-logarithmic រួមទាំង product នៃកត្តាជាច្រើន។
+  \item ដេរីវេ $\sigma$, $\softplus$, $\log\sigma$, $\tanh$ និង MSE, binary cross-entropy និង softmax cross-entropy losses។
+  \item បញ្ចប់ឧទាហរណ៍ដែលបានដោះស្រាយមួយជាមួយតារាង គំរូតង់សង់ និងការផ្ទៀងផ្ទាត់ឯករាជ្យ។
+  \item ដោះស្រាយ ReLU, $|x|$ និង $\max$ នៅ kinks តាមរយៈ one-sided slopes និង subgradients ហើយធ្វើរោគវិនិច្ឆ័យកំហុស finite-difference, domain និង precision។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+យក $f(x)=x^3e^{2x}$ ហើយពង្រីកមើលជិតៗនៅជុំវិញ $x=1$។ ខ្សែកោងមើលទៅស្ទើរតែជាបន្ទាត់ត្រង់៖ ការផ្លាស់ប្តូរធាតុបញ្ចូលតូចមួយ $h$ បង្កើតការផ្លាស់ប្តូរលទ្ធផលសមាមាត្រនឹង $h$ ដោយអថេរសមាមាត្រស្មើនឹងជម្រាលតង់សង់ $f'(1)=5e^2\approx36.95$។ រូបភាព~\ref{fig:lesson08-tangent}(a) គូរតង់សង់នោះ៖ ជំហាន $h=0.01$ ផ្លាស់ប្តូរ $f$ ត្រឹមប្រហែល $0.369$ ខណៈការកើនពិតប្រាកដគឺ $0.3777$ ដែលបន្សល់ residual $0.00823$។ រូបភាព~\ref{fig:lesson08-tangent}(b) បង្ហាញលើអ័ក្សលោការីតថាកំហុសប្រព្រឹត្តយ៉ាងណា៖ residual តង់សង់ធ្លាក់ដូច $h^2$ រីឯជម្រាល secant ពី $x$ ទៅ $x+h$ ចូលទៅជិត $f'(x)$ ដោយកំហុសធ្លាក់តែដូច $h$។ ទាំងពីរងាកឡើងវិញសម្រាប់ $h$ តូចខ្លាំង ដែលការដកលេខ floating-point ជិតស្មើគ្នាបំផ្លាញភាពខុសគ្នា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson08-tangent.tex}
+  \caption{local linearisation នៃ $f(x)=x^3e^{2x}$ នៅ $x=1$។ (a)~តង់សង់ដាច់ៗមានជម្រាល $f'(1)=5e^2\approx36.95$; នៅ $x=1.1$ ខ្សែកោងស្ថិតខ្ពស់ជាងវាដោយ residual $O(h^2)\approx0.93$។ (b)~residual តង់សង់ថយចុះដូច $h^2$ (ជម្រាល $2$ លើអ័ក្ស log--log); កំហុសជម្រាល secant ថយចុះតែដូច $h$ (ជម្រាល $1$)។}
+  \label{fig:lesson08-tangent}
+\end{figure}
+
+គំនិតពីររៀបចំមេរៀននេះ។ ការដេរីវេគឺជា \emph{local linearisation}៖ នៅជិត $x_0$, $f(x_0+h)=f(x_0)+f'(x_0)h+o(h)$។ ក្បួននីមួយៗ \emph{ដឹកជញ្ជូនមេគុណនេះឆ្លងកាត់ប្រតិបត្តិការមួយ}៖ sum បូកវា, constant scale វា, product ទទួលបានតួមួយសម្រាប់កត្តាដែលត្រូវដេរីវេនីមួយៗ, composition គុណមេគុណ, ហើយ $\exp$ និង $\log$ ជាមុខងារច្រាសគ្នា។ ក្បួនទាំងនេះដេរីវេ sigmoid, product នៃកត្តា likelihood ជាច្រើន ឬ cross-entropy loss ដោយមិនចាំបាច់គណនាលីមីតថ្មីម្តងទៀតឡើយ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{និយមន័យ៖ ភាពអាចដេរីវេបានជា local linearisation}
+
+សូមឱ្យ $f$ ជាមុខងារតម្លៃពិតលើចន្លោះបើក $(a,b)$ ដែលមាន $x$។ ដេរីវេរបស់វានៅ $x$ គឺ
+\begin{equation}
+  f'(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}{h},
+  \label{eq:derivative}
+\end{equation}
+ផ្តល់ថាលីមីតមាន និងមានកំណត់។ សមមូលគ្នា មានចំនួន $A=f'(x)$ ដែល
+\begin{equation}
+  f(x+h)=f(x)+Ah+r(h),\qquad \frac{r(h)}{h}\to0\quad(h\to0).
+  \label{eq:linearise}
+\end{equation}
+តង់សង់នៅ $x_0$ គឺ $y=f(x_0)+f'(x_0)(x-x_0)$; ជម្រាលរបស់វា $f'(x_0)$ គឺជាអត្រាប្រែប្រួលភ្លាមៗ (instantaneous rate of change) និងជាភាពរសើប (sensitivity)៖ ការផ្លាស់ប្តូរតូច $\Delta x$ ផ្លាស់ប្តូរលទ្ធផលប្រហែល $f'(x_0)\Delta x$។ សេចក្តីថ្លែងនេះជា \emph{local} គឺវាយតម្លៃនៅចំណុចតែមួយ។
+
+\textbf{សម្មតិកម្ម។} (A1)~$f$ កំណត់លើចន្លោះបើកដែលមានចំណុចនោះ។ (A2)~លីមីត~\eqref{eq:derivative} មាននៅទីនោះ; នៅចុងចន្លោះ ឬ kinks គ្រាន់តែ one-sided limits អាចមាន។ (A3)~ក្បួននីមួយៗត្រូវបានអនុវត្តកន្លែងដែលដេរីវេមាន ហើយភាគបែងមិនសូន្យ (វិជ្ជមានសម្រាប់ $\log$)។ ភាពអាចដេរីវេបាននាំឱ្យមានភាពជាប់ (continuity) តែមិនផ្ទុយវិញទេ ($|x|$ នៅ $0$)។ បើ $f''$ មានព្រំដែននៅជិត $x$ នោះ Taylor's theorem ធ្វើឱ្យ~\eqref{eq:linearise} មុតស្រួចជាងមុនទៅជា
+\begin{equation}
+  f(x+h)=f(x)+f'(x)h+\tfrac12f''(x)h^2+o(h^2),
+  \label{eq:taylor2}
+\end{equation}
+ដែលពន្យល់ពី residual $h^2$ ក្នុងរូបភាព~\ref{fig:lesson08-tangent}(b)។
+
+\subsection{ក្បួនពីជគណិត និងការទាញយករបស់វា}
+
+សរសេរ $u=u(x)$, $v=v(x)$ និង $f_i=f_i(x)$ សម្រាប់មុខងារដែលអាចដេរីវេបាន ហើយ $c\in\mathbb{R}$។
+
+\textbf{Constant, sum និង power។} constant មានការផ្លាស់ប្តូរសូន្យ ហើយលីមីតនៃផលបូកគឺផលបូកនៃលីមីត៖
+\begin{equation}
+  (c)'=0,\qquad (cu)'=cu',\qquad (u\pm v)'=u'\pm v'.
+  \label{eq:sum}
+\end{equation}
+សម្រាប់ចំនួនគត់ $n\ge1$ ទ្រឹស្តីបទ binomial ផ្តល់
+$\frac{(x+h)^n-x^n}{h}=\sum_{k=1}^{n}\binom{n}{k}x^{n-k}h^{k-1}\to nx^{n-1}$ ព្រោះគ្រប់តួដែលមាន $k\ge2$ រក្សាស្វ័យគុណវិជ្ជមាននៃ $h$។ ដូច្នេះ $(x^5)'=5x^4$ និង $(3x^2-4x+7)'=6x-4$។ ចំពោះ $\alpha$ ពិត និង $x>0$, $x^\alpha=e^{\alpha\log x}$ ផ្តល់ $(x^\alpha)'=\alpha x^{\alpha-1}$ ព្រមទាំងពង្រីកទៅគ្រប់ $x$ ដែលស្វ័យគុណចំនួនគត់កំណត់បាន; $\sqrt{x}$ អាចដេរីវេបានតែលើ $x>0$ រីឯ $x^{1/3}$ មានជម្រាលអនន្តនៅ $0$។
+
+\textbf{Product rule និងកត្តាជាច្រើន។} ការបូក និងដក $u(x)v(x+h)$ ផ្តល់
+\[
+  u(x+h)v(x+h)-u(x)v(x)
+  =\bigl[u(x+h)-u(x)\bigr]v(x+h)+u(x)\bigl[v(x+h)-v(x)\bigr].
+\]
+ចែកនឹង $h$; $v(x+h)\to v(x)$ ដោយភាពជាប់ ដូច្នេះ
+\begin{equation}
+  (uv)'=u'v+uv'.
+  \label{eq:product}
+\end{equation}
+កត្តានីមួយៗប្តូរវេនគ្នាជាកត្តាដែលត្រូវដេរីវេ; ក្បួនមិនមែន $u'v'$ ទេ។ សម្រាប់កត្តា $m$ ការអនុមានរួម (induction) ផ្តល់
+\begin{equation}
+  \left(\prod_{i=1}^{m}f_i\right)'=\sum_{j=1}^{m}f_j'\prod_{i\ne j}f_i,
+  \qquad
+  (f_1f_2f_3)'=f_1'f_2f_3+f_1f_2'f_3+f_1f_2f_3'.
+  \label{eq:manyproduct}
+\end{equation}
+កន្លែងដែល $P=\prod_if_i\ne0$ ការចែកនឹង $P$ ផ្តល់ \emph{logarithmic derivative}
+\begin{equation}
+  \frac{P'}{P}=\sum_{i=1}^{m}\frac{f_i'}{f_i},
+  \qquad
+  P'=P\sum_{i=1}^{m}\frac{f_i'}{f_i}.
+  \label{eq:logderiv}
+\end{equation}
+ចំពោះកត្តាវិជ្ជមាន នេះជំនួស product ដែលអាច overflow ដោយផលបូក។ នៅកត្តាសូន្យ ត្រូវប្រើ~\eqref{eq:manyproduct}; ចំពោះ $f_i=x-a_i$ វាផ្តល់ $P'/P=\sum_i(x-a_i)^{-1}$។
+
+\textbf{Reciprocal និង quotient។} ចំពោះ $v\ne0$,
+$\frac{1/v(x+h)-1/v(x)}{h}=-\frac{v(x+h)-v(x)}{h}\cdot\frac{1}{v(x+h)v(x)}\to-\frac{v'}{v^2}$។ ការអនុវត្ត~\eqref{eq:product} លើ $u\cdot(1/v)$ ផ្តល់
+\begin{equation}
+  \left(\frac1v\right)'=-\frac{v'}{v^2},\qquad
+  \left(\frac uv\right)'=\frac{u'v-uv'}{v^2}\qquad(v\ne0).
+  \label{eq:quotient}
+\end{equation}
+លំដាប់នៃភាគយកមានសារៈសំខាន់។
+
+\textbf{Chain rule។} សូមឱ្យ $g$ អាចដេរីវេបាននៅ $x$ ហើយ $f$ នៅ $u=g(x)$។ ជាមួយ $\Delta u=g(x+h)-g(x)$ និង $\Delta f=f(u+\Delta u)-f(u)$, \eqref{eq:linearise} ផ្តល់ $\Delta u=g'(x)h+o(h)$ និង $\Delta f=f'(u)\Delta u+o(\Delta u)$; ដោយសារ $\Delta u=O(h)$,
+\begin{equation}
+  (f\circ g)'(x)=f'\bigl(g(x)\bigr)\,g'(x).
+  \label{eq:chain}
+\end{equation}
+វាយតម្លៃដេរីវេខាងក្រៅនៅតម្លៃខាងក្នុង ហើយគុណនឹងដេរីវេខាងក្នុង; សម្រាប់ស្រទាប់ជាច្រើន ត្រូវគុណគ្រប់ local derivatives ឧទាហរណ៍ $\frac{d}{dx}\tanh(3x)=(1-\tanh^23x)\cdot3$។
+
+\textbf{Exponential និង logarithm។} ស៊េរីសម្រាប់ $e^h$ ផ្តល់ $\lim_{h\to0}(e^h-1)/h=1$ ដូច្នេះ
+\begin{equation}
+  (e^x)'=\lim_{h\to0}e^x\frac{e^h-1}{h}=e^x,
+  \qquad (a^x)'=(\log a)\,a^x\quad(a>0).
+  \label{eq:exp}
+\end{equation}
+ចំពោះ $y>0$ ការដេរីវេ $e^{\log y}=y$ ផ្តល់ $1=e^{\log y}(\log y)'=y(\log y)'$ ដូច្នេះ $(\log y)'=1/y$។ ហេតុនេះ ចំពោះ $u$ ដែលអាចដេរីវេបាន
+\begin{equation}
+  (e^u)'=e^uu',\qquad (\log u)'=\frac{u'}{u}\quad(u>0),\qquad
+  (\log|u|)'=\frac{u'}{u}\quad(u\ne0).
+  \label{eq:explog}
+\end{equation}
+ការរួមបញ្ចូលទាំងនេះផ្តល់ $(x^\alpha)'=e^{\alpha\log x}\cdot\alpha/x=\alpha x^{\alpha-1}$ ចំពោះ $x>0$។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ដេរីវេគឺជាមេគុណលំដាប់ទីមួយ $f(x+h)=f(x)+f'(x)h+o(h)$។ sum បូកវា, constant scale វា, product ផ្តល់ $u'v+uv'$, quotient ផ្តល់ $(u'v-uv')/v^2$, composition គុណមេគុណខាងក្រៅ និងខាងក្នុង, ហើយ $(e^u)'=e^uu'$ ខណៈ $(\log u)'=u'/u$។ ក្បួននីមួយៗមានសុពលភាពតែកន្លែងដែលដេរីវេ ភាគបែង និង domain មានប៉ុណ្ណោះ; នៅ kink ត្រូវប្រើ one-sided derivatives ឬ subgradients។
+\end{keybox}
+
+\subsection{មុខងារ activation និងដេរីវេរបស់វា}
+
+\textbf{Sigmoid។} ចំពោះ $\sigma(x)=(1+e^{-x})^{-1}$ ក្បួន power និង chain ផ្តល់
+\begin{equation}
+  \sigma'(x)=-(1+e^{-x})^{-2}(-e^{-x})
+  =\frac{e^{-x}}{(1+e^{-x})^2}
+  =\sigma(x)\bigl(1-\sigma(x)\bigr).
+  \label{eq:sigmoid}
+\end{equation}
+ដោយសារ $0<\sigma<1$, $\sigma'\le\tfrac14$ ដោយសមភាពត្រឹមតែនៅ $\sigma=\tfrac12$ ពោលគឺ $x=0$; នៅកន្ទុយទាំងពីរ $\sigma'\to0$។
+
+\textbf{Softplus និង log-sigmoid។} សូមឱ្យ $S(x)=\log(1+e^x)$។ នោះ
+\begin{equation}
+  S'(x)=\frac{e^x}{1+e^x}=\sigma(x),\qquad
+  S(x)=\max(0,x)+\log\!\bigl(1+e^{-|x|}\bigr).
+  \label{eq:softplus}
+\end{equation}
+តួកែតម្រូវស្ថិតក្នុង $(0,\log2]$ ដូច្នេះទម្រង់នេះមានលំនឹង ហើយ softplus គឺជា ReLU រលូនដែលមានដេរីវេ $\sigma\in(0,1)$។ លើសពីនេះ
+\begin{equation}
+  g(x):=\log\sigma(x)=-\log(1+e^{-x})=-S(-x),
+  \qquad g'(x)=S'(-x)=1-\sigma(x),
+  \label{eq:logsigmoid}
+\end{equation}
+ព្រោះ $\sigma(-x)=1-\sigma(x)$; ម្យ៉ាងទៀត $S(x)+g(x)=x$។ ចំពោះ $y\in\{0,1\}$,
+\[
+  \ell(x;y)=-y\log\sigma(x)-(1-y)\log\bigl(1-\sigma(x)\bigr)=\softplus(x)-yx,
+  \qquad \ell'(x;y)=\sigma(x)-y.
+\]
+
+\textbf{Hyperbolic tangent។} ពី $\tanh x=2\sigma(2x)-1$,
+\begin{equation}
+  (\tanh x)'=4\sigma(2x)\bigl(1-\sigma(2x)\bigr)=1-\tanh^2x=\operatorname{sech}^2x,
+  \label{eq:tanh}
+\end{equation}
+ដោយមានជម្រាលអតិបរមា $1$ នៅ $x=0$ គឺបួនដងនៃរបស់ sigmoid។ តារាង~1 និងរូបភាព~\ref{fig:lesson08-activations} សង្ខេបពួកវា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson08-activations.tex}
+  \caption{Activation រលូន និងជម្រាលរបស់វា។ (a)~Sigmoid កើនពី $0$ ទៅ $1$; ដេរីវេរបស់វា $\sigma(1-\sigma)$ ឈានដល់កំពូល $1/4$ នៅ $x=0$ ហើយថយចុះទៅ $0$ នៅកន្ទុយទាំងពីរ។ (b)~Softplus $S=\log(1+e^x)$ (navy) ជា ReLU រលូនដែលមានដេរីវេ $\sigma$ (steel ដាច់ៗ); log-sigmoid $g=\log\sigma(x)$ (coral) មានដេរីវេ $1-\sigma$ (amber ដាច់ៗ)។ ដេរីវេទាំងពីរបូកគ្នាបាន $1$ ដោយនីមួយៗស្មើ $1/2$ នៅ $x=0$; softplus លើសពី $\max(0,x)$ (ចុចៗ) យ៉ាងច្រើនបំផុត $\log2$។}
+  \label{fig:lesson08-activations}
+\end{figure}
+
+\begin{center}
+{\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{0.22\linewidth} L{0.35\linewidth} L{0.20\linewidth} L{0.17\linewidth}@{}}
+\toprule
+\textbf{មុខងារ} & \textbf{ដេរីវេ} & \textbf{មានសុពលភាពកន្លែង} & \textbf{នៅ $x=0$}\\
+\midrule
+$\sigma(x)=(1+e^{-x})^{-1}$ & $\sigma'(x)=\sigma(1-\sigma)\le\tfrac14$ & គ្រប់ $x$ & $\tfrac14$\\
+$S(x)=\log(1+e^x)$ & $S'(x)=\sigma(x)$ & គ្រប់ $x$ & $\tfrac12$\\
+$\log\sigma(x)$ & $(\log\sigma)'=1-\sigma(x)$ & គ្រប់ $x$ & $\tfrac12$\\
+$\tanh x$ & $1-\tanh^2x=4\sigma(2x)(1-\sigma(2x))$ & គ្រប់ $x$; ជម្រាល $\le1$ & $1$\\
+$\ReLU(x)=\max(0,x)$ & $1$ ចំពោះ $x>0$, $0$ ចំពោះ $x<0$ & $x\ne0$; kink នៅ $0$ & $\partial=[0,1]$\\
+$|x|$ & $\sign(x)$ ចំពោះ $x\ne0$ & $x\ne0$; kink នៅ $0$ & $\partial=[-1,1]$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{1}{ដេរីវេដែលប្រើម្តងហើយម្តងទៀតក្នុង backward passes។ ជួរពីរចុងក្រោយមិនអាចដេរីវេបាននៅ $0$ ទេ; one-sided slopes និង subdifferentials របស់វាត្រូវបានពិភាក្សាក្នុងផ្នែក~4.1។}
+
+\subsection{One-sided derivatives, kinks និង subgradients}
+
+កន្លែងដែលលីមីតខាងឆ្វេង និងខាងស្តាំនៃ~\eqref{eq:derivative} ខុសគ្នា ដេរីវេមិនមានទេ។ កំណត់ $f'_-(x)=\lim_{h\to0^-}\frac{f(x+h)-f(x)}{h}$ និង $f'_+(x)=\lim_{h\to0^+}\frac{f(x+h)-f(x)}{h}$; បើទាំងពីរមាន ហើយស្មើគ្នា នោះ $f$ អាចដេរីវេបានដោយតម្លៃរួមនោះ។ មុខងារបីអាចកើតឡើងម្តងហើយម្តងទៀត។
+
+\begin{itemize}[leftmargin=1.35em, itemsep=0.03em]
+  \item $\ReLU(x)=\max(0,x)$ មាន $f'_-(0)=0$, $f'_+(0)=1$។ ចំពោះ $f$ បែប convex, \emph{subgradient} នៅ $x$ គឺ $g$ ណាមួយដែល $f(y)\ge f(x)+g(y-x)$ ចំពោះគ្រប់ $y$; សំណុំនៃ $g$ ទាំងនោះគឺ subdifferential $\partial f(x)$។ នៅទីនេះ $\partial\ReLU(0)=[0,1]$; libraries ត្រឡប់តម្លៃមួយក្នុងចន្លោះនេះនៅ kink (PyTorch ប្រើ $0$) ដែលជាការសន្មត (convention) មិនមែនដេរីវេទេ។ ឆ្ងាយពី $0$, $\ReLU'(x)=\mathbf{1}[x>0]$។
+  \item $|x|$ មាន $f'_-(0)=-1$, $f'_+(0)=1$ និង $\partial|0|=[-1,1]$; $\sign(0)=0$ ជ្រើសរើសចំណុចកណ្តាល។
+  \item ចំពោះ $q(x_1,\dots,x_n)=\max_jx_j$, maximiser $j$ តែមួយគត់ផ្តល់ $\partial q/\partial x_j=1$ ហើយ partials ផ្សេងទៀត $0$។ នៅពេល tie ជាមួយ active set $A=\{j:x_j=q(x)\}$, directional derivative តាមទិស $v$ គឺ $\max_{j\in A}v_j$ ហើយ subdifferential គឺ convex hull នៃ $\{e_j:j\in A\}$។ ចំពោះ $\max(x,2x-1)$ នៅ $x=1$៖ ជម្រាល $1,2$ និង subdifferential $[1,2]$។
+\end{itemize}
+
+Chain rule អាចបរាជ័យនៅពេលមុខងារខាងក្នុងប៉ះ kink៖ $|x^2-1|$ មានជម្រាល $-2$ និង $+2$ នៅ $x=1$; ផ្ទុយទៅវិញ $|x^2|=x^2$ អាចដេរីវេបាននៅ $0$។ Smooth surrogates ជំនួស kinks ដោយជម្រាលមានកំណត់។ Softplus មានដេរីវេ $\sigma\in(0,1)$ ហើយនៅចម្ងាយមិនលើស $\log2$ ពី ReLU; log-sum-exp $L_\beta(z)=\frac1\beta\log\sum_{j=1}^{K}e^{\beta z_j}$ មាន $\partial L_\beta/\partial z_j=\softmax(\beta z)_j$ ហើយចូលទៅជិត $\max_jz_j$ នៅពេល $\beta\to\infty$; softmax គឺជា gradient នេះ មិនមែនជា one-hot vector ដែលអាចដេរីវេបានទេ។
+
+\subsection{ដេរីវេនៃ loss ទូទៅ}
+
+\textbf{Mean squared error។} ចំពោះការទស្សន៍ទាយ scalar $\hat y$ និងគោលដៅ $y$,
+\begin{equation}
+  L_{\mathrm{MSE}}=\tfrac12(\hat y-y)^2,\qquad
+  \frac{dL_{\mathrm{MSE}}}{d\hat y}=\hat y-y.
+  \label{eq:mse}
+\end{equation}
+ចំពោះ batch នៃឧទាហរណ៍ $m$ gradients ត្រូវបានយកមធ្យមលើឧទាហរណ៍ទាំងនោះ។
+
+\textbf{Binary cross-entropy។} ជាមួយប្រូបាប៊ីលីតេ $p\in(0,1)$ និងគោលដៅ $y\in\{0,1\}$,
+\[
+  L(p;y)=-\bigl[y\log p+(1-y)\log(1-p)\bigr],
+  \qquad
+  \frac{dL}{dp}=-\frac yp+\frac{1-y}{1-p}=\frac{p-y}{p(1-p)}.
+\]
+ចំពោះ $p=\sigma(z)$ ដេរីវេ sigmoid $p(1-p)$ លុបភាគបែងចោល៖
+\begin{equation}
+  \frac{dL}{dz}=\frac{p-y}{p(1-p)}\cdot p(1-p)=\sigma(z)-y.
+  \label{eq:bce}
+\end{equation}
+ក្នុងទម្រង់ logit, $L(z;y)=\softplus(z)-yz$ ដូច្នេះ $L'(z;y)=\sigma(z)-y$។
+
+\textbf{Softmax cross-entropy។} ចំពោះ logits $z\in\mathbb{R}^K$ សូមឱ្យ $p_j=e^{z_j}/\sum_ke^{z_k}$ ហើយឱ្យ true class ជា $y\in\{1,\dots,K\}$។ ជាមួយ $L=-\log p_y$,
+\begin{equation}
+  L(z;y)=\log\sum_{k=1}^{K}e^{z_k}-z_y,
+  \qquad
+  \frac{\partial L}{\partial z_j}=p_j-\delta_{jy},
+  \qquad
+  \nabla_zL=p-e_y.
+  \label{eq:softmaxce}
+\end{equation}
+ការដេរីវេ $-\log p_y$ តាមរយៈ softmax Jacobian $\partial p_y/\partial z_j=p_y(\delta_{yj}-p_j)$ ផ្តល់ $-\frac1{p_y}p_y(\delta_{yj}-p_j)=p_j-\delta_{yj}$; ការដេរីវេ log-sum-exp ដោយផ្ទាល់ផ្តល់លទ្ធផលដូចគ្នា។ សមាសធាតុនីមួយៗស្ថិតក្នុង $(-1,1)$ ហើយ $\sum_j(p_j-\delta_{jy})=0$ ដែលឆ្លុះបញ្ចាំងពី shift invariance $L(z+c\mathbf 1)=L(z)$។ ចំពោះ $K=2$ ជាមួយ logits $(z,0)$ នេះកាត់បន្ថយទៅ~\eqref{eq:bce}។ តារាង~2 ផ្តល់ការផ្ទៀងផ្ទាត់ជាលេខ។
+
+\begin{center}
+{\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}L{0.29\linewidth} L{0.28\linewidth} L{0.36\linewidth}@{}}
+\toprule
+\textbf{Loss} & \textbf{ដេរីវេ} & \textbf{ការផ្ទៀងផ្ទាត់ជាលេខ}\\
+\midrule
+$L=\tfrac12(\hat y-y)^2$ & $dL/d\hat y=\hat y-y$ & $\hat y=2.4,\ y=1$: $L=0.98$, $dL/d\hat y=1.4$\\
+$L=-y\log p$\newline$\quad-(1-y)\log(1-p)$ & $dL/dp=(p-y)/[p(1-p)]$ & $p=0.3,\ y=1$: $dL/dp=-0.7/0.21\approx-3.333$\\
+$L=\softplus(z)-yz$ & $dL/dz=\sigma(z)-y$ & $z=2,\ y=0$: $L=2.126928$, $dL/dz=0.880797$\\
+$L=\log\sum_ke^{z_k}-z_y$ & $\partial L/\partial z_j=p_j-\delta_{jy}$ & $z=(2,1,0)$, $y=1$: $p=(0.665241,0.244728,0.090031)$,\newline $L=0.407606$, $\nabla_zL=(-0.334759,0.244728,0.090031)$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{2}{Loss ទូទៅ ដេរីវេ និងតម្លៃលេខដែលបានអះអាងដោយ \code{make\_lesson08.py}។ ជួរ softmax ប្រើ class ចាប់ពី 1 ជាមួយ true class $y=1$។}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} ចូរដេរីវេ $x^5$ និង $3x^2-4x+7$; បន្ទាប់មក ចូរដេរីវេ $f(x)=x^3e^{2x}$ និង $g(x)=\log\sigma(x)=\log\frac{1}{1+e^{-x}}$។ ចូរវាយតម្លៃ $f'(1)$, សរសេរតង់សង់នៃ $f$ នៅ $x=1$, ហើយផ្ទៀងផ្ទាត់ $f$ ដោយ logarithmic derivative និង central finite difference។ ចូរសម្រួល $g'(x)$, វាយតម្លៃ $g'(0)$, ហើយរកជម្រាលនៃ sigmoid នៅ $x=0$ ដោយមិនត្រឡប់ទៅនិយមន័យលីមីតវិញ។
+
+\subsection*{ជំហានទី 1៖ កំណត់វត្ថុនានា}
+
+ពហុនាមគឺជាផលបូកនៃតួ power។ មុខងារ $f$ គឺជា product $uv$ ដោយ $u=x^3$ និង $v=e^{2x}$; កត្តាទីពីរផ្គុំ $\exp$ ជាមួយ $2x$ ដែលរួមចំណែក $v'=2e^{2x}$។ មុខងារ $g$ ផ្គុំ $\log$ ជាមួយ $\sigma$ ឬសមមូលគ្នា $-\log(1+e^{-x})$៖ log ខាងក្រៅ, exponential ខាងក្នុង និងការប្តូរសញ្ញា។
+
+\subsection*{ជំហានទី 2៖ ដេរីវេ ដោយបង្ហាញកម្រិតកណ្តាល}
+
+ក្បួន power និង sum ផ្តល់ $(x^5)'=5x^4$ និង $(3x^2-4x+7)'=6x-4$។ ចំពោះ $f$, $u'=3x^2$ និង $v'=2e^{2x}$ ដូច្នេះ~\eqref{eq:product} ផ្តល់
+\[
+  f'(x)=u'v+uv'
+  =3x^2e^{2x}+x^3\cdot2e^{2x}
+  =x^2e^{2x}(3+2x).
+\]
+នៅ $x=1$, $f(1)=e^2\approx7.389056$ និង $f'(1)=e^2(3+2)=5e^2\approx36.945280$។ តង់សង់នៅ $x=1$ គឺ $y=f(1)+f'(1)(x-1)=e^2+5e^2(x-1)=e^2(5x-4)$។
+
+ចំពោះ sigmoid, \eqref{eq:sigmoid} ផ្តល់ $\sigma'(x)=-(1+e^{-x})^{-2}(-e^{-x})=e^{-x}/(1+e^{-x})^2=\sigma(x)(1-\sigma(x))$ ដូច្នេះ $\sigma'(0)=\tfrac12\cdot\tfrac12=\tfrac14$។ ចំពោះ $g=\log\sigma$ chain rule ជាមួយដេរីវេខាងក្រៅ $1/u$ នៅ $u=\sigma(x)$ ផ្តល់
+\[
+  g'(x)=\frac{\sigma'(x)}{\sigma(x)}=\frac{\sigma(x)(1-\sigma(x))}{\sigma(x)}=1-\sigma(x),
+  \qquad g'(0)=1-\tfrac12=\tfrac12.
+\]
+ផ្លូវផ្ទាល់ $g=-\log(1+e^{-x})$ ផ្តល់ដូចគ្នា៖ $g'=e^{-x}/(1+e^{-x})=1-\sigma(x)$។ តារាង~3 និងរូបភាព~\ref{fig:lesson08-procedure} ប្រមូលកម្រិតកណ្តាល និងនីតិវិធី។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson08-procedure.tex}
+  \caption{នីតិវិធីសម្រាប់ដេរីវេក្នុងឧទាហរណ៍។ ខាងលើ៖ product rule បំបែក $f=x^3e^{2x}$, ដេរីវេកត្តានីមួយៗប្តូរវេន, បូកផ្លូវទាំងពីរ ហើយដាក់កត្តាលទ្ធផល ដើម្បីបាន $f'(1)=5e^2\approx36.95$។ ខាងក្រោម៖ chain rule តាម $g=\log\sigma(x)=-\log(1+e^{-x})$ ឆ្លងកាត់ $z=-x$ និង $u=1+e^z$; គុណ local slopes $-1/u$, $e^z$ និង $-1$ ផ្តល់ $g'=1-\sigma(x)$ និង $g'(0)=0.5$។}
+  \label{fig:lesson08-procedure}
+\end{figure}
+
+\begin{center}
+{\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}L{0.19\linewidth} L{0.16\linewidth} L{0.24\linewidth} L{0.18\linewidth} L{0.13\linewidth}@{}}
+\toprule
+\textbf{មុខងារ} & \textbf{ក្បួន} & \textbf{កម្រិតកណ្តាល} & \textbf{សម្រួល} & \textbf{ផ្ទៀងផ្ទាត់}\\
+\midrule
+$x^5$ & power & $5x^4$ & $5x^4$ & $5$ នៅ $x=1$\\
+$3x^2-4x+7$ & sum, multiple & $(3x^2)'=6x,\ (-4x)'=-4,\ (7)'=0$ & $6x-4$ & $2$ នៅ $x=1$\\
+$f=x^3e^{2x}$ & product; chain & $u'=3x^2,\ v'=2e^{2x}$ & $x^2e^{2x}(3+2x)$ & $5e^2\approx36.945$ នៅ $x=1$\\
+$\sigma=(1+e^{-x})^{-1}$ & power; chain & $-(1+e^{-x})^{-2}(-e^{-x})$ & $\sigma(1-\sigma)$ & $0.25$ នៅ $x=0$\\
+$g=\log\sigma(x)$ & chain; log & $\sigma'/\sigma=1-\sigma$ & $1-\sigma(x)$ & $0.5$ នៅ $x=0$\\
+$\tanh x=2\sigma(2x)-1$ & chain, linearity & $4\sigma'(2x)$ & $1-\tanh^2x$ & $1$ នៅ $x=0$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{3}{បញ្ជីពេញលេញសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ៖ ក្បួនតាមរចនាសម្ព័ន្ធ ដេរីវេកម្រិតកណ្តាល និងការផ្ទៀងផ្ទាត់តម្លៃ។}
+
+\subsection*{ជំហានទី 3៖ បកស្រាយ និងផ្ទៀងផ្ទាត់ដោយឯករាជ្យ}
+
+\textbf{ការផ្ទៀងផ្ទាត់តង់សង់។} នៅ $x=1$ ជាមួយ $h=0.01$ តង់សង់ព្យាករណ៍ $f'(1)h=0.369453$; ការផ្លាស់ប្តូរពិតប្រាកដគឺ $0.377688$ ដែលបន្សល់ $0.008235$ ជិតនឹង $\tfrac12f''(1)h^2=\tfrac12(22e^2)10^{-4}=0.008128$ រហូតដល់តួ cubic។
+
+\textbf{ការផ្ទៀងផ្ទាត់លោការីតដេរីវេ។} ចំពោះ $x>0$, $\log f=3\log x+2x$ ដូច្នេះ $f'/f=3/x+2$ ហើយ $f'=x^2e^{2x}(3+2x)$ ជាលទ្ធផលដូចគ្នាដោយគ្មាន product rule (នៅ $x=2$ ទាំងសងខាងស្មើ $3.5$)។ ការផ្ទៀងផ្ទាត់ត្រូវការ $x>0$ និង $f\ne0$; នៅ $x=0$ logarithm មិនកំណត់ទេ តែ product rule ផ្តល់ $f'(0)=0$។
+
+\textbf{ការផ្ទៀងផ្ទាត់ finite-difference និង activation។} ជាមួយ $h=10^{-3}$, central difference នៅ $x=1$ គឺ $36.945386$ ខុសពី $36.945280$ ចំនួន $1.06\times10^{-4}$ ជិតនឹង $\tfrac16f'''(1)h^2=\tfrac16(86e^2)10^{-6}=1.059\times10^{-4}$; forward difference គឺ $37.026666$ ដោយកំហុស $0.0814\approx\tfrac12f''(1)h$។ នៅ $x=0$, $\sigma(0)=S'(0)=g'(0)=\tfrac12$, $\sigma'(0)=\tfrac14$ និង $\sigma'/\sigma=\tfrac12=g'(0)$។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+ដែនកំណត់បីបញ្ជាក់លក្ខណៈក្បួនរលូន៖ kinks (គ្មានតង់សង់); saturation និង finite precision (ដេរីវេតូចឬបង្គត់); និងការផ្ទៀងផ្ទាត់ជាលេខ (truncation ទល់នឹង round-off)។
+
+\subsection{Kinks៖ ReLU, absolute value និង maximum}
+
+ចំពោះ $\ReLU(x)=\max(0,x)$ quotient នៅ $0$ គឺ $0$ ចំពោះ $h<0$ និង $1$ ចំពោះ $h>0$ ដូច្នេះ $f'_-(0)=0$, $f'_+(0)=1$ និង $\partial\ReLU(0)=[0,1]$។ library ដែលត្រឡប់ $0$ នៅពេល $0$ ជាក់លាក់ ជ្រើសរើស subgradient ត្រឹមត្រូវមួយ។ បើ unit មួយមានតម្លៃអវិជ្ជមានលើគ្រប់ឧទាហរណ៍ នោះដេរីវេរបស់វាសូន្យជានិច្ច៖ \emph{dead ReLU}។ ចំពោះ $|x|$ ជម្រាលគឺ $-1$ និង $+1$ ដោយ subdifferential $[-1,1]$។ ចំពោះ $q(x)=\max(x,2x-1)$ បន្ទាត់ទីមួយសកម្មចំពោះ $x<1$ និងទីពីរចំពោះ $x>1$៖
+\[
+  q(x)=\begin{cases}x,&x\le1,\\ 2x-1,&x\ge1,\end{cases}
+  \qquad q'_-(1)=1,\quad q'_+(1)=2,\quad \partial q(1)=[1,2].
+\]
+នៅ $x=1$ directional derivative តាមទិស $v$ គឺ $\max(v,2v)$ មិនមែនលីនេអ៊ែរនឹង $v$ ទេ ដូច្នេះគ្មានតង់សង់។ ចំពោះ $|x^2-1|$ អាគុយម៉ង់ប្តូរសញ្ញានៅ $x=\pm1$; នៅ $x=1$ ជម្រាលគឺ $-2$ និង $+2$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson08-kinks.tex}
+  \caption{One-sided slopes នៅ kinks។ (a)~$\ReLU$៖ ជម្រាលខាងឆ្វេង $0$, ជម្រាលខាងស្តាំ $1$, subdifferential $[0,1]$។ (b)~$|x|$៖ ជម្រាល $-1,+1$, subdifferential $[-1,1]$។ (c)~$q=\max(x,2x-1)$ ប្តូរសាខានៅ $x=1$៖ ជម្រាលខាងឆ្វេង $1$ (បន្ទាត់ចុចៗ $y=x$ សកម្ម), ជម្រាលខាងស្តាំ $2$ (បន្ទាត់ដាច់ៗ $y=2x-1$ សកម្ម), ដូច្នេះ $\partial q(1)=[1,2]$។}
+  \label{fig:lesson08-kinks}
+\end{figure}
+
+\textbf{Finite differences នៅ kink។} ចំពោះ $h>0$ ណាមួយ, $\bigl(\ReLU(h)-\ReLU(-h)\bigr)/(2h)=\tfrac12$ និង $(|h|-|-h|)/(2h)=0$៖ central difference នៅ $0$ យកមធ្យម one-sided slopes។ ចំពោះ $|x^2-1|$ នៅ $x=1$ ជាមួយ $h=10^{-3}$,
+\[
+  \frac{|(1+h)^2-1|-|(1-h)^2-1|}{2h}
+  =\frac{(2h+h^2)-(2h-h^2)}{2h}=h=10^{-3},
+\]
+ដែលមានទំនោរទៅ $0$ នៅពេល $h\to0$ ជំនួសឱ្យ $-2$ ឬ $+2$។ ការធ្វើឱ្យ $h$ តូចជាងនេះមិនអាចជួសជុលបានទេ; forward និង backward differences ជ្រើសរើសខាងមួយ (ហើយប្តូរគ្នានៅពេល $h$ ប្តូរសញ្ញា)។
+
+\subsection{Saturation, smooth surrogates និងការជ្រើសរើស loss}
+
+Softplus និង log-sigmoid ដក kinks ចេញ តែឆ្អែត (saturate)៖ $S'(x)=\sigma(x)$ កើនពី $0$ ទៅ $1$, $g'(x)=1-\sigma(x)$ ថយពី $1$ ទៅ $0$ ដោយទាំងពីរស្មើ $\tfrac12$ នៅ $x=0$។ នៅពេល $\beta\to\infty$ log-sum-exp gradient $\softmax(\beta z)$ ប្រមូលផ្តុំលើកូអរដោនេឈ្នះ ដោយស្តារឡើងវិញនូវ maximum ដែលមិនអាចដេរីវេបាន។
+
+Saturation ផ្លាស់ប្តូរ \emph{gradient} នៃ loss។ ចំពោះគោលដៅ $y=0$ និង logit $z=10$ ជាមួយ $a=\sigma(10)=0.9999546$ MSE លើ sigmoid output ផ្តល់ $L_{\mathrm{MSE}}=\tfrac12a^2\approx0.499955$ និង $dL_{\mathrm{MSE}}/dz=(a-y)a(1-a)\approx4.539\times10^{-5}$៖ ការទស្សន៍ទាយខុសដោយទំនុកចិត្ត ហើយ loss ជិត $0.5$ តែ gradient តូចស្តើង ព្រោះ $a(1-a)\approx4.54\times10^{-5}$ គុណវា។ Binary cross-entropy នៅ logit ដដែលផ្តល់ $L_{\mathrm{BCE}}\approx10.000045$ និង $dL_{\mathrm{BCE}}/dz=\sigma(10)-0\approx0.999955$៖ cancellation ក្នុង~\eqref{eq:bce} លុបតួ saturation ចេញ។
+
+\subsection{Finite differences, precision និងលំនាំនៃការបរាជ័យ}
+
+ចំពោះ $f$ រលូន Taylor expansion នៃ~\eqref{eq:taylor2} ផ្តល់កំហុស truncation
+\begin{align}
+  D_+(h)&=\frac{f(x+h)-f(x)}{h}=f'(x)+\tfrac12f''(x)h+O(h^2), \label{eq:fdplus}\\
+  D_0(h)&=\frac{f(x+h)-f(x-h)}{2h}=f'(x)+\tfrac16f'''(x)h^2+O(h^4). \label{eq:fdcentral}
+\end{align}
+ក្នុង float64, $f(x+h)$ និង $f(x)$ ផ្ទុក relative rounding error លំដាប់ $\epsilon\approx2.2\times10^{-16}$; ការដកលេខជិតស្មើគ្នាបាត់ខ្ទង់ ហើយបន្សល់ round-off លំដាប់ $\epsilon|f(x)|/h$ ក្នុងផលចែក។ ចំពោះរូបមន្ត forward truncation $\propto h$ សមតុល្យនឹង round-off $\propto1/h$ នៅជិត $h\approx10^{-8}$ ដោយបន្សល់កំហុសជាន់ខ្នងជិត $10^{-8}$។ ចំពោះរូបមន្ត central, truncation $O(h^2)$ សមតុល្យនឹង round-off នៅជិត $h\approx(\epsilon|f/f'''|)^{1/3}\approx10^{-6}$ ដោយកំហុសល្អបំផុតជិត $(\epsilon^2)^{1/3}\approx10^{-10}$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson08-finite-difference.tex}
+  \caption{Finite differences ក្នុងនព្វន្ត floating-point។ (a)~កំហុសសម្រាប់ $f(x)=x^3e^{2x}$ នៅ $x=1$ ($f'(1)=36.945280$)។ ចំពោះ $h$ មធ្យម កំហុស forward ថយចុះដូច $h$ (coral) ហើយកំហុស central ដូច $h^2$ (steel); ចំពោះ $h$ តូច round-off កើនឡើង។ កំហុស central ល្អបំផុតដែលបានអះអាងគឺ $1.9\times10^{-11}$ នៅ $h\approx6.6\times10^{-7}$។ (b)~នៅ kink, symmetric differences ធ្វើមធ្យមលើ one-sided slopes៖ $1/2$ ចំពោះ $\ReLU$ នៅ $0$, $0$ ចំពោះ $|x|$ នៅ $0$; one-sided differences ជ្រើសរើសខាងមួយ។}
+  \label{fig:lesson08-finite-difference}
+\end{figure}
+
+តារាង~4 បង្ហាញមុខងារដែលបានដោះស្រាយនៅ $x=1$៖ នៅ $h=10^{-2}$ កំហុស forward គឺ $0.823$ ហើយកំហុស central $0.0106$; នៅ $h=10^{-5}$ ពួកវាគឺ $8.13\times10^{-4}$ និង $1.06\times10^{-8}$; នៅ $h=10^{-8}$ round-off គ្របដណ្តប់ ហើយកំហុស central ជាប់គាំង; នៅ $h=10^{-10}$ ទាំងពីរកើនឡើងវិញ (រូបភាព~\ref{fig:lesson08-finite-difference}(a))។
+
+\begin{center}
+{\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l l l L{0.36\linewidth}@{}}
+\toprule
+$h$ & $D_+(h)-f'(1)$ & $D_0(h)-f'(1)$ & កំណត់សម្គាល់\\
+\midrule
+$10^{-2}$ & $+0.823$ & $+0.0106$ & truncation គ្របដណ្តប់\\
+$10^{-5}$ & $+8.13\times10^{-4}$ & $+1.06\times10^{-8}$ & central ជិតកំរិតជាន់ខ្នងរបស់វា\\
+$10^{-8}$ & $+5.62\times10^{-7}$ & $+1.53\times10^{-8}$ & round-off ក្នុងផលចែក forward\\
+$10^{-10}$ & $+6.99\times10^{-6}$ & $+2.55\times10^{-6}$ & cancellation គ្របដណ្តប់ទាំងពីរ\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{4}{កំហុសនៃ forward និង central differences សម្រាប់ $f(x)=x^3e^{2x}$ នៅ $x=1$ ដែល $f'(1)=5e^2\approx36.945280$។}
+
+\textbf{លំនាំនៃការបរាជ័យ និងការប្រុងប្រយ័ត្ន។}
+\begin{enumerate}[label=(\alph*), leftmargin=1.6em, itemsep=0.01em]
+  \item \emph{Kinks។} Central differences យកមធ្យម one-sided slopes; one-sided differences ជ្រើសរើសខាងមួយ។ កុំផ្ទៀងផ្ទាត់ជាលេខនៅ kink ឡើយ; ត្រូវប្រើ one-sided derivatives ឬ subgradient។
+  \item \emph{Step size។} $h$ ធំបន្សល់កំហុស truncation; $h$ តូចបាត់ខ្ទង់។ ចូរចែក $h$ ជាពាក់កណ្តាល ហើយពិនិត្យថាកំហុសថយចុះដូច $h$ (forward) ឬ $h^2$ (central); automatic differentiation ឬ complex-step ផ្តល់ការផ្ទៀងផ្ទាត់ឯករាជ្យនៅចំណុចរលូន។
+  \item \emph{Overflow, underflow និង domains។} ដោយសារ $\exp(800)=\infty$ ក្នុង float64, $\log(1+\exp(800))=\infty$ តាមធម្មតា ខណៈ~\eqref{eq:softplus} ត្រឡប់ $800$។ ចូរដក maximum logit សម្រាប់ softmax ហើយប្រើ log-sum-exp។ លើ $u<0$, $\log u$ មិនកំណត់ទេ; ត្រូវប្រើ $\log|u|$។ Real powers $x^\alpha$ ជាមួយ $\alpha$ មិនមែនចំនួនគត់ ត្រូវការ $x>0$។
+  \item \emph{Saturation ក្នុង finite precision។} float64 ផ្តល់ $\sigma(37)=1.0$ ហេតុនេះ $\sigma(1-\sigma)=0$ ទោះបីដេរីវេពិតប្រាកដមានប្រហែល $8.5\times10^{-17}>0$ ក៏ដោយ; ដូចគ្នា $\tanh(20)=1.0$។ ការត្រួតពិនិត្យ \code{s08} ដើមអះអាង $\exp(800)=\infty$ (ការព្រមាន overflow ស្រាល) ហើយ softplus ដែលមានលំនឹងគឺជាដំណោះស្រាយ។
+\end{enumerate}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{«$(uv)'=u'v'$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} sum rule គឺលីនេអ៊ែរ។ \textcolor{misred}{\textbf{ការកែ៖}} $(uv)'=u'v+uv'$; ចំពោះ $u=v=x$ ក្បួនខុសផ្តល់ $1$ តែ $(x^2)'=2x$ ផ្តល់ $2$ នៅ $x=1$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} សាកល្បងកត្តាមិនមែន constant ពីរ; product នៃកត្តា $m$ មាន $m$ តួ។
+  \item \textbf{«$d/dx\,e^{2x}=e^{2x}$, ហើយ $d/dx\tanh(3x)=1-\tanh^23x$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ដេរីវេរបស់ exponential ស្មើនឹងខ្លួនវា។ \textcolor{misred}{\textbf{ការកែ៖}} \eqref{eq:chain} ផ្តល់ $(e^{2x})'=2e^{2x}$ និង $\frac{d}{dx}\tanh(3x)=3(1-\tanh^23x)$ ដែលស្មើ $3$ នៅ $0$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបនៅ $x=0$ ជាមួយ finite difference តូចមួយ។
+  \item \textbf{«$(\log f)'=f'/f$ ចំពោះគ្រប់ $f$ រួមទាំងសូន្យ និងតម្លៃអវិជ្ជមាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាខ្លី ហើយត្រឹមត្រូវគ្រប់កន្លែងដែល likelihood វិជ្ជមាន។ \textcolor{misred}{\textbf{ការកែ៖}} $\log f$ ត្រូវការ $f>0$; ចំពោះ $f<0$ ត្រូវប្រើ $\log|f|$ ហើយនៅសូន្យ រូបមន្តមិនកំណត់ទេ។ ចំពោះ $f=x^3e^{2x}$, $f'(0)=0$ ដោយ product rule ខណៈ $f'/f=3/x+2$ មិនកំណត់នៅ $0$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យសញ្ញា និង domain មុននឹងចែក; នៅសូន្យ ត្រូវប្រើ~\eqref{eq:manyproduct}។
+  \item \textbf{«$\sigma'(x)$ ស្មើ $\tfrac14$ ជានិច្ច ហើយ sigmoid ដែលឆ្អែតនៅតែបញ្ជូន gradient ធំ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\sigma'(0)=\tfrac14$ ងាយចងចាំ។ \textcolor{misred}{\textbf{ការកែ៖}} $\sigma'=\sigma(1-\sigma)\le\tfrac14$ ដោយសមភាពត្រឹមតែនៅ $x=0$; នៅ $x=4$ វាគឺ $0.01766$ ហើយនៅ $x=10$ វាគឺ $4.54\times10^{-5}$ ដូច្នេះ unit ដែលឆ្អែតបញ្ជូន gradient តិចតួច។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $\sigma(1-\sigma)$ នៅ pre-activation ជាក់ស្តែង។
+  \item \textbf{«ReLU អាចដេរីវេបាននៅ $0$ ដោយដេរីវេ $0$ (ឬ $1$), ហើយ $|x|$ មានដេរីវេ $0$ នៅទីនោះ ព្រោះ $\sign(0)=0$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} libraries ត្រឡប់ចំនួនសម្រាប់គ្រប់ input ហើយ $\sign(0)=0$ មើលទៅស្អាត។ \textcolor{misred}{\textbf{ការកែ៖}} one-sided slopes នៅ $0$ គឺ $0,1$ ចំពោះ ReLU និង $-1,+1$ ចំពោះ $|x|$ ដូច្នេះគ្មានដេរីវេទេ; subdifferentials គឺ $[0,1]$ និង $[-1,1]$ ហើយតម្លៃដែល library ផ្តល់គឺជា subgradient ដែលបានជ្រើស។ Central difference ផ្តល់ $1/2$ ចំពោះ ReLU និង $0$ ចំពោះ $|x|$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា one-sided quotients ទាំងពីរ; បើខុសគ្នា វាជា kink។
+  \item \textbf{«$h$ តូចជានិច្ចផ្ទៀងផ្ទាត់ដេរីវេ ហើយ overflow មិនពាក់ព័ន្ធនឹងការដេរីវេទេ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការបន្ថយ $h$ មើលទៅដូចជាការយកលីមីត។ \textcolor{misred}{\textbf{ការកែ៖}} round-off កើនដូច $\epsilon/h$; forward differences ធ្លាក់ដល់ជាន់ខ្នងនៅជិត $h\approx10^{-8}$ (កំហុស $\approx10^{-8}$), central នៅជិត $h\approx10^{-6}$ (កំហុស $\approx10^{-10}$, តារាង~4), ហើយនៅ kink គ្មាន $h$ ណាដំណើរការទេ។ $\log(1+e^{800})=\infty$ តាមធម្មតា ខណៈ softplus ដែលមានលំនឹងគឺ $800$; $\sigma(37)$ បង្គត់ទៅ $1$ ដែលផ្តល់ $\sigma'=0$ ទោះបីជម្រាលពិតប្រាកដគឺ $\approx8.5\times10^{-17}$ ក៏ដោយ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} សាកល្បង $h$ ជាច្រើន, ពិនិត្យអត្រាបម្លែង ហើយប្រើ softplus, log-sum-exp និង max-subtracted softmax ដែលមានលំនឹង។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចូរដេរីវេ $x^4-2x^2+1$ និង $3x^2-4x+7$។ ចូរវាយតម្លៃដេរីវេទាំងពីរនៅ $x=1$ ហើយឈ្មោះក្បួនដែលបានប្រើ។}{easy}
+  \exercise{ចូរដេរីវេ $x\log x$ ចំពោះ $x>0$។ វាយតម្លៃនៅ $x=1$ ហើយរៀបរាប់ពីអ្វីដែលកើតឡើងចំពោះរូបមន្តនៅពេល $x\to0^+$។}{easy}
+  \exercise{ចូរដេរីវេ $\tanh(3x)$ តាមពីរវិធី៖ ពី~\eqref{eq:tanh} ជាមួយ chain rule, និងពី quotient rule លើ $(e^{3x}-e^{-3x})/(e^{3x}+e^{-3x})$។ វាយតម្លៃនៅ $x=0$។}{easy}
+  \exercise{ចូរបង្ហាញថា $\frac{d}{dx}\log\sigma(x)=1-\sigma(x)$, បន្ទាប់មកដេរីវេ $-\log\sigma(x)$ សម្រាប់ label វិជ្ជមាន។ វាយតម្លៃ $-\log\sigma(2)$ និងដេរីវេរបស់វានៅ $x=2$ ហើយពន្យល់ពីសញ្ញា។}{medium}
+  \exercise{ចំពោះ logits ពីរ, $\alpha_1=\sigma(z_1-z_2)$។ ចូររក $\partial\alpha_1/\partial z_1$ និង $\partial\alpha_1/\partial z_2$។ ចំពោះ true class $1$ ជាមួយ $L=-\log\alpha_1$, គណនា $\partial L/\partial z_1$, $\partial L/\partial z_2$ នៅ $(2,1)$ ហើយផ្ទៀងផ្ទាត់ថាផលបូករបស់វាស្មើសូន្យ។}{medium}
+  \exercise{សូមឱ្យ $f(x)=|x^2-1|$ និង $q(x)=\max(x,2x-1)$។ (a)~រកចំណុចទាំងអស់ដែលមិនអាចដេរីវេបាន និង one-sided derivatives នៅទីនោះ។ (b)~បញ្ជាក់ $\partial q$ នៅ kink របស់វា និង $\partial\ReLU(0)$។ (c)~ចំពោះ $f$ នៅ $x=1$, គណនា central difference ជាមួយ $h=10^{-3}$ ហើយពន្យល់ថាហេតុអ្វីវាមិនត្រូវគ្នានឹង one-sided derivative ណាមួយឡើយ។}{medium}
+  \exercise{(a)~ចំពោះ $P(x)=\prod_{i=1}^{m}(x-a_i)$ ជាមួយ $a_i$ ខុសៗគ្នា និង $m\ge2$, ចូរទាញយក $P'(x)=P(x)\sum_i(x-a_i)^{-1}$ សម្រាប់ $x\notin\{a_i\}$។ គណនា $P'(4)$ សម្រាប់ $a=(1,2,3)$ ហើយផ្ទៀងផ្ទាត់ដោយពន្លាត $P$។ (b)~ចំពោះ three-class softmax cross-entropy នៅ $z=(2,1,0)$ ជាមួយ true class $1$, គណនា $p$, $L$ និង $\nabla_zL$; ផ្ទៀងផ្ទាត់ $\sum_j\partial L/\partial z_j=0$ ហើយពិនិត្យសមាសធាតុមួយដោយ central difference ជាមួយ $h=10^{-3}$។ (c)~ពន្យល់ថាអ្វីដែលខុសនៅពេលប្រើ $h=10^{-10}$ ឬ $h=1$ ក្នុងការផ្ទៀងផ្ទាត់នោះ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item Power និង sum rules៖ $(x^4)'=4x^3$, $(-2x^2)'=-4x$, $(1)'=0$ ដូច្នេះ $(x^4-2x^2+1)'=4x^3-4x=4x(x-1)(x+1)$ ដែលស្មើ $0$ នៅ $x=1$។ ចំពោះ quadratic, $(3x^2)'=6x$, $(-4x)'=-4$, $(7)'=0$ ផ្តល់ $6x-4$ ដែលស្មើ $2$ នៅ $x=1$។ មានតែ constant, power និង sum rules ប៉ុណ្ណោះដែលត្រូវបានប្រើ។
+
+  \item ជាមួយ $u=x$, $v=\log x$ និង $x>0$, product rule ផ្តល់ $(x\log x)'=1\cdot\log x+x\cdot(1/x)=\log x+1$ ដែលស្មើ $1$ នៅ $x=1$។ នៅពេល $x\to0^+$, $\log x\to-\infty$ ដូច្នេះដេរីវេមានទំនោរទៅ $-\infty$ ទោះបី $x\log x\to0$ ក៏ដោយ។
+
+  \item ផ្លូវទីមួយ៖ $\tanh(3x)=2\sigma(6x)-1$ ដូច្នេះ
+  \[
+    \frac{d}{dx}\tanh(3x)=2\sigma'(6x)\cdot6=12\sigma(6x)\bigl(1-\sigma(6x)\bigr)
+    =3\bigl(1-\tanh^23x\bigr),
+  \]
+  ដោយប្រើ $1-\tanh^2(3x)=4\sigma(6x)(1-\sigma(6x))$។ ផ្លូវទីពីរ៖ ជាមួយ $u=e^{6x}$, $\tanh(3x)=(u-1)/(u+1)$ និង $u'=6u$ ដូច្នេះ quotient rule ផ្តល់
+  \[
+    \frac{d}{dx}\frac{u-1}{u+1}
+    =\frac{u'(u+1)-(u-1)u'}{(u+1)^2}
+    =\frac{2u'}{(u+1)^2}
+    =\frac{12e^{6x}}{(e^{6x}+1)^2}
+    =3\bigl(1-\tanh^23x\bigr).
+  \]
+  នៅ $x=0$, $\tanh0=0$ ដូច្នេះដេរីវេគឺ $3$ តាមផ្លូវទាំងពីរ។
+
+  \item ពី $\log\sigma(x)=-\log(1+e^{-x})$, $\frac{d}{dx}\log\sigma(x)=-\frac{-e^{-x}}{1+e^{-x}}=\frac{e^{-x}}{1+e^{-x}}=1-\sigma(x)$ ដែលក៏ស្មើ $\sigma'/\sigma=\sigma(1-\sigma)/\sigma$។ ហេតុនេះ ចំពោះ label វិជ្ជមាន, $\ell(x)=-\log\sigma(x)$ មាន $\ell'(x)=\sigma(x)-1\in(-1,0)$ ចំពោះគ្រប់ $x$ ពិត។ នៅ $x=2$, $\sigma(2)\approx0.880797$ ដូច្នេះ $\ell(2)=\log(1+e^{-2})\approx0.126928$ និង $\ell'(2)=\sigma(2)-1\approx-0.119203$។ ដេរីវេមានសញ្ញាអវិជ្ជមាន ព្រោះការបង្កើន logit លើកប្រូបាប៊ីលីតេនៃ true class ឡើង ហើយបន្ថយ loss។
+
+  \item ជាមួយ $d=z_1-z_2$, chain rule ផ្តល់
+  \[
+    \frac{\partial\alpha_1}{\partial z_1}=\sigma'(d)=\alpha_1(1-\alpha_1)=\alpha_1\alpha_2,
+    \qquad
+    \frac{\partial\alpha_1}{\partial z_2}=-\sigma'(d)=-\alpha_1\alpha_2,
+  \]
+  ព្រោះ $\alpha_2=1-\alpha_1$។ ចំពោះ $L=-\log\alpha_1$,
+  \[
+    \frac{\partial L}{\partial z_1}=-\frac1{\alpha_1}\alpha_1(1-\alpha_1)=\alpha_1-1,\qquad
+    \frac{\partial L}{\partial z_2}=-\frac1{\alpha_1}\bigl(-\alpha_1(1-\alpha_1)\bigr)=\alpha_2,
+  \]
+  ពោលគឺ $p-e_y$ ជាមួយ $e_y=(1,0)$។ នៅ $(z_1,z_2)=(2,1)$, $\alpha_1=\sigma(1)\approx0.731059$ និង $\alpha_2\approx0.268941$ ដូច្នេះ gradient គឺ $(-0.268941,+0.268941)$ បូកស្មើសូន្យ។ ជាការផ្ទៀងផ្ទាត់, $\alpha_1\alpha_2\approx0.196612$។
+
+  \item (a)~$f=|x^2-1|$ មិនអាចដេរីវេបាននៅ $x=\pm1$។ ការដេរីវេ $x^2-1$ នៅខាងដែលវាវិជ្ជមានផ្តល់ $2x$; ការដេរីវេ $1-x^2$ នៅខាងអវិជ្ជមានផ្តល់ $-2x$។ ហេតុនេះនៅ $x=1$, $f'_-(1)=-2$ និង $f'_+(1)=+2$; នៅ $x=-1$, $f'_-(-1)=-2$ និង $f'_+(-1)=+2$។ ចំពោះ $q=\max(x,2x-1)$ បន្ទាត់ទាំងពីរជួបគ្នានៅ $x=1$៖ $q=x$ ចំពោះ $x<1$ និង $q=2x-1$ ចំពោះ $x>1$ ដូច្នេះ $q'_-(1)=1$, $q'_+(1)=2$ ហើយ $q$ មិនអាចដេរីវេបានតែនៅ $x=1$។
+  (b)~$q$ ជា convex (maximum នៃអនុគមន៍ affine)។ នៅ $x=1$, $g\in[1,2]$ ផ្គត់ផ្គង់ $q(y)\ge1+g(y-1)$ ចំពោះគ្រប់ $y$ ដូច្នេះ $\partial q(1)=[1,2]$; ម្យ៉ាងទៀត $\partial\ReLU(0)=[0,1]$។
+  (c)~ជាមួយ $h=10^{-3}$,
+  \[
+    \frac{f(1+h)-f(1-h)}{2h}
+    =\frac{|2h+h^2|-|-2h+h^2|}{2h}
+    =\frac{(2h+h^2)-(2h-h^2)}{2h}=h=10^{-3}.
+  \]
+  ចំពោះ $h>0$ តូច នេះមានទំនោរទៅ $\tfrac12(-2+2)=0$ គឺមធ្យមនៃ one-sided slopes មិនមែនទៅ $-2$ ឬ $+2$ ទេ; វាមិនមែនជាការប៉ាន់ស្មានដេរីវេដែលមានសុពលភាពឡើយ។
+
+  \item (a)~ចំពោះ $x\notin\{a_1,\dots,a_m\}$, $\log|P(x)|=\sum_i\log|x-a_i|$; ការដេរីវេជាមួយ~\eqref{eq:explog} ផ្តល់ $P'(x)/P(x)=\sum_i(x-a_i)^{-1}$។ ចំពោះ $a=(1,2,3)$ និង $x=4$, $P(4)=6$ និង $\sum_i(4-a_i)^{-1}=\tfrac13+\tfrac12+1=\tfrac{11}{6}$ ដូច្នេះ $P'(4)=11$។ ពន្លាតបាន $P(x)=x^3-6x^2+11x-6$ ដូច្នេះ $P'(x)=3x^2-12x+11$ និង $P'(4)=48-48+11=11$។ នៅឫស រូបមន្តមិនកំណត់ទេ តែ $P'(a_i)=\prod_{j\ne i}(a_i-a_j)$ ផ្តល់ $2,-1,2$។
+  (b)~ចំពោះ $z=(2,1,0)$, $p=(e^2,e,1)/(e^2+e+1)\approx(0.665241,0.244728,0.090031)$។ ជាមួយ true class $1$,
+  \[
+    L=\log(e^2+e+1)-2=\log(1+e^{-1}+e^{-2})\approx0.407606,
+  \]
+  \[
+    \nabla_zL=p-e_1\approx(-0.334759,\ 0.244728,\ 0.090031),
+  \]
+  ដែលសមាសធាតុរបស់វាបូកស្មើ $p_1+p_2+p_3-1=0$។ Central difference នៃ $L$ ក្នុង $z_1$ នៅ $h=10^{-3}$ ផ្តល់ $-0.334759$ ដល់ប្រហែល $1.2\times10^{-8}$; សមាសធាតុផ្សេងទៀតក៏ត្រូវគ្នាដូចគ្នា។
+  (c)~នៅ $h=10^{-10}$ តម្លៃ loss ខុសគ្នាត្រឹមប្រហែល $10^{-10}$ ដូច្នេះការដកបាត់ខ្ទង់ ហើយ round-off គ្របដណ្តប់; នៅ $h=1$ ជំហានមិនមែន local ហើយកំហុស truncation $O(h^2)$ ធំ (លំដាប់ $0.1$ ឬច្រើនជាង)។ ជំហាន $10^{-3}$--$10^{-5}$ ដំណើរការ ព្រោះការចែក $h$ ជាពាក់កណ្តាលបន្ថយកំហុស central ប្រហែល $4$ ដង។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{ផែនទីគំនិត។} លីមីត និងជម្រាលផ្តល់គំនិតតង់សង់; មេរៀនទី 07 ផ្តល់ chain rule; ជគណិតផ្តល់ power, exponential និង logarithm។ មេរៀននេះចងក្រង local linearisation, ក្បួនពីជគណិត, ដេរីវេ activation និង loss, kinks និង finite-difference diagnostics។ មេរៀនទី 09--11 អនុវត្តក្បួនទាំងនេះលើ graphs និង layers; មេរៀនទី 17--18 ទាញយក cross-entropy; មេរៀនទី 19--21 បង្កើនប្រសិទ្ធភាពដោយ gradient; មេរៀនទី 23 បង្កើត softplus, log-sum-exp និង softmax ដែលមានលំនឹង; មេរៀនទី 29 បង្វឹក language models។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson08-tangent} និងសេចក្តីថ្លែងសំខាន់ $f(x+h)=f(x)+f'(x)h+o(h)$ រួមទាំង residual $O(h^2)$។
+  \item ទាញយកក្បួន power, product, quotient, chain និង exponential-logarithmic ជាមួយសម្មតិកម្ម និង domains របស់វា។
+  \item ដេរីវេ $x^3e^{2x}$, $\sigma$, $\softplus$, $\log\sigma$, $\tanh$, MSE, BCE និង softmax cross-entropy ដោយបង្ហាញជំហានកម្រិតកណ្តាល។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់វាដោយ logarithmic derivative, central difference និងតង់សង់ រួមទាំង $f'(1)=5e^2$ និង $\sigma'(0)=\tfrac14$។
+  \item ពន្យល់ kinks របស់ ReLU, $|x|$ និង $\max$, ដែនកំណត់ precision នៃ finite-difference និងទម្រង់ softplus/log-sum-exp ដែលមានលំនឹង; ឆ្លងកាត់ការត្រួតពិនិត្យដើម ហើយដោះស្រាយករណីថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\begin{sloppypar}
+\emph{ការផលិតឡើងវិញ និងការត្រួតពិនិត្យ។} \code{figures/make\_lesson08.py} បង្កើតរូបភាព~1--5 យ៉ាងកំណត់ ហើយអះអាងបញ្ជីលេខដែលបានដកស្រង់នៅទីនេះ។ \code{build/checks/s08.py} អនុវត្ត \code{Value} តូចមួយដែលមាន $+$, $\times$, $\exp$, $\log$ និង $\tanh$; វាផ្ទៀងផ្ទាត់ $\frac{d}{dx}\log(2e^x)=1$ នៅ $x=0.7$ ដល់ $10^{-6}$ ហើយអះអាងថា \code{np.exp(800.0)} ស្មើ \code{np.inf} (ការព្រមាន overflow របស់ float64 ដែលរំពឹងទុក)។ ចូររត់វាដដែលដោយ \code{python3} \code{run\_all.py} \code{08}; softplus មានលំនឹង~\eqref{eq:softplus} គឺជាដំណោះស្រាយជាក់ស្តែង។
+\end{sloppypar}
+
+\end{document}

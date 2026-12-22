@@ -63,16 +63,20 @@
   },
   "figures": {
     "lesson06-geometry": {
-      "target_width_cm": 14.4
+      "target_width_cm": 13.2,
+      "font_scale": 0.81
     },
     "lesson06-procedure": {
-      "target_width_cm": 14.0
+      "target_width_cm": 12.0,
+      "font_scale": 0.76
     },
     "lesson06-multihead": {
-      "target_width_cm": 13.8
+      "target_width_cm": 12.0,
+      "font_scale": 0.77
     },
     "lesson06-temperature": {
-      "target_width_cm": 14.0
+      "target_width_cm": 12.0,
+      "font_scale": 0.76
     }
   }
 }

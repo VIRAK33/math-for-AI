@@ -9,22 +9,32 @@
 
 \newcommand{\code}[1]{\textbf{#1}}
 \setlength{\emergencystretch}{2.0em}
-\captionsetup{skip=4pt}
-\titlespacing*{\section}{0pt}{0.95em}{0.26em}
-\titlespacing*{\subsection}{0pt}{0.58em}{0.12em}
+\captionsetup{skip=1pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.20em}{0.02em}
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt minus 1pt}
+\setlength{\intextsep}{3pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
 
 \begin{document}
-\setlength{\parskip}{0.36em}
+\setlength{\parskip}{0.06em}
 % Keep the difficulty label inline so it never wraps alone to the left margin.
 \renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+\renewenvironment{practice}{%
+  \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+}{\end{enumerate}}
 
 \concept{04}{Eigenvalues និង Eigenvectors}{ទិសដៅមិនប្រែប្រួល និងការពង្រីកបង្រួមតាម scalar ក្រោម linear map}
 
-\begin{objectivesbox}
+\begin{objectivesbox}[bottom=4pt]
 \textbf{តម្រូវការជាមុន។} មេរៀន 02 (matrices ជា linear maps), មេរៀន 03 (ផលគុណ matrix--vector, rank និង determinants) និងចំនួនកុំផ្លិចក្នុងទម្រង់ polar។\\[0.2em]
 \textbf{គោលបំណង។} matrix ជាទូទៅបង្វិល និងពង្រីកឬបង្រួម vector ក្នុងពេលតែមួយ។ Eigenvectors គឺជាទិសដៅពិសេសដែលត្រូវបានពង្រីកឬបង្រួមតែប៉ុណ្ណោះ; eigenvalues គឺជាកត្តា scalar របស់ពួកវា។ ការរកវាបំលែងស្វ័យគុណ ស្ថិរភាព និងបរិមាណ training មួយចំនួនឱ្យទៅជានព្វន្ត scalar។\\[0.2em]
 \textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
-\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.05em]
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
   \item កំណត់និយមន័យ eigenvalues, eigenvectors និង eigenspaces; ទាញយក $\det(A-\lambda I)=0$ និងរូបមន្តឫស $2\times2$។
   \item បែងចែក algebraic និង geometric multiplicity ព្រមទាំងករណី real, complex, repeated និង defective។
   \item ធ្វើ orthogonal diagonalisation លើ symmetric matrices គណនាស្វ័យគុណ និងសម្រេចស្ថិរភាពនៅក្នុង eigenbasis។
@@ -89,7 +99,7 @@ matrix $A$ រំកិល vector ទាំងអស់។ \emph{eigenvector} �
 
 បំបែកកត្តា $p_A(\lambda)=\prod_j(\lambda-\lambda_j)^{a_{\lambda_j}}$។ និទស្សន្ត $a_\lambda$ គឺជា \emph{algebraic multiplicity} ហើយ $\sum_\lambda a_\lambda=n$។ ជានិច្ចកាល $1\le g_\lambda\le a_\lambda$។ ប្រសិនបើ $g_\lambda<a_\lambda$ ចំពោះ $\lambda$ ណាមួយ matrix នោះគឺ \emph{defective}៖ eigenspaces របស់វាតូចពេក។ matrix គឺ \emph{diagonalisable} ពោលគឺ $A=PDP^{-1}$ ដោយ $D$ ជា diagonal matrix លុះត្រាតែវាមាន eigenvectors ឯករាជ្យលីនេអ៊ែរចំនួន $n$ ដែលសមមូលនឹង $g_\lambda=a_\lambda$ សម្រាប់គ្រប់ eigenvalue; ជួរឈរនៃ $P$ គឺជា eigenvectors ទាំងនោះ ហើយធាតុអង្កត់ទ្រូងនៃ $D$ គឺជា eigenvalues របស់ពួកវា។ matrix បែប defective មាន Jordan block ដែលស្វ័យគុណរបស់វាមានកត្តាពហុធា $k^j\lambda^k$ (ផ្នែក~4.1)។
 
-\begin{keybox}
+\begin{keybox}[top=4pt,bottom=4pt]
 \textbf{ទ្រឹស្តីបទ Spectral សម្រាប់ real symmetric matrices។} ប្រសិនបើ $A=A^\top\in\mathbb R^{n\times n}$ នោះគ្រប់ eigenvalues របស់ $A$ សុទ្ធតែជាចំនួនពិត ហើយមាន orthogonal matrix $Q$ ($Q^\top Q=I$) ដែល
 \[
   A=Q\Lambda Q^\top=\sum_{i=1}^n\lambda_i\mathbf u_i\mathbf u_i^\top,
@@ -315,8 +325,8 @@ eigenvectors ទាំងពីរកែងគ្នា ($\mathbf u_+^\top\mathb
 
 \section{ការភាន់ច្រឡំទូទៅ}
 
-\begin{misconceptionbox}
-\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+\begin{misconceptionbox}[title={},top=4pt,bottom=4pt]
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
   \item \textbf{«គ្រប់ matrix ពិតមាន eigenvalues ពិត និង eigenvector ពិតសម្រាប់តម្លៃនីមួយៗ។»}
   \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ធាតុជាចំនួនពិត ហើយឧទាហរណ៍ភាគច្រើនជា symmetric។
   \textcolor{misred}{\textbf{ការកែ៖}} $R(\pi/3)$ មាន $p(\lambda)=\lambda^2-\lambda+1$ និង eigenvalues $e^{\pm i\pi/3}$ ដោយគ្មាន eigenvector ពិតទេ; គូកុំផ្លិចពិពណ៌នាការបង្វិល--ពង្រីកបង្រួមនៅក្នុងប្លង់ពិតមិនប្រែប្រួល។ spectra ពិតដែលធានាបាន តម្រូវឱ្យមានភាព symmetric ឬរចនាសម្ព័ន្ធពិសេសផ្សេងទៀត។
@@ -343,7 +353,7 @@ eigenvectors ទាំងពីរកែងគ្នា ($\mathbf u_+^\top\mathb
 \section{លំហាត់អនុវត្ត}
 
 \begin{practice}
-  \exercise{ចូររក eigenvalues និង eigenvectors នៃ $\operatorname{diag}(3,5)$ ហើយផ្ទៀងផ្ទាត់សមភាព trace និង determinant។}{easy}
+  \exercise{ចូររក eigenvalues និង eigenvectors នៃ $D=\operatorname{diag}(3,5)$។ បន្ទាប់មកផ្ទៀងផ្ទាត់សមភាព trace និង determinant។}{easy}
   \exercise{ចូររក eigenvalues និង eigenvectors នៃ $\begin{pmatrix}0&1\\1&0\end{pmatrix}$។ ពិពណ៌នាសកម្មភាពធរណីមាត្ររបស់វា ហើយបញ្ជាក់ថាតើវាអាចធ្វើ diagonalisation បាន និងជា orthogonal ឬទេ។}{easy}
   \exercise{សម្រាប់ $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$ ចូរគណនា $A^5\binom11$ នៅក្នុង eigenbasis ហើយផ្ទៀងផ្ទាត់លទ្ធផលដោយផ្ទាល់។}{easy}
   \exercise{សម្រាប់ $R(30^\circ)=\begin{pmatrix}\sqrt3/2&-1/2\\1/2&\sqrt3/2\end{pmatrix}$ ចូរទាញយក characteristic polynomial, ឌីស្គ្រីមីណង់ និងឫស។ ពន្យល់តាមធរណីមាត្រថាហេតុអ្វីគ្មាន eigenvector ពិត រួចគណនា $R(30^\circ)^{12}$។}{medium}
@@ -354,8 +364,8 @@ eigenvectors ទាំងពីរកែងគ្នា ($\mathbf u_+^\top\mathb
 
 \section{ដំណោះស្រាយពេញលេញ}
 
-\begin{solutionbox}
-\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+\begin{solutionbox}[title={},top=4pt,bottom=4pt]
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
   \item $p(\lambda)=(3-\lambda)(5-\lambda)$ ផ្តល់ $\lambda=3,5$; $(D-3I)\mathbf v=\mathbf0$ និង $(D-5I)\mathbf v=\mathbf0$ ផ្តល់ $E_3=\operatorname{span}\{\mathbf e_1\}$ និង $E_5=\operatorname{span}\{\mathbf e_2\}$។ ការផ្ទៀងផ្ទាត់៖ $\operatorname{tr}D=8=3+5$ និង $\det D=15=3\cdot5$។
 
   \item $p_A(\lambda)=\lambda^2-1$ ផ្តល់ $\lambda=\pm1$; $(A-I)\mathbf v=\mathbf0$ ផ្តល់ $v_1=v_2$ និង $(A+I)\mathbf v=\mathbf0$ ផ្តល់ $v_1=-v_2$ ដូច្នេះ $E_1=\operatorname{span}\{(1,1)^\top\}$ និង $E_{-1}=\operatorname{span}\{(1,-1)^\top\}$។ ដោយសារ $A(x_1,x_2)=(x_2,x_1)$ វាឆ្លុះធៀបនឹងបន្ទាត់ $x_2=x_1$ ដោយរក្សា $(1,1)^\top$ ឱ្យនៅដដែល និងត្រឡប់ទិស $(1,-1)^\top$។ ការផ្ទៀងផ្ទាត់៖ $\operatorname{tr}A=0=1-1$, $\det A=-1$; eigenvectors កែងគ្នា ដូច្នេះ $A$ ជា symmetric និងអាចធ្វើ orthogonal diagonalisation បាន (ព្រមទាំងជា orthogonal matrix ផងដែរ ព្រោះ $A^\top A=I$)។
@@ -407,7 +417,7 @@ Covariance/PCA, spectral norms, ថាមវន្ត\\
 
 \begin{keybox}[top=4pt,bottom=4pt]
 \textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
-\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0em]
   \item ពន្យល់រូបភាព~\ref{fig:lesson04-geometry} និងសេចក្តីថ្លែងសំខាន់ រួមទាំងករណី complex និង defective។
   \item ទាញយក characteristic polynomial, $1\le g_\lambda\le a_\lambda$ និងទ្រឹស្តីបទ spectral។
   \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់វាដោយការជំនួសតម្លៃ, trace និង determinant។

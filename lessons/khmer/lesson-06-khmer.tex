@@ -11,9 +11,10 @@
 \newcommand{\code}[1]{\textbf{#1}}
 \setlength{\emergencystretch}{2.5em}
 \hbadness=3000
-\captionsetup{skip=4pt}
-\titlespacing*{\section}{0pt}{0.85em}{0.22em}
-\titlespacing*{\subsection}{0pt}{0.50em}{0.08em}
+\linespread{1.19}
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.60em}{0.12em}
+\titlespacing*{\subsection}{0pt}{0.32em}{0.02em}
 \setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
 \setlength{\intextsep}{6pt plus 2pt minus 2pt}
 \setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
@@ -29,7 +30,7 @@
 \setcounter{totalnumber}{5}
 
 \begin{document}
-\setlength{\parskip}{0.28em}
+\setlength{\parskip}{0.18em}
 \sloppy
 % Keep the difficulty label inline so it never wraps alone to the left margin.
 \renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
@@ -174,7 +175,7 @@ token~2 ទទួលបាន $64.4\%$, token~1 ទទួលបាន $31.8\%$, 
 \begin{table}[htbp]
   \centering
   \footnotesize
-  \renewcommand{\arraystretch}{1.08}
+  \renewcommand{\arraystretch}{1.0}
   \setlength{\tabcolsep}{4.6pt}
   \begin{tabular}{@{}cccccccc@{}}
     \toprule
@@ -234,7 +235,7 @@ token បួនត្រូវបានដាក់ស្លាកថា The, ca
 \begin{table}[htbp]
   \centering
   \footnotesize
-  \renewcommand{\arraystretch}{1.08}
+  \renewcommand{\arraystretch}{1.0}
   \setlength{\tabcolsep}{4.5pt}
   \begin{tabular}{@{}lccc@{}}
     \toprule
@@ -264,7 +265,7 @@ Contrastive learning ប្រៀបធៀប anchor មួយជាមួយ po
 \end{equation}
 ដែល $y_+=1$ និង $y_i=0$ ចំពោះ $i$ ផ្សេងទៀត។ ដូច្នេះការបង្កើន $c_+$ បន្ថយ loss ($\partial L/\partial c_+=(p_+-1)/\tau<0$) រីឯភាពស្រដៀង negative ទទួល gradient $p_i/\tau>0$។ មេគុណ $1/\tau$ scale គ្រប់ gradient ប៉ុន្តែក៏ផ្លាស់ប្តូរ $p$ ផងដែរ។
 
-\textbf{ឧទាហរណ៍លេខដើម គណនាឡើងវិញ។} ជាមួយភាពស្រដៀង $(0.8,0.3,-0.2)$ និង $\tau=0.1$ logits គឺ $(8,3,-2)$; $e^8=2980.958$, $e^3=20.0855$, $e^{-2}=0.1353$ ផលបូក $3001.179$។ ដូច្នេះ $p_+=0.993262$ និង $L=0.006760$ nats។ ការបន្ថយភាពស្រដៀងត្រឹមត្រូវមក $0.5$ ផ្តល់ logits $(5,3,-2)$, អិចស្ប៉ូណង់ស្យែល $148.413$, $20.0855$, $0.1353$ ផលបូក $168.634$ ដូច្នេះ $p_+=0.880090$ និង $L=0.127731$ nats។ ដូច្នេះ $p_+=0.880090$ និង $L=0.127731$ (តម្លៃ $0.876$ និង $0.132$ ក្នុងកំណែទី 1 មិនត្រឹមត្រូវទេ) ពោលគឺ $18.89$ ដងនៃ loss ដំបូង មិនមែនដប់មួយដងទេ។ gradient នៃភាពស្រដៀង positive ប្តូរពី $-0.06738$ ទៅ $-1.19910$ (មេគុណ $17.80$)។ gradient ពេញគឺ $(-0.067376,0.066925,0.000451)$ និង $(-1.19910,1.19107,0.008025)$; នីមួយៗមានផលបូកស្មើសូន្យ។
+\textbf{ឧទាហរណ៍លេខដើម គណនាឡើងវិញ។} ជាមួយភាពស្រដៀង $(0.8,0.3,-0.2)$ និង $\tau=0.1$ logits គឺ $(8,3,-2)$; $e^8=2980.958$, $e^3=20.0855$, $e^{-2}=0.1353$ ផលបូក $3001.179$។ ដូច្នេះ $p_+=0.993262$ និង $L=0.006760$ nats។ ការបន្ថយភាពស្រដៀងត្រឹមត្រូវមក $0.5$ ផ្តល់ logits $(5,3,-2)$, អិចស្ប៉ូណង់ស្យែល $148.413$, $20.0855$, $0.1353$ ផលបូក $168.634$ ដូច្នេះ $p_+=0.880090$ និង $L=0.127731$ nats (តម្លៃ $0.876$ និង $0.132$ ក្នុងកំណែទី 1 មិនត្រឹមត្រូវទេ) ពោលគឺ $18.89$ ដងនៃ loss ដំបូង មិនមែនដប់មួយដងទេ។ gradient នៃភាពស្រដៀង positive ប្តូរពី $-0.06738$ ទៅ $-1.19910$ (មេគុណ $17.80$)។ gradient ពេញគឺ $(-0.067376,0.066925,0.000451)$ និង $(-1.19910,1.19107,0.008025)$; នីមួយៗមានផលបូកស្មើសូន្យ។
 
 ចំពោះភាពស្រដៀងថេរ និង $\tau\to0^+$៖ បើ $c_+$ លើសគ្រប់ negative ដោយគម្លាត $\Delta>0$ នោះ $p_+\to1$, $L\to0$ និង $(1-p_+)/\tau\sim e^{-\Delta/\tau}/\tau\to0$; បើ negative មួយលើស $c_+$ នោះ $p_+\to0$, $L\to+\infty$ ហើយទំហំ gradient ងាកចេញទៅអនន្តតាម $1/\tau$។ ចំពោះ $\tau\to\infty$ logits ទាំងអស់ខិតទៅ $0$, $p\to(1/T,\ldots,1/T)$, $L\to\ln T$ (នៅទីនេះ $\ln3=1.0986$) ហើយ gradient រលាយបាត់តាម $1/\tau$។ model បែប CLIP រៀន logit scale ដែលចាប់ផ្តើមនៅ $\ln(1/0.07)=2.6593$ ពោលគឺ $\tau\approx0.07$៖ តូចល្មមដើម្បីឆ្លើយតបនឹងគម្លាតភាពស្រដៀងតិចតួច តែមិនតូចពេករហូតធ្វើឱ្យគូត្រឹមត្រូវឆ្អែតជាមួយ gradient រលាយបាត់ឡើយ។ រូបភាព~\ref{fig:lesson06-temperature}~(c) គូសក្រាហ្វ loss ធៀបនឹង $c_+$ ចំពោះ temperature ជាច្រើន។
 
@@ -324,7 +325,7 @@ decoder ត្រូវតែរារាំង query $t$ មិនឱ្យអ�
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
   \item \textbf{ធរណីមាត្រ។} (a) $\|q\|=\sqrt5=2.2361$; $\|k_1\|=1$, $\|k_2\|=\|k_3\|=\sqrt2=1.4142$, $\|k_4\|=\sqrt{200}=14.1421$។ dot product គឺ $2,3,-1,30$; cosine គឺ $2/\sqrt5=0.8944$, $3/\sqrt{10}=0.9487$, $-1/\sqrt{10}=-0.3162$ និង $30/\sqrt{1000}=0.9487$។ កម្តៅសាច់ដុំ៖ $(1,0)\cdot(2,2)=2$, cosine $2/\sqrt8=0.7071$។ (b) $k_4$ ធ្វើឱ្យ dot product អតិបរមា ($30$); $k_2$ និង $k_4$ ស្មើគ្នាលើ cosine ($0.9487$) ទាំងពីរនៅមុំ $45^\circ$ ធៀបនឹង $q$៖ $\|k_4\|=10\sqrt2$ គុណនឹង cosine ដដែល បង្កើន dot product ដប់ដងដោយគ្មានទិសដៅប្រសើរជាង។ (c) លំដាប់ទាំងពីរគឺ $k_2>k_1>k_3$ នៅទីនេះ; norm មិនបង្វិលគម្លាត cosine ទាំងនេះទេ ទោះជាទូទៅវាអាចធ្វើបានក៏ដោយ។
 
-  \item \textbf{Uniform និង temperature។} (a) $e^0/3=1/3$ ចំពោះគ្រប់ $T>0$; entropy $\ln3$។ (b) $T=2$៖ logits $(1,0.5,0)$, អិចស្ប៉ូណង់ស្យែល $(2.718282,1.648721,1)$, ផលបូក $5.367004$, ទម្ងន់ $(0.5065,0.3072,0.1863)$, $H=1.0202$ nats។ $T=1$៖ អិចស្ប៉ូណង់ស្យែល $(7.389056,2.718282,1)$, ផលបូក $11.107338$, ទម្ងន់ $(0.6652,0.2447,0.0900)$, $H=0.8324$ nats។ នីមួយៗជា vector វិជ្ជមានចែកនឹងផលបូករបស់វា។ (c) $T\to\infty$៖ $(1/3,1/3,1/3)$, $H\to\ln3$; $T\to0^+$៖ $(1,0,0)$, $H\to0$។ $T=2$ រាបជាង។
+  \item \textbf{Uniform និង temperature។} (a) ចំពោះគ្រប់ $T>0$ យើងបាន $e^0/3=1/3$ ហើយ entropy គឺ $\ln3$។ (b) $T=2$៖ logits $(1,0.5,0)$, អិចស្ប៉ូណង់ស្យែល $(2.718282,1.648721,1)$, ផលបូក $5.367004$, ទម្ងន់ $(0.5065,0.3072,0.1863)$, $H=1.0202$ nats។ $T=1$៖ អិចស្ប៉ូណង់ស្យែល $(7.389056,2.718282,1)$, ផលបូក $11.107338$, ទម្ងន់ $(0.6652,0.2447,0.0900)$, $H=0.8324$ nats។ នីមួយៗជា vector វិជ្ជមានចែកនឹងផលបូករបស់វា។ (c) $T\to\infty$៖ $(1/3,1/3,1/3)$, $H\to\ln3$; $T\to0^+$៖ $(1,0,0)$, $H\to0$។ $T=2$ រាបជាង។
 
   \item \textbf{Scaling, shift និង scale។} (a) ភាពឯករាជ្យ និងមធ្យមសូន្យផ្តល់ $\mathbb E[q_ak_a]=0$ ដូច្នេះ $\mathbb E[q\cdot k]=0$; នីមួយៗមាន $\Var(q_ak_a)=\mathbb E[q_a^2]\mathbb E[k_a^2]=1$ ហើយតួទាំងអស់ឯករាជ្យ ដូច្នេះ $\Var(q\cdot k)=\sum_{a=1}^{d_k}1=d_k$។ (b) ចំពោះ $d_k=16$ គម្លាតស្តង់ដារគឺ $4,1,0.25$; ចំពោះ $d_k=64$ គឺ $8,1,0.125$។ (c) $\softmax(s+c\mathbf1)_i=e^{s_i+c}/\sum_le^{s_l+c}=e^{s_i}/\sum_le^{s_l}$។ ជាមួយ $s=(2,1,0)$ បាន $\softmax(s)=(0.6652,0.2447,0.0900)$ តែ $\softmax(2s)=(0.8668,0.1173,0.0159)$ ព្រោះ $e^{2s_i}=(e^{s_i})^2$ អាស្រ័យលើ $i$។ ការគុណពិន្ទុនឹង $c$ គឺ $T\mapsto T/c$។ ការចែកនឹង $d_k$ ជំនួសឱ្យ $\sqrt{d_k}$ គុណពិន្ទុនឹង $1/\sqrt{d_k}$ បង្កើន temperature ដោយ $\sqrt{d_k}$; attention រាបទៅរក uniform និងបាត់បង់ភាពជ្រើសរើស។
 
@@ -348,7 +349,7 @@ decoder ត្រូវតែរារាំង query $t$ មិនឱ្យអ�
     =-\frac{\delta_{i+}}{\tau}+\frac{e^{c_i/\tau}}{Z}\frac1\tau
     =\frac{p_i-\delta_{i+}}{\tau}=\frac{p_i-y_i}{\tau}.
   \]
-  នៅ $c_+=0.8$, $p=(0.993262,0.0066926,0.0000451)$ ហើយ gradient គឺ $(-0.067376,0.066925,0.000451)$។ នៅ $c_+=0.5$, $p=(0.880090,0.119107,0.000803)$ ហើយ gradient គឺ $(-1.199098,1.191073,0.008025)$។ បីតួរនីមួយៗបូកស្មើសូន្យ; ទំហំ gradient ភាពស្រដៀង positive កើនពី $0.06738$ ទៅ $1.19910$ មេគុណ $17.797$។ (d) នៅពេល $\tau\to0^+$ បើ $c_+$ លើសគ្រប់ negative យ៉ាងតិច $\Delta>0$ នោះ $p_+\to1$, $L\to0$ និង $(1-p_+)/\tau\to0$ យ៉ាងលឿនបែបអិចស្ប៉ូណង់ស្យែល។ ផ្ទុយទៅវិញ បើ negative មួយលើស $c_+$ នោះ $p_+\to0$, $L\to+\infty$ ហើយទំហំ gradient កើនតាម $1/\tau$។ នៅពេល $\tau\to\infty$ gradient ទាំងអស់ខិតទៅ $0$ ខណៈ $p\to(1/3,1/3,1/3)$ និង $L\to\ln3=1.0986$។
+  នៅ $c_+=0.8$, $p=(0.993262,\allowbreak 0.0066926,\allowbreak 0.0000451)$ ហើយ gradient គឺ $(-0.067376,\allowbreak 0.066925,\allowbreak 0.000451)$។ នៅ $c_+=0.5$, $p=(0.880090,\allowbreak 0.119107,\allowbreak 0.000803)$ ហើយ gradient គឺ $(-1.199098,\allowbreak 1.191073,\allowbreak 0.008025)$។ បីតួរនីមួយៗបូកស្មើសូន្យ; ទំហំ gradient ភាពស្រដៀង positive កើនពី $0.06738$ ទៅ $1.19910$ មេគុណ $17.797$។ (d) នៅពេល $\tau\to0^+$ បើ $c_+$ លើសគ្រប់ negative យ៉ាងតិច $\Delta>0$ នោះ $p_+\to1$, $L\to0$ និង $(1-p_+)/\tau\to0$ យ៉ាងលឿនបែបអិចស្ប៉ូណង់ស្យែល។ ផ្ទុយទៅវិញ បើ negative មួយលើស $c_+$ នោះ $p_+\to0$, $L\to+\infty$ ហើយទំហំ gradient កើនតាម $1/\tau$។ នៅពេល $\tau\to\infty$ gradient ទាំងអស់ខិតទៅ $0$ ខណៈ $p\to(1/3,1/3,1/3)$ និង $L\to\ln3=1.0986$។
 
   CLIP ចាប់ផ្តើម logit scale ដែលរៀនបាននៅ $\ln(1/0.07)=2.659$ ពោលគឺ $\tau\approx0.07$៖ តូចល្មមដើម្បីឆ្លើយតបនឹងគម្លាតតិចតួច តែមិនតូចពេករហូតធ្វើឱ្យគូត្រឹមត្រូវឆ្អែតឡើយ។
 \end{enumerate}
@@ -361,17 +362,17 @@ decoder ត្រូវតែរារាំង query $t$ មិនឱ្យអ�
 \begin{center}
 \begin{tikzpicture}[
   pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
-              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.88cm, text width=3.2cm},
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.80cm, text width=3.2cm},
   core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
-               font=\scriptsize, inner sep=3pt, text=navy, minimum height=1.05cm, text width=3.1cm},
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.95cm, text width=3.1cm},
   future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
-                 font=\scriptsize, inner sep=3.5pt, text=navy, minimum height=0.85cm},
+                 font=\scriptsize, inner sep=3.5pt, text=navy, minimum height=0.80cm},
   ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
 ]
-  \node[pre]  (vec)  at (1.9,1.35)  {Vector, dot product, shape\\មេរៀនទី 01--03};
-  \node[pre]  (prob) at (5.6,1.35)  {Expectation \& variance\\ប្រូបាប៊ីលីតេ};
-  \node[pre]  (soft) at (9.3,1.35)  {Softmax \& Jacobian\\មេរៀនទី 11};
-  \node[pre]  (ce)   at (13.0,1.35) {Cross-entropy\\មេរៀនទី 17};
+  \node[pre]  (vec)  at (1.9,1.20)  {Vector, dot product, shape\\មេរៀនទី 01--03};
+  \node[pre]  (prob) at (5.6,1.20)  {Expectation \& variance\\ប្រូបាប៊ីលីតេ};
+  \node[pre]  (soft) at (9.3,1.20)  {Softmax \& Jacobian\\មេរៀនទី 11};
+  \node[pre]  (ce)   at (13.0,1.20) {Cross-entropy\\មេរៀនទី 17};
 
   \node[core] (geo)   at (1.9,0)  {\textbf{ធរណីមាត្រ}\\$u=q\cdot k$\\$\cos=u/(\|q\|\|k\|)$};
   \node[core] (scale) at (5.6,0)  {\textbf{តម្រឹមមាត្រដ្ឋាន}\\$s=u/\sqrt{d_k}$\\$\Var(u)=d_k$};
@@ -386,15 +387,15 @@ decoder ត្រូវតែរារាំង query $t$ មិនឱ្យអ�
   \draw[ar] (soft.south) -- (norm.north);
   \draw[ar] (ce.south) -- (agg.north);
 
-  \node[future, text width=14.6cm] (later) at (7.45,-1.55)
+  \node[future, text width=14.6cm] (later) at (7.45,-1.35)
     {\textbf{ទំនាក់ទំនងបន្ទាប់៖} multi-head, masking និង causal transformer block (មេរៀនទី 28) $\cdot$ softmax មានលំនឹង និង log-sum-exp (មេរៀនទី 23) $\cdot$ cross-entropy scale ដោយ temperature និង contrastive learning (មេរៀនទី 17) $\cdot$ ការទាញយកព័ត៌មានលើ normalised embedding};
   \foreach \n in {geo,scale,norm,agg}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
 \end{tikzpicture}
 \end{center}
 
-\begin{keybox}[top=4pt,bottom=4pt]
+\begin{keybox}[top=3pt,bottom=3pt]
 \textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
-\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0em]
   \item ពន្យល់រូបភាព~\ref{fig:lesson06-geometry} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
   \item ផលិតឡើងវិញនូវការទាញយក variance និងសមភាព softmax, temperature និង gradient។
   \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ និង output នៃ $T=4$, $H=2$ ព្រមទាំងស្ថានភាពកម្រិតកណ្តាល។

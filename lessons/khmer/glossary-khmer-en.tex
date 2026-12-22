@@ -1,8 +1,8 @@
-% glossary-khmer-en.tex -- bilingual glossary for Orientation 00 and Lesson 01
+% glossary-khmer-en.tex -- bilingual glossary for Orientation 00 and Lessons 01--08
 % English terms stay in Latin script; explanations and usage notes are Khmer.
 \documentclass[11pt]{article}
 \usepackage{lesson-v2-khmer}
-\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ Khmer pilot \textperiodcentered\ Glossary}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ Khmer edition \textperiodcentered\ Glossary}
 
 \begin{document}
 
@@ -11,13 +11,13 @@
 \begin{center}
   {\color{navy}\bfseries\LARGE បញ្ជីពាក្យបច្ចេកទេសខ្មែរ–អង់គ្លេស}\\[0.30em]
   {\color{steel}\large Khmer--English Glossary of Technical Terms}\\[0.30em]
-  {\color{notegray} For Orientation 00 and Lesson 01: Tensors and Shapes \textperiodcentered\ Math for AI v2 pilot}
+  {\color{notegray} For Orientation 00 and Lessons 01--08 \textperiodcentered\ Math for AI v2 Khmer edition}
 \end{center}
 \vspace{0.1em}
 {\color{linegray}\hrule height 0.5pt}
 \vspace{0.5em}
 
-បញ្ជីនេះប្រមូលពាក្យបច្ចេកទេសសំខាន់ៗដែលប្រើនៅក្នុង Orientation 00 និងមេរៀនទី 01។ ពាក្យអង់គ្លេសត្រូវបានរក្សាជាអក្សរឡាតាំង ដើម្បីឱ្យអ្នកសិក្សាអាចភ្ជាប់វាជាមួយកូដ ឯកសារ និងការពិភាក្សាបច្ចេកទេសបានដោយងាយ។ ជួរឈរ «ការពន្យល់ជាភាសាខ្មែរ» ផ្តល់អត្ថន័យខ្លីៗឱ្យបានច្បាស់ រីឯជួរឈរ «កំណត់សម្គាល់ការប្រើប្រាស់» បង្ហាញទីតាំងដែលពាក្យនោះលេចឡើង ឬចំណុចដែលអ្នកសិក្សាច្រើនភាន់ច្រឡំ។ ការអានបញ្ជីនេះមិនចាំបាច់ធ្វើតាមលំដាប់ទេ៖ សូមត្រឡប់មកមើលពេលជួបពាក្យមិនធ្លាប់ស្គាល់។
+បញ្ជីនេះប្រមូលពាក្យបច្ចេកទេសសំខាន់ៗដែលប្រើនៅក្នុង Orientation 00 និងមេរៀនទី 01 ដល់ 08 ចាប់ពី tensor និង shape រហូតដល់ determinant, SVD, attention និងដេរីវេ។ ពាក្យអង់គ្លេសត្រូវបានរក្សាជាអក្សរឡាតាំង ដើម្បីឱ្យអ្នកសិក្សាអាចភ្ជាប់វាជាមួយកូដ ឯកសារ និងការពិភាក្សាបច្ចេកទេសបានដោយងាយ។ ជួរឈរ «ការពន្យល់ជាភាសាខ្មែរ» ផ្តល់អត្ថន័យខ្លីៗឱ្យបានច្បាស់ រីឯជួរឈរ «កំណត់សម្គាល់ការប្រើប្រាស់» បង្ហាញទីតាំងដែលពាក្យនោះលេចឡើង ឬចំណុចដែលអ្នកសិក្សាច្រើនភាន់ច្រឡំ។ ការអានបញ្ជីនេះមិនចាំបាច់ធ្វើតាមលំដាប់ទេ៖ សូមត្រឡប់មកមើលពេលជួបពាក្យមិនធ្លាប់ស្គាល់។
 
 \section{វត្ថុ និង shape}
 
@@ -42,7 +42,7 @@
 tensor & អារេនៃចំនួនដែលមានចំនួន axis ជាក់លាក់ ហើយទំហំនៃ axis នីមួយៗបង្កើតជា shape។ & ជាពាក្យទូទៅសម្រាប់ scalar, vector, matrix និងអារេដែលមាន axis ច្រើនជាងនេះ។ \\
 shape & បញ្ជីប្រវែងនៃ axis នីមួយៗ តាមលំដាប់ ដូចជា $(B,T,d)$។ & shape កំណត់អត្ថន័យនៃ axis នីមួយៗ មិនត្រឹមតែចំនួនធាតុសរុបទេ។ $(16,32,64)$ និង $(32,16,64)$ មានចំនួនធាតុស្មើគ្នា តែជា tensor ពីរផ្សេងគ្នា។ \\
 axis & មុខតំណែងមួយនៃ shape ដែលធាតុត្រូវបានរាប់តាមមុខតំណែងនោះ។ & axis ទី 1 គិតពីឆ្វេង; ក្នុងកូដ axis ចុងក្រោយសរសេរជា $-1$។ \\
-rank & ចំនួន axis នៃ tensor មួយ។ & ក្នុងមេរៀននេះ rank សំដៅលើចំនួន axis (order) មិនមែនចំនួនជួរឯករាជ្យនៃ matrix ទេ។ \\
+rank & ចំនួន axis នៃ tensor មួយ។ & សម្រាប់ tensor rank ជាចំនួន axis (order); រីឯ matrix rank ជាវិមាត្រនៃ column space ដែលជាអត្ថន័យខុសគ្នា (មើលជួរ matrix rank)។ \\
 scalar & ចំនួនតែមួយ គ្មាន axis។ & tensor លំដាប់ 0; loss ជាធម្មតាជា scalar។ \\
 vector & លំដាប់នៃចំនួនតាម axis តែមួយ។ & tensor លំដាប់ 1; សរសេរជាជួរឈរ $x\in\mathbb{R}^{k}$។ \\
 matrix & អារេពីរវិមាត្រ មានជួរ និងជួរឈរ។ & $W\in\mathbb{R}^{m\times k}$ មាន $m$ ជួរ និង $k$ ជួរឈរ។ ក្នុង $y=Wx$ វាផ្គូផ្គង $\mathbb{R}^k$ ទៅ $\mathbb{R}^m$។ \\
@@ -51,7 +51,7 @@ dense layer / linear layer & ស្រទាប់ដែលគណនា $y=Wx+b$
 weight & ធាតុនៃ matrix $W$ ដែលជា parameter ត្រូវរៀន។ & ក្នុង $y=Wx$ ធាតុនីមួយៗនៃ $W$ គុណនឹងធាតុមួយនៃ $x$ ហើយផ្តល់ទៅ output មួយ។ \\
 bias & ចំនួនបន្ថែម $b$ សម្រាប់ output នីមួយៗ។ & bias ធម្មតាមាន shape $(m,)$; មិនមែន $(T,m)$ ទេ។ \\
 parameter & ចំនួនដែលស្ថាបត្យកម្មកំណត់ ហើយ training កែប្រែដើម្បីបន្ថយ loss។ & parameter មិនអាស្រ័យលើ batch size ឬ sequence length ទេ។ ចំនួន parameter នៃ dense layer $k\to m$ គឺ $mk+m$។ \\
-activation & មុខងារដូចជា ReLU ឬ GELU ដែលអនុវត្តលើធាតុនីមួយៗនៃ pre-activation។ & activation មិនបន្ថែម parameter និងមិនផ្លាស់ប្តូរ shape ទេ។ ពាក្យនេះក៏សំដៅលើធាតុលទ្ធផលនៃមុខងារនោះផងដែរ។ \\
+activation / activation function & មុខងារដូចជា ReLU ឬ GELU ដែលអនុវត្តលើធាតុនីមួយៗនៃ pre-activation។ & activation មិនបន្ថែម parameter និងមិនផ្លាស់ប្តូរ shape ទេ។ ពាក្យនេះក៏សំដៅលើធាតុលទ្ធផលនៃមុខងារនោះផងដែរ។ \\
 pre-activation & លទ្ធផល $Z=WX+b$ មុនពេលអនុវត្ត activation។ & ReLU អនុវត្តលើ $Z$ ដើម្បីបាន $A=\max(0,Z)$; shape ដដែល។ \\
 embedding & តារាង $E\in\mathbb{R}^{V\times d}$ ដែលផ្គូផ្គង token នីមួយៗទៅ vector មួយមានវិមាត្រ $d$។ & embedding lookup បន្ថែម axis ថ្មីនៅខាងចុង៖ $(B,T)\to(B,T,d)$។ តារាងអាចត្រូវបានបង្កកឱ្យនៅថេរ។ \\
 token & ឯកតាតូចបំផុតនៃអត្ថបទដែល model ទទួលជា input។ & ជាធម្មតាជាពាក្យរង ឬអក្សរមួយចំនួន។ ប្រវែង $T$ ជាចំនួន token ក្នុងលំដាប់មួយ។ \\
@@ -104,16 +104,16 @@ partial derivative & អត្រាប្រែប្រួលនៃមុខ�
 \end{longtable}
 \endgroup
 
-\section{ពាក្យពាក់ព័ន្ធនឹងមេរៀនបន្ទាប់}
+\section{ពិជគណិតលីនេអ៊ែរ៖ map, determinant និង eigen-structure}
 
-ពាក្យទាំងនេះនឹងត្រូវប្រើនៅមេរៀនក្រោយៗ ប៉ុន្តែអ្នកនឹងជួបវានៅក្នុងការពន្យល់ និងលំហាត់មួយចំនួននៃមេរៀនទី 01។ ពួកវាត្រូវបានដាក់នៅទីនេះដើម្បីឱ្យអ្នកសិក្សាមានឯកសារយោងតែមួយ។
+មេរៀនទី 02 និងទី 04 បង្ហាញថា matrix ជា linear map ដែលអាចផ្គុំបាន ហើយ determinant វាស់ការពង្រីកក្រឡាផ្ទៃ ឬមាត្រមាឌ ចំណែក eigenvalue និង eigenvector ពិពណ៌នាទិសដៅដែល map រក្សា។ ពាក្យក្នុងផ្នែកនេះជួយអានការសរសេរ $A=PDP^{-1}$ និងលទ្ធផលអំពី symmetric matrix។
 
 \begingroup
 \small
 \renewcommand{\arraystretch}{1.16}
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
-\caption{ពាក្យពាក់ព័ន្ធដែលនឹងជួបក្នុងមេរៀនបន្តបន្ទាប់។}\label{tab:glossary-related}\\
+\caption{ពាក្យសម្រាប់ linear map, determinant និង eigen-structure។}\label{tab:glossary-linalg}\\
 \toprule
 \textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
 \midrule
@@ -126,7 +126,131 @@ partial derivative & អត្រាប្រែប្រួលនៃមុខ�
 \endfoot
 \bottomrule
 \endlastfoot
-chain rule & ក្បួនសម្រាប់គណនាដេរីវេនៃមុខងារផ្គុំ៖ គុណដេរីវេខាងក្រៅនឹងដេរីវេខាងក្នុង។ & ជាមូលដ្ឋាននៃ backpropagation។ \\
+linear map & ផែនទី $T$ ដែលរក្សាផលបូក និងគុណនឹង scalar៖ $T(\alpha x+\beta y)=\alpha T(x)+\beta T(y)$។ matrix $A$ តំណាងវាដោយ $T(x)=Ax$។ & ជួរឈរនៃ $A$ គឺរូបភាពនៃ basis vector $e_j$។ $Ax+b$ ជា affine មិនមែន linear ទេ លុះត្រាតែ $b=0$។ \\
+composition (matrix product) & ការធ្វើ map មួយបន្ទាប់ពី map មួយទៀត៖ $x\mapsto A(Bx)=(AB)x$។ ផលគុណ $(m,n)(n,k)\to(m,k)$។ & ក្នុង $AB$ ត្រូវធ្វើ $B$ មុន រួច $A$; ជាទូទៅ $AB\ne BA$។ ជួរឈរទី $j$ នៃ $AB$ គឺ $A$ គុណនឹងជួរឈរទី $j$ នៃ $B$។ \\
+identity matrix & matrix diagonal $I_n$ ដែលមាន 1 លើអង្កត់ទ្រូង និង 0 ក្រៅអង្កត់ទ្រូង៖ $I_nx=x$។ & វាជាឯកតានៃផលគុណ matrix៖ $AI_n=A$ និង $A^{-1}A=I$។ $I_n$ មិនមែនជា matrix ដែលគ្រប់ធាតុស្មើ 1 ទេ។ \\
+inverse & ចំពោះ matrix square $A$, inverse $A^{-1}$ ផ្ទៀងផ្ទាត់ $AA^{-1}=A^{-1}A=I$ ហើយផ្គូផ្គង $Ax$ ត្រឡប់ទៅ $x$ វិញ។ & មានតែនៅពេល $\det A\ne0$ ទេ; $(AB)^{-1}=B^{-1}A^{-1}$។ matrix ចតុកោណគ្មាន inverse ពីរចំហៀងទេ។ ចំពោះ $2\times2$: $A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}$។ \\
+determinant & ចំនួន scalar នៃ matrix square ដែលវាស់កត្តាពង្រីកក្រឡាផ្ទៃ (2D) ឬមាត្រមាឌ (nD) ជាមួយសញ្ញាទិសដៅ។ & $|\det A|$ ជាកត្តាពង្រីក មិនមែនជាក្រឡាផ្ទៃផ្ទាល់ទេ។ $\det(AB)=\det A\det B$។ $\det A=0$ លុះត្រាតែជួរឈរអាស្រ័យលីនេអ៊ែរ (singular)។ determinant តូចខ្លាំងមិនមែនមានន័យថា near-singular ទេ។ \\
+singular & square matrix ដែល $\det A=0$៖ ជួរឈរអាស្រ័យលីនេអ៊ែរ វិមាត្រត្រូវបាត់បង់ ហើយគ្មាន inverse។ & near-singular មានន័យថា singular value តូចបំផុតតូចខ្លាំង ហើយកំហុសអាចពង្រីកបានច្រើន។ សាកល្បងដោយ singular value និង tolerance មិនមែនដោយសួរថា $\det=0$ ឬអត់។ \\
+orthogonal & vector ពីរគឺ orthogonal នៅពេល dot product ស្មើ 0។ matrix $Q$ គឺ orthogonal នៅពេល $Q^\top Q=I$ ដូច្នេះ $Q^\top=Q^{-1}$។ & orthogonal matrix រក្សាប្រវែង និងមុំ ហើយអាចបង្វិល ឬឆ្លុះ។ $|\det Q|=1$។ ក្នុង SVD $U$ និង $V$ ជា orthogonal។ \\
+orthonormal & សំណុំ vector ដែលនីមួយៗមាន norm 1 និង orthogonal គ្នាជាគូ។ ជួរឈរនៃ $Q$ ជា orthonormal លុះត្រាតែ $Q^\top Q=I$។ & eigenvectors នៃ symmetric matrix អាចជ្រើសជា orthonormal ហើយ $A=Q\Lambda Q^\top$។ ក្នុង SVD $\{u_i\}$ និង $\{v_i\}$ ជា orthonormal។ \\
+symmetric matrix & matrix square ដែល $A^\top=A$។ តាម spectral theorem វាមាន eigenvalue ពិត និង eigenvector orthonormal ដែលផ្តល់ $A=Q\Lambda Q^\top$។ & covariance matrix, Gram matrix $A^\top A$ និង Hessian ជា symmetric។ matrix បែបនេះអាច diagonalise បានដោយ orthogonal ជានិច្ច។ \\
+eigenvalue & scalar $\lambda$ ដែលមាន vector មិនសូន្យ $v$ បំពេញ $Av=\lambda v$។ វាជាឫសនៃ $\det(A-\lambda I)=0$ ហើយអាចជាចំនួនកុំផ្លិចបាន។ & eigenvalue អាចមានសញ្ញាអវិជ្ជមាន និងម៉ូឌុលធំជាង 1។ singular value ជាឫសការ៉េនៃ eigenvalue នៃ $A^\top A$ ដែលជាគំនិតខុសគ្នា។ \\
+eigenvector & vector មិនសូន្យ $v$ ដែល $Av=\lambda v$៖ $A$ រក្សាបន្ទាត់តាម $v$ ហើយពង្រីក ឬបង្រួមវាតាម $\lambda$។ & eigenvector កំណត់បានតែរហូតដល់កត្តា scale; $v=0$ ត្រូវបានដកចេញ។ eigenvector សម្រាប់ $\lambda$ ជាក់លាក់មួយ រួមនឹង 0 បង្កើតជា eigenspace។ \\
+characteristic polynomial / equation & ពហុធា $p_A(\lambda)=\det(A-\lambda I)$ ដែលមានដឺក្រេ $n$។ សមីការ $p_A(\lambda)=0$ មានឫសជា eigenvalue របស់ $A$។ & ចំពោះ $2\times2$៖ $\lambda^2-\operatorname{tr}(A)\lambda+\det A=0$។ ឫសអាចជា complex សម្រាប់ real matrix ហើយមកជាគូ conjugate។ \\
+diagonalisation & ការសរសេរ $A=PDP^{-1}$ ដោយ $D$ ជា diagonal និងជួរឈរនៃ $P$ ជា eigenvector របស់ $A$។ & ធ្វើបានលុះត្រាតែ $A$ មាន eigenvector ឯករាជ្យចំនួន $n$។ ពេលនោះ $A^k=PD^kP^{-1}$។ symmetric matrix ត្រូវបាន diagonalise ដោយ orthogonal ជានិច្ច។ \\
+trace & ផលបូកធាតុអង្កត់ទ្រូង $\operatorname{tr}(A)=\sum_i A_{ii}$ ដែលស្មើនឹងផលបូក eigenvalue (រាប់តាម multiplicity)។ & $\operatorname{tr}(A^\top A)=\|A\|_F^2=\sum_i\sigma_i^2$ និង $\operatorname{tr}(\Sigma)=\sum_i\lambda_i$ ជាបំរែបំរួលសរុប។ $\operatorname{tr}(AB)=\operatorname{tr}(BA)$ តែជាទូទៅ $\operatorname{tr}(AB)\ne\operatorname{tr}(A)\operatorname{tr}(B)$។ \\
+positive definite / positive semidefinite & symmetric $A$ គឺ positive definite បើ $x^\top Ax>0$ ចំពោះគ្រប់ $x\ne0$ ហើយ positive semidefinite បើ $x^\top Ax\ge0$។ សមមូលនឹង eigenvalue ទាំងអស់ $>0$ ឬ $\ge0$។ & Gram matrix $A^\top A$ និង covariance ជា positive semidefinite។ Hessian positive definite បង្ហាញពី local convexity។ positive semidefinite អនុញ្ញាត eigenvalue សូន្យ។ \\
+power iteration & វិធីស្វែងរក eigenvalue និង eigenvector ចម្បងដោយធ្វើ $w=Au$ រួច normalize $u\leftarrow w/\|w\|_2$ ម្តងហើយម្តងទៀត។ & វារួមទៅរក eigenvector ចម្បងនៅពេល eigenvalue ធំបំផុតតាមម៉ូឌុលតែមួយគត់ ហើយចំណុចចាប់ផ្តើមមានសមាសធាតុតាមវា។ អត្រាគឺ $|\lambda_2/\lambda_1|$។ Rayleigh quotient ប៉ាន់ស្មាន $\lambda_1$។ \\
+spectral radius & កាំវិសាលគម $\rho(A)=\max_i|\lambda_i|$។ វាកំណត់ឥរិយាបថនៃ $A^k$ ពេល $k$ ធំ៖ កើនឥតដែនកំណត់ ឬថយចុះទៅសូន្យ។ & $A^k\to0$ លុះត្រាតែ $\rho(A)<1$។ វាជាអត្រាអាស៊ីមតូត៖ ចំពោះ non-normal matrix $\|A^k\|_2$ អាចលើស 1 មុនសិន ទោះ $\rho<1$ ក៏ដោយ។ \\
+\end{longtable}
+\endgroup
+
+\section{Norm, rank និង singular value decomposition}
+
+មេរៀនទី 03 និងទី 05 ប្រើ norm ដើម្បីវាស់ប្រវែង និងកំហុស ហើយប្រើ SVD ដើម្បីបំបែក matrix ទៅជាផលបូកនៃពាក្យ rank-one។ ពាក្យក្នុងផ្នែកនេះភ្ជាប់ rank, singular value និងការប៉ាន់ស្មាន low-rank ទៅនឹង PCA និង LoRA។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ norm, rank និង singular value decomposition។}\label{tab:glossary-svd}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+norm & មាត្រដ្ឋានវាស់ប្រវែង vector ដូចជា $\|v\|_2=\sqrt{v^\top v}$ (Euclidean), $\|v\|_1=\sum_i|v_i|$ ឬ $\|v\|_\infty=\max_i|v_i|$។ & norm មានលក្ខណៈ homogeneous, positive definite និង triangle inequality។ $\|u\|_2$ ជាប្រវែង ចំណែក $\|A\|_2=\sigma_1$ ជា spectral norm។ សម្រាប់ matrix ប្រើ Frobenius norm ដើម្បីវាស់កំហុសធាតុ។ \\
+Frobenius norm & $\|A\|_F=\bigl(\sum_{i,j}A_{ij}^2\bigr)^{1/2}=\sqrt{\operatorname{tr}(A^\top A)}=\sqrt{\sum_i\sigma_i^2}$។ វាជា Euclidean norm នៃ matrix ដែល flatten។ & កំហុសនៃ low-rank approximation ត្រូវបានវាស់ជា $\|A-A_k\|_F=\sqrt{\sum_{i>k}\sigma_i^2}$។ $\|A\|_F^2$ ជាផលបូក singular value ការ៉េ។ \\
+matrix rank & វិមាត្រនៃ column space $\operatorname{rank}(A)=\dim\operatorname{col}(A)=\dim\operatorname{row}(A)$។ វាជាចំនួន singular value មិនសូន្យ។ & ខុសពី tensor rank (ចំនួន axis)។ $\operatorname{rank}(AB)\le\min\{\operatorname{rank}A,\operatorname{rank}B\}$ និង $\operatorname{rank}(A^\top A)=\operatorname{rank}(A)$។ rank ពិតជា discrete តែ rank លេខប្រើ tolerance។ \\
+rank-one (rank-1) & matrix ដែលអាចសរសេរជា $uv^\top$ ដោយ $u,v$ មិនសូន្យ។ មាន rank 1 ហើយជួរឈរទាំងអស់ជាពហុគុណនៃ $u$។ & $\sigma_i u_i v_i^\top$ នីមួយៗជា rank-one។ $QK^\top=\sum_{r=1}^{d_h}q_{:,r}k_{:,r}^\top$ ជាផលបូកនៃ rank-one $d_h$ ពាក្យ ដូច្នេះ rank យ៉ាងច្រើន $\min(T,d_h)$។ \\
+outer product & ផលគុណ $uv^\top$ នៃ vector ជួរឈរ $u\in\mathbb R^m$ និង $v\in\mathbb R^n$ ដែលផ្តល់ matrix $m\times n$ មានធាតុ $(uv^\top)_{ij}=u_iv_j$។ & outer product ជា rank-one matrix។ វាខុសពី dot product ដែលផ្តល់ scalar។ $uv^\top$ មាន shape $(m,n)$ ចំណែក $u^\top v$ ជា scalar។ \\
+singular value & ចំនួន $\sigma_i\ge0$ ជាឫសការ៉េនៃ eigenvalue នៃ $A^\top A$ (ឬ $AA^\top$) ដែលរៀបតាមលំដាប់ចុះ។ សម្រាប់ $Av_i=\sigma_i u_i$។ & គ្រប់ matrix ពិត (ចតុកោណក៏ដោយ) មាន singular value។ ចំនួនវិជ្ជមានស្មើ rank; $\|A\|_2=\sigma_1$; $|\det A|=\prod_i\sigma_i$ ចំពោះ square។ តម្លៃសូន្យលេចជា noise ក្នុង floating point។ \\
+singular value decomposition (SVD) & ការបំបែក $A=U\Sigma V^\top=\sum_{i=1}^r\sigma_i u_i v_i^\top$ ដោយ $U,V$ ជា orthogonal និង $\Sigma$ មាន singular value លើអង្កត់ទ្រូង។ & គ្រប់ matrix ពិត $m\times n$ មាន SVD។ thin SVD រក្សាតែ $r$ ជួរឈរដំបូង។ singular value ត្រូវបានតម្រៀបចុះ និងមានតែមួយគត់ តែ vector មានសេរីភាពខាងសញ្ញា។ \\
+low-rank approximation & ការប៉ាន់ស្មាន $A$ ដោយ matrix $A_k=\sum_{i=1}^k\sigma_i u_i v_i^\top$ ដែលមាន rank យ៉ាងច្រើន $k$។ Eckart--Young បង្ហាញថាវាល្អបំផុតក្នុង Frobenius និង spectral norm។ & កំហុសគឺ $\|A-A_k\|_F=\sqrt{\sum_{i>k}\sigma_i^2}$ និង $\|A-A_k\|_2=\sigma_{k+1}$។ វាមិនល្អបំផុតចំពោះ entrywise norm ឬ task loss ទេ។ ជ្រើស $k$ តាម energy និងការផ្ទៀងផ្ទាត់។ \\
+Gram matrix & matrix $A^\top A$ (ឬ $AA^\top$) ដែលជា symmetric positive semidefinite។ eigenvalue របស់វាជា $\sigma_i^2$ ហើយ eigenvector ជា right (ឬ left) singular vector។ & វាមាន rank ដូច $A$។ singular value $\sigma_i=\sqrt{\lambda_i(A^\top A)}$។ SVD អាចទាញយកតាមរយៈ eigendecomposition នៃ Gram matrix ប៉ុន្តែការគណនា $A^\top A$ អាចបង្កើន condition number ក្នុង floating point។ \\
+condition number & សមាមាត្រ $\kappa_2(A)=\sigma_{\max}/\sigma_{\min}$ រវាងការពង្រីកធំបំផុត និងតូចបំផុត។ វាវាស់ការបង្កើនកំហុសនៃ inverse និងការដោះស្រាយ $Ax=b$។ & $\kappa$ ធំមានន័យថា near-singular និងផុយស្រួយខាងលេខ។ determinant តូចមិនមានន័យថា $\kappa$ ធំទេ៖ $\operatorname{diag}(10^{-4},10^{-4})$ មាន $\kappa=1$។ \\
+PCA (principal component analysis) & ការវិភាគសមាសភាគមេ (PCA) ជាការបង្ហាញទិន្នន័យ centred តាមទិសដៅដែលមាន variance ធំបំផុត ដោយប្រើ SVD នៃ $X_c$។ & right singular vector នៃ $X_c$ ជាទិសដៅ principal; variance គឺ $\lambda_i=\sigma_i^2/n$; scores គឺ $T=X_cV=U\Sigma$។ ត្រូវ centre ទិន្នន័យជាមុន ហើយ PCA ជា linear។ \\
+LoRA (low-rank adaptation) & ការសម្របសម្រួល low-rank (LoRA) បង្កក weight $W_0$ ហើយរៀនតែការកែប្រែ $\Delta W=UV^\top$ ដែលមាន rank តូច។ & ចំពោះ $W_0\in\mathbb R^{m\times n}$៖ $U\in\mathbb R^{m\times r}$, $V\in\mathbb R^{n\times r}$ និង $r\ll\min(m,n)$; parameter គឺ $r(m+n)$។ នៅ initialisation $V=0$ (ឬ $U=0$) នោះ $\Delta W=0$។ វាមិនមែនជា SVD compression នៃ $W_0$ ទេ។ \\
+energy (retained energy) & ប្រភាគនៃការ៉េនៃ Frobenius norm ដែលរក្សាទុកដោយ approximation rank $k$៖ $E_k=\sum_{i\le k}\sigma_i^2/\sum_i\sigma_i^2$។ & $E_k$ ខ្ពស់មិនមានន័យថាធាតុនីមួយៗជិតគ្នាទេ។ កំហុស Frobenius ទាក់ទងគឺ $\rho_k=\|A-A_k\|_F/\|A\|_F=\sqrt{1-E_k}$។ \\
+\end{longtable}
+\endgroup
+
+\section{Attention, softmax និង temperature}
+
+មេរៀនទី 06 ពង្រីក attention ទៅ multi-head, temperature និង causal mask។ ពាក្យក្នុងផ្នែកនេះបញ្ជាក់ភាពខុសគ្នារវាង dot product និង cosine, ការបូកបញ្ចូលបែប convex និងការប្រើ temperature ក្នុង contrastive learning។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ attention និង temperature។}\label{tab:glossary-attention}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+scaled dot-product attention & attention ដែលគណនា score $S=QK^\top/\sqrt{d_k}$ រួចយក softmax តាមជួរ ហើយគុណនឹង $V$៖ $O=\operatorname{softmax}_{\mathrm{row}}(S)V$។ & ចែកនឹង $\sqrt{d_k}$ ដើម្បីធ្វើឱ្យ variance នៃ dot product ស្មើ 1 មិនមែនចែកនឹង $d_k$ ឬចំនួន token ទេ។ $S\in\mathbb R^{T\times T}$ ជាទូទៅមិន symmetric។ \\
+multi-head attention & ការដំណើរការ $H$ head ដែលមានទទឹង $d_h=d/H$ លើចំណែកផ្សេងៗនៃ input រួចបញ្ចូលគ្នា។ & head នីមួយៗមាន projection $W_Q^h,W_K^h,W_V^h$ ដោយឡែក; output ត្រូវបាន concat ទៅ $(T,d)$ រួច mix ដោយ $W_O$។ វាមិនមែន $H$ ច្បាប់នៃ head ដូចគ្នាទេ។ \\
+causal mask & mask $M$ ដែលបន្ថែមលើ score មុន softmax៖ $M_{tj}=0$ បើ $j\le t$ និង $-\infty$ បើ $j>t$ ដើម្បីឱ្យ query ទី $t$ មិនអាន key អនាគត។ & ត្រូវដាក់ mask មុន softmax ជានិច្ច។ បើដាក់សូន្យលើទម្ងន់ក្រោយ softmax នោះជួរនឹងមិនបូកស្មើ 1 ទេ ហើយ score អនាគតនៅតែជះឥទ្ធិពលលើទម្ងន់។ ជួរទី 1 ក្លាយជា $(1,0,\ldots,0)$។ \\
+temperature & scalar $T>0$ ដែលចែក logits មុន softmax៖ $\alpha_j(T)=e^{s_j/T}/\sum_l e^{s_l/T}$។ & $T>1$ ធ្វើឱ្យទន់ (flatten), $0<T<1$ ធ្វើឱ្យមុត (sharpen), $T\to\infty$ ស្មើ, $T\to0^+$ ផ្តោតលើពិន្ទុធំបំផុត។ attention ស្តង់ដារប្រើ $\sqrt{d_k}$ ជា temperature; contrastive loss ក៏រៀន temperature ដែរ។ \\
+cosine similarity & $\cos(q,k)=\dfrac{q\cdot k}{\|q\|_2\|k\|_2}\in[-1,1]$ ដែលវាស់តែទិសដៅ មិនវាស់ប្រវែង។ & attention ស្តង់ដារប្រើ dot product ដែលវាស់ប្រវែងដែរ រួចកែតម្រូវមាត្រដ្ឋានដោយ $1/\sqrt{d_k}$។ cosine សមស្របសម្រាប់ retrieval លើ embedding ដែលបាន normalize ឬ contrastive learning។ \\
+convex combination & ការបូកផ្គុំ $\sum_j\alpha_j v_j$ ដោយ $\alpha_j\ge0$ និង $\sum_j\alpha_j=1$។ លទ្ធផលស្ថិតក្នុង convex hull នៃ $v_j$។ & ជួរ softmax នីមួយៗជាទម្ងន់នៃ convex combination នៃ value row ដូច្នេះ $o$ មិនមែនជា value ដែលមានពិន្ទុខ្ពស់បំផុតជានិច្ចទេ។ កូអរដោនេនីមួយៗស្ថិតចន្លោះ min និង max នៃ $v_{j,r}$។ \\
+contrastive learning & ការហ្វឹកហ្វឺនដែលប្រៀបធៀប anchor ជាមួយ positive មួយ និង negative ជាច្រើន តាមរយៈភាពស្រដៀងគ្នា និង softmax ដែលមាន temperature។ & $p_i=e^{c_i/\tau}/\sum_l e^{c_l/\tau}$ និង $L=-\ln p_+$។ gradient គឺ $\partial L/\partial c_i=(p_i-y_i)/\tau$។ $\tau$ គ្រប់គ្រងភាពមុតនៃការបែងចែក។ \\
+\end{longtable}
+\endgroup
+
+\section{ដេរីវេ, Jacobian និង backpropagation}
+
+មេរៀនទី 07 និងទី 08 ពន្យល់ differentiation ជា local linearisation ហើយប្រើ Jacobian, chain rule និង reverse-mode adjoint ដើម្បីទាញយក gradient។ ពាក្យក្នុងផ្នែកនេះរួមមានពាក្យដេរីវេដែលបានរៀនពីមុន ព្រមទាំង ReLU, kink និង subgradient ដែលជួបនៅក្នុងការហ្វឹកហ្វឺនជាក់ស្តែង។
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.7cm}L{6.8cm}L{5.2cm}@{}}
+\caption{ពាក្យសម្រាប់ដេរីវេ, Jacobian និង backpropagation។}\label{tab:glossary-calculus}\\
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English term} & \textbf{Khmer explanation}\newline{\normalfont\footnotesize ការពន្យល់ជាភាសាខ្មែរ} & \textbf{Usage note}\newline{\normalfont\footnotesize កំណត់សម្គាល់ការប្រើប្រាស់}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+differentiable & អនុគមន៍ $F$ អាចដេរីវេបាននៅ $x$ បើមាន matrix $J_F(x)$ ដែល $F(x+h)=F(x)+J_F(x)h+o(\|h\|)$ ពេល $h\to0$។ & differentiable នាំឱ្យ continuous តែ converse មិនពិតទេ។ $|x|$ និង ReLU មិន differentiable នៅ 0។ នៅ kink ត្រូវប្រើ one-sided derivative ឬ subgradient។ \\
+local linear approximation & ការប៉ាន់ស្មាន $F(x+h)\approx F(x)+J_F(x)h$ នៅជិតចំណុច $x$។ differentiability មានន័យថាកំហុសគឺ $o(\|h\|)$។ & វាជា local ត្រឹមតែជិត $x$ ហើយ $J_F$ ប្រែប្រួលតាមចំណុច។ ចំពោះ scalar វាគឺ tangent line $f(x)+f'(x)h$។ \\
+Jacobian & matrix $J_F(x)\in\mathbb R^{m\times n}$ នៃដេរីវេភាគ $(J_F)_{ij}=\partial F_i/\partial x_j$។ វាជា linear approximation ល្អបំផុតក្នុងស្រុក៖ $F(x+h)=F(x)+J_Fh+o(\|h\|)$។ & shape គឺ output-by-input។ chain rule សម្រាប់ map គឺ $J_{f\circ g}=J_fJ_g$ ហើយ reverse mode ប្រើ $g_x=J^\top g_y$។ Jacobian នៃ elementwise activation ជា diagonal។ \\
+chain rule & ក្បួនសម្រាប់គណនាដេរីវេនៃមុខងារផ្គុំ៖ គុណដេរីវេខាងក្រៅនឹងដេរីវេខាងក្នុង។ & ចំពោះ map៖ $J_{f\circ g}=J_fJ_g$។ ជាមូលដ្ឋាននៃ backpropagation។ \\
+product rule & ក្បួនដេរីវេនៃផលគុណ៖ $(uv)'=u'v+uv'$។ កត្តានីមួយៗត្រូវបានដេរីវេឆ្លាស់វេនគ្នា។ & វាមិនមែន $(uv)'=u'v'$ ទេ។ សម្រាប់កត្តាច្រើន ផលបូកនៃផលគុណមួយជាមួយដេរីវេនៃកត្តានីមួយៗ។ វាជាក្បួនដេរីវេនៃ branching graph ងាយបំផុត។ \\
+quotient rule & ក្បួនដេរីវេនៃផលធៀប៖ $\left(\dfrac{u}{v}\right)'=\dfrac{u'v-uv'}{v^2}$ ចំពោះ $v\ne0$។ & លំដាប់ក្នុងភាគយកសំខាន់៖ $u'v-uv'$ មិនមែន $uv'-u'v$ ទេ។ វាក៏អាចទាញបានពី product rule និង $(1/v)'=-v'/v^2$។ \\
+finite difference & ការប៉ាន់ស្មានដេរីវេដោយផលធៀប៖ $D_h^+f=(f(x+h)-f(x))/h$ ឬ central $D_hf=(f(x+h)-f(x-h))/(2h)$។ & កំហុស forward គឺ $O(h)$ ចំណែក central គឺ $O(h^2)$ រួច round-off $\sim\varepsilon/h$។ ក្នុង double ប្រើ $h\approx10^{-5}$--$10^{-6}$។ ជាមធ្យោបាយផ្ទៀងផ្ទាត់ gradient ដោយរំខានតែកូអរដោនេមួយ។ \\
+ReLU & មុខងារ activation $\operatorname{ReLU}(x)=\max(0,x)$។ ដេរីវេគឺ 1 ពេល $x>0$ និង 0 ពេល $x<0$។ & នៅ $x=0$ វា differentiable មិនបានទេ៖ one-sided slope គឺ 0 និង 1 ហើយ subdifferential គឺ $[0,1]$។ library ជ្រើសយកតម្លៃមួយក្នុងចន្លោះនេះ (PyTorch ប្រើ 0)។ យូនីតដែល 0 ជានិច្ចក្លាយជា dead ReLU។ \\
+kink & ចំណុចដែលដេរីវេខាងឆ្វេង និងខាងស្ដាំមិនស្មើគ្នា ដូច្នេះ derivative មិនមាននៅទីនោះ។ ឧទាហរណ៍ ReLU និង $|x|$ នៅ 0។ & នៅ kink ត្រូវប្រើ one-sided derivatives ឬ subgradients។ finite difference ឆ្លងកាត់ kink ផ្តល់តម្លៃមិនឆ្លុះបញ្ចាំងដេរីវេពិត។ អនុគមន៍ smooth surrogate អាចជួយជៀសវាងបញ្ហានេះ។ \\
+subgradient & ចំពោះ convex $f$, $g$ ជា subgradient នៅ $x$ បើ $f(y)\ge f(x)+g(y-x)$ ចំពោះគ្រប់ $y$។ សំណុំនៃ $g$ ទាំងអស់គឺ subdifferential $\partial f(x)$។ & $\partial\operatorname{ReLU}(0)=[0,1]$ ហើយ $\partial|0|=[-1,1]$។ library ជ្រើសយក subgradient មួយ (ឧ. 0 សម្រាប់ ReLU) ដែលជាការសម្រេចចិត្ត មិនមែនដេរីវេទេ។ \\
+saturation & ដែនដែលដេរីវេតូចជិត 0 ដូចជា sigmoid ឬ tanh នៅ $|x|$ ធំ ឬ softmax ដែលក្លាយជា one-hot។ & saturation ធ្វើឱ្យ gradient ស្ទើរតែបាត់ ហើយអាចបណ្តាលឱ្យការហ្វឹកហ្វឺនយឺត។ sigmoid អាចត្រឡប់ជា 1.0 ក្នុង float64 នៅ $x=37$។ ការជ្រើស loss មានសារៈសំខាន់។ \\
+adjoint & នៅក្នុង computation graph, adjoint នៃ node $v$ គឺ $\bar v=\partial L/\partial v$។ ការគណនាបញ្ច្រាសបូកការរួមចំណែកតាមផ្លូវ៖ $\bar v=\sum_w \bar w\,\partial w/\partial v$។ & ចាប់ផ្តើមដោយ $\bar L=1$ រួចដំណើរការតាម reverse topological order។ adjoint មាន shape ដូច node របស់វា។ ចំពោះ vector ប្រើ $J_{wv}^\top\bar w$។ \\
+computation graph & ក្រាហ្វមានទិសដៅដែលមានស្លឹក (input និង parameter), node នៃប្រតិបត្តិការ និង loss ជា sink។ forward pass គណនា និងរក្សាតម្លៃទាំងអស់។ & backward pass ឆ្លងកាត់ node តាម reverse topological order ហើយបូកការរួមចំណែកពីផ្លូវទាំងអស់។ សាខាធ្វើឱ្យមានផលបូក មិនមែនផលគុណតែមួយទេ។ \\
 backpropagation & វិធីគណនា gradient នៃ loss ធៀបនឹង parameter ទាំងអស់ ដោយអនុវត្ត chain rule ត្រឡប់ពី output ទៅ input។ & gradient នីមួយៗមាន shape ដូច parameter ដើម្បីផ្ទៀងផ្ទាត់។ \\
 entropy / cross-entropy & entropy វាស់ភាពមិនច្បាស់លាស់នៃការចែកចាយមួយ។ cross-entropy វាស់ភាពខុសគ្នារវាងការចែកចាយពិត និងការចែកចាយដែល model ទស្សន៍ទាយ។ & គេប្រើជា loss សម្រាប់ចាត់ថ្នាក់ ជាមួយ $\ln$ និងឯកតា nats។ \\
 gradient descent & វិធីកែ parameter ដោយបោះជំហានទៅទិសផ្ទុយនឹង gradient។ & $\theta\leftarrow\theta-\eta\nabla_\theta L$ ដែល $\eta$ ជា learning rate។ \\

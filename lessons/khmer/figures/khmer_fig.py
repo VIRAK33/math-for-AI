@@ -56,6 +56,28 @@ import visual_style as vs  # noqa: E402
 
 CM_PER_IN = 2.54
 
+
+def iter_figure_axes(fig):
+    """Yield every axes, including inset/child axes created by colorbars.
+
+    Matplotlib's ``fig.axes`` does not necessarily include inset axes returned
+    by ``ax.inset_axes(...)``. Those axes carry their own tick Text objects;
+    missing them leaves DejaVuSans text inside a supposedly font-free art PDF.
+    """
+    stack = list(fig.axes)
+    stack.extend(a for a in fig.findobj(Axes) if isinstance(a, Axes))
+    seen: set[int] = set()
+    axes = []
+    while stack:
+        ax = stack.pop(0)
+        if id(ax) in seen:
+            continue
+        seen.add(id(ax))
+        axes.append(ax)
+        stack.extend(getattr(ax, "child_axes", []) or [])
+    return axes
+
+
 # Pure math/unicode minus normalization and safe LaTeX escaping.
 def escape_outside_math(s: str) -> str:
     """Escape TeX specials outside $...$ math mode."""
@@ -226,7 +248,7 @@ def collect_fig_texts(fig, renderer) -> list[dict[str, Any]]:
             add_text(leg.get_title(), "legend")
 
     # Axes-level texts.
-    for ax in fig.axes:
+    for ax in iter_figure_axes(fig):
         if not ax.get_visible():
             continue
         # Titles (center, left, right).
@@ -450,7 +472,12 @@ def run_lesson_figures(lesson_num: str, *, dump_only: bool = False, strict: bool
 
         # Freeze layout engine before hiding text so axes don't shift!
         try:
-            fig.set_layout_engine(None)
+            # Matplotlib 3.10 interprets None as "keep/recreate constrained" for
+            # figures with constrained_layout enabled; the string "none"
+            # creates a PlaceHolderLayoutEngine that still blocks margins.
+            # Clear the private engine slot as well so subplots_adjust sticks.
+            fig.set_layout_engine("none")
+            fig._layout_engine = None
         except Exception:
             try:
                 fig.set_constrained_layout(False)
@@ -493,7 +520,7 @@ def run_lesson_figures(lesson_num: str, *, dump_only: bool = False, strict: bool
         for r in records:
             r["_obj"].set_visible(False)
         # Also hide any remaining stray empty/uncollected Text artists.
-        for ax in fig.axes:
+        for ax in iter_figure_axes(fig):
             # Tick visibility can be recomputed during savefig. Disable tick
             # labels at the axis level (not only per Text artist), otherwise an
             # out-of-view tick such as 1.25 on a [-0.16, 1.22] axis can be

@@ -9,23 +9,23 @@
     "(d) $U$: output ellipse": "(d) $U$៖ អេលីប output",
     "(a) exact line: $\\lambda_2=0$": "(a) បន្ទាត់ត្រឹមត្រូវ៖ $\\lambda_2=0$",
     "PC1 ($v_1$)": "PC1 ($v_1$)",
-    "100% of variance on PC1\nrank-1 residual $=0$": "variance 100\\% លើ PC1\\\\សំណល់ rank-1 $=0$",
+    "100% of variance on PC1\nrank-1 residual $=0$": "variance 100\\% លើ PC1\\\\residual rank-1 $=0$",
     "data": "ទិន្នន័យ",
     "mean": "មធ្យម",
     "(b) noisy line: $\\lambda_2>0$": "(b) បន្ទាត់មាន noise៖ $\\lambda_2>0$",
     "PC2 ($v_2$)": "PC2 ($v_2$)",
-    "PC1 98.4%, PC2 1.6%\nrank-1 rel. error 12.7%": "PC1 98.4\\%, PC2 1.6\\%\\\\កំហុសធៀប rank-1: 12.7\\%",
+    "PC1 98.4%, PC2 1.6%\nrank-1 rel. error 12.7%": "PC1 98.4\\%, PC2 1.6\\%\\\\rank-1 rel. error\\\\12.7\\%",
     "(a) the spectrum decides": "(a) spectrum ជាអ្នកកំណត់",
     "singular-value index $i$": "លិបិក្រមតម្លៃ singular $i$",
     "singular value $\\sigma_i$ (log scale)": "តម្លៃ singular $\\sigma_i$ (មាត្រដ្ឋាន log)",
-    "fast decay": "ធ្លាក់ចុះលឿន",
+    "fast decay": "ស្រុតលឿន",
     "power law $1/i$": "power law $1/i$",
     "isotropic ($cQ$)": "isotropic ($cQ$)",
     "Gaussian i.i.d.": "Gaussian i.i.d.",
     "(b) rank needed for 95% energy": "(b) rank សម្រាប់ថាមពល 95\\%",
     "retained rank $k$": "rank ដែលរក្សាទុក $k$",
     "retained energy $E_k$": "ថាមពលដែលរក្សាទុក $E_k$",
-    "fast decay  ($k_{95}=3$)": "ធ្លាក់ចុះលឿន ($k_{95}=3$)",
+    "fast decay  ($k_{95}=3$)": "ស្រុតលឿន ($k_{95}=3$)",
     "power law $1/i$  ($k_{95}=10$)": "power law $1/i$ ($k_{95}=10$)",
     "isotropic ($cQ$)  ($k_{95}=61$)": "isotropic ($cQ$) ($k_{95}=61$)",
     "Gaussian i.i.d.  ($k_{95}=40$)": "Gaussian i.i.d. ($k_{95}=40$)",
@@ -33,7 +33,7 @@
     "rank $k$": "rank $k$",
     "relative error $\\|A-A_k\\|_F/\\|A\\|_F$": "កំហុសធៀប $\\|A-A_k\\|_F/\\|A\\|_F$",
     "SVD: $0.72^k$\n($k=8$: $7.2\\%$)": "SVD: $0.72^k$\\\\($k=8$: $7.2\\%$)",
-    "random $k$-dim subspaces (60 draws, range)": "subspace ចៃដន្យវិមាត្រ $k$ (60 ដង, ចន្លោះ)",
+    "random $k$-dim subspaces (60 draws, range)": "subspace $k$ ចៃដន្យ (60 ដង, ជួរ)",
     "random median": "មេដ្យានចៃដន្យ",
     "SVD $A_k$ (Eckart--Young)": "SVD $A_k$ (Eckart--Young)",
     "(b) storage counts": "(b) ចំនួនផ្ទុក",
@@ -46,8 +46,8 @@
     "$4096^2$ LoRA $r=8$": "$4096^2$ LoRA $r=8$",
     "$768^2$ full": "$768^2$ ពេញ",
     "$768^2$ SVD $k=32$": "$768^2$ SVD $k=32$",
-    "$256\\times$ fewer": "តិចជាង $256\\times$",
-    "$12\\times$ fewer": "តិចជាង $12\\times$"
+    "$256\\times$ fewer": "តិចជាង 256 ដង",
+    "$12\\times$ fewer": "តិចជាង 12 ដង"
   },
   "figures": {
     "lesson05-geometry": {
@@ -61,6 +61,56 @@
         "0": "",
         "5": "",
         "$A(\\mathrm{unit\\ circle})$": "$A$(រង្វង់ឯកតា)"
+      }
+    },
+    "lesson05-compression": {
+      "font_scale": 0.85,
+      "nodes": {
+        "random $k$-dim subspaces (60 draws, range)": {
+          "font_scale": 0.82,
+          "fill": "white",
+          "inner_sep": "1pt"
+        },
+        "$4096^2$ full": {
+          "ha": "right",
+          "dx": 0.0
+        },
+        "$4096^2$ SVD $r=8$": {
+          "ha": "right",
+          "dx": 0.382
+        },
+        "$4096^2$ LoRA $r=8$": {
+          "ha": "right",
+          "dx": 0.438
+        },
+        "$768^2$ full": {
+          "ha": "right",
+          "dx": -0.083
+        },
+        "$768^2$ SVD $k=32$": {
+          "ha": "right",
+          "dx": 0.398
+        }
+      }
+    },
+    "lesson05-pca": {
+      "nodes": {
+        "100% of variance on PC1\nrank-1 residual $=0$": {
+          "font_scale": 0.78,
+          "dy": 0.20
+        },
+        "PC1 98.4%, PC2 1.6%\nrank-1 rel. error 12.7%": {
+          "font_scale": 0.78,
+          "dy": 0.20
+        }
+      }
+    },
+    "lesson05-spectrum": {
+      "font_scale": 0.84,
+      "nodes": {
+        "fast decay": {
+          "font_scale": 0.82
+        }
       }
     }
   }

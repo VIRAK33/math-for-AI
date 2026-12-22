@@ -1,0 +1,113 @@
+{
+  "translations": {
+    "(a) $L(w)=\\frac{1}{2}(2w+1)^2$: local slope vs finite step": "(a) $L(w)=\\frac{1}{2}(2w+1)^2$៖ ជម្រាល local ធៀបនឹងជំហានកំណត់",
+    "weight $w$": "weight $w$",
+    "loss $L(w)$": "loss $L(w)$",
+    "tangent slope $14$": "ជម្រាលតង់សង់ $14$",
+    "secant over $h=0.1$: slope $14.2$": "secant $h=0.1$៖ ជម្រាល $14.2$",
+    "(b) Error falls as $h$ and $h^2$": "(b) កំហុសថយតាម $h$ និង $h^2$",
+    "step $h$ (decreasing to the right)": "ជំហាន $h$ (ថយទៅស្តាំ)",
+    "relative error": "កំហុសធៀប",
+    "$h=10^{-3}$: forward $1.9\\times10^{-3}$\ncentral $2.4\\times10^{-6}$": "$h=10^{-3}$៖ forward $1.9\\times10^{-3}$\\\\central $2.4\\times10^{-6}$",
+    "forward difference": "forward difference",
+    "central difference": "central difference",
+    "$O(h)$ reference": "$O(h)$ យោង",
+    "$O(h^2)$ reference": "$O(h^2)$ យោង",
+    "$\\mathdefault{10^{-14}}$": "",
+    "$\\mathdefault{10^{-12}}$": "",
+    "$\\mathdefault{10^{-15}}$": "",
+    "(a) $a=\\tanh(z)$: $J_{az}=\\operatorname{diag}(\\varphi'(z_i))$": "(a) $a=\\tanh(z)$៖ $J_{az}=\\operatorname{diag}(\\varphi'(z_i))$",
+    "input coordinate $j$": "កូអរដោនេ input $j$",
+    "output coordinate $i$": "កូអរដោនេ output $i$",
+    "(b) Composed with $W$: $J_{ax}=DW$ is dense": "(b) ផ្គុំជាមួយ $W$៖ $J_{ax}=DW$ ជា dense",
+    "Jacobian entry": "ធាតុ Jacobian",
+    "(a) The $\\tanh$ slope under saturation": "(a) ជម្រាល $\\tanh$ ពេលឆ្អែត",
+    "pre-activation $z$": "pre-activation $z$",
+    "local slope $1-\\tanh^2(z)$": "ជម្រាល local $1-\\tanh^2(z)$",
+    "saturated\nregion": "តំបន់ឆ្អែត",
+    "(b) Depth compounds the local factor": "(b) ជម្រៅធ្វើឱ្យកត្តា local កើនជាផលគុណ",
+    "number of layers $d$": "ចំនួនស្រទាប់ $d$",
+    "gradient multiplier $q^d$": "មេគុណ gradient $q^d$",
+    "residual, factor $1+q=1.786$": "residual កត្តា $1+q=1.786$"
+  },
+  "figures": {
+    "lesson07-tangent": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78,
+      "subplots_adjust": {
+        "left": 0.085,
+        "right": 0.925,
+        "top": 0.86,
+        "bottom": 0.17,
+        "wspace": 0.28
+      },
+      "nodes": {
+        "forward difference": {
+          "dx": 0.62
+        },
+        "central difference": {
+          "dx": 0.62
+        },
+        "$O(h)$ reference": {
+          "dx": 0.62
+        },
+        "$O(h^2)$ reference": {
+          "dx": 0.62
+        },
+        "tangent slope $14$": {
+          "dx": -0.15,
+          "font_scale": 0.74
+        },
+        "secant over $h=0.1$: slope $14.2$": {
+          "font_scale": 0.74
+        },
+        "$h=10^{-3}$: forward $1.9\\times10^{-3}$\ncentral $2.4\\times10^{-6}$": {
+          "font_scale": 0.70,
+          "fill": "white, fill opacity=0.85",
+          "inner_sep": "1.5pt"
+        }
+      }
+    },
+    "lesson07-jacobian": {
+      "target_width_cm": 14.2,
+      "subplots_adjust": {
+        "left": 0.09,
+        "right": 0.91,
+        "top": 0.84,
+        "bottom": 0.16,
+        "wspace": 0.45
+      }
+    },
+    "lesson07-scaling": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78,
+      "subplots_adjust": {
+        "left": 0.09,
+        "right": 0.92,
+        "top": 0.86,
+        "bottom": 0.18,
+        "wspace": 0.35
+      },
+      "nodes": {
+        "$1.786^{10}=331$": {
+          "dx": -0.95,
+          "dy": 0.04,
+          "font_scale": 0.72
+        },
+        "$d=10$: $0.786^{10}=0.091$\n$0.75^{10}=0.056$": {
+          "font_scale": 0.72
+        },
+        "$z=0.5$\n$q=0.786$": {
+          "font_scale": 0.72
+        },
+        "$z=1$: $q=0.420$": {
+          "font_scale": 0.72
+        },
+        "$z=2$\n$q=0.071$": {
+          "font_scale": 0.72,
+          "dy": -0.14
+        }
+      }
+    }
+  }
+}

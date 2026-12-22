@@ -1,0 +1,145 @@
+{
+  "translations": {
+    "(a) Tangent at $x=1$": "(a) តង់សង់នៅ $x=1$",
+    "input $x$": "ធាតុបញ្ចូល $x$",
+    "residual\n$=O(h^2)$": "residual\\\\$=O(h^2)$",
+    "tangent slope\n$f'(1)=5e^2\\approx36.95$": "ជម្រាលតង់សង់\\\\$f'(1)=5e^2\\approx36.95$",
+    "(b) Error of the local model": "(b) កំហុសនៃ local model",
+    "step $h$": "ជំហាន $h$",
+    "error": "កំហុស",
+    "tangent residual": "residual តង់សង់",
+    "secant slope error": "កំហុសជម្រាល secant",
+    "Product rule: each factor takes a turn as the differentiated one": "Product rule៖ កត្តានីមួយៗប្តូរវេនគ្នាជាកត្តាដែលត្រូវដេរីវេ",
+    "1 · split the product": "1 · បំបែកផលគុណ",
+    "2 · differentiate each": "2 · ដេរីវេកត្តានីមួយៗ",
+    "3 · add both routes": "3 · បូកផ្លូវទាំងពីរ",
+    "4 · factor, evaluate": "4 · ដាក់កត្តា, វាយតម្លៃ",
+    "Chain rule with exp/log: multiply local slopes along the composition": "Chain rule ជាមួយ exp/log៖ គុណជម្រាល local តាមបណ្តោយ composition",
+    "1 · compose layers": "1 · ផ្គុំស្រទាប់",
+    "2 · inner and exp": "2 · ខាងក្នុង និង exp",
+    "3 · outer log, chain": "3 · log ខាងក្រៅ, chain",
+    "4 · simplify with $\\sigma$": "4 · សម្រួលដោយ $\\sigma$",
+    "(a) Sigmoid and its derivative": "(a) Sigmoid និងដេរីវេរបស់វា",
+    "value or slope": "តម្លៃ ឬ ជម្រាល",
+    "max slope $1/4$ at $x=0$": "ជម្រាលអតិបរមា $1/4$ នៅ $x=0$",
+    "(b) Softplus, log-sigmoid and slopes": "(b) Softplus, log-sigmoid និងជម្រាល",
+    "(a) ReLU: slopes 0 and 1": "(a) ReLU៖ ជម្រាល 0 និង 1",
+    "left slope $0$": "ជម្រាលឆ្វេង $0$",
+    "right slope $1$": "ជម្រាលស្តាំ $1$",
+    "at $0$: subgradients $[0,1]$": "នៅ $0$៖ subgradients $[0,1]$",
+    "(b) $|x|$: slopes $-1$ and $+1$": "(b) $|x|$៖ ជម្រាល $-1$ និង $+1$",
+    "left slope $-1$": "ជម្រាលឆ្វេង $-1$",
+    "right slope $+1$": "ជម្រាលស្តាំ $+1$",
+    "at $0$: subgradients $[-1,1]$": "នៅ $0$៖ subgradients $[-1,1]$",
+    "(c) $\\max(x,2x-1)$: slopes 1, 2": "(c) $\\max(x,2x-1)$៖ ជម្រាល 1, 2",
+    "left slope $1$": "ជម្រាលឆ្វេង $1$",
+    "right slope $2$": "ជម្រាលស្តាំ $2$",
+    "at $x=1$ tie: $[1,2]$": "នៅ $x=1$ tie៖ $[1,2]$",
+    "(a) Smooth point: truncation vs round-off": "(a) ចំណុចរលូន៖ truncation ទល់នឹង round-off",
+    "absolute error in $f'(1)$": "កំហុសដាច់ខាតក្នុង $f'(1)$",
+    "round-off grows\nas $h\\to0$": "round-off កើន\\\\ពេល $h\\to0$",
+    "best central: $h\\approx6.6e-07$\nerror $\\approx1.9e-11$": "central ល្អបំផុត៖ $h\\approx6.6e-07$\\\\កំហុស $\\approx1.9e-11$",
+    "forward $\\,(f(1+h)-f(1))/h$": "forward $\\,(f(1+h)-f(1))/h$",
+    "central $\\,(f(1+h)-f(1-h))/(2h)$": "central $\\,(f(1+h)-f(1-h))/(2h)$",
+    "(b) Kink: symmetric difference is an average": "(b) Kink៖ symmetric difference ជាមធ្យម",
+    "slope estimate": "ការប៉ាន់ស្មានជម្រាល",
+    "ReLU at $0$": "ReLU នៅ $0$",
+    "$|x|$ at $0$": "$|x|$ នៅ $0$",
+    "backward / left slope": "backward / ឆ្វេង",
+    "central $(f(h)-f(-h))/(2h)$": "central $(f(h)-f(-h))/(2h)$",
+    "forward / right slope": "forward / ស្តាំ"
+  },
+  "figures": {
+    "lesson08-tangent": {
+      "target_width_cm": 14.8,
+      "nodes": {
+        "tangent slope\n$f'(1)=5e^2\\approx36.95$": {
+          "align": "left"
+        },
+        "residual\n$=O(h^2)$": {
+          "dx": -0.45,
+          "dy": 0.05,
+          "font_scale": 0.82
+        }
+      }
+    },
+    "lesson08-procedure": {
+      "target_width_cm": 15.2
+    },
+    "lesson08-activations": {
+      "target_width_cm": 14.8,
+      "nodes": {
+        "max slope $1/4$ at $x=0$": {
+          "dx": -0.35,
+          "font_scale": 0.8
+        }
+      }
+    },
+    "lesson08-kinks": {
+      "target_width_cm": 15.2,
+      "nodes": {
+        "left slope $0$": {
+          "font_scale": 0.86
+        },
+        "right slope $1$": {
+          "dx": 0.55,
+          "dy": -0.12,
+          "font_scale": 0.86
+        },
+        "left slope $-1$": {
+          "dx": -0.3,
+          "dy": -0.1,
+          "font_scale": 0.86
+        },
+        "right slope $+1$": {
+          "dx": 0.5,
+          "dy": -0.12,
+          "font_scale": 0.86
+        },
+        "left slope $1$": {
+          "font_scale": 0.86
+        },
+        "right slope $2$": {
+          "dx": -0.15,
+          "font_scale": 0.82
+        },
+        "at $x=1$ tie: $[1,2]$": {
+          "font_scale": 0.9
+        },
+        "at $0$: subgradients $[0,1]$": {
+          "font_scale": 0.9
+        },
+        "at $0$: subgradients $[-1,1]$": {
+          "font_scale": 0.9
+        }
+      }
+    },
+    "lesson08-finite-difference": {
+      "target_width_cm": 14.9,
+      "nodes": {
+        "absolute error in $f'(1)$": {
+          "dx": -0.12
+        },
+        "forward $\\,(f(1+h)-f(1))/h$": {
+          "font_scale": 0.78
+        },
+        "central $\\,(f(1+h)-f(1-h))/(2h)$": {
+          "font_scale": 0.78
+        },
+        "round-off grows\nas $h\\to0$": {
+          "font_scale": 0.95
+        },
+        "best central: $h\\approx6.6e-07$\nerror $\\approx1.9e-11$": {
+          "dx": -0.15,
+          "font_scale": 0.95
+        },
+        "backward / left slope": {
+          "font_scale": 0.95
+        },
+        "forward / right slope": {
+          "font_scale": 0.95
+        }
+      }
+    }
+  }
+}
