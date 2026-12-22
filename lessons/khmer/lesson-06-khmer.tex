@@ -1,0 +1,406 @@
+% lesson-06-khmer.tex -- Khmer edition of Lesson 06, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson06-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{06}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 06 \textperiodcentered\ Embedding និង Scaled Dot-Product Attention}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\Var}{Var}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=4pt}
+\titlespacing*{\section}{0pt}{0.85em}{0.22em}
+\titlespacing*{\subsection}{0pt}{0.50em}{0.08em}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\setlength{\parskip}{0.28em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{06}{Embedding និង Scaled Dot-Product Attention}{ពិន្ទុភាពស្រដៀងគ្នា normalisation និងការបូកបញ្ចូលថ្លឹងទម្ងន់}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 01--03 (vector, norm, dot product និង shape របស់ matrix); មេរៀនទី 11 (softmax និង Jacobian របស់វា); តម្លៃរំពឹងទុក (expectation), variance នៃអថេរឯករាជ្យ និងលោការីត។\\[0.22em]
+\textbf{គោលបំណង។} មើល attention head មួយជាដំណើរការតាមលំដាប់នៃធរណីមាត្រ (geometry) ការតម្រឹមមាត្រដ្ឋាន (calibration) ការធ្វើ normalisation និងការយកមធ្យម convex; ទាញយកមេគុណ $1/\sqrt{d_k}$; និងគណនា head មួយព្រមទាំងស្រទាប់ multi-head ខ្នាតតូចមួយដោយដៃ។\\[0.22em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.04em]
+  \item គណនា dot product, norm និង cosine ហើយពន្យល់ពីរបៀបដែលប្រវែង និងមុំចូលរួមក្នុងពិន្ទុមួយ។
+  \item ទាញយកមូលហេតុដែលពិន្ទុត្រូវចែកនឹង $\sqrt{d_k}$ ហើយពន្យល់អំពីភាពមិនប្រែប្រួលចំពោះការរំកិល (shift invariance) temperature និងភាពមុតស្រួច (sharpness) របស់ softmax។
+  \item បង្ហាញថាទម្ងន់ attention បង្កើតបានជា probability vector ហើយ output គឺជាបន្សំ convex នៃជួរ value។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ និងស្រទាប់ multi-head ដែលមាន $T=4$, $H=2$ ព្រមទាំងស្ថានភាពកម្រិតកណ្តាល និងការផ្ទៀងផ្ទាត់។
+  \item ធ្វើរោគវិនិច្ឆ័យលើកំហុសនៃ scaling, temperature, ការបូកបញ្ចូល (aggregation), masking និងការរាប់ multi-head ព្រមទាំងអនុវត្ត contrastive loss ដែល scale ដោយ temperature។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+token មួយត្រូវបានតំណាងដោយ vector មួយ ហើយភាពស្រដៀងគ្នាត្រូវបានវាស់ដោយ dot product។ នៅក្នុងរូបភាព~\ref{fig:lesson06-geometry}~(a) query $q=(2,1)$ និង key ទាំងបីមានគល់រួមគ្នា។ ការទម្លាក់បន្ទាត់កែងពី key នីមួយៗមកលើបន្ទាត់កាត់តាម $q$ បង្ហាញថា $q\cdot k_j$ គឺជាប្រវែងមានសញ្ញានៃ projection របស់ $k_j$ លើ $q$ គុណនឹង $\|q\|$៖ តម្លៃគឺ $2,3,-1$។ ការចែកនឹងប្រវែងទាំងពីរផ្តល់ cosine គឺ $0.894,0.949,-0.316$ ដែលវាស់តែទិសដៅប៉ុណ្ណោះ។ key~2 ទាំងតម្រឹមបានល្អបំផុត និងមាន dot product ធំបំផុត; key~3 ចង្អុលចេញឆ្ងាយ ហើយទទួលពិន្ទុអវិជ្ជមាន។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson06-geometry.tex}
+  \caption{Dot product ធៀបនឹង cosine។ (a)~$q\cdot k_j$ គឺជា projection មានសញ្ញារបស់ $k_j$ លើ $q$ ដែល scale ដោយ $\|q\|=\sqrt5$៖ $(2,3,-1)$។ (b)~key វែង $k_4=(10,10)$ បំប៉ោង dot product ដល់ $30$ ឈ្នះ $3$ របស់ $k_2$ ប៉ុន្តែ (c)~cosine របស់វានៅតែស្មើ $0.9487$ ដូច $k_2$ ដែរ៖ ទាំងពីរមានទិសដៅ $(1,1)$ ដូចគ្នា។ Attention រក្សា dot product ដែលឆ្លើយតបនឹងប្រវែង ហើយតម្រឹមតែមាត្រដ្ឋានរួមដោយ $1/\sqrt{d_k}$។}
+  \label{fig:lesson06-geometry}
+\end{figure}
+
+ផ្ទាំង (b) និង (c) បង្ហាញពីការដោះដូរ (trade-off)៖ vector វែងមួយអាចគ្របដណ្តប់ dot product តាមរយៈ norm របស់វា ទោះបីទិសដៅរបស់វាមិនប្រសើរជាងក៏ដោយ រីឯ cosine បោះបង់ប្រវែងចោល។ norm នៃ embedding ដែលបានរៀន អាចផ្ទុកព័ត៌មានអំពីប្រេកង់ ឬភាពជឿជាក់ ដូច្នេះ attention ស្តង់ដាររក្សា dot product ហើយតម្រឹមតែមាត្រដ្ឋានរួមរបស់វាប៉ុណ្ណោះ; cosine similarity សមស្របនៅពេលដែលត្រូវគិតតែទិសដៅប៉ុណ្ណោះ ដូចជាការទាញយកព័ត៌មាន (retrieval) លើ unit-normalised vector ឬ contrastive embedding។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Embedding និងពិន្ទុភាពស្រដៀងគ្នា}
+embedding គឺជា map ដែលបានរៀន ពីវត្ថុដាច់ពីគ្នា (discrete object) ទៅ vector ក្នុង $\R^{d}$។ attention ចាប់ផ្តើមពីជួរ $x_t\in\R^{d}$ មួយសម្រាប់ token នីមួយៗ ហើយ project វាជា $q_t=x_tW_Q$, $k_t=x_tW_K$ និង $v_t=x_tW_V$ ដោយ $q_t,k_t\in\R^{d_k}$, $v_t\in\R^{d_v}$ និង $W_Q,W_K,W_V\in\R^{d\times d}$ នៅពេល $d_k=d_v=d$។ កំណត់ query $q$ មួយ key $k_j$ ចំនួន $T$ និង value $v_j$។ ពិន្ទុដើម និង cosine similarity គឺ
+\begin{equation}\label{eq:06-score}
+  u_j=q\cdot k_j=\sum_{a=1}^{d_k}q_a k_{ja}=\|q\|\,\|k_j\|\cos\theta_j,
+  \qquad
+  \cos(q,k_j)=\frac{q\cdot k_j}{\|q\|\,\|k_j\|}\in[-1,1].
+\end{equation}
+ក្នុងឧទាហរណ៍ដែលបានដោះស្រាយ $\|q\|=\sqrt5$, $\|k_1\|=1$ និង $\|k_2\|=\|k_3\|=\sqrt2$ ដូច្នេះ $(2,3,-1)$ ក្លាយជា cosine $(0.8944,0.9487,-0.3162)$។ លំដាប់ត្រូវគ្នានៅទីនេះ ប៉ុន្តែ $k_4=(10,10)$ ផ្តល់ $q\cdot k_4=30$ និង cosine $0.9487$៖ វាស្មើ $k_2$ លើទិសដៅ ខណៈបង្កើនពិន្ទុដើមដប់ដង។
+
+\subsection{Head មួយ៖ ដាក់ពិន្ទុ, scale, normalise, បូកបញ្ចូល}
+\begin{equation}\label{eq:06-attention}
+  s_j=\frac{q\cdot k_j}{\sqrt{d_k}},\qquad
+  \alpha_j=\frac{e^{s_j}}{\sum_{l=1}^{T}e^{s_l}},\qquad
+  o=\sum_{j=1}^{T}\alpha_j v_j.
+\end{equation}
+តួចែកគឺ $\sqrt{d_k}$ ពោលគឺឫសការ៉េនៃទទឹង key មិនមែនចំនួន token ទេ។ សម្រាប់ query ចំនួន $T$ ដែលតម្រៀបជាជួរ ជាមួយ $Q,K\in\R^{T\times d_k}$ និង $V\in\R^{T\times d_v}$,
+\begin{equation}\label{eq:06-matrix}
+  S=\frac{QK^{\top}}{\sqrt{d_k}}\in\R^{T\times T},\qquad
+  A=\softmax_{\mathrm{row}}(S)\in\R^{T\times T},\qquad
+  O=AV\in\R^{T\times d_v}.
+\end{equation}
+ជួរ $t$ នៃ $S,A$ គឺជា query $t$ ហើយជួរឈរ $j$ គឺជា key/value $j$ ដូច្នេះ $S$ មិនស៊ីមេទ្រីជាទូទៅទេ។ cross-attention ដែលមាន query $T_q$ និង key $T_k$ ផ្តល់ shape $T_q\times T_k$ និង $T_q\times d_v$។ ជួរនីមួយៗនៃ $A$ ស្ថិតក្នុង simplex $\Delta^{T-1}$ ហើយជួរនីមួយៗនៃ $O$ ស្ថិតក្នុង $\R^{d_v}$; សម្រាប់ $H$ head ដែលមានទទឹង $d_h=d/H$ គេបាន $S^{(h)},A^{(h)}\in\R^{T\times T}$ និង $O^{(h)}\in\R^{T\times d_h}$។
+
+\subsection{\texorpdfstring{ហេតុអ្វីចែកនឹង $\sqrt{d_k}$៖ ការអះអាងតាម variance}{ហេតុអ្វីចែកនឹង sqrt(d\_k)៖ ការអះអាងតាម variance}}
+សូមឱ្យធាតុរបស់ $q$ និង $k$ ឯករាជ្យពីគ្នា ដោយនីមួយៗមានមធ្យម $0$ និង variance $1$។ នោះ
+\begin{equation}\label{eq:06-variance}
+  \mathbb{E}[q\cdot k]=\sum_{a=1}^{d_k}\mathbb{E}[q_a]\,\mathbb{E}[k_a]=0,
+  \qquad
+  \Var(q\cdot k)=\sum_{a=1}^{d_k}\mathbb{E}[q_a^2]\,\mathbb{E}[k_a^2]=d_k,
+\end{equation}
+ព្រោះ $\Var(q_a k_a)=\mathbb{E}[q_a^2k_a^2]-(\mathbb{E}[q_a k_a])^2=1$ ដោយសារភាពឯករាជ្យ។ dot product ដើមមានគម្លាតស្តង់ដារ $\sqrt{d_k}$ ដែលកើនឡើងតាមទទឹង។ ការចែកនឹង $\sqrt{d_k}$ ផ្តល់ variance និងគម្លាតស្តង់ដារស្មើ $1$។ ការចែកនឹង $d_k$ នឹងបន្សល់ទុកគម្លាតស្តង់ដារ $1/\sqrt{d_k}$៖ logits រួមតូច ហើយ attention រាបទៅរកភាពស្មើគ្នា (uniform)។ ការមិនចែកបន្សល់ទុកគម្លាតស្តង់ដារ $\sqrt{d_k}$៖ logits កើនធំ ហើយ softmax ឆ្អែត (saturates)។
+
+projection ដែលបានរៀន មិនមែនជា noise បែប i.i.d.\ ដែលមាន variance $1$ ទេ ដូច្នេះនេះជាការតម្រឹមមាត្រដ្ឋានធម្មជាតិនៃ dot product ទទឹង $d_k$ ជាជាងការបង្ហាញលក្ខណៈសម្បត្តិនៃ weight ដែលបានហ្វឹកហ្វឺន។ ម្យ៉ាងវិញទៀត $q,k$ ដែលធ្វើ unit-normalise រួច នឹងមានគម្លាតស្តង់ដារ dot product ស្មើ $1/\sqrt{d_k}$ ស្រាប់ហើយ; attention ស្តង់ដារមិនធ្វើ normalisation លើពួកវាទេ ដូច្នេះវាចែកនឹង $\sqrt{d_k}$ តែម្តងប៉ុណ្ណោះ។ variance នៃពិន្ទុមិន scale មានតម្លៃ $d_k$ ដងនៃ variance ដែល scale; ផ្នែក~4.5 ផ្ទៀងផ្ទាត់រឿងនេះជាលេខ។
+
+\subsection{Softmax៖ shift invariance, temperature និង sharpness}
+ចំពោះពិន្ទុមានកំណត់ softmax ផ្តល់ $\alpha_j>0$, $\sum_j\alpha_j=1$ ដោយពិន្ទុធំជាងទទួលទម្ងន់ធំជាង។ ការបូកចំនួនថេរទៅលើគ្រប់ពិន្ទុ មិនផ្លាស់ប្តូរអ្វីឡើយ ព្រោះ $e^c$ សម្រួលចោល៖
+\begin{equation}\label{eq:06-shift}
+  \softmax(s+c\mathbf 1)=\softmax(s)\quad(c\in\R).
+\end{equation}
+Softmax \emph{មិន} ថេរចំពោះការគុណពិន្ទុទេ។ Temperature $T>0$ ចែកពិន្ទុ៖
+\begin{equation}\label{eq:06-temp}
+  \alpha_j(T)=\frac{e^{s_j/T}}{\sum_{l=1}^{T}e^{s_l/T}};\qquad
+  T>1\ \text{ធ្វើឱ្យរាប},\quad 0<T<1\ \text{ធ្វើឱ្យមុត},\quad T\to\infty\ \text{ផ្តល់ uniform}.
+\end{equation}
+នៅពេល $T\to0^+$ ម៉ាសប្រមូលផ្តុំលើពិន្ទុធំបំផុត (ស្មើគ្នាលើតម្លៃស្មើ)។ ភាពមុតស្រួចត្រូវបានវាស់ដោយ $H(\alpha)=-\sum_j\alpha_j\ln\alpha_j\in[0,\ln T]$ គិតជា nats៖ $0$ នៅ one-hot, $\ln T$ នៅ uniform។ ចំពោះឧទាហរណ៍ដែលបានដោះស្រាយ $H=0.7720$ nats នៅ $T=1$, $0.5121$ នៅ $T=0.5$ និង $0.9698$ នៅ $T=2$ ដោយខិតទៅរក $\ln3=1.0986$ នៅពេល $T$ កើនឡើង។
+
+ធៀបនឹង logits ដើម $u$ attention ស្តង់ដារគឺ $\softmax(u/\sqrt{d_k})=\softmax(u/T)$ ជាមួយ $T=\sqrt{d_k}$៖ វាធ្វើឱ្យការចែកចាយត្រជាក់ជាង (រាបជាង) attention មិន scale។ ដោយយក $s=u/\sqrt{d_k}$ ជា logits attention មិន scale គឺ $T=1/\sqrt{d_k}\approx0.7071$ ដែលមុតស្រួចជាង៖ entropy $0.6448$ ធៀបនឹង $0.7720$ nats (រូបភាព~\ref{fig:lesson06-temperature}~(b))។ ផ្នែក~\ref{sec:06-contrastive} រៀន temperature មួយក្នុងតួនាទីដូចគ្នា។
+
+\subsection{បន្សំ convex ការបូកបញ្ចូល value និង gradient}
+vector softmax មានកំណត់មួយគឺវិជ្ជមានដាច់ខាត ដូច្នេះ
+\begin{equation}\label{eq:06-convex}
+  o=\sum_{j=1}^{T}\alpha_j v_j,\qquad
+  \min_j v_{j,r}\ \le\ o_r\ \le\ \max_j v_{j,r}\quad\text{ចំពោះគ្រប់កូអរដោនេ }r,
+\end{equation}
+ហើយ $o$ ស្ថិតក្នុង convex hull នៃជួរ value ដោយមានទម្ងន់ជាកូអរដោនេ barycentric។ វាមិនមែនជា value របស់ token ដែលមានពិន្ទុខ្ពស់បំផុត ហើយក៏មិនចាំបាច់នៅជិតវាដែរ ព្រមទាំងស្ថិតក្នុង $\R^{d_v}$ ដែលអាចខុសពី $\R^{d_k}$។ បើគ្រប់ $v_j=c$ នោះ $o=c$។
+
+Jacobian របស់ softmax ពីមេរៀនទី 11 គឺ
+\begin{equation}\label{eq:06-jacobian}
+  \frac{\partial \alpha_i}{\partial s_j}=\alpha_i(\delta_{ij}-\alpha_j),
+  \qquad\text{ដូច្នេះ}\qquad
+  \frac{\partial o}{\partial s_j}
+  =\sum_{i=1}^{T}\frac{\partial\alpha_i}{\partial s_j}v_i
+  =\alpha_j\,(v_j-o).
+\end{equation}
+ការបង្កើន $s_j$ ដោយ $\delta$ តូចមួយ ផ្លាស់ទី output ដោយ $\delta\,\alpha_j(v_j-o)$៖ ឆ្ពោះទៅ $v_j$ សមាមាត្រនឹង $\alpha_j$ និង $\|v_j-o\|$។ ការបូកលើ $j$ ផ្តល់ $\sum_j\partial o/\partial s_j=0$ ដែលជាទម្រង់ដេរីវេនៃ shift invariance។ ចំពោះ scalar loss $L(o)$ chain rule បន្ថែម scale និង projection៖
+\begin{equation}\label{eq:06-lossgrad}
+  \frac{\partial L}{\partial s_j}=\frac{\partial L}{\partial o}\cdot\alpha_j(v_j-o),
+  \qquad
+  \frac{\partial L}{\partial q}=\frac{1}{\sqrt{d_k}}\sum_{j=1}^{T}\frac{\partial L}{\partial s_j}\,k_j ,
+\end{equation}
+ជាមួយ $\partial L/\partial k_j=(\partial L/\partial s_j)\,q/\sqrt{d_k}$។ គ្រប់តួគឺជាផលគុណនៃបរិមាណដែលបានគណនារួច ដែលជាមូលហេតុធ្វើឱ្យ backpropagation ឆ្លងកាត់ attention មានតម្លៃថោក។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} attention head មួយគណនា $s_j=q\cdot k_j/\sqrt{d_k}$, $\alpha=\softmax(s)$ និង $o=\sum_j\alpha_jv_j$។ មេគុណ $1/\sqrt{d_k}$ តម្រឹមគម្លាតស្តង់ដារនៃពិន្ទុ (ពី $\sqrt{d_k}$ មក $1$ ចំពោះធាតុ i.i.d.\ variance $1$)។ vector ទម្ងន់មានកំណត់នីមួយៗគឺជា probability vector ដូច្នេះ $o$ ជាបន្សំ convex ក្នុងលំហ value; softmax ថេរចំពោះការរំកិលបូកលើពិន្ទុ តែមុតស្រួចឡើងពេល temperature ធ្លាក់ចុះ; ហើយ $\partial o/\partial s_j=\alpha_j(v_j-o)$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} token បីមាន $q=(2,1)^{\top}$, $k_1=(1,0)^{\top}$, $k_2=(1,1)^{\top}$, $k_3=(-1,1)^{\top}$ និង value $v_1=(1,0)$, $v_2=(0,1)$, $v_3=(1,1)$។ ចូរគណនាទម្ងន់ attention ដោយប្រើ scaling $\sqrt{d_k}=\sqrt2$ និង output $o$; បកស្រាយ និងផ្ទៀងផ្ទាត់។
+
+\subsection*{ជំហានទី 1៖ វត្ថុ}
+នៅទីនេះ $T=3$, $d_k=d_v=2$, $\sqrt{d_k}=1.41421356$; $K$ មាន key ជាជួរ និង $V$ មាន value ជាជួរ៖ $K=\begin{psmallmatrix}1&0\\1&1\\-1&1\end{psmallmatrix}$, $V=\begin{psmallmatrix}1&0\\0&1\\1&1\end{psmallmatrix}$។ vector ពិន្ទុគឺ $u=Kq$ ហើយ output គឺ vector ជួរ $\alpha V$។
+
+\subsection*{ជំហានទី 2៖ ពិន្ទុដើម និង cosine}
+$q\cdot k_1=2(1)+1(0)=2$, $q\cdot k_2=2(1)+1(1)=3$, $q\cdot k_3=2(-1)+1(1)=-1$។ ជាមួយ $\|q\|=\sqrt5$, $\|k_1\|=1$ និង $\|k_2\|=\|k_3\|=\sqrt2$៖ $\cos(q,k_1)=2/\sqrt5=0.894427$, $\cos(q,k_2)=3/\sqrt{10}=0.948683$ និង $\cos(q,k_3)=-1/\sqrt{10}=-0.316228$៖ token~2 ស្របគ្នាបំផុត token~1 នៅជិត token~3 ផ្ទុយពី query។
+
+\subsection*{ជំហានទី 3៖ scale ពិន្ទុ}
+ការចែក $u=(2,3,-1)$ នឹង $\sqrt{d_k}=\sqrt2$៖ $s=u/\sqrt2=(1.414214,\ 2.121320,\ -0.707107)$។
+
+\subsection*{ជំហានទី 4៖ លើកជាអិចស្ប៉ូណង់ស្យែល និង normalise}
+\[
+  e^{s}=(4.113250,\ 8.342145,\ 0.493069),\qquad
+  \sum_{j=1}^{3}e^{s_j}=12.948464,
+\]
+\[
+  \alpha=\frac{e^{s}}{12.948464}
+  =(0.317663,\ 0.644257,\ 0.038079),\qquad \sum_j\alpha_j=1.000000.
+\]
+token~2 ទទួលបាន $64.4\%$, token~1 ទទួលបាន $31.8\%$, token~3 ទទួលបានតែ $3.8\%$។ entropy គឺ $H(\alpha)=0.771983$ nats ទាបជាង uniform $\ln3=1.098612$។
+
+\subsection*{ជំហានទី 5៖ បូកបញ្ចូល value}
+\[
+  o=0.317663(1,0)+0.644257(0,1)+0.038079(1,1)
+  =(0.355743,\ 0.682337),
+\]
+ព្រោះ $o_1=\alpha_1+\alpha_3$ និង $o_2=\alpha_2+\alpha_3$។ តារាង~\ref{tab:lesson06-worked} រាយគ្រប់ស្ថានភាពកម្រិតកណ្តាល; រូបភាព~\ref{fig:lesson06-procedure} បង្ហាញដំណើរការ និងផលបូកថ្លឹងទម្ងន់តក្បាលកន្ទុយនៃ vector value។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{4.6pt}
+  \begin{tabular}{@{}cccccccc@{}}
+    \toprule
+    $j$ & $k_j$ & $u_j=q\cdot k_j$ & $\cos(q,k_j)$ & $s_j=u_j/\sqrt2$ & $e^{s_j}$ & $\alpha_j$ & $\alpha_j v_j$ \\
+    \midrule
+    1 & $(1,0)$  & $2$  & $0.894427$  & $1.414214$  & $4.113250$ & $0.317663$ & $(0.317663,\ 0)$ \\
+    2 & $(1,1)$  & $3$  & $0.948683$  & $2.121320$  & $8.342145$ & $0.644257$ & $(0,\ 0.644257)$ \\
+    3 & $(-1,1)$ & $-1$ & $-0.316228$ & $-0.707107$ & $0.493069$ & $0.038079$ & $(0.038079,\ 0.038079)$ \\
+    \midrule
+    \textbf{ផលបូក} & --- & --- & --- & --- & $12.948464$ & $1.000000$ & $o=(0.355743,\ 0.682337)$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{ស្ថានភាពកម្រិតកណ្តាលទាំងអស់នៃឧទាហរណ៍ដែលបានដោះស្រាយ។ ជួរឈរដើរតាមប្រតិបត្តិការទាំងបួន៖ ពិន្ទុដើម cosine ជាជម្រើស ពិន្ទុដែល scale អិចស្ប៉ូណង់ស្យែល ទម្ងន់ និងការរួមចំណែក value ថ្លឹងទម្ងន់។}
+  \label{tab:lesson06-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson06-procedure.tex}
+  \caption{ដំណើរការ attention។ ខាងលើ៖ ពិន្ទុដើម $(2,3,-1)$ ចែកនឹង $\sqrt2$ ត្រូវបានលើកជាអិចស្ប៉ូណង់ស្យែល normalise ទៅ $(0.318,0.644,0.038)$ ហើយប្រើដើម្បីថ្លឹងទម្ងន់ value។ ខាងក្រោម៖ ការបូក $\alpha_1v_1,\alpha_2v_2,\alpha_3v_3$ តក្បាលកន្ទុយ បញ្ចប់នៅ $o=(0.356,0.682)$ ក្នុងត្រីកោណដែលមានកំពូល $(1,0),(0,1),(1,1)$; ទម្ងន់ទាំងនោះគឺជាកូអរដោនេ barycentric ហើយមានផលបូកស្មើមួយ។}
+  \label{fig:lesson06-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 6៖ ផ្ទៀងផ្ទាត់ និងបកស្រាយ}
+\emph{ការផ្ទៀងផ្ទាត់។} (i)~ទម្ងន់វិជ្ជមាន ហើយផលបូកស្មើមួយដល់ប្រាំមួយខ្ទង់ទសភាគ។ (ii)~ផលធៀប $\alpha_2/\alpha_1=e^{s_2-s_1}=e^{0.707107}=2.028115$ ត្រូវគ្នានឹង $0.644257/0.317663$។ (iii)~output ស្ថិតក្នុងត្រីកោណ value៖ $0\le o_1,o_2\le1$ និង $o_1+o_2=1.038079=1+\alpha_3$ ព្រោះ $(1,1)=(1,0)+(0,1)$។ \emph{ការបកស្រាយ។} output មិនមែនជាជួរ value ណាមួយឡើយ៖ វាដាក់ទម្ងន់ភាគច្រើនលើ $v_2=(0,1)$ ចំណែកសំខាន់លើ $v_1=(1,0)$ និងបន្តិចលើ $v_3=(1,1)$។ បើគ្មាន scaling $1/\sqrt2$ នោះ $\softmax(2,3,-1)=(0.265388,0.721399,0.013213)$ ហើយ output នឹងជា $(0.278601,0.734612)$៖ ចំណាត់ថ្នាក់ដដែល តែមុតស្រួចជាង ($H=0.644802$ nats)។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Multi-head attention, ថ្លៃគណនា និង parameter}
+Multi-head attention ដំណើរការ head ចំនួន $H$ ដែលមានទទឹង $d_h=d/H$ លើទិដ្ឋភាព projection នៃ input ដូចគ្នា៖
+\begin{equation}\label{eq:06-multihead}
+  Q^h=XW_Q^h,\quad K^h=XW_K^h,\quad V^h=XW_V^h,\quad
+  O^h=\softmax_{\mathrm{row}}\!\left(\frac{Q^h(K^h)^{\top}}{\sqrt{d_h}}\right)V^h\in\R^{T\times d_h},
+\end{equation}
+\[
+  O_{\mathrm{cat}}=[\,O^1\;\cdots\;O^H\,]\in\R^{T\times d},\qquad
+  Y=O_{\mathrm{cat}}W_O\in\R^{T\times d},\qquad W_O\in\R^{d\times d}.
+\]
+head នីមួយៗដាក់ពិន្ទុដោយ $\sqrt{d_h}$ ផ្ទាល់ខ្លួន; ការភ្ជាប់បន្តគ្នា (concatenation) រក្សាទិដ្ឋភាព $H$ នៅទន្ទឹមគ្នា ហើយ $W_O$ លាយពួកវា។ \textbf{ថ្លៃគណនា និង parameter (ឧទាហរណ៍ v1)។} ជាមួយ $d=512$, $H=8$ និង $T=128$ បាន $d_h=64$។ matrix ពិន្ទុរបស់ head មួយត្រូវការប្រតិបត្តិការគុណ--បូក $T^2d_h=128^2\cdot64=1{,}048{,}576$ ហើយ $AV$ ត្រូវការដូចគ្នា ដូច្នេះ head ទាំង 8 ចំណាយ $8\cdot2\cdot1{,}048{,}576=16{,}777{,}216$ ប្រតិបត្តិការគុណ--បូកក្នុងមួយស្រទាប់ ក្នុងមួយលំដាប់។ ដោយ $H\,T^2d_h=T^2d$ តម្លៃនេះគឺ $2T^2d$ ចំពោះការបំបែកណាក៏ដោយ; ការបង្កើន $T$ ទ្វេដង បង្កើនថ្លៃពិន្ទុបួនដង។ weight របស់ projection គឺ $3H(d\,d_h)+d^2=4d^2$៖ បូក bias លើ map ទាំងបួនបាន $4d^2+4d=1{,}048{,}576+2{,}048=1{,}050{,}624$ (គ្មាន bias៖ $1{,}048{,}576$) ប្រហែល $1.05$M ដោយមិនអាស្រ័យលើ $T$។ head ដែលស្រដៀងគ្នាស្ទើរតែទាំងស្រុង មានន័យថា head ដែលមានប្រសិទ្ធភាពមានតិចជាង; គួរពិនិត្យភាពចម្រុះនៃ head។
+
+\subsection{\texorpdfstring{ឧទាហរណ៍ពេញលេញ $T=4$, $H=2$}{ឧទាហរណ៍ពេញលេញ T=4, H=2}}
+token បួនត្រូវបានដាក់ស្លាកថា The, cat, sat, down; $d_h=2$ ក្នុងមួយ head និងទទឹងសរុប $d=4$។ value projection ទាំងពីរផ្តល់ជួរនៃ $V=\begin{psmallmatrix}1&0\\0&1\\1&1\\0&2\end{psmallmatrix}$ ខណៈ head ទាំងពីរទទួលបាន query និង key ខុសគ្នា។
+
+\emph{Head~1 (head មើល token មុន)។} ជាមួយ $r=1.8$ សូមឱ្យជួរ key ឆ្លាស់គ្នាតាមអ័ក្ស គឺ $k^{(1)}_1=(r,0)$, $k^{(1)}_2=(0,r)$, $k^{(1)}_3=(-r,0)$, $k^{(1)}_4=(0,-r)$ ហើយឱ្យ query ចម្លង key មុន៖ $q^{(1)}_1=q^{(1)}_2=(r,0)$, $q^{(1)}_3=(0,r)$, $q^{(1)}_4=(-r,0)$។ គ្រប់ផលគុណដើមគឺ $0$ ឬ $\pm r^2=\pm3.24$ ដូច្នេះគ្រប់ពិន្ទុ scale គឺ $0$ ឬ $\pm2.291026$។ ជួរទី 2 នៃ $A^{(1)}$ គឺ $(0.8247,0.0834,0.0084,0.0834)$៖ $82.5\%$ លើ token មុន ជាមួយការលេចធ្លាយបន្តិចបន្តួច។ ជួរទី 1 ផ្តោតលើខ្លួនឯង; ជួរទី 3 និង 4 ឡើងខ្ពស់បំផុតលើ key 2 និង 3។
+
+\emph{Head~2 (head ភាពស្រដៀងនៃខ្លឹមសារ)។} query និង key ចែករំលែកទិសដៅបួននៅ $0^\circ,45^\circ,90^\circ,135^\circ$ ជាមួយកាំ $1.6$ ដូច្នេះ $q^{(2)}_t=k^{(2)}_t$។ នោះ $s^{(2)}_{tj}=(1.6^2/\sqrt2)\cos(\theta_t-\theta_j)=1.810193\cos(\theta_t-\theta_j)$ ដូច្នេះជួរពិន្ទុជាការរំកិលវិលជុំនៃ $(1.8102,1.2800,0,-1.2800)$។ ទម្ងន់មានលក្ខណៈទូលាយជាងឆ្ងាយ៖ ជួរទី 1 គឺ $(0.5563,0.3274,0.0910,0.0253)$, ជួរទី 2 គឺ $(0.2514,0.4272,0.2514,0.0699)$ ហើយជួរនៅសល់ជារូបភាពឆ្លុះ។ Head~1 មុតស្រួច ហើយរំកិល; Head~2 រលូន ហើយផ្អែកលើភាពស្រដៀងគ្នា (រូបភាព~\ref{fig:lesson06-multihead})។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson06-multihead.tex}
+  \caption{ពិន្ទុ និងទម្ងន់សម្រាប់ head ទាំងពីរលើ token បួន (ជួរ៖ query; ជួរឈរ៖ key/value)។ Head~1 (ខាងលើ) មានពិន្ទុ $0$ ឬ $\pm2.291$ និងទម្ងន់មុតស្រួចដែលខ្ពស់បំផុតលើ token មុន (ឬខ្លួនឯងនៅ $t=1$ ដែលជួរ 1 និង 2 ជាន់គ្នា)។ Head~2 (ខាងក្រោម) មានពិន្ទុ $1.810\cos(\theta_t-\theta_j)$ និងទម្ងន់រលូនជាខ្សែទ្រូងទូលាយ។ ជួរទម្ងន់នីមួយៗមានផលបូកស្មើ $1$។}
+  \label{fig:lesson06-multihead}
+\end{figure}
+
+ការបូកបញ្ចូល value ផ្តល់ $O^{(1)}=A^{(1)}V$ និង $O^{(2)}=A^{(2)}V$ ក្នុង $\R^{4\times2}$; ឧទាហរណ៍ ជួរទី 2 នៃ $O^{(1)}$ គឺ $0.8247(1,0)+0.0834(0,1)+0.0084(1,1)+0.0834(0,2)=(0.8331,0.2587)$ ដែលជាបន្សំ convex នៃជួរ value។ យក $W_O=\tfrac12\begin{psmallmatrix}1&0&1&0\\0&1&0&1\\1&0&-1&0\\0&1&0&-1\end{psmallmatrix}$ ដូច្នេះ $Y=O_{\mathrm{cat}}W_O$ យកមធ្យម head ទាំងពីរក្នុង feature ពីរដំបូង ហើយប្រៀបធៀបភាពខុសគ្នាក្នុង feature ពីរចុងក្រោយ។ តារាង~\ref{tab:lesson06-multihead} រាយ output ទាំងនេះ; $O_{\mathrm{cat}}$ គឺជាការភ្ជាប់តាមជួរនៃជួរឈរពីរដំបូង។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Token $t$} & $O^{(1)}_t$ (head 1) & $O^{(2)}_t$ (head 2) & $Y_t=O_{\mathrm{cat},t}W_O$ \\
+    \midrule
+    1 (The)  & $(0.8331,\ 0.2587)$ & $(0.6473,\ 0.4690)$ & $(0.7402,\ 0.3639,\ 0.0929,\ -0.1051)$ \\
+    2 (cat)  & $(0.8331,\ 0.2587)$ & $(0.5029,\ 0.8185)$ & $(0.6680,\ 0.5386,\ 0.1651,\ -0.2799)$ \\
+    3 (sat)  & $(0.1669,\ 0.9250)$ & $(0.4971,\ 1.1815)$ & $(0.3320,\ 1.0533,\ -0.1651,\ -0.1283)$ \\
+    4 (down) & $(0.8331,\ 1.0750)$ & $(0.3527,\ 1.5310)$ & $(0.5929,\ 1.3030,\ 0.2402,\ -0.2280)$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Output របស់ multi-head ចំពោះ $T=4$, $H=2$, $d_h=2$ បង្គត់ដល់បួនខ្ទង់ទសភាគ។ ជួរ head នីមួយៗជាបន្សំ convex នៃ $(1,0),(0,1),(1,1),(0,2)$; ការភ្ជាប់ $O^{(1)}_t,O^{(2)}_t$ ផ្តល់ $O_{\mathrm{cat},t}$ ហើយ $W_O$ លាយទិដ្ឋភាពទាំងពីរ។}
+  \label{tab:lesson06-multihead}
+\end{table}
+
+\subsection{Temperature ភាពមុតស្រួច និងដែនកំណត់ពិន្ទុធំ}\label{sec:06-temp}
+យកពិន្ទុលំហាត់ដើម $(2,1,0)$ ជា logits។ នៅ $T=1$ ទម្ងន់គឺ $(0.6652,0.2447,0.0900)$ ហើយ $H=0.8324$ nats។ នៅ $T=2$ logits ថយពាក់កណ្តាលមក $(1,0.5,0)$ ហើយទម្ងន់រាបទៅ $(0.5065,0.3072,0.1863)$, $H=1.0202$; នៅ $T=0.5$ វាមុតឡើងទៅ $(0.8668,0.1173,0.0159)$, $H=0.4411$។ នៅពេល $T\to\infty$ ទម្ងន់ខិតទៅ $(1/3,1/3,1/3)$ ហើយ $H\to\ln3$; នៅពេល $T\to0^+$ វាខិតទៅ $(1,0,0)$ ហើយ $H\to0$។ ការគុណ logits នឹង $c>1$ ប្តូរ $T$ ទៅ $T/c$៖ ដែនកំណត់ពិន្ទុធំ គឺជាដែនកំណត់ zero-temperature។
+
+ចំពោះឧទាហរណ៍ដែលបានដោះស្រាយ $o\to v_2=(0,1)$ ហើយ gradient $\alpha_j(v_j-o)$ ខិតទៅសូន្យសម្រាប់ token ដែលមិនឈ្នះ ព្រោះ $\alpha_j\to0$ ខណៈ $v_j-o$ នៅមានកំណត់។ នៅពេល softmax ក្លាយជា one-hot ទម្ងន់ និង gradient នៃ token បន្ទាប់បន្សំរលាយបាត់អស់ ដូច្នេះការកើនឡើងពិន្ទុដោយគ្មានការគ្រប់គ្រង គឺមានគ្រោះថ្នាក់។ រូបភាព~\ref{fig:lesson06-temperature}~(a,b) បង្ហាញពីការផ្លាស់ប្តូរនេះ។
+
+\subsection{ការហ្វឹកហ្វឺន Contrastive ជាមួយ dot product ដែល scale ដោយ temperature}\label{sec:06-contrastive}
+Contrastive learning ប្រៀបធៀប anchor មួយជាមួយ positive មួយ និង negative ជាច្រើន តាមរយៈភាពស្រដៀងគ្នា $c_1,\ldots,c_T$; temperature $\tau>0$ បង្កើតជាការចែកចាយលើពួកវា៖
+\begin{equation}\label{eq:06-contrastive}
+  p_i=\frac{e^{c_i/\tau}}{\sum_{l=1}^{T}e^{c_l/\tau}},\qquad
+  L=-\ln p_+ =-\frac{c_+}{\tau}+\ln\sum_{l=1}^{T}e^{c_l/\tau},\qquad
+  \frac{\partial L}{\partial c_i}=\frac{p_i-y_i}{\tau},
+\end{equation}
+ដែល $y_+=1$ និង $y_i=0$ ចំពោះ $i$ ផ្សេងទៀត។ ដូច្នេះការបង្កើន $c_+$ បន្ថយ loss ($\partial L/\partial c_+=(p_+-1)/\tau<0$) រីឯភាពស្រដៀង negative ទទួល gradient $p_i/\tau>0$។ មេគុណ $1/\tau$ scale គ្រប់ gradient ប៉ុន្តែក៏ផ្លាស់ប្តូរ $p$ ផងដែរ។
+
+\textbf{ឧទាហរណ៍លេខដើម គណនាឡើងវិញ។} ជាមួយភាពស្រដៀង $(0.8,0.3,-0.2)$ និង $\tau=0.1$ logits គឺ $(8,3,-2)$; $e^8=2980.958$, $e^3=20.0855$, $e^{-2}=0.1353$ ផលបូក $3001.179$។ ដូច្នេះ $p_+=0.993262$ និង $L=0.006760$ nats។ ការបន្ថយភាពស្រដៀងត្រឹមត្រូវមក $0.5$ ផ្តល់ logits $(5,3,-2)$, អិចស្ប៉ូណង់ស្យែល $148.413$, $20.0855$, $0.1353$ ផលបូក $168.634$ ដូច្នេះ $p_+=0.880090$ និង $L=0.127731$ nats។ ដូច្នេះ $p_+=0.880090$ និង $L=0.127731$ (តម្លៃ $0.876$ និង $0.132$ ក្នុងកំណែទី 1 មិនត្រឹមត្រូវទេ) ពោលគឺ $18.89$ ដងនៃ loss ដំបូង មិនមែនដប់មួយដងទេ។ gradient នៃភាពស្រដៀង positive ប្តូរពី $-0.06738$ ទៅ $-1.19910$ (មេគុណ $17.80$)។ gradient ពេញគឺ $(-0.067376,0.066925,0.000451)$ និង $(-1.19910,1.19107,0.008025)$; នីមួយៗមានផលបូកស្មើសូន្យ។
+
+ចំពោះភាពស្រដៀងថេរ និង $\tau\to0^+$៖ បើ $c_+$ លើសគ្រប់ negative ដោយគម្លាត $\Delta>0$ នោះ $p_+\to1$, $L\to0$ និង $(1-p_+)/\tau\sim e^{-\Delta/\tau}/\tau\to0$; បើ negative មួយលើស $c_+$ នោះ $p_+\to0$, $L\to+\infty$ ហើយទំហំ gradient ងាកចេញទៅអនន្តតាម $1/\tau$។ ចំពោះ $\tau\to\infty$ logits ទាំងអស់ខិតទៅ $0$, $p\to(1/T,\ldots,1/T)$, $L\to\ln T$ (នៅទីនេះ $\ln3=1.0986$) ហើយ gradient រលាយបាត់តាម $1/\tau$។ model បែប CLIP រៀន logit scale ដែលចាប់ផ្តើមនៅ $\ln(1/0.07)=2.6593$ ពោលគឺ $\tau\approx0.07$៖ តូចល្មមដើម្បីឆ្លើយតបនឹងគម្លាតភាពស្រដៀងតិចតួច តែមិនតូចពេករហូតធ្វើឱ្យគូត្រឹមត្រូវឆ្អែតជាមួយ gradient រលាយបាត់ឡើយ។ រូបភាព~\ref{fig:lesson06-temperature}~(c) គូសក្រាហ្វ loss ធៀបនឹង $c_+$ ចំពោះ temperature ជាច្រើន។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson06-temperature.tex}
+  \caption{Temperature គ្រប់គ្រងភាពមុតស្រួច និងភាពរសើប។ (a)~ចំពោះ logits $(2,1,0)$ ការបង្កើន $T$ ធ្វើឱ្យទម្ងន់រាប៖ នៅ $T=2$ គឺ $(0.506,0.307,0.186)$ ធៀបនឹង $(0.665,0.245,0.090)$ នៅ $T=1$។ (b)~Entropy នៃទម្ងន់ឧទាហរណ៍ដោះស្រាយ (navy) និង $(2,1,0)$ (amber, បន្ទាត់ដាច់)៖ $H$ ថយពេល $T$ ថយ ហើយខិតទៅ $\ln3=1.099$ ពេល $T\to\infty$; attention មិន scale ត្រូវនឹង $T=1/\sqrt2\approx0.707$ ចំពោះពិន្ទុ scale ជាមួយ $H=0.645$។ (c)~Contrastive loss $-\ln p_+$ ជាមួយ negative $(0.3,-0.2)$៖ $\tau$ តូចធ្វើឱ្យវារសើបជាងចំពោះគម្លាត $c_+-c_-$។ ចំណុចនៅ $\tau=0.1$ គឺតម្លៃកែតម្រូវ $0.8\mapsto0.00676$ និង $0.5\mapsto0.1277$។}
+  \label{fig:lesson06-temperature}
+\end{figure}
+
+\subsection{សេចក្តីផ្តើមអំពី Masking និងការផ្ទៀងផ្ទាត់ការអនុវត្ត}
+decoder ត្រូវតែរារាំង query $t$ មិនឱ្យអាន key $j>t$។ បូក mask ទៅលើពិន្ទុ \emph{មុន} softmax៖
+\begin{equation}\label{eq:06-mask}
+  \widetilde S_{tj}=S_{tj}+M_{tj},\qquad
+  M_{tj}=\begin{cases}0,&j\le t,\\-\infty,&j>t,\end{cases}\qquad
+  A=\softmax_{\mathrm{row}}(\widetilde S).
+\end{equation}
+ដោយ $e^{-\infty}=0$ ធាតុដែល mask មិនប៉ះពាល់ទាំងភាគយក និងភាគបែង៖ ជួរនីមួយៗនៅតែមានផលបូកស្មើមួយ តែលើ key ដែលអនុញ្ញាតប៉ុណ្ណោះ។ ចំពោះ logits $(1,2,3)$ ដោយ mask key~3 បាន $\softmax(1,2,-\infty)=(0.2689,0.7311,0)$។ ការកំណត់ទម្ងន់ទី 3 ជាសូន្យ \emph{ក្រោយ} softmax មិន mask ផ្តល់ $(0.0900,0.2447,0)$ ដែលមានផលបូក $0.3348$; ការបង្កើន logit ដែល mask ពី $3$ ទៅ $6$ រួចបង្រួមទម្ងន់ពីរដំបូងមក $(0.0066,0.0179)$ ធ្វើឱ្យ output មុនៗអាស្រ័យលើពិន្ទុអនាគត។ មេរៀនទី 28 បង្កើត causal multi-head block ពីកំណែដែល mask។ ក្នុងកូដ ត្រូវដកតម្លៃអតិបរមានៃជួរមុនពេលលើកជាអិចស្ប៉ូណង់ស្យែល ហើយកុំបង្កើត $e^s$ សម្រាប់ធាតុដែល mask។ ឯកសារយោង NumPy ក្នុង \code{build/checks/s06.py} ត្រូវគ្នានឹង \code{F.scaled\_dot\_product\_attention} ល្អជាង $10^{-6}$ លើ tensor ចៃដន្យ $(2,4,8,16)$ ហើយ assert ថា variance ពិន្ទុមិន scale លើស variance ដែល scale ច្រើនជាងដប់ដង (គឺ $16$ ចំពោះ $d_k=16$)។
+
+\section{ការភាន់ច្រឡំទូទៅ}\label{sec:06-misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{«ការចែកនឹង $\sqrt{d_k}$ ធ្វើ normalisation លើ vector ទាំងនោះ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «normalisation» ធ្វើឱ្យនឹកដល់ប្រវែងឯកតា។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} គ្មាន norm ណាត្រូវបានចែកចេញទេ; $\sqrt{d_k}$ តម្រឹម variance នៃ dot product។ ចំពោះធាតុ i.i.d.\ មធ្យម $0$ និង variance $1$ បាន $\Var(q\cdot k)=d_k$ ដូច្នេះការចែកនឹង $\sqrt{d_k}$ ផ្តល់ variance $1$។ vector ឯកតា នឹងមានគម្លាតស្តង់ដារ dot product ស្មើ $1/\sqrt{d_k}$ ស្រាប់ហើយ; ការចែកម្តងទៀតផ្តល់ $1/d_k$ ហើយធ្វើឱ្យរាបពេក។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យមើល unit-normalisation មុន; នៅ $d_k=16$ គម្លាតស្តង់ដារទាំងបីគឺ $4,1,0.25$។
+
+  \item \textbf{«output គឺជា value របស់ token ដែលមានពិន្ទុខ្ពស់បំផុត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} softmax មុតស្រួចមួយមានទម្ងន់គ្របដណ្តប់តែមួយ ហើយការគិតបែប argmax គឺធម្មជាតិ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} ពិន្ទុមានកំណត់ផ្តល់ទម្ងន់វិជ្ជមានដាច់ខាត ដូច្នេះ $o=\sum_j\alpha_jv_j$ ជាបន្សំ convex នៃ value ទាំងអស់; មានតែដែនកំណត់ $T\to0^+$ ឬ masking ជាក់លាក់ប៉ុណ្ណោះដែលបង្រួមវា។ ក្នុងឧទាហរណ៍ដោះស្រាយ $\alpha_2=0.6443$ ធំបំផុត តែ $o=(0.3557,0.6823)\ne v_2=(0,1)$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប $o$ ជាមួយជួរនៃ $V$ ហើយពិនិត្យ convex hull នៃ value។
+
+  \item \textbf{«key និង value អាចជំនួសគ្នាបាន; attention ប្រៀបធៀប $q$ ជាមួយ $v$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងបីជា projection នៃជួរ token ដូចគ្នា។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} ពិន្ទុប្រើតែ $q,k$ ប៉ុណ្ណោះ; value ចូលក្រោយ normalisation ហើយមិនដែលប៉ះពាល់ទម្ងន់ឡើយ។ ការប្តូរ $v_j$ ដោយ $\Delta v$ ផ្លាស់ប្តូរ $o$ ដោយ $\alpha_j\Delta v$ ដោយទម្ងន់ទាំងអស់នៅថេរ រីឯការប្តូរ $k_j$ ផ្លាស់ប្តូរទម្ងន់តាមរយៈ softmax; $d_v$ អាចខុសពី $d_k$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្តូរ value មួយដោយរក្សា key ថេរ ហើយពិនិត្យថា $A$ មិនប្រែប្រួល; ពិនិត្យ $S\in\R^{T\times T}$ និង $O\in\R^{T\times d_v}$។
+
+  \item \textbf{«head ចំនួន $H$ គឺជាច្បាប់ចម្លងទទឹងពេញ $H$ ដូច្នេះ parameter និងថ្លៃគណនាគុណនឹង $H$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «multi-head» ស្តាប់ទៅដូចជាច្បាប់ចម្លង $H$។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} head នីមួយៗមានទទឹង $d_h=d/H$ និង projection $d\times d_h$ ដូច្នេះ weight គឺ $3H(d\,d_h)+d^2=4d^2$ (បូក bias $4d$ បើមាន) មិនអាស្រ័យលើ $H$; ថ្លៃពិន្ទុ $H\,T^2d_h=T^2d$ ក៏ដូចគ្នាដែរ។ ចំពោះ $d=512$ ទាំង $H=1$ និង $H=8$ ផ្ទុក weight projection $786{,}432+262{,}144=1{,}048{,}576$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} បញ្ជាក់ថា matrix របស់ head នីមួយៗគឺ $(d,d_h)$ ជាមួយ $Hd_h=d$; ប្រៀបធៀបនឹង $4d^2$ (ឬ $4d^2+4d$)។
+
+  \item \textbf{«masking អាចធ្វើក្រោយ softmax បាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរផ្តល់សូន្យនៅលើអង្កត់ទ្រូង។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} softmax មិន mask ដាក់អិចស្ប៉ូណង់ស្យែលអនាគតនៅភាគបែង; ការលុបវាធ្វើឱ្យផលបូកជួរតូចជាងមួយ ហើយ logits អនាគតនៅតែប៉ះពាល់ output មុនៗ។ ចំពោះ $(1,2,3)$ ដោយ mask key~3 ការ mask មុន softmax ផ្តល់ $(0.2689,0.7311,0)$; ការដាក់សូន្យក្រោយ softmax ផ្តល់ $(0.0900,0.2447,0)$ ផលបូក $0.3348$ ហើយការបង្កើន logit~3 ទៅ $6$ បង្រួមធាតុពីរដំបូងមក $(0.0066,0.0179)$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ទាមទារផលបូកជួរស្មើ $1$ ដល់ $10^{-6}$, ជួរទី 1 ស្មើ $(1,0,\ldots,0)$ ក្នុង causal mask ហើយ output មុនៗមិនប្រែប្រួលពេលកែ token ក្រោយ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{សូមឱ្យ $q=(2,1)$, $k_1=(1,0)$, $k_2=(1,1)$, $k_3=(-1,1)$, $k_4=(10,10)$។ (a) គណនា $\|q\|$, $\|k_j\|$ នីមួយៗ, $q\cdot k_j$ នីមួយៗ និង $\cos(q,k_j)$ នីមួយៗ; ផ្ទៀងផ្ទាត់ $\cos((1,0),(2,2))=0.7071$។ (b) តើ key ណាធ្វើឱ្យ dot product អតិបរមា, key ណាធ្វើឱ្យ cosine អតិបរមា និងហេតុអ្វី? (c) តើ cosine ផ្លាស់ប្តូរចំណាត់ថ្នាក់នៃ $k_1,k_2,k_3$ ឬទេ?}{easy}
+
+  \exercise{(a) ចំពោះពិន្ទុ $(0,0,0)$ ចូររកទម្ងន់ softmax សម្រាប់គ្រប់ $T>0$។ (b) ចំពោះពិន្ទុ $(2,1,0)$ ចូរគណនាទម្ងន់ និង entropy នៅ $T=2$ និង $T=1$ ដល់បួនខ្ទង់ទសភាគ; ពិនិត្យថា vector នីមួយៗមានផលបូកស្មើមួយ។ (c) សូមឱ្យដែនកំណត់ $T\to\infty$ និង $T\to0^+$; តើ temperature មួយណារាបជាង?}{easy}
+
+  \exercise{(a) ចំពោះ $q,k\in\R^{d_k}$ ដែលមានធាតុឯករាជ្យ មធ្យម $0$ និង variance $1$ ចូរស្រាយបញ្ជាក់ $\mathbb E[q\cdot k]=0$ និង $\Var(q\cdot k)=d_k$។ (b) ចំពោះ $d_k=16,64$ ចូរធ្វើតារាងគម្លាតស្តង់ដារនៃ $q\cdot k$, $q\cdot k/\sqrt{d_k}$ និង $q\cdot k/d_k$។ (c) បង្ហាញ $\softmax(s+c\mathbf1)=\softmax(s)$ ប៉ុន្តែ $\softmax(cs)\ne\softmax(s)$ ដោយប្រើ $s=(2,1,0)$, $c=2$។ តើប្រតិបត្តិការមួយណាជាការប្តូរ temperature ហើយហេតុអ្វីការចែកគ្រប់ពិន្ទុនឹង $d_k$ មិនមែនជាការ rescale គ្មានគ្រោះថ្នាក់?}{medium}
+
+  \exercise{សូមឱ្យ $v_1=(1,0)$, $v_2=(0,1)$, $v_3=(1,1)$, $v_4=(0,2)$។ (a) ចំពោះ $\alpha=(0.2,0.3,0.5,0.0)$ ចូរគណនា $o=\sum_j\alpha_jv_j$ ហើយពិនិត្យថាកូអរដោនេនីមួយៗស្ថិតនៅចន្លោះអប្បបរមា និងអតិបរមានៃកូអរដោនេ value ដែលត្រូវគ្នា។ (b) ចំពោះ token ពីរដែលមាន $\alpha=(0.7,0.3)$, $v_1=(2,-1)$, $v_2=(0,3)$ ចូរគណនា $o$ ហើយផ្ទៀងផ្ទាត់ $o-v_2=0.7(v_1-v_2)$។ (c) ចំពោះពិន្ទុមានកំណត់ តើនៅពេលណា $o$ អាចស្មើជួរ value មួយ ហើយនៅពេលណា $o$ មិនអាស្រ័យលើ $\alpha$?}{medium}
+
+  \exercise{(a) ទាញយក $\partial\alpha_i/\partial s_j=\alpha_i(\delta_{ij}-\alpha_j)$ និង $\partial o/\partial s_j=\alpha_j(v_j-o)$។ (b) ចំពោះឧទាហរណ៍ដោះស្រាយ ចូរគណនា Jacobian $2\times3$ គឺ $\partial o/\partial s$, ផ្ទៀងផ្ទាត់ថាផលបូកជួរឈរស្មើសូន្យ ហើយបកស្រាយទិសដៅ និងសញ្ញានៃជួរឈរនីមួយៗ។ (c) ចំពោះ scalar loss $L(o)$ ចូរបង្ហាញ $\partial L/\partial q=(1/\sqrt{d_k})\sum_j(\partial L/\partial s_j)k_j$។}{medium}
+
+  \exercise{ធ្វើរោគវិនិច្ឆ័យលើការអះអាងនីមួយៗ៖ កំហុសដំបូង និងតម្លៃ ឬសេចក្តីថ្លែងដែលត្រឹមត្រូវ។ (i)~«ចំពោះ vector ឯកតាឯករាជ្យក្នុង $\R^d$ នោះ $q\cdot k$ មានគម្លាតស្តង់ដារ $1/\sqrt d$ ដូច្នេះការចែកនឹង $\sqrt d$ ផ្តល់ $1/d$; គួរចែកនឹង $d$។» (ii)~«នៅ $T=2$ ពិន្ទុ $(2,1,0)$ ផ្តល់ទម្ងន់ $(0.665,0.245,0.090)$ ព្រោះ temperature ខ្ពស់ធ្វើឱ្យមុត។» (iii)~«ក្នុងឧទាហរណ៍ដោះស្រាយ $\alpha_2=0.644$ ធំបំផុត ដូច្នេះ output គឺ $v_2=(0,1)$។» (iv)~«ជាមួយ logits $(1,2,3)$ ដោយ mask key~3 softmax រួចដាក់សូន្យលើទម្ងន់ទី 3 ផ្តល់ $(0.090,0.245,0)$។» (v)~«ស្រទាប់ $H=8$ ជាមួយ $d=512$ មាន parameter projection របស់ attention ច្រើនជាង $H=1$ ប្រាំបីដង ពោលគឺ $8\cdot4d^2$ (គ្មាន bias)។»}{hard}
+
+  \exercise{anchor មួយត្រូវបានប្រៀបធៀបជាមួយ positive មួយ និង negative ពីរ; សូមឱ្យ $c=(c_+,0.3,-0.2)$។ (a) ចំពោះ $\tau=0.1$, $c_+=0.8$ ចូរគណនា logits, អិចស្ប៉ូណង់ស្យែល, ផលបូក, $p_+$ និង $L=-\ln p_+$។ (b) ធ្វើម្តងទៀតចំពោះ $c_+=0.5$; ឱ្យផលធៀប loss។ (c) ទាញយក $\partial L/\partial c_i=(p_i-y_i)/\tau$ ចំពោះ $y=(1,0,0)$; គណនា gradient ទាំងអស់ក្នុង (a) និង (b) និងមេគុណកើនឡើងនៃ gradient ភាពស្រដៀង positive។ (d) ពិពណ៌នា $\tau\to0^+$ និង $\tau\to\infty$ ចំពោះ $c$ ថេរ រួមទាំងពេលណា gradient រលាយបាត់ ឬងាកចេញទៅអនន្ត។ ហេតុអ្វី model បែប CLIP រៀន logit scale ដែលចាប់ផ្តើមនៅ $\ln(1/0.07)\approx2.659$?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item \textbf{ធរណីមាត្រ។} (a) $\|q\|=\sqrt5=2.2361$; $\|k_1\|=1$, $\|k_2\|=\|k_3\|=\sqrt2=1.4142$, $\|k_4\|=\sqrt{200}=14.1421$។ dot product គឺ $2,3,-1,30$; cosine គឺ $2/\sqrt5=0.8944$, $3/\sqrt{10}=0.9487$, $-1/\sqrt{10}=-0.3162$ និង $30/\sqrt{1000}=0.9487$។ កម្តៅសាច់ដុំ៖ $(1,0)\cdot(2,2)=2$, cosine $2/\sqrt8=0.7071$។ (b) $k_4$ ធ្វើឱ្យ dot product អតិបរមា ($30$); $k_2$ និង $k_4$ ស្មើគ្នាលើ cosine ($0.9487$) ទាំងពីរនៅមុំ $45^\circ$ ធៀបនឹង $q$៖ $\|k_4\|=10\sqrt2$ គុណនឹង cosine ដដែល បង្កើន dot product ដប់ដងដោយគ្មានទិសដៅប្រសើរជាង។ (c) លំដាប់ទាំងពីរគឺ $k_2>k_1>k_3$ នៅទីនេះ; norm មិនបង្វិលគម្លាត cosine ទាំងនេះទេ ទោះជាទូទៅវាអាចធ្វើបានក៏ដោយ។
+
+  \item \textbf{Uniform និង temperature។} (a) $e^0/3=1/3$ ចំពោះគ្រប់ $T>0$; entropy $\ln3$។ (b) $T=2$៖ logits $(1,0.5,0)$, អិចស្ប៉ូណង់ស្យែល $(2.718282,1.648721,1)$, ផលបូក $5.367004$, ទម្ងន់ $(0.5065,0.3072,0.1863)$, $H=1.0202$ nats។ $T=1$៖ អិចស្ប៉ូណង់ស្យែល $(7.389056,2.718282,1)$, ផលបូក $11.107338$, ទម្ងន់ $(0.6652,0.2447,0.0900)$, $H=0.8324$ nats។ នីមួយៗជា vector វិជ្ជមានចែកនឹងផលបូករបស់វា។ (c) $T\to\infty$៖ $(1/3,1/3,1/3)$, $H\to\ln3$; $T\to0^+$៖ $(1,0,0)$, $H\to0$។ $T=2$ រាបជាង។
+
+  \item \textbf{Scaling, shift និង scale។} (a) ភាពឯករាជ្យ និងមធ្យមសូន្យផ្តល់ $\mathbb E[q_ak_a]=0$ ដូច្នេះ $\mathbb E[q\cdot k]=0$; នីមួយៗមាន $\Var(q_ak_a)=\mathbb E[q_a^2]\mathbb E[k_a^2]=1$ ហើយតួទាំងអស់ឯករាជ្យ ដូច្នេះ $\Var(q\cdot k)=\sum_{a=1}^{d_k}1=d_k$។ (b) ចំពោះ $d_k=16$ គម្លាតស្តង់ដារគឺ $4,1,0.25$; ចំពោះ $d_k=64$ គឺ $8,1,0.125$។ (c) $\softmax(s+c\mathbf1)_i=e^{s_i+c}/\sum_le^{s_l+c}=e^{s_i}/\sum_le^{s_l}$។ ជាមួយ $s=(2,1,0)$ បាន $\softmax(s)=(0.6652,0.2447,0.0900)$ តែ $\softmax(2s)=(0.8668,0.1173,0.0159)$ ព្រោះ $e^{2s_i}=(e^{s_i})^2$ អាស្រ័យលើ $i$។ ការគុណពិន្ទុនឹង $c$ គឺ $T\mapsto T/c$។ ការចែកនឹង $d_k$ ជំនួសឱ្យ $\sqrt{d_k}$ គុណពិន្ទុនឹង $1/\sqrt{d_k}$ បង្កើន temperature ដោយ $\sqrt{d_k}$; attention រាបទៅរក uniform និងបាត់បង់ភាពជ្រើសរើស។
+
+  \item \textbf{ការបូកបញ្ចូល Convex។} (a) $o=0.2(1,0)+0.3(0,1)+0.5(1,1)=(0.7,0.8)$។ កូអរដោនេទី 1 មានចន្លោះ $[0,1]$ កូអរដោនេទី 2 មានចន្លោះ $[0,2]$ ដូច្នេះ $o$ ស្ថិតនៅខាងក្នុង; ទម្ងន់មិនអវិជ្ជមានដែលបូកស្មើមួយផ្តល់ $o\in\mathrm{conv}\{v_1,v_2,v_3,v_4\}$។ (b) $o=0.7(2,-1)+0.3(0,3)=(1.4,0.2)$ ហើយ $o-v_2=(1.4,-2.8)=0.7(v_1-v_2)$៖ $o$ ស្ថិតនៅចម្ងាយ $70\%$ ពី $v_2$ ទៅ $v_1$។ (c) ពិន្ទុមានកំណត់ផ្តល់ $\alpha_j>0$ ដូច្នេះ $o=v_k$ ទាមទារ $\sum_{j\ne k}\alpha_j(v_j-v_k)=0$ ដែលអាចកើតឡើងលុះត្រាតែគ្រប់ value ដែលមានទម្ងន់វិជ្ជមានស្មើ $v_k$; value ខុសៗគ្នារារាំងវា។ $o$ មិនអាស្រ័យលើ $\alpha$ លុះត្រាតែគ្រប់ $v_j=c$ ដែលផ្តល់ $o=c$; ការរំកិលរួមនៃ value រំកិល $o$ ស្មើគ្នា។
+
+  \item \textbf{Gradient។} (a) ជាមួយ $Z=\sum_le^{s_l}$, $\partial\alpha_i/\partial s_j=(\delta_{ij}e^{s_i}Z-e^{s_i}e^{s_j})/Z^2=\alpha_i(\delta_{ij}-\alpha_j)$។ ដូច្នេះ $\partial o/\partial s_j=\sum_i(\partial\alpha_i/\partial s_j)v_i=\alpha_jv_j-\alpha_j\sum_i\alpha_iv_i=\alpha_j(v_j-o)$។ (b) ជាមួយ $o=(0.355743,0.682337)$៖
+  \[
+    \tfrac{\partial o}{\partial s_1}=(0.204657,-0.216753),\quad
+    \tfrac{\partial o}{\partial s_2}=(-0.229190,0.204657),
+  \]
+  \[
+    \tfrac{\partial o}{\partial s_3}=(0.024533,0.012096).
+  \]
+  ផលបូកជួរឈរគឺ $0.204657-0.229190+0.024533=0$ និង $-0.216753+0.204657+0.012096=0$។ ជួរឈរទី 1 ចង្អុលពី $o$ ទៅ $v_1=(1,0)$ (កូអរដោនេទី 1 កើន ទី 2 ថយ); ជួរឈរទី 2 ចង្អុលទៅ $v_2=(0,1)$ ដោយសញ្ញាបញ្ច្រាស; ជួរឈរទី 3 ចង្អុលទៅ $v_3=(1,1)$ ទាំងពីរកើន តែតូចព្រោះ $\alpha_3$ តូច។ ទំហំកើនតាម $\|v_j-o\|$។ (c) ដោយ $\partial s_j/\partial q=k_j/\sqrt{d_k}$ chain rule ផ្តល់ $\partial L/\partial q=\sum_j(\partial L/\partial s_j)\,k_j/\sqrt{d_k}$។
+
+  \item \textbf{រោគវិនិច្ឆ័យ។} (i)~កំហុសដំបូង៖ សន្មត vector ឯកតាជាមួយធាតុ variance $1$។ ចំពោះធាតុ i.i.d.\ មធ្យម $0$ variance $1$ បាន $\Var(q\cdot k)=d$ និងគម្លាតស្តង់ដារ $\sqrt d$; ការចែកនឹង $\sqrt d$ ផ្តល់ $1$។ vector ឯកតានឹងមានគម្លាតស្តង់ដារ $1/\sqrt d$ ស្រាប់ហើយ; ការចែកម្តងទៀតផ្តល់ $1/d$។ តួចែកត្រឹមត្រូវ៖ $\sqrt d$។ (ii)~កំហុសដំបូង៖ ទម្ងន់ដែលលើកឡើងជាតម្លៃនៅ $T=1$។ នៅ $T=2$, $\softmax(1,0.5,0)=(0.5065,0.3072,0.1863)$។ កំហុសទី 2៖ temperature ខ្ពស់ធ្វើឱ្យរាប; entropy កើនពី $0.8324$ ដល់ $1.0202$ nats។ (iii)~កំហុសដំបូង៖ ចាត់ទុកទម្ងន់ធំបំផុតជា one-hot។ output គឺ $o=0.317663(1,0)+0.644257(0,1)+0.038079(1,1)=(0.355743,0.682337)$។ (iv)~កំហុសដំបូង៖ mask ក្រោយ softmax។ ទម្ងន់មិន mask $(0.0900,0.2447,0.6652)$ ដែលដាក់សូន្យនៅទី 3 ផ្តល់ $(0.0900,0.2447,0)$ ផលបូក $0.3348\ne1$; ធាតុទី 3 នៅតែស្ថិតក្នុងភាគបែង។ ត្រឹមត្រូវ៖ $\softmax(1,2,-\infty)=(0.2689,0.7311,0)$; បើ logit~3 កើនដល់ $6$ ធាតុ mask យឺតក្លាយជា $(0.0066,0.0179)$ ខណៈធាតុ mask ត្រឹមត្រូវនៅដដែល។ (v)~កំហុសដំបូង៖ ចាត់ទុក head នីមួយៗមានទទឹងពេញ។ $W_Q,W_K,W_V$ របស់ head នីមួយៗមានទំហំ $d\times d_h$ ជាមួយ $d_h=d/H$ ផ្ទុក weight $3d^2/H$; head $H$ ផ្ទុក $3d^2$ ហើយ $W_O$ បន្ថែម $d^2$ បាន $4d^2$ ចំពោះគ្រប់ $H$។ ចំពោះ $d=512$, $H=1$ ផ្តល់ $786{,}432+262{,}144=1{,}048{,}576$; $H=8$ ផ្តល់ $8\cdot3\cdot512\cdot64+262{,}144=786{,}432+262{,}144=1{,}048{,}576$៖ ស្មើគ្នា។
+
+  \item \textbf{Temperature បែប Contrastive។} (a) $c/\tau=(8,3,-2)$; អិចស្ប៉ូណង់ស្យែល $2980.958$, $20.0855$, $0.1353$; ផលបូក $3001.179$; $p_+=0.993262$; $L=0.006760$ nats។ (b) $c/\tau=(5,3,-2)$; អិចស្ប៉ូណង់ស្យែល $148.413$, $20.0855$, $0.1353$; ផលបូក $168.634$; $p_+=0.880090$; $L=0.127731$ nats; ផលធៀប $18.894$។ (c) ជាមួយ $Z=\sum_le^{c_l/\tau}$,
+  \[
+    \frac{\partial L}{\partial c_i}
+    =-\frac{\delta_{i+}}{\tau}+\frac{e^{c_i/\tau}}{Z}\frac1\tau
+    =\frac{p_i-\delta_{i+}}{\tau}=\frac{p_i-y_i}{\tau}.
+  \]
+  នៅ $c_+=0.8$, $p=(0.993262,0.0066926,0.0000451)$ ហើយ gradient គឺ $(-0.067376,0.066925,0.000451)$។ នៅ $c_+=0.5$, $p=(0.880090,0.119107,0.000803)$ ហើយ gradient គឺ $(-1.199098,1.191073,0.008025)$។ បីតួរនីមួយៗបូកស្មើសូន្យ; ទំហំ gradient ភាពស្រដៀង positive កើនពី $0.06738$ ទៅ $1.19910$ មេគុណ $17.797$។ (d) នៅពេល $\tau\to0^+$ បើ $c_+$ លើសគ្រប់ negative យ៉ាងតិច $\Delta>0$ នោះ $p_+\to1$, $L\to0$ និង $(1-p_+)/\tau\to0$ យ៉ាងលឿនបែបអិចស្ប៉ូណង់ស្យែល។ ផ្ទុយទៅវិញ បើ negative មួយលើស $c_+$ នោះ $p_+\to0$, $L\to+\infty$ ហើយទំហំ gradient កើនតាម $1/\tau$។ នៅពេល $\tau\to\infty$ gradient ទាំងអស់ខិតទៅ $0$ ខណៈ $p\to(1/3,1/3,1/3)$ និង $L\to\ln3=1.0986$។
+
+  CLIP ចាប់ផ្តើម logit scale ដែលរៀនបាននៅ $\ln(1/0.07)=2.659$ ពោលគឺ $\tau\approx0.07$៖ តូចល្មមដើម្បីឆ្លើយតបនឹងគម្លាតតិចតួច តែមិនតូចពេករហូតធ្វើឱ្យគូត្រឹមត្រូវឆ្អែតឡើយ។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+ផែនទីនេះដាក់មេរៀននេះនៅចន្លោះឧបករណ៍ vector និងប្រូបាប៊ីលីតេដែលវាប្រើ និងសមាសធាតុ transformer ដែលវាបើកផ្លូវឱ្យ។ ដើម្បីទាញយក head មួយ ចូរសួរថា៖ តើអ្វីដែលត្រូវដាក់ពិន្ទុ តើពិន្ទុត្រូវតម្រឹមមាត្រដ្ឋានយ៉ាងណា តើវាត្រូវ normalise លើ key ណាខ្លះ និងតើ value ណាខ្លះដែលត្រូវយកមធ្យម។
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.88cm, text width=3.2cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=1.05cm, text width=3.1cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+                 font=\scriptsize, inner sep=3.5pt, text=navy, minimum height=0.85cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (vec)  at (1.9,1.35)  {Vector, dot product, shape\\មេរៀនទី 01--03};
+  \node[pre]  (prob) at (5.6,1.35)  {Expectation \& variance\\ប្រូបាប៊ីលីតេ};
+  \node[pre]  (soft) at (9.3,1.35)  {Softmax \& Jacobian\\មេរៀនទី 11};
+  \node[pre]  (ce)   at (13.0,1.35) {Cross-entropy\\មេរៀនទី 17};
+
+  \node[core] (geo)   at (1.9,0)  {\textbf{ធរណីមាត្រ}\\$u=q\cdot k$\\$\cos=u/(\|q\|\|k\|)$};
+  \node[core] (scale) at (5.6,0)  {\textbf{តម្រឹមមាត្រដ្ឋាន}\\$s=u/\sqrt{d_k}$\\$\Var(u)=d_k$};
+  \node[core] (norm)  at (9.3,0)  {\textbf{Normalise}\\$\alpha=\softmax(s)$\\shift-invariant, $T$};
+  \node[core] (agg)   at (13.0,0) {\textbf{បូកបញ្ចូល}\\$o=\sum_j\alpha_jv_j$\\មធ្យម convex};
+
+  \draw[ar] (geo) -- (scale);
+  \draw[ar] (scale) -- (norm);
+  \draw[ar] (norm) -- (agg);
+  \draw[ar] (vec.south) -- (geo.north);
+  \draw[ar] (prob.south) -- (scale.north);
+  \draw[ar] (soft.south) -- (norm.north);
+  \draw[ar] (ce.south) -- (agg.north);
+
+  \node[future, text width=14.6cm] (later) at (7.45,-1.55)
+    {\textbf{ទំនាក់ទំនងបន្ទាប់៖} multi-head, masking និង causal transformer block (មេរៀនទី 28) $\cdot$ softmax មានលំនឹង និង log-sum-exp (មេរៀនទី 23) $\cdot$ cross-entropy scale ដោយ temperature និង contrastive learning (មេរៀនទី 17) $\cdot$ ការទាញយកព័ត៌មានលើ normalised embedding};
+  \foreach \n in {geo,scale,norm,agg}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson06-geometry} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ផលិតឡើងវិញនូវការទាញយក variance និងសមភាព softmax, temperature និង gradient។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ និង output នៃ $T=4$, $H=2$ ព្រមទាំងស្ថានភាពកម្រិតកណ្តាល។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំទាំងប្រាំ។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀនទី 06 និងដោះស្រាយលំហាត់ទី~7 លើករណី contrastive ថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

@@ -15,6 +15,10 @@
 %     remain in Latin script in the prose).
 % Do NOT load this file with pdfLaTeX: it requires XeTeX (Tectonic 0.17+).
 
+\newif\ifkhmer@book
+\DeclareOption{book}{\khmer@booktrue}
+\ProcessOptions\relax
+
 \RequirePackage[a4paper,margin=2.5cm,top=2.4cm,bottom=2.5cm]{geometry}
 \RequirePackage{amsmath,mathtools}
 \RequirePackage{fontspec}
@@ -86,7 +90,12 @@
 \RequirePackage{titlesec}
 \RequirePackage{fancyhdr}
 \RequirePackage{caption}
-\RequirePackage[hidelinks,bookmarks=false]{hyperref}
+\ifkhmer@book
+  \RequirePackage{lastpage}
+  \RequirePackage[hidelinks,bookmarks=true,bookmarksopen=true,bookmarksopenlevel=1,bookmarksdepth=2,pdfdisplaydoctitle=true]{hyperref}
+\else
+  \RequirePackage[hidelinks,bookmarks=false]{hyperref}
+\fi
 
 % Khmer word/line breaking (ICU locale "km"); no ZWSP insertion is needed.
 % The stretch on breaks helps narrow Khmer table cells without overfull boxes.

@@ -1,0 +1,725 @@
+% lesson-02-khmer.tex -- Khmer edition of Lesson 02, expanded v2
+% Build from lessons/khmer with Tectonic (XeTeX backend).
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX TikZ text via figures/khmer_fig.py.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usepackage{tabularx}
+\usepackage{needspace}
+\renewcommand{\thelesson}{02}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 02 \textperiodcentered\ Matrix និង Linear Transformation}
+\definecolor{coral}{HTML}{D95F59}
+\definecolor{teal}{HTML}{2A9D8F}
+\definecolor{amberdark}{HTML}{8A5A12}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\T}{^{\mathsf T}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{1.2em}
+\captionsetup{skip=4pt}
+\titlespacing*{\section}{0pt}{0.85em}{0.22em}
+\titlespacing*{\subsection}{0pt}{0.50em}{0.08em}
+
+\begin{document}
+\setlength{\parskip}{0.32em}
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{02}{Matrix និង Linear Transformation}{រូបភាពនៃ basis vector និងសកម្មភាពធរណីមាត្ររបស់ matrix}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} Orientation 00 (vector, linear combination និង $y=Wx+b$) និង
+មេរៀន 01 (matrix ក្នុង $\R^{m\times n}$ ផ្គូផ្គង $\R^n$ ទៅ $\R^m$)។ អ្នកគួរអាចដៅចំណុច
+និងគណនា determinant $2\times2$ បាន។\\[0.3em]
+\textbf{គោលបំណង។} អាន matrix តាមន័យធរណីមាត្រ៖ ជួរឈររបស់វាគឺជារូបភាពនៃ basis vector
+ហើយលីនេអ៊ែរភាព (linearity) កំណត់រូបភាពផ្សេងទៀតទាំងអស់។ ការយល់នេះជួយព្យាករសកម្មភាពរបស់
+ស្រទាប់លើទិសដៅ ក្រឡាផ្ទៃ និងវិមាត្រ ហើយពន្យល់ថាហេតុអ្វីលំដាប់នៃការផ្គុំ (composition)
+មានសារៈសំខាន់។\\[0.3em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.06em]
+  \item ទាញយក $Ax=\sum_j x_j a_j$ ពី linearity និងបញ្ជាក់ shape របស់ $A$, $x$ និង $Ax$។
+  \item អាន matrix $2\times2$ ជាការផ្គូផ្គងក្រឡាចត្រង្គ/ក្រឡាផ្ទៃ ហើយសម្រេចភាពអាចរក inverse បានពី determinant និង rank របស់វា។
+  \item អនុវត្តឧទាហរណ៍លេខតាមជួរ និងតាមជួរឈរ ដោយមានស្ថានភាពកម្រិតកណ្តាល និងការផ្ទៀងផ្ទាត់។
+  \item ផ្គុំ និងរក inverse នៃ map $2\times2$ ព្រមទាំងពន្យល់ពីភាពមិនត្រឡប់ (non-commutativity) និងការបាក់រួមបែប singular។
+  \item ធ្វើរោគវិនិច្ឆ័យលើការភាន់ច្រឡំស្តង់ដារ និងបញ្ជាក់ថាតើគំនិតនីមួយៗត្រូវប្រើនៅកន្លែងណាក្នុង neural network។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+ជាទូទៅ matrix ត្រូវបានណែនាំជាអារេចតុកោណ និងវិធានសម្រាប់គុណវាជាមួយជួរឈរ។
+បើអានបញ្ច្រាសវិញ matrix គឺជា \emph{បញ្ជីគោលដៅ}។ នៅក្នុងប្លង់ សូមឱ្យ $M$
+បញ្ជូនព្រួញ basis ស្តង់ដារ $e_1=(1,0)\T$ និង $e_2=(0,1)\T$ ទៅកាន់ $a_1=Me_1$ និង $a_2=Me_2$;
+ចំណុចធ្លាក់ទាំងនោះគឺជាជួរឈររបស់ $M$៖
+\[
+M=\begin{pmatrix}2&1\\1&2\end{pmatrix}=\bigl[\;a_1\ \ a_2\;\bigr],
+\qquad
+Me_1=\begin{pmatrix}2\\1\end{pmatrix},\qquad
+Me_2=\begin{pmatrix}1\\2\end{pmatrix}.
+\]
+ចំណុចនីមួយៗគឺជារូបមន្តផ្សំក្នុង basis ពោលគឺ $x=x_1e_1+x_2e_2$ ហើយ linearity
+អនុវត្តរូបមន្តផ្សំដូចគ្នាលើជួរឈរទាំងនោះ៖ $Mx=x_1a_1+x_2a_2$។ កូអរដោនេធ្វើដំណើរដោយ
+មិនប្រែប្រួល; មានតែព្រួញដែលពួកវាគុណប៉ុណ្ណោះដែលផ្លាស់ប្តូរ។ រូបភាព~\ref{fig:lesson02-concept}
+បង្ហាញការណ៍នេះសម្រាប់ $x=(1,0.5)\T=e_1+\tfrac12e_2$។
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1.18cm,y=1.18cm,font=\small,
+  axis/.style={->,draw=linegray,line width=0.6pt},
+  col/.style={->,line width=1.35pt}
+]
+  \begin{scope}
+    \begin{scope}
+      \clip (-1.5,-1.15) rectangle (3.35,3.45);
+      \foreach \k in {-2,...,4}{
+        \draw[linegray!45,line width=0.32pt] (\k,-1.3) -- (\k,3.6);
+        \draw[linegray!45,line width=0.32pt] (-1.6,\k) -- (3.5,\k);
+      }
+    \end{scope}
+    \draw[axis] (-1.5,0) -- (3.4,0) node[right,text=notegray,font=\footnotesize]{$x_1$};
+    \draw[axis] (0,-1.15) -- (0,3.3) node[above,text=notegray,font=\footnotesize]{$x_2$};
+    \fill[cellblue,opacity=0.88] (0,0) rectangle (1,1);
+    \draw[steel,line width=0.85pt] (0,0) rectangle (1,1);
+    \draw[col,navy] (0,0) -- (1,0) node[below right,text=navy,font=\footnotesize]{$e_1$};
+    \draw[col,navy] (0,0) -- (0,1) node[above left,text=navy,font=\footnotesize]{$e_2$};
+    \fill[amberrule] (1,0.5) circle (1.8pt);
+    \node[right=1pt,text=amberdark,font=\footnotesize] at (1,0.5) {$x$};
+  \end{scope}
+  \node[anchor=south,text=navy,font=\small\bfseries] at (0.9,3.53)
+    {(a) មុន៖ ក្រឡាចត្រង្គស្តង់ដារ};
+  \begin{scope}[shift={(7.5,0)}]
+    \begin{scope}
+      \clip (-1.5,-1.15) rectangle (3.35,3.45);
+      \foreach \k in {-3,...,3}{
+        \draw[linegray!50,line width=0.32pt]
+          ({2*\k-10},{\k-5}) -- ({2*\k+10},{\k+5});
+        \draw[linegray!50,line width=0.32pt]
+          ({\k-5},{2*\k-10}) -- ({\k+5},{2*\k+10});
+      }
+    \end{scope}
+    \draw[axis] (-1.5,0) -- (3.4,0) node[right,text=notegray,font=\footnotesize]{$x_1$};
+    \draw[axis] (0,-1.15) -- (0,3.3) node[above,text=notegray,font=\footnotesize]{$x_2$};
+    \fill[cellblue,opacity=0.86] (0,0) -- (2,1) -- (3,3) -- (1,2) -- cycle;
+    \draw[steel,line width=0.85pt] (0,0) -- (2,1) -- (3,3) -- (1,2) -- cycle;
+    \draw[col,coral] (0,0) -- (2,1)
+      node[pos=0.72,below right,text=coral,font=\footnotesize]{$Me_1$};
+    \draw[col,teal] (0,0) -- (1,2)
+      node[pos=0.76,above left,text=teal,font=\footnotesize]{$Me_2$};
+    \fill[amberrule] (2.5,2) circle (1.8pt);
+    \node[anchor=west,text=amberdark,font=\footnotesize] at (2.58,2.0) {$Mx$};
+    \node[fill=white,fill opacity=0.85,text opacity=1,rounded corners=1.5pt,
+      inner sep=1.5pt,text=navy,font=\footnotesize] at (1.52,1.50) {ក្រឡាផ្ទៃ $=3$};
+  \end{scope}
+  \node[anchor=south,text=navy,font=\small\bfseries] at ({7.5+0.9},3.53)
+    {(b) ក្រោយ $M$៖ បន្ទាត់ត្រង់ ចន្លោះស្មើគ្នា};
+\end{tikzpicture}
+\caption{linear map គឺជារូបមន្តផ្សំក្នុង basis។ ខាងឆ្វេង៖ ក្រឡាចត្រង្គស្តង់ដារជាមួយព្រួញ
+basis $e_1,e_2$ ការ៉េឯកតា និង $x=(1,0.5)\T$។ ខាងស្តាំ៖ រូបភាពក្រោម $M$៖ បន្ទាត់ក្រឡាចត្រង្គ
+នៅត្រង់ និងមានចន្លោះស្មើគ្នា ការ៉េឯកតាក្លាយជាប្រលេឡូក្រាមដែលមានជ្រុង $Me_1,Me_2$
+និងក្រឡាផ្ទៃ $|\det M|=3$ ហើយ $Mx=(2.5,2)\T$។}
+\label{fig:lesson02-concept}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson02-concept} បង្ហាញរឿងទាំងមូល។ ព្រួញដិតនៅខាងស្តាំគឺជា
+\emph{រូបភាពនៃព្រួញ basis} ដែលជាអ្វីដែលជួរឈរកត់ត្រាទុក។ សកម្មភាពនេះមានលក្ខណៈសកល៖
+បន្ទាត់ត្រង់នៅតែត្រង់ បន្ទាត់ស្របរក្សាចន្លោះរបស់វា ក្រឡាចត្រង្គនីមួយៗក្លាយជា
+ប្រលេឡូក្រាមប៉ុនគ្នា ហើយក្រឡាផ្ទៃត្រូវបានគុណនឹង $|\det M|=3$។ ជួរឈរស្របគ្នានឹងធ្វើឱ្យ
+ប្រលេឡូក្រាមបាក់រួមទៅជាអង្កត់មួយ៖ determinant ស្មើសូន្យ ហើយបាត់បង់វិមាត្រមួយ។
+លំដាប់ក៏សំខាន់ដែរ៖ ការផ្គុំ map គឺជាការគុណ matrix ដោយដាក់ map ដែលអនុវត្តចុងក្រោយនៅខាងឆ្វេង។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Linear map ជួរឈរ និងវិធានជួរឈរ}
+
+\textbf{និយមន័យ 1 (Linear map)។} map $T:\R^n\to\R^m$ ជា \emph{លីនេអ៊ែរ} (linear)
+ប្រសិនបើចំពោះគ្រប់ $u,v\in\R^n$ និង $\alpha,\beta\in\R$
+\begin{equation}
+T(\alpha u+\beta v)=\alpha T(u)+\beta T(v).
+\label{eq:linear}
+\end{equation}
+ការយក $\alpha=\beta=0$ ផ្តល់ $T(0)=0$៖ linear map រក្សាគល់កូអរដោនេឱ្យនៅថេរ។
+ផ្ទុយទៅវិញ \eqref{eq:linear} ប្រាប់ថា $T$ ឆ្លងកាត់គ្រប់ផលបូក និងផលគុណនឹង scalar
+ដូច្នេះវាត្រូវបានកំណត់ទាំងស្រុងនៅលើសំណុំ spanning set។
+
+\textbf{និយមន័យ 2 (Matrix និងជួរឈររបស់វា)។} matrix $A\in\R^{m\times n}$ មានធាតុ
+$A_{ij}$ ជាមួយ index ជួរ $i=1,\dots,m$ និង index ជួរឈរ $j=1,\dots,n$។
+ជួរឈរទី $j$ របស់វាគឺ
+\[
+a_j:=Ae_j=\begin{pmatrix}A_{1j}\\ \vdots\\ A_{mj}\end{pmatrix}\in\R^m,
+\]
+ដែល $e_j\in\R^n$ ជា basis vector ស្តង់ដារទី $j$។ យើងសរសេរ $A=[\,a_1\ \cdots\ a_n\,]$
+សម្រាប់ «matrix ដែលមានជួរឈរ $a_1,\dots,a_n$»។
+
+\textbf{ទ្រឹស្តីបទ 1 (វិធានជួរឈរ / column rule)។} ចំពោះគ្រប់ $A\in\R^{m\times n}$ និង $x\in\R^n$,
+\begin{equation}
+Ax=\sum_{j=1}^{n}x_j\,a_j=\sum_{j=1}^{n}x_j\,Ae_j,
+\qquad\text{សមមូលនឹង}\qquad
+(Ax)_i=\sum_{j=1}^{n}A_{ij}x_j,\quad i=1,\dots,m.
+\label{eq:column-rule}
+\end{equation}
+
+\emph{សម្អាង។} សរសេរ $x=\sum_{j=1}^n x_j e_j$។ អនុវត្ត $A$ និងប្រើ \eqref{eq:linear} ផ្តល់
+$Ax=\sum_j x_j(Ae_j)=\sum_j x_j a_j$; អានកូអរដោនេទី $i$ នៃផលបូកផ្តល់
+$(Ax)_i=\sum_j x_j(a_j)_i=\sum_j A_{ij}x_j$។ \hfill$\mdlgwhtsquare$
+
+សមភាពខាងស្តាំគឺជាវិធានជួរគុណជួរឈរ (row-by-column rule)៖ output ទី $i$ គឺជា dot product
+រវាងជួរទី $i$ របស់ $A$ និង $x$។ ទម្រង់ជួរឈរគឺជាទម្រង់ដែលត្រូវចងចាំ៖ $x_ja_j$ គឺជា
+$x_j$ ច្បាប់នៃចំណុចធ្លាក់របស់ $e_j$ ហើយ $x=e_j$ ត្រឡប់ $a_j$ មកវិញ។
+matrix $A\in\R^{m\times n}$ ផ្គូផ្គង $\R^n$ ទៅ $\R^m$៖ ជួរឈរចំនួន $n$ គឺជាប្រវែង input
+ហើយជួរចំនួន $m$ គឺជាប្រវែង output។ តារាង~\ref{tab:lesson02-shapes} រាយ shape ដែលប្រើនៅទីនេះ
+និងក្នុងកូដ; library layer $n\to m$ ផ្ទុក $W$ មាន shape $(m,n)$ និងគណនា $Wx+b$ ឬ
+$X_{\mathrm{row}}W\T+b\T$ លើ batch បែប row-stacked $X_{\mathrm{row}}\in\R^{B\times n}$។
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{វត្ថុ} & \textbf{Shape} & \textbf{ការអាន}\\
+\midrule
+$x$ (sample មួយ) & $(n,)$ ឬ $n\times1$ & កូអរដោនេក្នុង $\R^n$; $x=\sum_j x_j e_j$\\
+$A=[a_1\ \cdots\ a_n]$ & $(m,n)$ & $m$ ជួរ = output, $n$ ជួរឈរ = input; $a_j=Ae_j\in\R^m$\\
+$Ax$ & $(m,)$ & output ក្នុង $\R^m$; ដូច្នេះ $A:\R^n\to\R^m$\\
+$X_{\mathrm{row}}$ (batch, ជួរ) & $(B,n)$ & $X_{\mathrm{row}}A\T$ មាន shape $(B,m)$; មួយជួរក្នុងមួយ sample\\
+\code{nn.Linear} weight & $(m,n)$ & សម្រាប់ $n\to m$; ផ្ទុក $W$ ដើម្បីឱ្យ \code{x @ W.T} $=Wx$ (បូក bias)\\
+$AB$ & $(m,k)$ ពី $(m,n)(n,k)$ & ធ្វើ $B:\R^k\to\R^n$ មុន បន្ទាប់មក $A:\R^n\to\R^m$\\
+\bottomrule
+\end{tabularx}
+\caption{Shape និងអនុសញ្ញា។ ជួរឈរ $j$ តែងសម្គាល់កូអរដោនេ input $j$; ជួរ $i$ សម្គាល់
+កូអរដោនេ output $i$។ batch បន្ថែម axis ខាងដើមមួយ៖ shape បែប column-stacked $(n,B)$
+គឺជា transpose នៃ shape បែប row-stacked $(B,n)$។}
+\label{tab:lesson02-shapes}
+\end{table}
+
+\subsection{អ្វីដែល linearity បង្ខំឱ្យកើត៖ ក្រឡាចត្រង្គ បន្ទាត់ និងក្រឡាផ្ទៃ}
+
+សូមឱ្យ $T$ ជា linear។ នោះ $T(0)=0$; បន្ទាត់ $p+tv$ ផ្គូផ្គងទៅ $Tp+t\,Tv$
+(ឬទៅចំណុចមួយ បើ $Tv=0$); ប្រលេឡូក្រាម $\{p+su+tv:0\le s,t\le1\}$ ផ្គូផ្គងទៅ
+$\{Tp+s\,Tu+t\,Tv\}$; ហើយអង្កត់ស្របដែលមានប្រវែងស្មើគ្នានៅតែរក្សាដដែល ព្រោះ
+$T(q)-T(p)=Tu$ សម្រាប់ $q=p+u$។ ដូច្នេះក្រឡាចត្រង្គចំនួនគត់ផ្គូផ្គងទៅជាក្រឡាចត្រង្គនៃ
+ប្រលេឡូក្រាមប៉ុនគ្នា ដែលមានកត្តាក្រឡាផ្ទៃរួមតែមួយ។ ការ៉េឯកតាផ្គូផ្គងទៅជាប្រលេឡូក្រាមដែលមាន
+កំពូល $0,a_1,a_1+a_2,a_2$ ហើយរូបភាពនៃប្លង់គឺ $\operatorname{span}\{a_1,a_2\}$។
+រូបភាព~\ref{fig:lesson02-grid} បង្ហាញការណ៍នេះសម្រាប់ $M$៖ បន្ទាត់ក្រឡាចត្រង្គនៅត្រង់
+និងមានចន្លោះស្មើគ្នា ក្រឡាឯកតាក្លាយជា span នៃជួរឈរ ហើយ $x$ ធ្វើដំណើរជា linear combination
+ដូចគ្នា។
+
+\begin{figure}[t]
+\centering
+\input{figures/lesson02-grid.tex}
+\caption{Linearity ធ្វើប្រតិបត្តិការលើក្រឡាចត្រង្គទាំងមូល មិនមែនលើចំណុចដាច់ដោយឡែកទេ។
+(a) ក្រឡាចត្រង្គចំនួនគត់ស្តង់ដារ ព្រួញ basis $e_1,e_2$ ការ៉េឯកតា និង $x=(1,0.5)\T$។
+(b) ក្រោម $M=\begin{bsmallmatrix}2&1\\1&2\end{bsmallmatrix}$ បន្ទាត់ក្រឡាចត្រង្គនៅត្រង់
+និងមានចន្លោះស្មើគ្នា; ការ៉េឯកតាក្លាយជាប្រលេឡូក្រាមដែលមានជ្រុង $Me_1=(2,1)\T$ និង
+$Me_2=(1,2)\T$ ព្រមទាំងក្រឡាផ្ទៃ $3$; ចំណុចកណ្តាល $x$ នៃគែមស្តាំផ្គូផ្គងទៅចំណុចកណ្តាល
+$Mx=(2.5,2)\T$ នៃគែមរូបភាព។}
+\label{fig:lesson02-grid}
+\end{figure}
+
+\subsection{ការផ្គុំ inverse និងភាពមិនត្រឡប់}
+
+សូមឱ្យ $B\in\R^{n\times k}$ និង $A\in\R^{m\times n}$។ ការធ្វើ $B$ មុន រួចធ្វើ $A$ ជាបន្ត
+គឺជា linear map $x\mapsto A(Bx)$ ដែលមាន matrix $AB\in\R^{m\times k}$៖
+\begin{equation}
+(AB)_{ij}=\sum_{l=1}^{n}A_{il}B_{lj},
+\qquad
+(AB)e_j=A(Be_j)=A b_j=\sum_{l=1}^{n}B_{lj}\,a_l,
+\label{eq:composition}
+\end{equation}
+ដែល $b_j$ ជាជួរឈរទី $j$ របស់ $B$ និង $a_l$ ជាជួរឈរទី $l$ របស់ $A$។
+ជួរឈរទី $j$ របស់ $AB$ គឺជា $A$ អនុវត្តលើជួរឈរទី $j$ របស់ $B$; វិមាត្រខាងក្នុងត្រូវបាន
+contract ពោលគឺ $(m,n)(n,k)\to(m,k)$។ ការគុណមានលក្ខណៈផ្តុំ (associative) ជាមួយ
+identity $I_n$ ប៉ុន្តែជាទូទៅ $AB\ne BA$៖ ក្នុង $AB$ គឺ $B$ ធ្វើមុន; ក្នុង $BA$ គឺ $A$ ធ្វើមុន។
+ឧទាហរណ៍ដែលបានដោះស្រាយគណនាគូ rotation--stretch តាមលំដាប់ទាំងពីរ។
+
+សម្រាប់ matrix square $A\in\R^{n\times n}$ នោះ inverse $A^{-1}$ ផ្ទៀងផ្ទាត់
+$AA^{-1}=A^{-1}A=I_n$ និងស្រាយត្រឡប់ $x\mapsto Ax$។ ក្នុងពីរវិមាត្រ
+\begin{equation}
+A=\begin{pmatrix}a&b\\c&d\end{pmatrix},\qquad
+\det A=ad-bc,\qquad
+A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}
+\quad(ad-bc\ne0);
+\label{eq:inverse2}
+\end{equation}
+ការគុណផ្ទៀងផ្ទាត់ថា $AA^{-1}=I_2$; គ្មាន inverse ទេនៅពេល $ad-bc=0$។
+
+\subsection{Determinant ក្រឡាផ្ទៃ rank និង singularity}
+
+អនុវត្ត $A$ លើការ៉េឯកតា។ រូបភាពរបស់វាគឺជាប្រលេឡូក្រាមដែលមានកំពូល
+$0,\ a_1=(a,c)\T,\ a_1+a_2=(a+b,c+d)\T,\ a_2=(b,d)\T$។ ក្នុងផលបូក shoelace
+$\sum_\nu(x_\nu y_{\nu+1}-y_\nu x_{\nu+1})$ គែមពីរដែលចេញពី និងត្រឡប់មកគល់កូអរដោនេ
+រួមចំណែក $0$ ហើយគែមពីរទៀតរួមចំណែក
+\[
+a(c+d)-c(a+b)=ad-bc,\qquad (a+b)d-(c+d)b=ad-bc.
+\]
+ដូច្នេះពីរដងនៃក្រឡាផ្ទៃ \emph{មានសញ្ញា} គឺ $2(ad-bc)$ នាំឱ្យ
+\begin{equation}
+\det A=ad-bc,\qquad \text{ក្រឡាផ្ទៃធម្មតានៃរូបភាព}=|\det A|.
+\label{eq:det2}
+\end{equation}
+ការ៉េឯកតាមានក្រឡាផ្ទៃ $1$ ដូច្នេះនៅទីនេះក្រឡាផ្ទៃមានសញ្ញាស្មើនឹងកត្តាមាត្រដ្ឋាន។
+ចំពោះតំបន់ $S$ ណាមួយ $\operatorname{area}(A(S))=|\det A|\,\operatorname{area}(S)$៖
+determinant គឺជា \emph{កត្តា} មិនមែនជាក្រឡាផ្ទៃទេ។ ក្នុង $n$ វិមាត្រ $|\det A|$ ពង្រីក/បង្រួម
+$n$-volume; ចំពោះ matrix diagonal ឬ triangular វាជាផលគុណធាតុលើអង្កត់ទ្រូង។
+ម្យ៉ាងទៀត $\det(AB)=\det A\,\det B$។ determinant វិជ្ជមានរក្សាទិសដៅ (orientation)
+ឯអវិជ្ជមានបញ្ច្រាសវា; មេគុណក្រឡាផ្ទៃតែងតែជា $|\det A|$។
+
+\textbf{Rank និង singularity។} \emph{image} (column space) គឺជា
+$C(A)=\{Ax\}=\operatorname{span}\{a_1,\dots,a_n\}$; វិមាត្ររបស់វាគឺ $\operatorname{rank}A$។
+\emph{kernel} គឺជា $\ker A=\{x:Ax=0\}$។ តាមទ្រឹស្តីបទ rank--nullity
+\begin{equation}
+\operatorname{rank}A+\dim\ker A=n.
+\label{eq:rank-nullity}
+\end{equation}
+សម្រាប់ matrix square $A$ លក្ខខណ្ឌខាងក្រោមសមមូលគ្នា៖ $\det A\ne0$; ជួរឈរឯករាជ្យលីនេអ៊ែរ;
+$\operatorname{rank}A=n$; $\ker A=\{0\}$; $A$ អាចរក inverse បាន។ បើ $\det A=0$ នោះមាន
+$v\ne0$ មួយដែល $Av=0$ ដូច្នេះ $A(x+v)=Ax$៖ input ផ្សេងគ្នាបុកគ្នា ហើយ image មានវិមាត្រ $<n$។
+ក្នុងពីរវិមាត្រ rank $2$ អាចរក inverse បាន, rank $1$ បាក់រួមប្លង់ទៅលើបន្ទាត់មួយកាត់គល់កូអរដោនេ
+(ជួរឈរស្របគ្នា) ហើយ rank $0$ គឺជា zero matrix។ សម្រាប់ matrix ចតុកោណ $A\in\R^{m\times n}$
+យើងមាន $\operatorname{rank}A\le\min(m,n)$; $m<n$ នាំឱ្យ $\ker A\ne\{0\}$ (មិន injective)
+ហើយ $m>n$ នាំឱ្យ $C(A)\ne\R^m$ (មិន surjective); គ្មាន determinant និងគ្មាន inverse ពីរចំហៀងទេ។
+
+\textbf{សម្មតិកម្ម និងព្រំដែន។} (A1)~លំហចំនួនពិតដែលមានវិមាត្រកំណត់ basis ស្តង់ដារ
+និងកូអរដោនេពិតប្រាកដ។ (A2)~គ្មានការរំកិល (translation)៖ $x\mapsto Ax+b$ ជា linear
+លុះត្រាតែ $b=0$។ (A3)~determinant និង inverse ពីរចំហៀងត្រូវការ $A$ ជា square។
+(A4)~ក្នុងនព្វន្ត floating-point ការរក rank ប្រើ tolerance ហើយ inverse របស់ matrix
+ជិត singular ពង្រីកកំហុស (ផ្នែក~\ref{sec:second})។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} សម្រាប់ $A=[\,a_1\ \cdots\ a_n\,]\in\R^{m\times n}$,
+$Ax=x_1a_1+\cdots+x_na_n$ និង $a_j=Ae_j$៖ ជួរឈរគឺជារូបភាពនៃ basis vector
+ហើយកូអរដោនេរបស់ $x$ គឺជាទម្ងន់របស់វា។ ការផ្គុំ $AB$ មានន័យថា «ធ្វើ $B$ មុន រួចធ្វើ $A$»
+ហើយលំដាប់មានសារៈសំខាន់។ សម្រាប់ $A$ ជា square នោះ $|\det A|$ គឺជាកត្តាក្រឡាផ្ទៃ (2D)
+ឬមាឌ ($n$D), $\operatorname{sign}(\det A)$ កត់ត្រាទិសដៅ (orientation) ហើយ $\det A=0$
+លុះត្រាតែជួរឈរអាស្រ័យលីនេអ៊ែរ បាត់វិមាត្រមួយ input ផ្សេងគ្នាបុកគ្នា និងគ្មាន inverse។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:worked}
+
+\textbf{បញ្ហា។} សម្រាប់ $M=\begin{bsmallmatrix}2&1\\1&2\end{bsmallmatrix}$៖
+(a)~អានជួរឈរពីរូបភាពនៃ $e_1,e_2$; (b)~នាំការ៉េឯកតាឆ្លងកាត់ $M$ រួចរកក្រឡាផ្ទៃ
+និងទិសដៅរបស់វា; (c)~គណនា $Mx$ សម្រាប់ $x=(1,0.5)\T$ តាមជួរ និងតាមជួរឈរ;
+(d)~រក $M^{-1}$ រួចដោះស្រាយ $Mz=(4,3)\T$; (e)~សម្រាប់
+$R=\begin{bsmallmatrix}0&-1\\1&0\end{bsmallmatrix}$ និង
+$S=\begin{bsmallmatrix}2&0\\0&1\end{bsmallmatrix}$ គណនា $SR$ និង $RS$
+រួចបង្ហាញថាលំដាប់មានសារៈសំខាន់។
+
+\textbf{ជំហានទី 1៖ ជួរឈរ ការ៉េ និងក្រឡាផ្ទៃ។} នៅទីនេះ $M\in\R^{2\times2}$ ផ្គូផ្គង $\R^2$ ទៅ $\R^2$។
+ជួរឈររបស់វាគឺជារូបភាពនៃ basis vector៖
+\[
+a_1=Me_1=\begin{pmatrix}2\\1\end{pmatrix},\qquad
+a_2=Me_2=\begin{pmatrix}1\\2\end{pmatrix},\qquad
+M=[\,a_1\ a_2\,].
+\]
+នីមួយៗអាចអានដោយផ្ទាល់ពីជួរឈរ និងផ្ទៀងផ្ទាត់ដោយវិធានជួរ ឧទាហរណ៍
+$Me_2=(2\cdot0+1\cdot1,\ 1\cdot0+2\cdot1)\T=(1,2)\T$។ ដោយ linearity ការ៉េឯកតា
+$\{se_1+te_2:0\le s,t\le1\}$ ផ្គូផ្គងទៅ $\{sa_1+ta_2:0\le s,t\le1\}$ ដែលមានកំពូល
+\[
+(0,0)\mapsto(0,0),\quad
+(1,0)\mapsto(2,1),\quad
+(1,1)\mapsto(3,3),\quad
+(0,1)\mapsto(1,2).
+\]
+determinant គឺ $\det M=2\cdot2-1\cdot1=3$ ដូច្នេះក្រឡាផ្ទៃកើនបីដង និងទិសដៅត្រូវបានរក្សា។
+ផលបូក shoelace លើ $(0,0),(2,1),(3,3),(1,2)$ គឺ
+$(2\cdot3-1\cdot3)+(3\cdot2-3\cdot1)=3+3=6$ ដែលផ្តល់ក្រឡាផ្ទៃមានសញ្ញាស្មើ $3$។
+
+\textbf{ជំហានទី 2៖ ចំណុច $Mx$ តាមផ្លូវពីរ។} តាមជួរ និងតាមជួរឈរ៖
+\[
+Mx=\begin{pmatrix}2\cdot1+1\cdot0.5\\ 1\cdot1+2\cdot0.5\end{pmatrix}
+=\begin{pmatrix}2.5\\2\end{pmatrix},
+\qquad
+Mx=1\,a_1+0.5\,a_2
+=\begin{pmatrix}2\\1\end{pmatrix}+\frac12\begin{pmatrix}1\\2\end{pmatrix}
+=\begin{pmatrix}2.5\\2\end{pmatrix}.
+\]
+ផ្លូវទីពីរគឺជាផ្លូវដែលត្រូវចងចាំក្នុងចិត្ត៖ $x$ គឺជា $e_1$ មួយច្បាប់បូក $e_2$ កន្លះច្បាប់
+ដូច្នេះ $Mx$ គឺជា $a_1$ មួយច្បាប់បូក $a_2$ កន្លះច្បាប់។ ដោយសារ
+$x=\tfrac12\bigl(e_1+(e_1+e_2)\bigr)$ ជាចំណុចកណ្តាលនៃគែមស្តាំរបស់ការ៉េ រូបភាពរបស់វា
+$\tfrac12\bigl((2,1)+(3,3)\bigr)=(2.5,2)\T$ គឺជាចំណុចកណ្តាលនៃគែមរូបភាព។
+
+\textbf{ជំហានទី 3៖ inverse និង preimage។} ដោយសារ $\det M=3\ne0$ នោះ \eqref{eq:inverse2} ផ្តល់
+\[
+M^{-1}=\frac13\begin{pmatrix}2&-1\\-1&2\end{pmatrix},\qquad
+MM^{-1}=\frac13\begin{pmatrix}2&1\\1&2\end{pmatrix}\begin{pmatrix}2&-1\\-1&2\end{pmatrix}
+=\frac13\begin{pmatrix}3&0\\0&3\end{pmatrix}=I_2.
+\]
+ការគុណ $Mz=(4,3)\T$ នឹង $M^{-1}$ ផ្តល់
+$z=\tfrac13(2\cdot4-1\cdot3,\ -1\cdot4+2\cdot3)\T=\tfrac13(5,2)\T=(5/3,2/3)\T$។
+ការជំនួសផ្ទៀងផ្ទាត់៖ $M(5/3,2/3)\T=(10/3+2/3,\ 5/3+4/3)\T=(4,3)\T$។
+
+\textbf{ជំហានទី 4៖ លំដាប់នៃការផ្គុំ។} សូមឱ្យ $R$ បង្វិល $90^\circ$ ច្រាសទ្រនិចនាឡិកា និងឱ្យ
+$S$ ពន្លាត axis $x_1$ ចំនួន $2$។ ការអនុវត្ត $R$ មុន រួច $S$ ជាបន្តផ្តល់
+\[
+SR=\begin{pmatrix}2&0\\0&1\end{pmatrix}\begin{pmatrix}0&-1\\1&0\end{pmatrix}
+=\begin{pmatrix}0&-2\\1&0\end{pmatrix},
+\qquad
+RS=\begin{pmatrix}0&-1\\1&0\end{pmatrix}\begin{pmatrix}2&0\\0&1\end{pmatrix}
+=\begin{pmatrix}0&-1\\2&0\end{pmatrix}.
+\]
+matrix ទាំងពីរខុសគ្នា។ អនុវត្តលើ $e_1$៖ ក្នុង $SR$, $e_1\mapsto Re_1=e_2\mapsto Se_2=e_2$
+ដូច្នេះជួរឈរទីមួយគឺ $(0,1)\T$; ក្នុង $RS$, $e_1\mapsto Se_1=2e_1\mapsto R(2e_1)=2e_2$
+ដូច្នេះជួរឈរទីមួយគឺ $(0,2)\T$។ ការផ្គុំទាំងពីរមាន determinant ស្មើ $2$ ដូច្នេះមាត្រដ្ឋាន
+ក្រឡាផ្ទៃដូចគ្នា (rotation រក្សាក្រឡាផ្ទៃ ហើយ $S$ បង្កើនទ្វេដង); អ្វីដែលខុសគ្នាគឺទិសដៅ
+នៃការពន្លាតធៀបនឹង axis ចុងក្រោយ។ លំដាប់ពាក្យ «បង្វិល រួចពន្លាត» គឺផ្ទុយពីលំដាប់ matrix $SR$។
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}p{4.05cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.05cm}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{ការគណនា} & \textbf{លទ្ធផល} & \textbf{ការផ្ទៀងផ្ទាត់ឯករាជ្យ}\\
+\midrule
+ជួរឈរ & $a_j=Me_j$ & $a_1=(2,1)\T$, $a_2=(1,2)\T$ & ជួរឈរ $j$ របស់ $M$\\
+ការ៉េ & $0,e_1,e_1+e_2,e_2\mapsto 0,a_1,a_1+a_2,a_2$ & $(0,0),(2,1),(3,3),(1,2)$ & shoelace ផ្តល់ $3$\\
+ក្រឡាផ្ទៃ & $\det M=2\cdot2-1\cdot1$ & $3>0$៖ ក្រឡាផ្ទៃ $\times3$, រក្សាទិសដៅ & $|\det M|$; រូប.~\ref{fig:lesson02-grid}\\
+ចំណុច & $1\,a_1+0.5\,a_2$ & $(2,1)+(0.5,1)=(2.5,2)$ & ជួរផ្តល់ $(2.5,2)$\\
+Inverse & $\tfrac13\begin{bsmallmatrix}2&-1\\-1&2\end{bsmallmatrix}$ & $MM^{-1}=I_2$ & $Mz=(4,3)\Rightarrow z=(5/3,2/3)$\\
+លំដាប់ & $SR$ ទល់នឹង $RS$ & $\begin{bsmallmatrix}0&-2\\1&0\end{bsmallmatrix}$ ទល់នឹង $\begin{bsmallmatrix}0&-1\\2&0\end{bsmallmatrix}$ & ជួរឈរទី 1៖ $(0,1)$ ទល់នឹង $(0,2)$\\
+\bottomrule
+\end{tabularx}
+\caption{ស្ថានភាពកម្រិតកណ្តាលនីមួយៗនៃឧទាហរណ៍ដែលបានដោះស្រាយ ដោយនីមួយៗត្រូវបានផ្ទៀងផ្ទាត់
+តាមផ្លូវឯករាជ្យពីផ្លូវដែលបង្កើតវា។}
+\label{tab:lesson02-states}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,
+  boxbase/.style={draw, rounded corners=3pt, text width=3.95cm, minimum height=1.55cm,
+    align=center, inner sep=2.5pt, line width=0.7pt},
+  inbox/.style={boxbase, draw=amberrule!80, fill=amberfill},
+  colbox/.style={boxbase, draw=boxblue!85, fill=softblue},
+  outbox/.style={boxbase, draw=steel, fill=cellgreen},
+  flow/.style={-{Stealth[length=4.8pt,width=3.8pt]}, draw=steel, line width=0.9pt},
+  lab/.style={font=\footnotesize, text=notegray, fill=white, inner sep=1.2pt}
+]
+  \node[inbox]  (t1) at (2.0,2.50)  {\textbf{Input ក្នុង basis}\\[1pt]
+    $x=(1,\,0.5)\T=1\,e_1+\tfrac12\,e_2$};
+  \node[colbox] (t2) at (7.6,2.50)  {\textbf{រូបមន្តដូចគ្នាលើជួរឈរ}\\[1pt]
+    $1\,Me_1+\tfrac12\,Me_2$\\[1pt] $=1(2,1)+\tfrac12(1,2)$};
+  \node[outbox] (t3) at (13.2,2.50) {\textbf{ចំណុចធ្លាក់}\\[1pt]
+    $Mx=(2.5,\,2)\T$\\[1pt] ផ្ទៀងផ្ទាត់៖ ជួរផ្តល់ $(2.5,2)\T$};
+  \draw[flow] (t1) -- node[lab,above=1pt] {ដាក់ទម្ងន់} (t2);
+  \draw[flow] (t2) -- node[lab,above=1pt] {បូក} (t3);
+
+  \node[colbox] (b1) at (2.0,0.25)  {\textbf{ការ៉េឯកតា}\\[1pt]
+    កំពូល $0,\,e_1,\,e_1+e_2,\,e_2$\\[1pt] ក្រឡាផ្ទៃ $1$};
+  \node[colbox] (b2) at (7.6,0.25)  {\textbf{រូបភាពនៃកំពូល}\\[1pt]
+    $0,\ a_1,\ a_1+a_2,\ a_2$\\[1pt] $(0,0),(2,1),(3,3),(1,2)$};
+  \node[outbox] (b3) at (13.2,0.25) {\textbf{ប្រលេឡូក្រាមរូបភាព}\\[1pt]
+    $\det M=2\cdot2-1\cdot1=3$\\[1pt] ក្រឡាផ្ទៃ $3$; ទិសដៅ $+$};
+  \draw[flow] (b1) -- node[lab,above=1pt] {អនុវត្ត $M$} (b2);
+  \draw[flow] (b2) -- node[lab,above=1pt] {វាស់} (b3);
+\end{tikzpicture}
+\caption{ដំណើរការសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ ជួរលើ៖ កូអរដោនេជាទម្ងន់លើជួរឈរ
+ដូច្នេះ $Mx$ ទទួលបានពីការកែមាត្រដ្ឋាន និងបូកព្រួញពីរ។ ជួរក្រោម៖ linearity នាំការ៉េឯកតា
+ទៅប្រលេឡូក្រាមដែល span ដោយជួរឈរ ដោយក្រឡាផ្ទៃអានពី determinant និងផ្ទៀងផ្ទាត់ដោយ
+រូបមន្ត shoelace។ ជួរទាំងពីរជាការផ្ទៀងផ្ទាត់ឯករាជ្យលើគ្នា និងលើការគណនាតាមជួរ។}
+\label{fig:lesson02-procedure}
+\end{figure}
+
+\textbf{ជំហានទី 5៖ បកស្រាយ និងផ្ទៀងផ្ទាត់។} តារាង~\ref{tab:lesson02-states} ប្រមូលស្ថានភាព
+នានា ហើយរូបភាព~\ref{fig:lesson02-procedure} គូរដំណើរការ។ ផលបូក shoelace ផ្តល់
+$3=|\det M|$; វិធីជួរ និងជួរឈរយល់ស្របគ្នាលើ $Mx$ ដូចគ្នានឹងលក្ខណៈចំណុចកណ្តាលដែរ;
+$MM^{-1}=I_2$ ហើយការជំនួសទាញបាន $(4,3)\T$ វិញ។ ការផ្ទៀងផ្ទាត់តាមទិសដៅក៏មានប្រយោជន៍ដែរ៖
+\[
+M\begin{pmatrix}1\\1\end{pmatrix}=3\begin{pmatrix}1\\1\end{pmatrix},\qquad
+M\begin{pmatrix}1\\-1\end{pmatrix}=\begin{pmatrix}1\\-1\end{pmatrix}.
+\]
+ដូច្នេះ $M$ ពន្លាត $u=(1,1)\T$ ចំនួន $3$ ដង និងរក្សា $v=(1,-1)\T$ ឱ្យនៅថេរ។
+ការ៉េដែល span ដោយ $u,v$ មានក្រឡាផ្ទៃ $2$; រូបភាពរបស់វាមានជ្រុង $3u$ និង $v$
+ដូច្នេះក្រឡាផ្ទៃ $6$ ហើយ $6/2=3$ គឺជា $\det M$ ម្តងទៀត។ តាមអង្កត់ទ្រូង $M$ ជា
+diagonal សុទ្ធ; តាម axis ស្តង់ដារ វាធ្វើ shear។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:second}
+
+ការអានតាមជួរឈរដំណើរការក្នុងគ្រប់វិមាត្រ ហើយផ្តល់ព័ត៌មានច្រើនបំផុតនៅពេលបាត់បង់ទិសដៅមួយ។
+សូមពិចារណាជាដំបូងក្នុងវិមាត្របី បន្ទាប់មក map ក្នុងប្លង់ដែលមាន rank មួយ និងចុងក្រោយ
+determinant ដែលឆ្លងកាត់សូន្យ។
+
+\textbf{វិមាត្របី។} សម្រាប់
+\[
+D=\begin{pmatrix}2&0&0\\0&3&0\\0&0&0.5\end{pmatrix},\qquad
+P=\begin{pmatrix}1&1&0\\0&1&0\\0&0&1\end{pmatrix},\qquad
+F=\begin{pmatrix}2&0&0\\0&3&0\\0&0&0\end{pmatrix},
+\]
+ជួរឈរបង្ហាញសកម្មភាពភ្លាមៗ។ $D$ មានជួរឈរ $2e_1,3e_2,0.5e_3$ ដូច្នេះ
+$D(x,y,z)=(2x,3y,0.5z)$៖ គូបឯកតាក្លាយជាប្រអប់ $[0,2]\times[0,3]\times[0,0.5]$
+ដែលមានមាឌ $3=\det D$ ហើយ $D^{-1}=\operatorname{diag}(0.5,1/3,2)$។ $P$ មានជួរឈរ
+$e_1,e_1+e_2,e_3$ ដូច្នេះ
+\[
+P(x,y,z)\T=(x+y,\ y,\ z)\T.
+\]
+វាបូកកូអរដោនេ \emph{ទីពីរ} ទៅលើកូអរដោនេ \emph{ទីមួយ} រក្សា $e_1$ និង $e_3$ ឱ្យនៅថេរ
+ហើយផ្អៀង $e_2$ ទៅ $(1,1,0)\T$; ការអានជួរឈរការពារកំហុសទូទៅនៃការបកស្រាយបញ្ច្រាស។
+ដោយសារ $P$ ជា unit upper triangular នោះ $\det P=1$៖ គូបឯកតាក្លាយជាប្រអប់ដែលត្រូវបាន
+shear មានមាឌ $1$ ដូច្នេះមាឌ និងទិសដៅត្រូវបានរក្សា។ ប៉ុន្តែមុំមិនត្រូវបានរក្សាទេ៖
+$e_1$ និង $Pe_2$ ជួបគ្នានៅមុំ $45^\circ$ ហើយការ៉េឯកតា $e_2$--$e_3$ ក្លាយជាចតុកោណកែង
+មានក្រឡាផ្ទៃ $\sqrt2$ ទោះបីក្រឡាផ្ទៃក្នុងបន្ទះផ្តេក $z=\text{const}$ មិនប្រែប្រួលក៏ដោយ
+(ប្លុក $xy$ មាន determinant $1$)។ determinant ស្មើ $1$ រក្សាមាឌ មិនមែនរក្សាគ្រប់ក្រឡាផ្ទៃ
+ក្នុងវិមាត្របីទេ។ ចុងក្រោយ $F$ មានជួរឈរ $2e_1,3e_2,0$ ដូច្នេះ $F(x,y,z)=(2x,3y,0)$។
+គូបឯកតាក្លាយជាចតុកោណកែង $2\times3$ គឺ $[0,2]\times[0,3]\times\{0\}$៖
+មាឌបីវិមាត្ររបស់វាគឺ $0=\det F$ ក្រឡាផ្ទៃគឺ $6$ ហើយ $\operatorname{rank}F=2$ ជាមួយ
+$\ker F=\operatorname{span}\{e_3\}$ ពោលគឺ axis $z$ ទាំងមូល។ ដូច្នេះ $F(x,y,z)=F(x,y,z')$
+ចំពោះគ្រប់ $z,z'$៖ តម្លៃ $z$ បាត់បង់មិនអាចទាញយកមកវិញបាន ហើយ $F$ គ្មាន inverse ទេ។
+
+\textbf{Rank មួយក្នុងប្លង់។} matrix ធាតុ 1 ទាំងអស់
+$J=\begin{bsmallmatrix}1&1\\1&1\end{bsmallmatrix}$ មានជួរឈរដូចគ្នាពីរគឺ $(1,1)\T$
+និង determinant $0$។ ចំពោះគ្រប់ $x$,
+\[
+J\begin{pmatrix}x\\y\end{pmatrix}
+=\begin{pmatrix}x+y\\x+y\end{pmatrix}=(x+y)\begin{pmatrix}1\\1\end{pmatrix}.
+\]
+image គឺជាបន្ទាត់ $y=x$ ហើយ kernel គឺជាបន្ទាត់ $x+y=0$; rank និង nullity ទាំងពីរស្មើ $1$
+ដែលត្រូវនឹង \eqref{eq:rank-nullity}។ ការ៉េឯកតាផ្គូផ្គងទៅអង្កត់ពី $(0,0)$ ទៅ $(2,2)$
+ហើយ $J(1,0)=J(0,1)=(1,1)$៖ កំពូលពីរផ្សេងគ្នាបុកគ្នា។ ទូទៅជាងនេះ
+$J(x+t,y-t)=J(x,y)$ ចំពោះគ្រប់ $t$ ដូច្នេះសមាសភាគ anti-diagonal ទាំងមូលត្រូវបានកិនបាក់
+ហើយមានតែ $x+y$ ប៉ុណ្ណោះដែលនៅរស់។ រូបភាព~\ref{fig:lesson02-singular}(a) គូរការបាក់រួមនេះ។
+
+\begin{figure}[t]
+\centering
+\input{figures/lesson02-singular.tex}
+\caption{ការបាត់បង់វិមាត្រមួយជារឿងរចនាសម្ព័ន្ធ មិនមែនជារឿងធាតុតូចទេ។
+(a) matrix ធាតុ 1 ទាំងអស់ $J$ ផ្គូផ្គងប្លង់ទៅលើអង្កត់ទ្រូង $y=x$ (coral) និង
+anti-diagonal $y=-x$ (បន្ទាត់ដាច់ៗ) ទៅគល់កូអរដោនេ; កំពូល $(1,0)$ និង $(0,1)$ នៃការ៉េឯកតា
+(បន្ទាត់ដាច់ៗ) ទាំងពីរធ្លាក់លើ $(1,1)$ ហើយរូបភាពការ៉េគឺជាអង្កត់ក្រាស់ពី $(0,0)$ ទៅ $(2,2)$។
+(b) មាឌនៃរូបភាពគូបឯកតា៖ $3$ ក្រោម $D$, $1$ ក្រោម shear $P$ និង $0$ ក្រោម $F$
+ដែលបន្ទាបវាទៅជាចតុកោណកែង។}
+\label{fig:lesson02-singular}
+\end{figure}
+
+\textbf{គ្រួសារដែនកំណត់ $A(t)$។} ដើម្បីមើលការឆ្លងកាត់ទៅ singularity ជាបន្ត សូមឱ្យ
+\[
+A(t)=\begin{pmatrix}2&t\\1&2\end{pmatrix},\qquad
+\det A(t)=4-t,
+\]
+ដែលមានជួរឈរ $(2,1)\T$ និង $(t,2)\T$។ នៅ $t=1$ នេះគឺជា $M$ ដែលមាន determinant $3$។
+នៅ $t=4$ ជួរឈរគឺ $(2,1)\T$ និង $(4,2)\T=2(2,1)\T$៖ ពួកវាស្របគ្នា $\operatorname{rank}A(4)=1$
+ហើយការ៉េឯកតាបាក់រួមទៅអង្កត់ពី $(0,0)$ ទៅ $(6,3)$ តាមបន្ទាត់ $y=x/2$។
+kernel គឺ $\operatorname{span}\{(2,-1)\T\}$ ព្រោះ $A(4)(2,-1)\T=(4-4,\,2-2)\T=(0,0)\T$។
+សម្រាប់ $t>4$ determinant គឺអវិជ្ជមាន៖ ទិសដៅត្រូវបានបញ្ច្រាស ហើយមេគុណក្រឡាផ្ទៃគឺ $t-4$។
+នៅ $t=3$ និង $t=5$ ក្រឡាផ្ទៃស្មើគ្នា ($|\det|=1$) ប៉ុន្តែទិសដៅផ្ទុយគ្នា។ ទាំងក្រឡាផ្ទៃមានសញ្ញា
+និងរូបភាពត្រូវបានគូរនៅរូបភាព~\ref{fig:lesson02-determinant}។
+
+\begin{figure}[t]
+\centering
+\input{figures/lesson02-determinant.tex}
+\caption{determinant ជាក្រឡាផ្ទៃមានសញ្ញា។ (a) សម្រាប់
+$A(t)=\begin{bsmallmatrix}2&t\\1&2\end{bsmallmatrix}$, $\det A(t)=4-t$ មានតម្លៃវិជ្ជមាន
+សម្រាប់ $t<4$ សូន្យនៅ $t=4$ និងអវិជ្ជមានសម្រាប់ $t>4$។ (b) រូបភាពនៃការ៉េឯកតាសម្រាប់
+$t=1,4,5$៖ ក្រឡាផ្ទៃ $3$ គូរច្រាសទ្រនិចនាឡិកានៅ $t=1$; អង្កត់ពី $(0,0)$ ទៅ $(6,3)$
+នៅ $t=4$; ក្រឡាផ្ទៃ $1$ គូរតាមទ្រនិចនាឡិកានៅ $t=5$។}
+\label{fig:lesson02-determinant}
+\end{figure}
+
+គ្រប់ $t\ne4$ ផ្តល់ map ដែលអាចរក inverse បាន ដូច្នេះការបរាជ័យនៅ $t=4$ គឺជាក់លាក់។
+ទោះជាយ៉ាងណា នៅជិតវា inverse ចាប់ផ្តើមយ៉ាប់យ៉ឺន។ សម្រាប់ $t=3.99$, $\det A(t)=0.01$ ហើយ
+\[
+A(3.99)^{-1}=\frac{1}{0.01}\begin{pmatrix}2&-3.99\\-1&2\end{pmatrix}
+=\begin{pmatrix}200&-399\\-100&200\end{pmatrix}.
+\]
+កំហុស output $(0,0.01)\T$ ក្លាយជាកំហុស input $(-3.99,2.00)\T$ ដែលមានទំហំប្រហែល $4.46$;
+Euclidean condition number របស់ $A(3.99)$ គឺប្រហែល $2.49\times10^3$ ធៀបនឹង $3$ សម្រាប់ $M$។
+matrix ដែលជិត singular អាចរក inverse បានក្នុងនព្វន្តពិតប្រាកដ តែផុយស្រួយខាងលេខ។
+កុំសាកល្បង singularity ដោយសួរថាតើ floating-point determinant ស្មើសូន្យឬអត់៖
+ត្រូវប្រើ rank ឬ singular value ជាមួយ tolerance។ ម្យ៉ាងទៀត $|\det|$ តែម្នាក់ឯងមិនមែនជា
+រង្វាស់ conditioning ដែលមិនប្រែប្រួលតាមមាត្រដ្ឋានទេ៖ ការពង្រីកជួរមួយគុណ $\det$ នឹងកត្តាមួយ
+ហើយ $\operatorname{diag}(10^{10},10^{-10})$ មាន $\det=1$ ប៉ុន្តែ condition number $10^{20}$;
+ទោះជាយ៉ាងណា នៅក្នុងគ្រួសារដែលមានដែនកំណត់នេះ $|\det|\to0$ ពិតជាតាមដានការបាក់រួមមែន។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.22em]
+  \item \textbf{«ជួរទីមួយប្រាប់ថា $e_1$ ទៅណា។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វិធានជួរដាក់ឈ្មោះជួរមុន ហើយចំពោះ
+  $M$ ស៊ីមេទ្រី ជួរ 1 ស្មើជួរឈរ 1។ \textcolor{misred}{\textbf{ការកែ៖}} $Ae_1$ គឺជា
+  \emph{ជួរឈរ} ទីមួយ ពោលគឺ $(Ae_1)_i=A_{i1}$; ជួរ 1 ផ្ទុកទម្ងន់ដែលកូអរដោនេ output ទី 1
+  ដាក់លើ input ទាំងអស់។ សម្រាប់ $A=\begin{bsmallmatrix}1&2\\3&4\end{bsmallmatrix}$,
+  $Ae_1=(1,3)\T$ មិនមែន $(1,2)\T$ ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គុណនឹង $e_j$
+  ហើយទាញយកជួរឈរ $j$; សាកល្បង matrix ដែលមិនស៊ីមេទ្រី។ ក្នុងកូដ \code{nn.Linear(n,m)}
+  ផ្ទុក $(m,n)$ និងគណនា \code{x @ W.T} ដូច្នេះត្រូវ transpose មុនពេលអានជួរឈរ។
+
+  \item \textbf{«determinant ស្មើសូន្យមានន័យថាធាតុតូច ឬសូន្យ ហើយ determinant អវិជ្ជមានមានន័យថាក្រឡាផ្ទៃអវិជ្ជមាន។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\det$ ជាចំនួនតែមួយ ហើយចំពោះការ៉េឯកតា
+  ក្រឡាផ្ទៃស្មើ $|\det|$ ដែលបិទបាំងភាពខុសគ្នារវាងកត្តា និងក្រឡាផ្ទៃ។
+  \textcolor{misred}{\textbf{ការកែ៖}} $\det A=0$ មានន័យថាជួរឈរអាស្រ័យលីនេអ៊ែរ ទោះជាធាតុមានតម្លៃអ្វីក៏ដោយ៖
+  $J$ មានធាតុ $1$ និង determinant $0$ ហើយ $\operatorname{diag}(2,3,0)$ មាន rank $2$។
+  determinant អវិជ្ជមានមានន័យថាបញ្ច្រាសទិសដៅ (orientation); មេគុណក្រឡាផ្ទៃគឺ $|\det A|$
+  ហើយ $\operatorname{area}(A(S))=|\det A|\operatorname{area}(S)$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា rank ឬរកជួរឈរដែលជាពហុគុណ; បំបែកទំហំពីសញ្ញា
+  ហើយពិនិត្យលើត្រីកោណ ឬចតុកោណកែង $2\times1$។
+
+  \item \textbf{«$AB=BA$ ព្រោះផលគុណទាំងពីរអនុវត្ត map ពីរដូចគ្នា។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំនួនអាចត្រឡប់បាន ហើយការបង្វិលជុំវិញ
+  គល់កូអរដោនេក៏ត្រឡប់បានដែរ។ \textcolor{misred}{\textbf{ការកែ៖}} ការផ្គុំមានលំដាប់៖
+  $AB$ មានន័យថា «ធ្វើ $B$ មុន រួចធ្វើ $A$»។ ឧទាហរណ៍ដែលបានដោះស្រាយផ្តល់
+  $SRe_1=(0,1)\T\ne(0,2)\T=RSe_1$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនាផលគុណទាំងពីរ
+  នៅពេល shape អនុញ្ញាត រួចអនុវត្តលើ $e_1$៖ $(AB)e_1=A(Be_1)$ រីឯ $(BA)e_1=B(Ae_1)$។
+
+  \item \textbf{«dense layer $y=Wx+b$ ជា linear ហើយគ្រប់ matrix សុទ្ធតែមាន inverse។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} library ហៅវាថា linear layer,
+  $W$ ជា matrix ហើយឧទាហរណ៍ភាគច្រើនជា square និងអាចរក inverse បាន។
+  \textcolor{misred}{\textbf{ការកែ៖}} បើ $b\ne0$ នោះ $f(0)=b\ne0$ ដូច្នេះ $f$ ជា affine៖
+  $W$ បន្តដោយការរំកិល (translation)។ ជួរឈររបស់ $W$ ផ្តល់រូបភាព basis នៃផ្នែក linear
+  ប៉ុន្តែ $f(e_j)=We_j+b$; determinant, rank និងភាពអាចរក inverse បាន អនុវត្តចំពោះ $W$
+  ហើយ affine inverse គឺ $y\mapsto W^{-1}(y-b)$។ ម្យ៉ាងទៀត $W\in\R^{m\times n}$ ត្រូវការ
+  $m=n$ ដើម្បីមាន determinant ឬ inverse ពីរចំហៀង; ស្រទាប់ $64\to10$ ($W\in\R^{10\times64}$)
+  មាន rank $\le10<64$ ដូច្នេះមិន injective ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}}
+  សាកល្បង $f(0)=0$ និង $f(\alpha x)=\alpha f(x)$ (ឬប្រើ homogeneous coordinates);
+  វិមាត្រ input គឺជាចំនួនជួរឈរ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}\label{sec:exercises}
+
+\begin{practice}
+  \exercise{សម្រាប់ $M=\begin{bsmallmatrix}2&1\\1&2\end{bsmallmatrix}$ គណនា $M(2,-1)\T$
+  ពីជួរ និងជា linear combination នៃជួរឈរ។ បកស្រាយវាតាមន័យធរណីមាត្រ។}{easy}
+  \exercise{សម្រាប់ $A=\begin{bsmallmatrix}1&2\\3&4\end{bsmallmatrix}$ រក $\det A$, $A^{-1}$,
+  រូបភាពនៃកំពូលការ៉េឯកតា និងឥទ្ធិពលលើក្រឡាផ្ទៃ និងទិសដៅ (ផ្ទៀងផ្ទាត់ដោយ shoelace)។}{easy}
+  \exercise{សរសេរ matrix សម្រាប់ការបង្វិល $180^\circ$ ជុំវិញគល់កូអរដោនេ និងការឆ្លុះកាត់
+  axis $x$។ តើវាជា map ដូចគ្នាឬទេ? ប្រៀបធៀប determinant និងសកម្មភាពលើ $(1,0)\T,(0,1)\T$។}{easy}
+  \exercise{តើ $f(x)=x+1$ ជា linear ឬទេ? បញ្ជាក់ ឬបដិសេធពីនិយមន័យ។ ឱ្យផ្នែក linear,
+  translation និង matrix របស់វាដែលអនុវត្តលើ homogeneous coordinates $(x,1)\T$។}{medium}
+  \exercise{សម្រាប់ $A=\begin{bsmallmatrix}1&1\\0&1\end{bsmallmatrix}$ គណនា $A^2$ និង $A^3$
+  ទាយ និងបញ្ជាក់រូបមន្តសម្រាប់ $A^n$ រួចពន្យល់លទ្ធផលតាមន័យធរណីមាត្រ។ តើ $A^n$ រក្សាក្រឡាផ្ទៃឬទេ?
+  តើវារក្សាមុំឬទេ?}{medium}
+  \exercise{សូមឱ្យ $N=\begin{bsmallmatrix}1&2\\2&4\end{bsmallmatrix}$។ រក determinant, rank,
+  បន្ទាត់ image និង kernel, input ពីរដែលមាន output ដូចគ្នា និងក្រឡាផ្ទៃនៃរូបភាពការ៉េឯកតា។}{medium}
+  \exercise{សូមឱ្យ $R=\begin{bsmallmatrix}0&-1\\1&0\end{bsmallmatrix}$ និង
+  $S=\begin{bsmallmatrix}2&0\\0&1\end{bsmallmatrix}$។ (a)~គណនា $SR$ និង $RS$ រួចអនុវត្តនីមួយៗ
+  លើ $(1,1)\T$។ (b)~បញ្ជាក់ថា map ណាធ្វើមុន ហើយផ្ទៀងផ្ទាត់ជួរឈរទីមួយតាម $e_1$។
+  (c)~គណនា $(SR)^{-1}$ រួចផ្ទៀងផ្ទាត់ថា $(SR)^{-1}=R^{-1}S^{-1}\ne S^{-1}R^{-1}$។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.26em]
+  \item ដោយផ្ទាល់ពីជួរ
+  $M(2,-1)\T=(2\cdot2+1\cdot(-1),\ 1\cdot2+2\cdot(-1))\T=(4-1,\,2-2)\T=(3,0)\T$។
+  តាមជួរឈរ $(2,-1)\T=2e_1-e_2$ ដូច្នេះ
+  $M(2,-1)\T=2a_1-a_2=2(2,1)\T-(1,2)\T=(4-1,\,2-2)\T=(3,0)\T$។
+  ផ្លូវទាំងពីរយល់ស្របគ្នា; $(3,4)\T$ បង្ហាញពីកំហុសនព្វន្ត ឬការបូកជួរឈរទីពីរជំនួសឱ្យការដក។
+  តាមធរណីមាត្រ $(2,-1)\T=2e_1-e_2$ ផ្គូផ្គងទៅ $2a_1-a_2$ ដែលធ្លាក់លើ axis $x_1$។
+  ដោយសារ $\det M=3\ne0$ នោះ preimage មានតែមួយគត់៖ $M^{-1}(3,0)\T=(2,-1)\T$។
+
+  \item determinant គឺ $\det A=1\cdot4-2\cdot3=4-6=-2$។ តាម \eqref{eq:inverse2},
+  \[
+  A^{-1}=\frac{1}{-2}\begin{pmatrix}4&-2\\-3&1\end{pmatrix}
+  =\begin{pmatrix}-2&1\\ 3/2&-1/2\end{pmatrix},
+  \qquad
+  AA^{-1}=\begin{pmatrix}-2+3&1-1\\-6+6&3-2\end{pmatrix}=I_2.
+  \]
+  ជួរឈរគឺ $a_1=(1,3)\T$ និង $a_2=(2,4)\T$ ដូច្នេះកំពូល $0,e_1,e_1+e_2,e_2$ ផ្គូផ្គងទៅ
+  $(0,0),\ (1,3),\ (1+2,3+4)=(3,7),\ (2,4)$។ ផលបូក shoelace គឺ
+  $(1\cdot7-3\cdot3)+(3\cdot4-7\cdot2)=(7-9)+(12-14)=-4$ ដូច្នេះក្រឡាផ្ទៃមានសញ្ញាគឺ $-2$
+  ហើយក្រឡាផ្ទៃធម្មតាគឺ $2$។ ដោយសារ $|\det A|=2$ និង $\det A<0$ ក្រឡាផ្ទៃកើនទ្វេដង
+  និងទិសដៅត្រូវបានបញ្ច្រាស។ ការ៉េឯកតាមានក្រឡាផ្ទៃ $1$ ដូច្នេះនៅទីនេះក្រឡាផ្ទៃរូបភាពស្មើ $|\det A|$;
+  ចំពោះតំបន់ $S$ ណាមួយ ក្រឡាផ្ទៃរូបភាពគឺ $2\,\operatorname{area}(S)$។
+
+  \item ការបង្វិល $180^\circ$ គឺ
+  $R_\pi=\begin{bsmallmatrix}\cos\pi&-\sin\pi\\\sin\pi&\cos\pi\end{bsmallmatrix}
+  =\begin{bsmallmatrix}-1&0\\0&-1\end{bsmallmatrix}=-I_2$ រីឯការឆ្លុះកាត់ axis $x$ គឺ
+  $F_x=\begin{bsmallmatrix}1&0\\0&-1\end{bsmallmatrix}$។ ពួកវាមិនមែនជា map ដូចគ្នាទេ៖
+  $R_\pi(1,0)\T=(-1,0)\T$ តែ $F_x(1,0)\T=(1,0)\T$; ពួកវាយល់ស្របគ្នាលើ axis $y$
+  ដូច្នេះការពិនិត្យតែ vector មួយអាចនាំឱ្យភាន់ច្រឡំ។ determinant របស់វាគឺ $\det R_\pi=1$
+  និង $\det F_x=-1$៖ $R_\pi$ រក្សាទិសដៅ និងបង្វិល vector មិនសូន្យនីមួយៗ $180^\circ$
+  រីឯ $F_x$ បញ្ច្រាសទិសដៅ និងឆ្លុះពាក់កណ្តាលប្លង់ខាងលើទៅខាងក្រោម។ ទាំងពីរមានជួរឈរ orthonormal
+  ដូច្នេះទាំងពីររក្សាប្រវែង និងក្រឡាផ្ទៃ តែជា orthogonal map ផ្សេងគ្នា។
+
+  \item $f(0)=0+1=1\ne0$ ដូច្នេះ $f$ មិនមែន linear ទេ៖ គ្រប់ linear map បញ្ជូន $0$ ទៅ $0$។
+  សមមូលគ្នា $f(1+1)=3$ រីឯ $f(1)+f(1)=4$ ដូច្នេះភាពបូកបរាជ័យ។ វាជា affine៖
+  $f(x)=Wx+b$ ដោយ $W=1$ និង $b=1$ ពោលគឺ identity map $x\mapsto x$ បន្តដោយការរំកិល $1$។
+  លើ homogeneous coordinates,
+  $\begin{bsmallmatrix}x\\1\end{bsmallmatrix}\mapsto
+  \begin{bsmallmatrix}1&1\\0&1\end{bsmallmatrix}\begin{bsmallmatrix}x\\1\end{bsmallmatrix}
+  =\begin{bsmallmatrix}x+1\\1\end{bsmallmatrix}$
+  ដែលជា linear លើ vector មានកូអរដោនេទីពីរស្មើ $1$; translation គឺជាធាតុក្រៅអង្កត់ទ្រូង
+  ក្នុងជួរឈរចុងក្រោយ។ ក្រាហ្វគឺជាបន្ទាត់ដែលមានជម្រាល $1$ មិនកាត់គល់កូអរដោនេ
+  ជាសញ្ញាមើលឃើញនៃការបាត់ចំណុចថេរ។
+
+  \item សម្រាប់ $A=\begin{bsmallmatrix}1&1\\0&1\end{bsmallmatrix}$,
+  \[
+  A^2=\begin{pmatrix}1&1\\0&1\end{pmatrix}\begin{pmatrix}1&1\\0&1\end{pmatrix}
+  =\begin{pmatrix}1&2\\0&1\end{pmatrix},\qquad
+  A^3=A^2A=\begin{pmatrix}1&3\\0&1\end{pmatrix}.
+  \]
+  យើងអះអាងថា $A^n=\begin{bsmallmatrix}1&n\\0&1\end{bsmallmatrix}$ ចំពោះគ្រប់ចំនួនគត់ $n\ge0$។
+  សម្រាប់ $n=0$ វាជា $I_2$ ហើយបើវាពិតសម្រាប់ $n$ នោះ
+  $A^{n+1}=A^nA=\begin{bsmallmatrix}1&n\\0&1\end{bsmallmatrix}
+  \begin{bsmallmatrix}1&1\\0&1\end{bsmallmatrix}
+  =\begin{bsmallmatrix}1&n+1\\0&1\end{bsmallmatrix}$ ដែលបញ្ជាក់រូបមន្តតាមអនុមានរួម (induction)។
+  តាមធរណីមាត្រ $A(x,y)\T=(x+y,y)\T$៖ ជំហាននីមួយៗបូក $y$ ទៅ $x$ ដូច្នេះ
+  $A^n(x,y)\T=(x+ny,y)\T$។ map នេះរក្សា axis $x$ ឱ្យនៅថេរ ហើយរុញបន្ទាត់ផ្តេក $y=c$ នីមួយៗ
+  ទៅស្តាំចំនួន $nc$; ការ៉េឯកតាក្លាយជាប្រលេឡូក្រាមដែលមានកំពូល $(0,0),(1,0),(2,1),(1,1)$
+  និងក្រឡាផ្ទៃ $1=\det A^n$។ សម្រាប់ $n\ge1$ នោះ $A^n$ រក្សាក្រឡាផ្ទៃ និងទិសដៅ
+  តែមិនរក្សាមុំ ឬប្រវែងទេ៖ $A^ne_2=(n,1)\T$ បង្កើតមុំ $\arctan(1/n)\ne90^\circ$
+  ជាមួយ $e_1$ និងមានប្រវែង $\sqrt{n^2+1}$។
+
+  \item ជួរឈររបស់ $N$ គឺ $(1,2)\T$ និង $(2,4)\T=2(1,2)\T$ ដូច្នេះពួកវាអាស្រ័យលីនេអ៊ែរ៖
+  $\det N=1\cdot4-2\cdot2=0$ និង $\operatorname{rank}N=1$។ សម្រាប់ $x=(x,y)\T$,
+  $Nx=(x+2y,\ 2x+4y)\T=(x+2y)(1,2)\T$។
+  image គឺជាបន្ទាត់ $\{(t,2t):t\in\R\}$ ដែលមានសមីការ $y=2x$។ kernel គឺ
+  $\{(x,y):x+2y=0\}=\{(-2y,y):y\in\R\}=\operatorname{span}\{(-2,1)\T\}$ ពោលគឺបន្ទាត់ $y=-x/2$;
+  rank បូក nullity គឺ $1+1=2$។ input ពីរដែលមាន output ដូចគ្នាគឺ $(1,0)\T$ និង $(3,-1)\T$៖
+  ទាំងពីរផ្គូផ្គងទៅ $(1,2)\T$ ហើយផលដក $(2,-1)\T$ ស្ថិតនៅក្នុង kernel។ កំពូលការ៉េឯកតាផ្គូផ្គងទៅ
+  $(0,0),(1,2),(3,6),(2,4)$ ដែលទាំងអស់នៅលើ $y=2x$; រូបភាពគឺជាអង្កត់ពី $(0,0)$ ទៅ $(3,6)$
+  ដែលមានក្រឡាផ្ទៃ $0$។ ដូច្នេះ $N$ ជា singular និងមិនអាចរក inverse បានទេ។
+
+  \item (a) គុណតាមលំដាប់ដែលបានបញ្ជាក់៖
+  \[
+  SR=\begin{pmatrix}2&0\\0&1\end{pmatrix}\begin{pmatrix}0&-1\\1&0\end{pmatrix}
+  =\begin{pmatrix}0&-2\\1&0\end{pmatrix},
+  \qquad
+  RS=\begin{pmatrix}0&-1\\1&0\end{pmatrix}\begin{pmatrix}2&0\\0&1\end{pmatrix}
+  =\begin{pmatrix}0&-1\\2&0\end{pmatrix}.
+  \]
+  លើ $(1,1)\T$៖ $SR(1,1)\T=(-2,1)\T$ និង $RS(1,1)\T=(-1,2)\T$ ដែលខុសគ្នា។ (b) ក្នុង $SR$,
+  $R$ ធ្វើមុន៖ បង្វិល $90^\circ$ ច្រាសទ្រនិចនាឡិកា រួចពន្លាត axis $x_1$ ចំនួន $2$;
+  $e_1\mapsto Re_1=e_2\mapsto Se_2=e_2$ ដូច្នេះជួរឈរទីមួយគឺ $(0,1)\T$។ ក្នុង $RS$, $S$ ធ្វើមុន៖
+  ពន្លាត រួចបង្វិល; $e_1\mapsto Se_1=2e_1\mapsto R(2e_1)=2e_2$ ជួរឈរទីមួយគឺ $(0,2)\T$។
+  (c) ដោយសារ $\det(SR)=\det S\,\det R=2\cdot1=2$ នោះ \eqref{eq:inverse2} ផ្តល់
+  $(SR)^{-1}=\frac12\begin{bsmallmatrix}0&2\\-1&0\end{bsmallmatrix}
+  =\begin{bsmallmatrix}0&1\\-1/2&0\end{bsmallmatrix}$។
+  ឥឡូវ $R^{-1}=R\T=\begin{bsmallmatrix}0&1\\-1&0\end{bsmallmatrix}$ និង
+  $S^{-1}=\begin{bsmallmatrix}1/2&0\\0&1\end{bsmallmatrix}$ ដូច្នេះ
+  $R^{-1}S^{-1}=\begin{bsmallmatrix}0&1\\-1&0\end{bsmallmatrix}
+  \begin{bsmallmatrix}1/2&0\\0&1\end{bsmallmatrix}
+  =\begin{bsmallmatrix}0&1\\-1/2&0\end{bsmallmatrix}=(SR)^{-1}$
+  រីឯ
+  $S^{-1}R^{-1}=\begin{bsmallmatrix}1/2&0\\0&1\end{bsmallmatrix}
+  \begin{bsmallmatrix}0&1\\-1&0\end{bsmallmatrix}
+  =\begin{bsmallmatrix}0&1/2\\-1&0\end{bsmallmatrix}\ne(SR)^{-1}$។
+  ដើម្បីស្រាយត្រឡប់ «$R$ រួច $S$» ត្រូវស្រាយ $S$ មុន រួចទើបស្រាយ $R$៖
+  inverse នៃផលគុណបញ្ច្រាសលំដាប់ $(SR)^{-1}=R^{-1}S^{-1}$។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+linear map ត្រូវបានកំណត់ដោយរូបភាពនៃ basis vector (ជួរឈរ); linearity បំលែងកូអរដោនេ
+ទៅជាទម្ងន់លើជួរឈរទាំងនោះ ហើយ determinant និង rank វាស់ការប្រែប្រួលក្រឡាផ្ទៃ និងការបាត់បង់
+វិមាត្រ។ មេរៀន 03 ធ្វើជាផ្លូវការនូវវត្ថុទាំងនេះ និង rank; មេរៀន 04 សួរថាតើទិសដៅណាខ្លះដែល
+matrix square រក្សាឱ្យនៅមិនប្រែប្រួល ដូចជា $(1,1)\T$ និង $(1,-1)\T$ សម្រាប់ $M$; មេរៀន 05 (SVD)
+ពង្រីកគំនិតនេះទៅស្រទាប់ចតុកោណ និង rank-deficient។ ក្នុង dense layer $y=Wx+b$
+ជួរឈររបស់ $W\in\R^{m\times n}$ គឺជារូបភាពនៃទិសដៅ basis input ហើយ $\operatorname{rank}W$
+គឺជាវិមាត្រនៃ feature subspace ដែលបានប្រើ; determinant របស់ square Jacobian
+ផ្តល់ការប្រែប្រួលមាឌក្នុងតំបន់ (normalising flows)។ attention គុណ matrix ដូចជា $QK\T$
+តាមលំដាប់ថេរមួយ backpropagation (មេរៀន 10--11) រកដេរីវេឆ្លងកាត់ពួកវា ហើយ singular weight matrix
+បំផ្លាញព័ត៌មាន---ជាចេតនានៅក្នុង bottleneck តែជា bug នៅពេលជួរឈរស្ទួនគ្នា ឬ unit ងាប់។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson02-concept} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ទាញយកវិធានជួរឈរ, determinant និងវិធានផលគុណ; បញ្ជាក់ (A1)--(A4)។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់ស្ថានភាពនីមួយៗដោយឯករាជ្យ។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំទាំងបួន។
+  \item ឆ្លងកាត់ check S02 (\code{act.py}៖ ក្រឡាផ្ទៃ $1$ និង $6$) និងដោះស្រាយករណីថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

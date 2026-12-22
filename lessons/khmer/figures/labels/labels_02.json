@@ -1,0 +1,27 @@
+{
+  "translations": {
+    "(a) Before: the standard integer grid": "(a) មុន៖ ក្រឡាចត្រង្គចំនួនគត់ស្តង់ដារ",
+    "unit square": "ការ៉េឯកតា",
+    "(b) After $M$: straight, evenly spaced lines": "(b) ក្រោយ $M$៖ បន្ទាត់ត្រង់ ចន្លោះស្មើគ្នា",
+    "area $=3$": "ក្រឡាផ្ទៃ $=3$",
+    "(a) All-ones $J$: rank $1$": "(a) $J$ ធាតុ 1 ទាំងអស់៖ rank $1$",
+    "(b) Three dimensions: stretching, shearing, flattening": "(b) វិមាត្របី៖ ពន្លាត, shear, បន្ទាប",
+    "volume of image of unit cube $=|\\mathrm{det}\\,A|$": "មាឌរូបភាពគូបឯកតា $=|\\mathrm{det}\\,A|$",
+    "volume 3;  det +3;  rank 3": "មាឌ 3; det +3; rank 3",
+    "volume 1;  det +1;  rank 3": "មាឌ 1; det +1; rank 3",
+    "volume 0;  det 0;  rank 2;  kernel = $z$-axis": "មាឌ 0; det 0; rank 2; kernel = axis $z$",
+    "(a) Signed area $\\mathrm{det}\\,A(t)=4-t$ crosses zero at $t=4$": "(a) ក្រឡាផ្ទៃមានសញ្ញា $\\mathrm{det}\\,A(t)=4-t$ កាត់ 0 នៅ $t=4$",
+    "parameter $t$": "parameter $t$",
+    "signed area $\\mathrm{det}\\,A(t)=4-t$": "ក្រឡាផ្ទៃមានសញ្ញា $\\mathrm{det}\\,A(t)=4-t$",
+    "$t=1$: det $+3$": "$t=1$: det $+3$",
+    "$t=4$: det $0$": "$t=4$: det $0$",
+    "$t=5$: det $-1$": "$t=5$: det $-1$",
+    "blue: det > 0 (preserved)\nred: det < 0 (reversed)": "ខៀវ៖ det $>0$ (រក្សាទិសដៅ)\\\\ក្រហម៖ det $<0$ (បញ្ច្រាសទិសដៅ)",
+    "(b) Image of the unit square under $A(t)$": "(b) រូបភាពការ៉េឯកតាក្រោម $A(t)$",
+    "$t=4$: segment": "$t=4$: អង្កត់",
+    "$t=1$: det $+3$ (anticlockwise)": "$t=1$: det $+3$ (ច្រាសទ្រនិចនាឡិកា)",
+    "$t=4$: det $0$ (collapsed)": "$t=4$: det $0$ (បាក់រួម)",
+    "$t=5$: det $-1$ (clockwise)": "$t=5$: det $-1$ (តាមទ្រនិចនាឡិកា)"
+  },
+  "figures": {}
+}

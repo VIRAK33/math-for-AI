@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Build the Khmer v2 pilot with Tectonic (XeTeX).
+# Build the Khmer v2 edition with Tectonic (XeTeX).
 #
-#   ./build.sh              build foundation docs, cover, Lesson 01 if present,
-#                           the combined pilot book if Lesson 01 is present, then check
+#   ./build.sh              build foundation docs, figures, all discovered Khmer
+#                           lessons, Math-for-AI-v2-Khmer.pdf, and run checks
+#   ./build.sh figures [NN...]  build Khmer figure overlays + font-free art PDFs
 #   ./build.sh orientation  build orientation-00-khmer.pdf
 #   ./build.sh glossary     build glossary-khmer-en.pdf
 #   ./build.sh cover        build cover-khmer.pdf
-#   ./build.sh lesson       build lesson-01-khmer.pdf when the source exists
-#   ./build.sh book         build Lesson 01 (if present) and Khmer-Pilot-v2.pdf
+#   ./build.sh lesson NN... build specific lesson-NN-khmer.pdf file(s)
+#   ./build.sh lessons      build all discovered lesson-NN-khmer.tex files
+#   ./build.sh book         generate and compile Math-for-AI-v2-Khmer.pdf
+#   ./build.sh foundation   build orientation, glossary, and cover
 #   ./build.sh check        run check_khmer.py on the existing outputs
 #   ./build.sh clean        remove temporary TeX intermediates (keeps PDFs/fonts)
 #
-# Requirements: Tectonic 0.17+ (XeTeX engine), poppler (pdffonts/pdfinfo/pdftotext/
-# pdfunite), Python 3.10+ with fontTools. The static Google Sans files are in fonts/.
+# Requirements: Tectonic 0.17+ (XeTeX engine), poppler (pdffonts/pdfinfo/pdftotext),
+# Python 3.10+ with fontTools, numpy, and matplotlib.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,8 +24,12 @@ mkdir -p "$TECTONIC_CACHE_DIR"
 
 TECTONIC="${TECTONIC_BIN:-tectonic}"
 if ! command -v "$TECTONIC" >/dev/null 2>&1; then
-  printf 'error: tectonic not found on PATH (need Tectonic 0.17+)\n' >&2
-  exit 1
+  if [ -x "$HOME/.local/bin/tectonic" ]; then
+    TECTONIC="$HOME/.local/bin/tectonic"
+  else
+    printf 'error: tectonic not found on PATH (need Tectonic 0.17+)\n' >&2
+    exit 1
+  fi
 fi
 if [ ! -f fonts/GoogleSans-Regular.ttf ]; then
   printf 'error: static fonts missing from fonts/ (see README.md)\n' >&2
@@ -38,12 +45,24 @@ compile() {
   printf 'compiling %s ... ' "$tex"
   if ! "$TECTONIC" -X compile --keep-logs "$tex" > "$LOG_DIR/$base.tectonic.txt" 2>&1; then
     printf 'FAILED\n' >&2
-    tail -n 25 "$LOG_DIR/$base.tectonic.txt" >&2
+    tail -n 35 "$LOG_DIR/$base.tectonic.txt" >&2
     [ -f "$base.log" ] && mv "$base.log" "$LOG_DIR/$base.log" || true
     exit 1
   fi
   if [ -f "$base.log" ]; then mv "$base.log" "$LOG_DIR/$base.log"; fi
   printf '%s pages\n' "$(pdfinfo "$base.pdf" | awk '/^Pages:/{print $2}')"
+}
+
+build_figures() {
+  if [ "$#" -gt 0 ]; then
+    python3 figures/khmer_fig.py --strict "$@"
+  else
+    python3 figures/khmer_fig.py --strict --all
+  fi
+}
+
+discover_lessons() {
+  find . -maxdepth 1 -name 'lesson-[0-9][0-9]-khmer.tex' -printf '%f\n' | sort
 }
 
 build_foundation() {
@@ -52,29 +71,40 @@ build_foundation() {
   if [ -f cover-khmer.tex ]; then compile cover-khmer.tex; fi
 }
 
-build_book() {
-  if [ ! -f lesson-01-khmer.tex ]; then
-    printf 'skip: Khmer-Pilot-v2.pdf needs lesson-01-khmer.tex (not present yet)\n'
+build_lessons() {
+  local files
+  files="$(discover_lessons)"
+  if [ -z "$files" ]; then
+    printf 'skip: no lesson-NN-khmer.tex files found\n'
     return 0
   fi
-  compile lesson-01-khmer.tex
-  local parts=()
-  [ -f cover-khmer.tex ] && parts+=(cover-khmer.pdf)
-  parts+=(orientation-00-khmer.pdf lesson-01-khmer.pdf glossary-khmer-en.pdf)
-  pdfunite "${parts[@]}" Khmer-Pilot-v2.pdf
-  printf 'combined Khmer-Pilot-v2.pdf: %s pages\n' \
-    "$(pdfinfo Khmer-Pilot-v2.pdf | awk '/^Pages:/{print $2}')"
+  for tex in $files; do
+    compile "$tex"
+  done
+}
+
+build_book() {
+  python3 make_khmer_book.py --output Math-for-AI-v2-Khmer.tex
+  compile Math-for-AI-v2-Khmer.tex
 }
 
 run_check() {
   python3 check_khmer.py --logs "$LOG_DIR" "$@"
 }
 
-case "${1:-all}" in
+cmd="${1:-all}"
+if [ "$#" -gt 0 ]; then shift; fi
+
+case "$cmd" in
   all)
+    build_figures
     build_foundation
+    build_lessons
     build_book
     run_check
+    ;;
+  figures)
+    build_figures "$@"
     ;;
   foundation)
     build_foundation
@@ -92,20 +122,39 @@ case "${1:-all}" in
     compile cover-khmer.tex
     run_check --partial
     ;;
-  lesson | lesson-01)
-    if [ ! -f lesson-01-khmer.tex ]; then
-      printf 'error: lesson-01-khmer.tex is not present yet\n' >&2
-      exit 1
+  lessons)
+    build_lessons
+    run_check --partial
+    ;;
+  lesson)
+    if [ "$#" -eq 0 ]; then
+      printf 'usage: ./build.sh lesson NN [NN...]\n' >&2
+      exit 2
     fi
-    compile lesson-01-khmer.tex
+    for nn in "$@"; do
+      nn="$(printf '%02d' "$((10#$nn))")"
+      if [ -f "figures/labels/labels_${nn}.json" ]; then
+        build_figures "$nn"
+      fi
+      compile "lesson-${nn}-khmer.tex"
+    done
+    run_check --partial
+    ;;
+  lesson-[0-9][0-9])
+    nn="${cmd#lesson-}"
+    if [ -f "figures/labels/labels_${nn}.json" ]; then
+      build_figures "$nn"
+    fi
+    compile "lesson-${nn}-khmer.tex"
     run_check --partial
     ;;
   book)
+    build_figures
     build_book
-    run_check
+    run_check --partial
     ;;
   check)
-    python3 check_khmer.py
+    python3 check_khmer.py "$@"
     ;;
   clean)
     rm -f ./*.aux ./*.log ./*.out ./*.toc ./*.xdv ./*.synctex.gz ./*.fls ./*.fdb_latexmk
@@ -115,7 +164,7 @@ case "${1:-all}" in
     sed -n '2,18p' "$0"
     ;;
   *)
-    printf 'unknown target: %s (use: all|foundation|orientation|glossary|cover|lesson|book|check|clean)\n' "$1" >&2
+    printf 'unknown target: %s (use: all|figures|foundation|orientation|glossary|cover|lesson|lessons|book|check|clean)\n' "$cmd" >&2
     exit 2
     ;;
 esac

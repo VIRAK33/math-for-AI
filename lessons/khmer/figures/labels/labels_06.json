@@ -1,0 +1,78 @@
+{
+  "translations": {
+    "(a) Dot product $=$ projection onto $q$ $\\times\\,\\|q\\|$": "(a) Dot product $=$ projection លើ $q$ $\\times\\,\\|q\\|$",
+    "coordinate 1": "កូអរដោនេទី 1",
+    "coordinate 2": "កូអរដោនេទី 2",
+    "raw dot products  $q\\cdot k_j = 2,\\ 3,\\ -1$\ncosines  $0.894,\\ 0.949,\\ -0.316$": "dot product ដើម $q\\cdot k_j = 2,\\ 3,\\ -1$\\\\cosine $0.894,\\ 0.949,\\ -0.316$",
+    "dots on $q$'s line: signed projections $\\times\\,\\|q\\|$": "ចំណុចលើបន្ទាត់ $q$៖ projection មានសញ្ញា $\\times\\,\\|q\\|$",
+    "(b) Raw dot products: length matters": "(b) Dot product ដើម៖ ប្រវែងមានឥទ្ធិពល",
+    "(c) Cosine similarities: length cancels": "(c) Cosine similarity៖ ប្រវែងដាច់ចោល",
+    "1 $\\cdot$ Score and scale": "1 $\\cdot$ ពិន្ទុ និង scale",
+    "divide by $\\sqrt{2}$": "ចែកនឹង $\\sqrt{2}$",
+    "2 $\\cdot$ Exponentiate": "2 $\\cdot$ អិចស្ប៉ូណង់ស្យែល",
+    "sum $=12.948$": "ផលបូក $=12.948$",
+    "all terms $>0$": "គ្រប់តួ $>0$",
+    "3 $\\cdot$ Normalise": "3 $\\cdot$ Normalise",
+    "sum $=1$; $H=0.772$": "ផលបូក $=1$; $H=0.772$",
+    "4 $\\cdot$ Aggregate": "4 $\\cdot$ បូកបញ្ចូល",
+    "(a) Weighted sum lands inside $\\mathrm{conv}\\{v_1,v_2,v_3\\}$": "(a) ផលបូកថ្លឹងទម្ងន់ស្ថិតក្នុង $\\mathrm{conv}\\{v_1,v_2,v_3\\}$",
+    "value coordinate 1": "កូអរដោនេ value ទី 1",
+    "value coordinate 2": "កូអរដោនេ value ទី 2",
+    "(b) $\\alpha$ is a probability vector: $\\sum_j\\alpha_j=1$": "(b) $\\alpha$ ជា probability vector៖ $\\sum_j\\alpha_j=1$",
+    "attention weight $\\alpha_j$": "ទម្ងន់ attention $\\alpha_j$",
+    "token 1 ($k_1$)": "token 1 ($k_1$)",
+    "token 2 ($k_2$)": "token 2 ($k_2$)",
+    "token 3 ($k_3$)": "token 3 ($k_3$)",
+    "uniform $1/3$": "ស្មើគ្នា $1/3$",
+    "(a) Spread of $q\\cdot k$ for i.i.d. $\\mathcal{N}(0,1)$ entries": "(a) របាយនៃ $q\\cdot k$ ចំពោះធាតុ i.i.d. $\\mathcal{N}(0,1)$",
+    "width $d_k$ (log scale)": "ទទឹង $d_k$ (មាត្រដ្ឋាន log)",
+    "standard deviation of score": "គម្លាតស្តង់ដារនៃពិន្ទុ",
+    "unscaled: $\\sqrt{d_k}$": "មិន scale៖ $\\sqrt{d_k}$",
+    "(b) Softmax sharpness as width grows": "(b) ភាពមុតស្រួចនៃ softmax ពេលទទឹងកើន",
+    "mean largest of 3 weights": "មធ្យមទម្ងន់ធំបំផុតក្នុង 3",
+    "unscaled: saturates": "មិន scale៖ ឆ្អែត",
+    "$\\div\\sqrt{d_k}$: stable": "$\\div\\sqrt{d_k}$៖ មានលំនឹង",
+    "$\\div d_k$: over-flat": "$\\div d_k$៖ រាបពេក",
+    "(a) Head 1 scores $S^{(1)}$": "(a) ពិន្ទុ Head 1៖ $S^{(1)}$",
+    "query position $t$": "ទីតាំង query $t$",
+    "The": "The",
+    "cat": "cat",
+    "sat": "sat",
+    "down": "down",
+    "(b) Head 1 weights $A^{(1)}$": "(b) ទម្ងន់ Head 1៖ $A^{(1)}$",
+    "(c) Head 2 scores $S^{(2)}$": "(c) ពិន្ទុ Head 2៖ $S^{(2)}$",
+    "key position $j$": "ទីតាំង key $j$",
+    "(d) Head 2 weights $A^{(2)}$": "(d) ទម្ងន់ Head 2៖ $A^{(2)}$",
+    "(a) Scores $(2,1,0)$: larger $T$ flattens": "(a) ពិន្ទុ $(2,1,0)$៖ $T$ ធំធ្វើឱ្យរាប",
+    "temperature $T$ (log scale)": "temperature $T$ (មាត្រដ្ឋាន log)",
+    "weight $\\alpha_k$": "ទម្ងន់ $\\alpha_k$",
+    "token 1: $s_1=2$": "token 1: $s_1=2$",
+    "token 2: $s_2=1$": "token 2: $s_2=1$",
+    "token 3: $s_3=0$": "token 3: $s_3=0$",
+    "(b) Entropy of the attention weights": "(b) Entropy នៃទម្ងន់ attention",
+    "entropy $H(\\alpha)$ (nats)": "entropy $H(\\alpha)$ (nats)",
+    "unscaled $\\Rightarrow T=1/\\sqrt{2}$": "មិន scale $\\Rightarrow T=1/\\sqrt{2}$",
+    "worked example:\n$T=1:\\ 0.772$\n$T=2:\\ 0.970$ nats": "ឧទាហរណ៍ដោះស្រាយ៖\\\\$T=1:\\ 0.772$\\\\$T=2:\\ 0.970$ nats",
+    "worked example $s$": "ឧទាហរណ៍ដោះស្រាយ $s$",
+    "scores $(2,1,0)$": "ពិន្ទុ $(2,1,0)$",
+    "(c) Contrastive loss at temperature $\\tau$: one positive, two negatives": "(c) Contrastive loss នៅ temperature $\\tau$៖ positive 1, negative 2",
+    "correct-caption similarity $c_+$": "ភាពស្រដៀងនៃចំណងជើងត្រឹមត្រូវ $c_+$",
+    "loss $-\\ln p_+$ (nats, log scale)": "loss $-\\ln p_+$ (nats, មាត្រដ្ឋាន log)",
+    "negatives fixed at $c_-=(0.3,-0.2)$\ngradient wrt $c_+$: $(p_+-1)/\\tau$": "negative ថេរនៅ $c_-=(0.3,-0.2)$\\\\gradient ធៀបនឹង $c_+$៖ $(p_+-1)/\\tau$",
+    "loss ratio of the two dots:\n$0.12773/0.00676=18.89$": "ផលធៀប loss នៃចំណុចទាំងពីរ៖\\\\$0.12773/0.00676=18.89$"
+  },
+  "figures": {
+    "lesson06-geometry": {
+      "target_width_cm": 14.4
+    },
+    "lesson06-procedure": {
+      "target_width_cm": 14.0
+    },
+    "lesson06-multihead": {
+      "target_width_cm": 13.8
+    },
+    "lesson06-temperature": {
+      "target_width_cm": 14.0
+    }
+  }
+}

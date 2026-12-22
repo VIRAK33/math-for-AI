@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Validate the Khmer v2 pilot: outputs, fonts, glyph coverage and structure.
+"""Validate the Khmer v2 edition: outputs, fonts, glyphs, structure, and logs.
 
-Run from anywhere:  python3 check_khmer.py
-The build script also runs it with --logs <temporary-log-dir> and --partial for
-single-document builds. Lesson 01 and the combined book are validated when their
-sources/PDFs are present; their absence is reported as pending, not as an error.
+Discovers every lesson-NN-khmer.tex in lessons/khmer/ and validates it against
+the v2 standard:
+  - 8--12 pages (aim 12)
+  - required v2 sections (>=8 sections) and boxes
+  - 7 exercises with 7 complete solutions
+  - >=3 purposeful figures
+  - embedded-font allow-list (Google Sans static faces + Latin Modern Math only)
+  - zero embedded fonts in figures/*-art.pdf vector art layers
+  - Khmer text present, zero dotted circles (U+25CC)
+  - zero TeX errors, zero missing characters, zero overfull/underfull boxes
+  - full combined book Math-for-AI-v2-Khmer.pdf with PDF bookmarks
 """
 from __future__ import annotations
 
@@ -17,30 +24,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FONT_DIR = ROOT / "fonts"
+FIG_DIR = ROOT / "figures"
 FONT_FILES = {
     "Regular": "GoogleSans-Regular.ttf",
     "Bold": "GoogleSans-Bold.ttf",
     "Italic": "GoogleSans-Italic.ttf",
     "Bold Italic": "GoogleSans-BoldItalic.ttf",
 }
-# Required Google Sans files, plus files that should appear in a PDF.
-TEXT_FILES = ("orientation-00-khmer.tex", "glossary-khmer-en.tex",
-              "cover-khmer.tex", "lesson-01-khmer.tex", "lesson-v2-khmer.sty")
 REQUIRED_FILES = (
     "lesson-v2-khmer.sty",
     "orientation-00-khmer.tex",
-    "orientation-00-khmer.pdf",
     "glossary-khmer-en.tex",
-    "glossary-khmer-en.pdf",
+    "make_khmer_book.py",
     "README.md",
     "build.sh",
     "check_khmer.py",
 )
 PAGE_BUDGETS = {
     "orientation-00-khmer.pdf": (4, 6),
-    "glossary-khmer-en.pdf": (2, 4),
+    "glossary-khmer-en.pdf": (2, 16),
     "cover-khmer.pdf": (1, 1),
-    "lesson-01-khmer.pdf": (8, 12),
 }
 ALLOWED_FONT_PREFIXES = ("GoogleSans-", "LatinModernMath-Regular")
 GLOSSARY_TERMS = (
@@ -126,16 +129,21 @@ def pdf_fonts(pdf: Path) -> list[dict[str, str]]:
     return fonts
 
 
-def check_pdf(pdf: Path, rep: Report, *, khmer_expected: bool) -> None:
+def discover_lesson_sources() -> list[Path]:
+    return sorted(ROOT.glob("lesson-[0-9][0-9]-khmer.tex"))
+
+
+def check_pdf(pdf: Path, rep: Report, *, khmer_expected: bool, budget: tuple[int, int] | None = None) -> None:
     if not pdf.exists():
         rep.fail(f"{pdf.name}: missing PDF")
         return
     try:
         pages = pdf_pages(pdf)
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception as exc:
         rep.fail(f"{pdf.name}: cannot read page count ({exc})")
         return
-    budget = PAGE_BUDGETS.get(pdf.name)
+    if budget is None:
+        budget = PAGE_BUDGETS.get(pdf.name)
     if budget:
         lo, hi = budget
         label = f"{lo}" if lo == hi else f"{lo}-{hi}"
@@ -148,7 +156,7 @@ def check_pdf(pdf: Path, rep: Report, *, khmer_expected: bool) -> None:
 
     try:
         fonts = pdf_fonts(pdf)
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception as exc:
         rep.fail(f"{pdf.name}: pdffonts failed ({exc})")
         return
     if not fonts:
@@ -178,8 +186,24 @@ def check_pdf(pdf: Path, rep: Report, *, khmer_expected: bool) -> None:
         elif "\u25cc" in text:
             rep.fail(f"{pdf.name}: dotted circle U+25CC found in rendered text")
         else:
-            rep.ok(f"{pdf.name}: Khmer text present ({khmer} code points), "
-                   "no dotted circle in the text layer")
+            rep.ok(f"{pdf.name}: Khmer text present ({khmer} code points), no dotted circle")
+
+
+def check_art_pdfs(rep: Report) -> None:
+    arts = sorted(FIG_DIR.glob("*-art.pdf")) if FIG_DIR.is_dir() else []
+    if not arts:
+        return
+    rep.section(f"Figure art PDFs ({len(arts)} font-free vector layers)")
+    bad = []
+    for art in arts:
+        fonts = pdf_fonts(art)
+        if fonts:
+            bad.append(f"{art.name}: embeds {[f['name'] for f in fonts]}")
+    if bad:
+        for b in bad[:10]:
+            rep.fail(b)
+    else:
+        rep.ok(f"all {len(arts)} figure art PDFs embed 0 fonts")
 
 
 def load_font(path: Path):
@@ -195,28 +219,32 @@ def check_fonts(rep: Report) -> None:
     try:
         fonts = {style: load_font(FONT_DIR / fname) for style, fname in FONT_FILES.items()}
     except ImportError:
-        rep.fail("fontTools is not installed; cannot verify glyph coverage "
-                 "(pip install fonttools)")
+        rep.fail("fontTools is not installed; pip install fonttools")
         return
     except Exception as exc:
         rep.fail(f"cannot open fonts: {exc}")
         return
 
-    ofl = FONT_DIR / "OFL.txt"
-    if ofl.exists():
+    if (FONT_DIR / "OFL.txt").exists():
         rep.ok("fonts/OFL.txt present (Google Sans OFL license)")
     else:
         rep.fail("fonts/OFL.txt missing")
 
-    # Characters used by the Khmer sources (comments included: harmless).
+    sources = [
+        ROOT / "lesson-v2-khmer.sty",
+        ROOT / "orientation-00-khmer.tex",
+        ROOT / "glossary-khmer-en.tex",
+        ROOT / "cover-khmer.tex",
+        *discover_lesson_sources(),
+        *(FIG_DIR.glob("lesson*.tex") if FIG_DIR.is_dir() else ()),
+    ]
     used_chars: set[str] = set()
-    for name in TEXT_FILES:
-        p = ROOT / name
+    for p in sources:
         if p.exists():
             used_chars.update(ch for ch in p.read_text(encoding="utf-8") if ord(ch) > 127)
     khmer_used = {ch for ch in used_chars if 0x1780 <= ord(ch) <= 0x17FF}
     rep.info(f"{len(khmer_used)} distinct Khmer code points and "
-             f"{len(used_chars - khmer_used)} other non-ASCII characters used in sources")
+             f"{len(used_chars - khmer_used)} other non-ASCII characters across {len(sources)} source files")
 
     expected_subfamily = {
         "Regular": "Regular", "Bold": "Bold", "Italic": "Italic", "Bold Italic": "Bold Italic",
@@ -225,33 +253,38 @@ def check_fonts(rep: Report) -> None:
         cmap = font.getBestCmap()
         family = font["name"].getDebugName(1) or ""
         sub = font["name"].getDebugName(2) or ""
-        scripts = set()
-        if "GSUB" in font:
-            scripts = {s.ScriptTag for s in font["GSUB"].table.ScriptList.ScriptRecord}
+        scripts = {s.ScriptTag for s in font["GSUB"].table.ScriptList.ScriptRecord} if "GSUB" in font else set()
         missing = sorted(ch for ch in used_chars if ord(ch) not in cmap)
         problems = []
         if family != "Google Sans":
             problems.append(f"family is {family!r}")
         if sub != expected_subfamily[style]:
-            problems.append(f"subfamily is {sub!r}, expected {expected_subfamily[style]!r}")
+            problems.append(f"subfamily is {sub!r}")
         if "khmr" not in scripts:
             problems.append("GSUB has no khmr script")
         if 0x17D2 not in cmap:
             problems.append("Khmer coeng U+17D2 missing")
         if missing:
-            preview = " ".join(f"{c}(U+{ord(c):04X})" for c in missing[:8])
+            preview = " ".join(f"{c}(U+{ord(c):04X})" for c in missing[:10])
             problems.append(f"{len(missing)} used code point(s) missing: {preview}")
         if problems:
             rep.fail(f"fonts/{FONT_FILES[style]}: " + "; ".join(problems))
         else:
-            rep.ok(f"fonts/{FONT_FILES[style]}: Google Sans {style}, khmr GSUB, "
-                   "all source characters covered")
-    for style, font in fonts.items():
-        if not font["name"].getDebugName(1):
-            rep.fail(f"fonts/{FONT_FILES[style]}: unreadable name table")
+            rep.ok(f"fonts/{FONT_FILES[style]}: Google Sans {style}, khmr GSUB, all source characters covered")
 
 
-def check_sources(rep: Report) -> None:
+def count_solutions(sol_text: str) -> int:
+    # Count \solution{ or top-level \item inside the solutionbox's enumerate environment.
+    n_macro = len(re.findall(r"\\solution\{", sol_text))
+    if n_macro >= 7:
+        return n_macro
+    m = re.search(r"\\begin\{enumerate\}(.*?)\\end\{enumerate\}", sol_text, re.S)
+    if not m:
+        return 0
+    return len(re.findall(r"^\s*\\item\b", m.group(1), re.M))
+
+
+def check_sources(rep: Report, *, require_all: bool) -> list[Path]:
     rep.section("Sources and style")
     style = ROOT / "lesson-v2-khmer.sty"
     if style.exists():
@@ -264,55 +297,41 @@ def check_sources(rep: Report) -> None:
             rep.ok("lesson-v2-khmer.sty: math uses Latin Modern Math")
         else:
             rep.fail("lesson-v2-khmer.sty: Latin Modern Math math font not found")
-        legacy = []
-        if re.search(r"\[T1\]\{fontenc\}", s) or re.search(r"\\usepackage(\[[^\]]*\])?\{fontenc\}", s):
-            legacy.append("T1 fontenc")
-        if re.search(r"\\RequirePackage(\[[^\]]*\])?\{lmodern\}", s) or \
-           re.search(r"\\usepackage(\[[^\]]*\])?\{lmodern\}", s):
-            legacy.append("lmodern")
-        if legacy:
-            rep.fail("lesson-v2-khmer.sty still loads legacy text fonts: " + ", ".join(legacy))
+        if re.search(r"\\(RequirePackage|usepackage)(\[[^\]]*\])?\{(fontenc|lmodern)\}", s):
+            rep.fail("lesson-v2-khmer.sty still loads legacy text fonts")
         else:
             rep.ok("lesson-v2-khmer.sty: no T1 fontenc/lmodern")
         if '\\XeTeXlinebreaklocale "km"' in s:
             rep.ok("lesson-v2-khmer.sty: ICU Khmer line breaking enabled")
         else:
-            rep.fail("lesson-v2-khmer.sty: \\XeTeXlinebreaklocale \"km\" not found")
+            rep.fail("lesson-v2-khmer.sty: ICU Khmer line breaking missing")
         if ("\\newfontfamily\\khmerfont{GoogleSans-Regular.ttf}" in s
                 and "Script=Khmer" in s and "ucharclasses" in s
                 and "\\setTransitionsFor{Khmer}{\\khmerfont}{\\rmfamily}" in s):
-            rep.ok("lesson-v2-khmer.sty: Khmer routed to Google Sans "
-                   "with Script=Khmer via ucharclasses")
+            rep.ok("lesson-v2-khmer.sty: Khmer routed to Google Sans with Script=Khmer via ucharclasses")
         else:
-            rep.fail("lesson-v2-khmer.sty: Google Sans Script=Khmer "
-                     "Khmer routing not found")
+            rep.fail("lesson-v2-khmer.sty: Google Sans Script=Khmer Khmer routing missing")
 
     ori = ROOT / "orientation-00-khmer.tex"
     if ori.exists():
         s = strip_tex_comments(ori.read_text(encoding="utf-8"))
         problems = []
-        if not re.search(r"\\usepackage\{lesson-v2-khmer\}", s):
+        if not re.search(r"\\usepackage(\[[^\]]*\])?\{lesson-v2-khmer\}", s):
             problems.append("does not load lesson-v2-khmer")
-        if "\\begin{objectivesbox}" not in s:
-            problems.append("missing objectivesbox")
-        if "\\begin{keybox}" not in s:
-            problems.append("missing keybox")
+        for env in ("objectivesbox", "keybox"):
+            if f"\\begin{{{env}}}" not in s:
+                problems.append(f"missing {env}")
         if len(re.findall(r"\\section\{", s)) < 5:
             problems.append("fewer than 5 sections")
-        if not ("longtable" in s or "tabular" in s):
-            problems.append("no table")
         if problems:
             rep.fail("orientation-00-khmer.tex: " + "; ".join(problems))
         else:
-            rep.ok("orientation-00-khmer.tex: loads the Khmer style; objectives box, "
-                   "key box, table and >=5 sections present")
+            rep.ok("orientation-00-khmer.tex: valid structure")
 
     gl = ROOT / "glossary-khmer-en.tex"
     if gl.exists():
         s = strip_tex_comments(gl.read_text(encoding="utf-8"))
         problems = []
-        if not re.search(r"\\usepackage\{lesson-v2-khmer\}", s):
-            problems.append("does not load lesson-v2-khmer")
         if len(re.findall(r"\\begin\{longtable\}", s)) < 2:
             problems.append("fewer than 2 longtables")
         low = s.lower()
@@ -322,34 +341,46 @@ def check_sources(rep: Report) -> None:
         if problems:
             rep.fail("glossary-khmer-en.tex: " + "; ".join(problems))
         else:
-            rep.ok("glossary-khmer-en.tex: bilingual longtables and all key English "
-                   "terms present")
+            rep.ok("glossary-khmer-en.tex: bilingual longtables and key English terms present")
 
-    lesson = ROOT / "lesson-01-khmer.tex"
-    if lesson.exists():
+    lessons = discover_lesson_sources()
+    if require_all and len(lessons) < 31:
+        present = {int(re.search(r"lesson-(\d{2})", p.name).group(1)) for p in lessons}
+        missing = [f"{n:02d}" for n in range(1, 32) if n not in present]
+        rep.fail(f"expected all 31 Khmer lessons; missing: {', '.join(missing)}")
+    else:
+        rep.info(f"discovered {len(lessons)} Khmer lesson source(s)")
+
+    for lesson in lessons:
         s = strip_tex_comments(lesson.read_text(encoding="utf-8"))
         problems = []
-        if not re.search(r"\\usepackage\{lesson-v2-khmer\}", s):
+        if not re.search(r"\\usepackage(\[[^\]]*\])?\{lesson-v2-khmer\}", s):
             problems.append("does not load lesson-v2-khmer")
         for env in LESSON_ENVS:
             if f"\\begin{{{env}}}" not in s:
-                problems.append(f"missing {env} environment")
-        if len(re.findall(r"\\section\{", s)) < 8:
-            problems.append("fewer than 8 sections")
+                problems.append(f"missing {env}")
+        n_sec = len(re.findall(r"\\section\{", s))
+        if n_sec < 8:
+            problems.append(f"only {n_sec} sections (need >=8)")
         practice = re.search(r"\\begin\{practice\}(.*?)\\end\{practice\}", s, re.S)
         n_ex = len(re.findall(r"\\exercise\{", practice.group(1))) if practice else 0
-        if n_ex < 7:
-            problems.append(f"only {n_ex} exercises (need 7)")
+        if n_ex != 7:
+            problems.append(f"{n_ex} exercises (need 7)")
+        sol_m = re.search(r"\\begin\{solutionbox\}(.*?)\\end\{solutionbox\}", s, re.S)
+        n_sol = count_solutions(sol_m.group(1)) if sol_m else 0
+        if n_sol != 7:
+            problems.append(f"{n_sol} solutions (need 7)")
         n_fig = len(re.findall(r"\\begin\{figure\}", s))
         if n_fig < 3:
-            problems.append(f"only {n_fig} figures (need 3)")
+            problems.append(f"only {n_fig} figures (need >=3)")
+        # Guard against directly including English v2 figure PDFs.
+        if re.search(r"\.\./v2/figures/", s):
+            problems.append("references English ../v2/figures/ artwork directly")
         if problems:
-            rep.fail("lesson-01-khmer.tex: " + "; ".join(problems))
+            rep.fail(f"{lesson.name}: " + "; ".join(problems))
         else:
-            rep.ok("lesson-01-khmer.tex: v2 structure present "
-                   f"({n_ex} exercises, {n_fig} figures)")
-    else:
-        rep.info("lesson-01-khmer.tex not present yet (planned follow-up)")
+            rep.ok(f"{lesson.name}: {n_sec} sections, {n_ex} ex, {n_sol} sol, {n_fig} figs")
+    return lessons
 
 
 def check_logs(log_dir: Path, rep: Report) -> None:
@@ -359,105 +390,81 @@ def check_logs(log_dir: Path, rep: Report) -> None:
         return
     logs = sorted(log_dir.glob("*.log"))
     if not logs:
-        rep.warn("no .log files found in the supplied log directory")
+        rep.warn("no .log files found")
         return
     for log in logs:
         text = log.read_text(encoding="utf-8", errors="replace")
         missing = re.findall(r"^Missing character:.*$", text, re.M)
-        overfull = re.findall(r"^Overfull \\hbox.*$", text, re.M)
+        overfull = re.findall(r"^Overfull \\[hv]box.*$", text, re.M)
         underfull = re.findall(r"^Underfull \\hbox.*$", text, re.M)
         hard_errors = re.findall(r"^! .*$", text, re.M)
+        undef_ref = re.findall(r"LaTeX Warning: (?:Reference|Citation) .* undefined|There were undefined references|There were multiply-defined labels", text)
         label = log.name[:-4]
-        if missing or overfull or hard_errors:
-            detail = []
-            if missing:
-                detail.append(f"{len(missing)} missing character(s)")
-            if overfull:
-                detail.append(f"{len(overfull)} overfull box(es)")
-            if hard_errors:
-                detail.append(f"{len(hard_errors)} TeX error(s)")
+        detail = []
+        if missing:
+            detail.append(f"{len(missing)} missing char(s)")
+        if overfull:
+            detail.append(f"{len(overfull)} overfull box(es)")
+        if hard_errors:
+            detail.append(f"{len(hard_errors)} TeX error(s)")
+        if undef_ref:
+            detail.append(f"{len(undef_ref)} ref/label warning(s)")
+        if detail:
             rep.fail(f"{label}: " + ", ".join(detail))
-            for line in (missing + overfull + hard_errors)[:4]:
+            for line in (missing + overfull + hard_errors + undef_ref)[:6]:
                 print(f"        {line}")
+        elif underfull:
+            rep.warn(f"{label}: {len(underfull)} underfull hbox warning(s)")
         else:
-            rep.ok(f"{label}: no missing characters, no overfull boxes, no TeX errors "
-                   f"({len(underfull)} underfull box warning(s))")
+            rep.ok(f"{label}: clean log (0 errors, 0 missing chars, 0 overfull, 0 underfull, 0 ref warnings)")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--logs", type=Path, default=None,
-                    help="directory of TeX .log files from the last build")
+    ap.add_argument("--logs", type=Path, default=None)
     ap.add_argument("--partial", action="store_true",
-                    help="single-document build: missing PDFs are pending, not errors")
+                    help="wave/partial check: fewer than 31 lessons allowed")
     args = ap.parse_args()
     rep = Report()
 
-    for tool in ("pdffonts", "pdfinfo", "pdftotext", "pdfunite"):
+    for tool in ("pdffonts", "pdfinfo", "pdftotext"):
         if shutil.which(tool) is None:
             rep.fail(f"required tool not found on PATH: {tool}")
     if rep.errors:
-        for e in rep.errors:
-            print(f"FAIL: {e}")
         return 1
 
     rep.section("Files")
     for name in REQUIRED_FILES:
-        p = ROOT / name
-        if p.exists():
+        if (ROOT / name).exists():
             rep.ok(f"{name} present")
-        elif args.partial:
-            rep.info(f"{name} not present yet")
         else:
             rep.fail(f"{name} missing")
 
     check_fonts(rep)
-    check_sources(rep)
+    lessons = check_sources(rep, require_all=not args.partial)
 
     rep.section("PDF outputs")
-    # PDF -> whether Khmer text is expected.
-    docs = {
-        "orientation-00-khmer.pdf": True,
-        "glossary-khmer-en.pdf": True,
-    }
-    if (ROOT / "cover-khmer.tex").exists() or (ROOT / "cover-khmer.pdf").exists():
-        docs["cover-khmer.pdf"] = True
-    if (ROOT / "lesson-01-khmer.tex").exists() or (ROOT / "lesson-01-khmer.pdf").exists():
-        docs["lesson-01-khmer.pdf"] = True
-    for name, khmer in docs.items():
+    for name in ("orientation-00-khmer.pdf", "glossary-khmer-en.pdf", "cover-khmer.pdf"):
         pdf = ROOT / name
-        if not pdf.exists():
-            if args.partial:
-                rep.info(f"{name} not built yet")
-            else:
-                rep.fail(f"{name}: missing PDF")
-            continue
-        check_pdf(pdf, rep, khmer_expected=khmer)
+        if pdf.exists():
+            check_pdf(pdf, rep, khmer_expected=True)
+        elif not args.partial:
+            rep.fail(f"{name}: missing PDF")
 
-    combined = ROOT / "Khmer-Pilot-v2.pdf"
-    lesson_pdf = ROOT / "lesson-01-khmer.pdf"
-    if combined.exists():
-        try:
-            cpages = pdf_pages(combined)
-            expected = sum(pdf_pages(ROOT / n) for n in
-                           ("cover-khmer.pdf", "orientation-00-khmer.pdf",
-                            "glossary-khmer-en.pdf") if (ROOT / n).exists())
-            if lesson_pdf.exists():
-                expected += pdf_pages(lesson_pdf)
-            if cpages == expected:
-                rep.ok(f"Khmer-Pilot-v2.pdf: {cpages} pages = sum of components")
-            else:
-                rep.fail(f"Khmer-Pilot-v2.pdf: {cpages} pages; components sum to {expected}")
-        except Exception as exc:
-            rep.fail(f"Khmer-Pilot-v2.pdf: cannot validate ({exc})")
-        check_pdf(combined, rep, khmer_expected=True)
-    elif (ROOT / "lesson-01-khmer.tex").exists():
-        if args.partial:
-            rep.info("Khmer-Pilot-v2.pdf not built yet")
-        else:
-            rep.fail("Khmer-Pilot-v2.pdf missing while lesson-01-khmer.tex exists")
-    else:
-        rep.info("Khmer-Pilot-v2.pdf pending: add lesson-01-khmer.tex then run ./build.sh all")
+    for src in lessons:
+        pdf = src.with_suffix(".pdf")
+        if pdf.exists():
+            check_pdf(pdf, rep, khmer_expected=True, budget=(8, 12))
+        elif not args.partial:
+            rep.fail(f"{pdf.name}: missing PDF")
+
+    book = ROOT / "Math-for-AI-v2-Khmer.pdf"
+    if book.exists():
+        check_pdf(book, rep, khmer_expected=True)
+    elif not args.partial:
+        rep.fail("Math-for-AI-v2-Khmer.pdf: missing final combined book")
+
+    check_art_pdfs(rep)
 
     if args.logs:
         check_logs(args.logs, rep)

@@ -1,0 +1,47 @@
+{
+  "translations": {
+    "(a) Original coordinates: only $u_\\pm$ keep their line": "(a) កូអរដោនេដើម៖ មានតែ $u_\\pm$ រក្សាបន្ទាត់",
+    "unit circle (dashed)\nimage ellipse $A(\\mathbb{S}^1)$": "រង្វង់ឯកតា (ដាច់ៗ)\\\\រូបភាពអេលីប $A(\\mathbb{S}^1)$",
+    "(b) Eigen-coordinates: $A$ becomes $D=\\mathrm{diag}(3,1)$": "(b) កូអរដោនេ eigen៖ $A$ ក្លាយជា $D=\\mathrm{diag}(3,1)$",
+    "$c_+$ (along $u_+$)": "$c_+$ (តាម $u_+$)",
+    "$c_-$ (along $u_-$)": "$c_-$ (តាម $u_-$)",
+    "eigen-coordinates $c=Q^\\top x$\n$D=\\mathrm{diag}(3,1)$": "កូអរដោនេ eigen $c=Q^\\top x$\\\\$D=\\mathrm{diag}(3,1)$",
+    "(a) Defective shear: one eigenvector": "(a) Shear បែប defective៖ eigenvector មួយ",
+    "$\\lambda=1$ (double), $\\dim E_1=1$\n$S^k e_2=(k,1)$: linear growth": "$\\lambda=1$ (ទ្វេ), $\\dim E_1=1$\\\\$S^k e_2=(k,1)$៖ កំណើនលីនេអ៊ែរ",
+    "(b) Rotation $60^\\circ$: no real eigenvector": "(b) ការបង្វិល $60^\\circ$៖ គ្មាន eigenvector ពិត",
+    "(c) Non-normal: $\\rho(N)=0.9$, yet growth": "(c) Non-normal៖ $\\rho(N)=0.9$ តែមានកំណើន",
+    "iteration $k$": "ជុំ $k$",
+    "spectral norm (log scale)": "spectral norm (មាត្រដ្ឋាន log)",
+    "peak $k=9$: $\\|N^{k}\\|_2=19.38$": "កំពូល $k=9$៖ $\\|N^{k}\\|_2=19.38$",
+    "(a) Iterates turn towards $u_+$": "(a) តម្លៃជុំបង្វែរទៅរក $u_+$",
+    "first coordinate": "កូអរដោនេទី 1",
+    "second coordinate": "កូអរដោនេទី 2",
+    "start $(1,-1)/\\sqrt{2}$\nstuck at $\\lambda=1$": "ចាប់ផ្តើម $(1,-1)/\\sqrt{2}$\\\\ជាប់នៅ $\\lambda=1$",
+    "(b) Direction error $\\propto 3^{-k}$, Rayleigh error $\\propto 9^{-k}$": "(b) កំហុសទិសដៅ $\\propto 3^{-k}$, Rayleigh $\\propto 9^{-k}$",
+    "error (log scale)": "កំហុស (មាត្រដ្ឋាន log)",
+    "direction error $\\delta_k$ (rad)": "កំហុសទិសដៅ $\\delta_k$ (rad)",
+    "Rayleigh error $3-R_k$": "កំហុស Rayleigh $3-R_k$",
+    "start $(1,-1)/\\sqrt{2}$: fixed at $\\lambda=1$": "ចាប់ផ្តើម $(1,-1)/\\sqrt{2}$៖ ថេរនៅ $\\lambda=1$",
+    "(a) PCA: covariance eigenvectors are principal axes": "(a) PCA៖ eigenvector ជាអ័ក្សចម្បង",
+    "$q_1$: $\\hat\\lambda_1=2.300$\n(93.7% of variance)": "$q_1$៖ $\\hat\\lambda_1=2.300$\\\\(93.7\\% នៃ variance)",
+    "(b) Spectral radius vs spectral norm": "(b) Spectral radius ទល់នឹង spectral norm",
+    "magnitude": "ទំហំ",
+    "symmetric\n$A$": "symmetric\\\\$A$",
+    "Hessian\n$H$": "Hessian\\\\$H$",
+    "non-normal\n$N$": "non-normal\\\\$N$"
+  },
+  "figures": {
+    "lesson04-geometry": {
+      "target_width_cm": 15.2
+    },
+    "lesson04-cases": {
+      "target_width_cm": 15.6
+    },
+    "lesson04-power": {
+      "target_width_cm": 15.4
+    },
+    "lesson04-training": {
+      "target_width_cm": 15.0
+    }
+  }
+}

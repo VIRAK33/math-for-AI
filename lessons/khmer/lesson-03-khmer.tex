@@ -1,0 +1,512 @@
+% lesson-03-khmer.tex -- Khmer edition of Lesson 03, expanded v2
+% Build from lessons/khmer with tectonic (see instructions).
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 1 and 3 are inline TikZ; Figures 2, 4 and 5 are font-free vector art
+% overlaid with native XeTeX TikZ Google Sans labels from figures/khmer_fig.py.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usepackage{tabularx}
+\renewcommand{\thelesson}{03}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 03 \textperiodcentered\ Linear Algebra និង Shape Rules}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\col}{\operatorname{col}}
+\newcommand{\spn}{\operatorname{span}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{1.4em}
+\captionsetup{skip=4pt}
+\titlespacing*{\section}{0pt}{0.85em}{0.22em}
+\titlespacing*{\subsection}{0pt}{0.50em}{0.08em}
+
+\begin{document}
+\setlength{\parskip}{0.32em}
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{03}{Linear Algebra និង Shape Rules}{Vector, matrix, dot product, rank និងភាពស៊ីគ្នានៃ shape}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} Orientation~00 (ផលគុណ matrix--vector); មេរៀនទី~01 (tensor shape, វិធាន axis ចុងក្រោយ, broadcasting); មេរៀនទី~02 (matrix ជា plane map, determinant ជាកត្តាពង្រីកផ្ទៃ); សមត្ថភាពបូក គុណ និង transpose matrix តូចៗ។\\[0.2em]
+\textbf{គោលបំណង។} shape គឺជាប្រព័ន្ធប្រភេទ (type system) នៃការគណនារបស់ neural network៖ matrix គឺជា linear map, ការគុណផ្គុំ map ទាំងឡាយហើយធ្វើ contraction លើ index ខាងក្នុង, ហើយ shape កំណត់ចំនួន parameter និង shape របស់ gradient។\\[0.2em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.04em]
+  \item បកស្រាយ matrix ជា map, អាន shape នៃផលគុណពីវិមាត្រខាងក្នុង និងខាងក្រៅ ហើយសម្រេចថាតើកន្សោមមួយស្របច្បាប់ ឬអាស្រ័យលើលំដាប់ដែរឬទេ។
+  \item ទាញយក Cauchy--Schwarz, គណនា norm និង cosine similarity, និងបង្ហាញមូលហេតុនៃមាត្រដ្ឋាន $\sqrt{d_h}$ ក្នុង attention ក្រោមសម្មតិកម្មដែលបានបញ្ជាក់។
+  \item កំណត់និយមន័យ rank តាមរយៈ column space និង null space, ស្រាយបញ្ជាក់ដែនកំណត់នៃផលគុណ ផលបូក និង outer product, ហើយគណនា rank និង nullity នៃការកែប្រែ low-rank។
+  \item ត្រួតពិនិត្យ attention head មួយ និងថវិកា parameter របស់ transformer រួមទាំង shape របស់ backward gradient ទាំងអស់។
+  \item ធ្វើរោគវិនិច្ឆ័យលើកំហុស transposition, broadcasting, outer product, ភាពជិត singular និងការចងភ្ជាប់ embedding (tying)។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+រូបភាពបីនាំយកមេរៀននេះ (រូបភាព~\ref{fig:lesson03-concept})៖ matrix គឺជា map, ការផ្គុំ map ធ្វើ contraction លើវិមាត្រខាងក្នុង, rank គឺជាវិមាត្រនៃ image, ហើយ dot product វាស់ភាពស្របទិស (alignment)។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\footnotesize,
+  box/.style={draw=steel!75, rounded corners=2.5pt, fill=softblue, align=center,
+    inner sep=2.5pt, line width=0.65pt, minimum width=0.95cm, font=\footnotesize},
+  amberbox/.style={draw=amberrule!80, rounded corners=2.5pt, fill=amberfill, align=center,
+    inner sep=2.5pt, line width=0.65pt, minimum width=1.0cm, font=\footnotesize},
+  coralarr/.style={-{Stealth[length=4.5pt,width=3.6pt]}, draw=misred, line width=0.95pt},
+  lab/.style={text=notegray, font=\footnotesize, align=center},
+  ptit/.style={anchor=west, font=\footnotesize\bfseries, text=navy},
+  axis/.style={-{Stealth[length=3.2pt,width=2.8pt]}, draw=notegray, line width=0.55pt}
+]
+% (a)
+\node[ptit] at (0.0,3.65) {(a) ខ្សែចង្វាក់ shape};
+\node[box] (A) at (0.55,2.90) {$A$\\$(m,n)$};
+\node[box] (B) at (1.88,2.90) {$B$\\$(n,p)$};
+\node[text=navy] at (2.68,2.90) {$=$};
+\node[amberbox] (AB) at (3.55,2.90) {$AB$\\$(m,p)$};
+\node[lab, text width=4.45cm, anchor=north] at (2.22,2.22)
+  {ខាងក្នុង $n$ ត្រូវបានបូក; ខាងក្រៅ $m,p$ នៅសល់។\\[1pt]
+   $(AB)_{ik}=\sum_{j=1}^{n}A_{ij}B_{jk}$ ជា dot product រវាងជួរ $i$ នៃ $A$ និងជួរឈរ $k$ នៃ $B$។};
+% (b)
+\begin{scope}[xshift=5.05cm]
+\node[ptit] at (0.0,3.65) {(b) Rank ជាវិមាត្រនៃ image};
+\draw[axis] (0.35,1.02) -- (1.30,1.02);
+\draw[axis] (0.35,1.02) -- (0.35,2.08);
+\fill[cellblue!85] (0.35,1.02) rectangle (0.85,1.52);
+\draw[steel, line width=0.6pt] (0.35,1.02) rectangle (0.85,1.52);
+\draw[-{Stealth[length=3pt,width=2.5pt]}, draw=steel, line width=0.7pt] (0.35,1.02) -- (0.85,1.02);
+\draw[-{Stealth[length=3pt,width=2.5pt]}, draw=steel, line width=0.7pt] (0.35,1.02) -- (0.35,1.52);
+\node[lab] at (0.78,0.64) {unit square};
+\draw[axis] (2.00,1.02) -- (3.45,1.02);
+\draw[axis] (2.00,1.02) -- (2.00,2.72);
+\draw[line width=1.9pt, draw=cellblue] (2.27,1.56) -- (2.87,2.76);
+\draw[coralarr] (2.00,1.02) -- (2.27,1.56);
+\draw[coralarr] (2.00,1.02) -- (2.74,2.50);
+\node[lab] at (2.80,0.64) {image ជាបន្ទាត់};
+\node[lab] at (2.80,0.34) {$\rank A=1$};
+\end{scope}
+% (c)
+\begin{scope}[xshift=10.45cm]
+\node[ptit] at (0.0,3.65) {(c) Dot product};
+\coordinate (org) at (0.35,0.95);
+\draw[->, draw=linegray, line width=0.5pt] (0.35,0.58) -- (0.35,2.55);
+\draw[->, draw=linegray, line width=0.5pt] (0.12,0.95) -- (2.75,0.95);
+\draw[-{Stealth[length=4.5pt,width=3.6pt]}, draw=steel, line width=0.95pt] (org) -- (1.95,2.12);
+\draw[-{Stealth[length=4.5pt,width=3.6pt]}, draw=amberrule, line width=0.95pt] (org) -- (2.55,0.95);
+\draw[dashed, draw=notegray, line width=0.55pt] (1.95,2.12) -- (1.95,0.95);
+\draw[line width=0.45pt, draw=notegray] (1.95,1.08) -- (2.08,1.08) -- (2.08,0.95);
+\draw[draw=steel, line width=0.55pt] (0.80,0.95) arc (0:36:0.45);
+\node[lab, text=navy] at (0.80,1.19) {$\theta$};
+\node[lab, text=steel] at (1.68,1.98) {$u$};
+\node[lab, text=amberrule] at (2.62,0.73) {$v$};
+\node[lab] at (2.32,1.55) {$\|u\|\cos\theta$};
+\node[lab, text width=4.35cm, anchor=north] at (2.10,0.42)
+  {$u\cdot v=\|u\|\,\|v\|\,\cos\theta$\\[1pt] វិជ្ជមាន: មុំស្រួច; សូន្យ: មុំកែង; អវិជ្ជមាន: មុំទាល។};
+\end{scope}
+\draw[linegray!55, line width=0.45pt] (4.86,0.10) -- (4.86,3.48);
+\draw[linegray!55, line width=0.45pt] (10.20,0.10) -- (10.20,3.48);
+\end{tikzpicture}
+\caption{រូបភាពគំនិតទាំងបី។ (a)~$(m,n)(n,p)\to(m,p)$ ធ្វើ contraction លើវិមាត្រខាងក្នុង $n$។ (b)~ជួរឈរដែលពឹងពាក់គ្នានៃ $A=\bigl(\begin{smallmatrix}1&2\\2&4\end{smallmatrix}\bigr)$ បង្រួម unit square ទៅជាបន្ទាត់មួយ៖ $\rank A=1$ ទោះជាមាន shape $2\times2$ ក៏ដោយ។ (c)~$u\cdot v$ ជាភាពស្របទិសមានសញ្ញា។}
+\label{fig:lesson03-concept}
+\end{figure}
+
+ក្នុងរូបភាព~\ref{fig:lesson03-concept}(a) លំហ $\R^n$ ជាទាំង output របស់ $B$ និង input របស់ $A$ ដូច្នេះវាត្រូវបានបូកសរុប ខណៈ $\R^p,\R^m$ នៅសល់ក្នុង $(m,p)$។ ក្នុង (b) ជួរឈរទាំងពីរធ្លាក់លើបន្ទាត់តែមួយ ដូច្នេះ image មានវិមាត្រមួយ ហើយ null space ផ្ដល់ទិសដៅដែលបាត់។ ក្នុង (c) $(1,0)^\T$ និង $(1,1)^\T$ ផ្ដល់ $\cos\theta=1/\sqrt2\approx0.707$ ដូច្នេះ $\theta=45^\circ$។ shape ជាលក្ខខណ្ឌចាំបាច់ តែមិនគ្រប់គ្រាន់ទេ៖ broadcast ដែលស្របច្បាប់នៅតែអាចលាក់ bias តាមមុខតំណែងដែលខុសបាន។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{វត្ថុ map និងវិធាន shape}
+
+\textbf{និយមន័យ 1 (Vector និង matrix)។} vector $v\in\R^n$ មាន shape $(n)$; matrix $A\in\R^{m\times n}$ មាន shape $(m,n)$ និងធាតុ $A_{ij}$ ($1\le i\le m$, $1\le j\le n$)។ tensor លំដាប់ $r$ ដែលមាន shape $(n_1,\dots,n_r)$ មានធាតុ $A_{i_1\cdots i_r}$; លំដាប់ (order) របស់វាមិនមែនជា matrix rank របស់វាទេ។ batch $X\in\R^{N\times n}$ ផ្ទុក row vector ចំនួន $N$។
+
+\textbf{និយមន័យ 2 (Matrix ជា map)។} $A\in\R^{m\times n}$ កំណត់ linear map $T_A:\R^n\to\R^m$, $(Ax)_i=\sum_{j=1}^{n}A_{ij}x_j$។ ជាមួយជួរឈរ $a_j:=Ae_j\in\R^m$,
+\begin{equation}
+  A=[\,a_1\ \cdots\ a_n\,],\qquad Ax=\sum_{j=1}^{n}x_j a_j,\qquad (Ax)_i=a_{i,:}\cdot x .
+  \label{eq:columnpicture}
+\end{equation}
+image របស់វាគឺ \textbf{column space} $\col(A)=\spn\{a_1,\dots,a_n\}\subseteq\R^m$; \textbf{null space} គឺ $\ker(A)=\{x:Ax=0\}$។ ដូច្នេះ $T_A$ ជា injective លុះត្រាតែជួរឈរឯករាជ្យ និងជា surjective លុះត្រាតែជួរឈរ span $\R^m$។
+
+\textbf{អនុសញ្ញាការផ្ទុក។} សម្រាប់ $Y=XW+\mathbf 1_Nb^\T$ ជាមួយ $X\in\R^{N\times n}$ កូដផ្ទុក $W\in\R^{n\times m}$, $b\in\R^m$ ហើយផ្គូផ្គងជួរនីមួយៗដោយ $x_i\mapsto x_iW+b^\T$ ពោលគឺដោយ map matrix $W^\T\in\R^{m\times n}$។ ចំនួន parameter ស៊ីគ្នា ($nm+m$) ប៉ុន្តែ weight ដែលបានផ្ទុក និង map matrix គឺជា transpose នៃគ្នា; projection បែប square ក្នុងកំណែ v1 លាក់ចំណុចនេះ ដូចដែលផ្នែក~\ref{sec:second} បង្ហាញ។
+
+\textbf{និយមន័យ 3 (ផលគុណ និង transpose)។} សម្រាប់ $A\in\R^{m\times n}$ និង $B\in\R^{n\times p}$,
+\begin{equation}
+  (AB)_{ik}=\sum_{j=1}^{n}A_{ij}B_{jk}\quad(1\le i\le m,\ 1\le k\le p),\qquad
+  (A^\T)_{ji}=A_{ij}.
+  \label{eq:matrixproduct}
+\end{equation}
+\textbf{ការទាញយក (ហេតុអ្វី index ខាងក្នុងត្រូវគ្នា)។} សម្រាប់ $x\in\R^p$,
+\[
+  \bigl(A(Bx)\bigr)_i=\sum_{j=1}^{n}A_{ij}\sum_{k=1}^{p}B_{jk}x_k
+  =\sum_{k=1}^{p}\Bigl(\sum_{j=1}^{n}A_{ij}B_{jk}\Bigr)x_k .
+\]
+index រួម $j$ ត្រូវបានបូកសរុប; index ខាងក្រៅ $i,k$ នៅសល់។ ហេតុដូច្នេះ
+\begin{equation}
+  (m,n)\,(n,p)\longrightarrow(m,p),
+  \label{eq:shaperule}
+\end{equation}
+ហើយ $(AB)_{ik}=a_{i,:}\cdot b_{:,k}$ គឺជា dot product រវាងជួរ និងជួរឈរ។ ការផ្គុំ map ផ្ដល់ $(AB)C=A(BC)$, លក្ខណៈចែកចាយ (distributivity), $I_mA=A=AI_n$ និង $(AB)^\T=B^\T A^\T$ (ដោយដាក់ស្លាក $j$ ឡើងវិញ)។ ការគុណមិនមានលក្ខណៈត្រឡប់ (commutative) ទេ៖ shear $A=\bigl(\begin{smallmatrix}1&1\\0&1\end{smallmatrix}\bigr)$, $B=\bigl(\begin{smallmatrix}1&0\\1&1\end{smallmatrix}\bigr)$ ផ្ដល់ $AB=\bigl(\begin{smallmatrix}2&1\\1&1\end{smallmatrix}\bigr)\ne BA=\bigl(\begin{smallmatrix}1&1\\1&2\end{smallmatrix}\bigr)$។ សម្រាប់ matrix ចតុកោណកែង $A\in\R^{m\times n}$, $B\in\R^{n\times p}$, $BA$ កើតមានតែពេល $p=m$ ដែលមាន shape $(n,n)$; $AA^\T$ មាន shape $(m,m)$ រីឯ $A^\T A$ មាន shape $(n,n)$។
+
+\subsection{Dot product, norm និងមុំ}
+
+\textbf{និយមន័យ 4។} សម្រាប់ $u,v\in\R^n$, $u\cdot v:=u^\T v=\sum_{i=1}^{n}u_iv_i$ និង $\|u\|_2:=\sqrt{u\cdot u}$។ vector មិនសូន្យគឺ orthogonal នៅពេល $u\cdot v=0$ ហើយ cosine similarity របស់ពួកវាគឺ $\cos\theta:=u\cdot v/(\|u\|_2\|v\|_2)$, $\theta\in[0,\pi]$។
+
+\textbf{ការទាញយក (Cauchy--Schwarz)។} សម្រាប់គ្រប់ $t\in\R$, $0\le\|u-tv\|_2^2=\|u\|_2^2-2t(u\cdot v)+t^2\|v\|_2^2$។ បើ $v\ne0$ ជ្រើស $t=(u\cdot v)/\|v\|_2^2$៖
+\begin{equation}
+  (u\cdot v)^2\le\|u\|_2^2\|v\|_2^2,\qquad \cos\theta\in[-1,1],\qquad
+  u\cdot v=\|u\|_2\|v\|_2\cos\theta .
+  \label{eq:cs}
+\end{equation}
+សមភាពកើតឡើងលុះត្រាតែ $u=tv$។ norm មានលក្ខណៈ homogeneous, positive definite និងផ្ទៀងផ្ទាត់ triangle inequality។ សម្រាប់ $u=(1,0)^\T$, $v=(1,1)^\T$៖ $u\cdot v=1$, $\|u\|_2=1$, $\|v\|_2=\sqrt2$ ដូច្នេះ $\cos\theta=1/\sqrt2\approx0.7071$ និង $\theta=45^\circ$។ dot product គឺ bilinear៖ ការជំនួស $u$ ដោយ $10u$ គុណវានឹង $10$ តែរក្សា cosine ឱ្យនៅដដែល។
+
+\textbf{Projection និងមាត្រដ្ឋាន attention។} សម្រាប់ $\hat u=u/\|u\|_2$, $v\cdot\hat u$ ជា projection មានសញ្ញានៃ $v$ លើ $u$។ attention head មួយប្រើ $S_{ij}=q_i\cdot k_j/\sqrt{d_h}$ ជាមួយ $q_i,k_j\in\R^{d_h}$។ បើកូអរដោនេនៃ $q_i,k_j$ ឯករាជ្យ មានមធ្យម $0$ និង variance $1$ នោះ $\mathbb E[q_{ir}k_{jr}]=0$ ហើយ
+\begin{equation}
+  \operatorname{Var}(q_i\cdot k_j)=\sum_{r=1}^{d_h}\mathbb E[q_{ir}^2]\mathbb E[k_{jr}^2]=d_h,
+  \label{eq:var}
+\end{equation}
+ដូច្នេះពិន្ទុដែលបានកំណត់មាត្រដ្ឋានមានមធ្យម $0$ និង variance $1$។ នេះជាអ្វីដែលឃ្លា «រក្សាធាតុឱ្យជិតមាត្រដ្ឋានឯកតា» សន្មតទុក៖ ភាពឯករាជ្យ មធ្យមសូន្យ និង variance ឯកតា។ ចំពោះកូអរដោនេដែលមានទំនាក់ទំនងគ្នា (correlated) $\operatorname{Var}(q\cdot k)=\tr(\Sigma_q\Sigma_k)$; មធ្យមមិនសូន្យបន្ថែម bias។ សម្រាប់ $d_h=8$, $\sqrt8\approx2.828$; សម្រាប់ $d_h=64$, $\sqrt{64}=8$។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson03-norms.tex}
+\caption{norm មុំ និងមាត្រដ្ឋានពិន្ទុ។ (a)~unit ball នៃ $\ell_1,\ell_2,\ell_\infty$ ក្នុង $\R^2$; $(0.6,0.8)$ មាន norm $1.4,1,0.8$។ (b)~cosine អាស្រ័យតែលើមុំ។ (c)~សម្រាប់កូអរដោនេឯករាជ្យមានមធ្យមសូន្យ និង variance ឯកតា, $\operatorname{std}(q\cdot k)=\sqrt{d_h}$; ការចែកនឹង $\sqrt{d_h}$ ផ្ដល់ $1$។}
+\label{fig:lesson03-norms}
+\end{figure}
+
+\textbf{norm ផ្សេងទៀត។} $\|v\|_p=(\sum_i|v_i|^p)^{1/p}$ និង $\|v\|_\infty=\max_i|v_i|$ មាន unit ball ខុសៗគ្នា; សម្រាប់ $(3,4)$ ពួកវាផ្ដល់ $7$ និង $4$។ Frobenius norm $\|A\|_F=(\sum_{i,j}A_{ij}^2)^{1/2}=\sqrt{\tr(A^\T A)}=\sqrt{\sum_i\sigma_i(A)^2}$ គឺជា Euclidean norm នៃ matrix ដែលបាន flatten (មេរៀនទី~05)។
+
+\subsection{Rank ភាពឯករាជ្យ និងរចនាសម្ព័ន្ធ low-rank}
+
+\textbf{និយមន័យ 5។} vector $v_1,\dots,v_k$ ពឹងពាក់គ្នាតាមលីនេអ៊ែរ (linearly dependent) បើ $\sum_jc_jv_j=0$ ចំពោះ scalar ដែលមិនសុទ្ធតែសូន្យ ហើយឯករាជ្យបើមិនដូច្នោះទេ។ សម្រាប់ $A\in\R^{m\times n}$,
+\[
+  \rank(A):=\dim\col(A)=\dim\operatorname{row}(A),\qquad
+  \operatorname{nullity}(A):=\dim\ker(A)=n-\rank(A).
+\]
+សមភាពចុងក្រោយគឺ rank--nullity៖ row reduction បន្សល់ទុក pivot ចំនួន $r=\rank(A)$ និងជួរឈរសេរី $n-r$ ដូច្នេះ $Ax=0$ មាន parameter សេរីចំនួន $n-r$។ ហេតុដូច្នេះ $\rank(A)\le\min(m,n)$, $\rank(A)=0$ លុះត្រាតែ $A=0$, និង matrix square $A$ មាន $\rank(A)=m$ លុះត្រាតែ $\det A\ne0$; ម្យ៉ាងទៀត $\rank(A^\T)=\rank(A)$។
+
+\textbf{សំណើ 1 (ដែនកំណត់ rank)។} (i)~$\rank(AB)\le\min\{\rank A,\rank B\}$។ (ii)~$\rank(A+B)\le\rank A+\rank B$។ (iii)~សម្រាប់ $u,v$ មិនសូន្យ $\rank(uv^\T)=1$; បើមួយណាសូន្យ rank គឺ $0$។ (iv)~បើ $U\in\R^{m\times k}$ និង $V\in\R^{n\times k}$ នោះ $\rank(UV^\T)\le\min\{k,\rank U,\rank V\}$។
+
+\textbf{សម្អាង។} (i)~ជួរឈរនៃ $AB$ គឺ $A$ គុណនឹងជួរឈរនៃ $B$ ដូច្នេះ $\col(AB)\subseteq\col(A)$ និង $\rank(AB)\le\rank A$; ការអនុវត្តលើ $(AB)^\T=B^\T A^\T$ ផ្ដល់ $\rank(AB)\le\rank B$។ (ii)~$(A+B)x=Ax+Bx\in\col(A)+\col(B)$ ហើយផលបូកមាន basis ដែលទាញចេញពីប្រជុំនៃ basis ទាំងពីរ ដូច្នេះវិមាត្ររបស់វាធំបំផុត $\dim\col(A)+\dim\col(B)$។ (iii)~ជួរឈរនៃ $uv^\T$ គឺជាពហុគុណនៃ vector មិនសូន្យតែមួយ $u$ ដូច្នេះ $\dim\col(uv^\T)=1$។ (iv)~ជួរឈរនៃ $UV^\T$ គឺជាបន្សំនៃជួរឈរ $k$ នៃ $U$ ដូច្នេះ $\rank\le\rank U\le k$; ការ transpose ផ្ដល់ដែនកំណត់ជាមួយ $V$។ \hfill$\mdlgwhtsquare$
+
+\textbf{ដែនកំណត់ rank នៃ attention។} សម្រាប់ $Q,K\in\R^{T\times d_h}$,
+\begin{equation}
+  QK^\T=\sum_{r=1}^{d_h}q_{:,r}k_{:,r}^\T,\qquad
+  \rank\!\left(\frac{QK^\T}{\sqrt{d_h}}\right)=\rank(QK^\T)\le\min\{T,d_h\},
+  \label{eq:rankattn}
+\end{equation}
+ជាផលបូកនៃ outer product មាន rank មួយចំនួន $d_h$ លើ feature ដោយមានជួរឯករាជ្យយ៉ាងច្រើន $T$។ ឱ្យច្បាស់ជាងនេះ $\rank(QK^\T)\le\min\{\rank Q,\rank K\}\le\min(T,d_h)$៖ សម្រាប់ $T=4,d_h=8$ ដែនកំណត់គឺ $4$; សម្រាប់ $d_h=2$ វាគឺ $2$ ទោះជាប្រើ token ប៉ុន្មានក៏ដោយ។ (ការបូក outer product តាមជួរ $T$ ទទួលបាន $4$ នៅ $T=4$ ដោយចៃដន្យ ហើយខកខានដែនកំណត់ $d_h$។) scalar $1/\sqrt{d_h}$ មិនផ្លាស់ប្តូរ rank ទេ។
+
+\textbf{Rank ពិតប្រាកដ ធៀបនឹង rank លេខ។} rank ដាច់ពីគ្នា (discrete) លើ $\R$៖ $A(\varepsilon)$ ក្នុងផ្នែក~\ref{sec:second} មាន rank $2$ ចំពោះ $\varepsilon\ne0$ ប៉ុន្តែ rank $1$ នៅ $\varepsilon=0$; floating-point rank រាប់ singular value ដែលធំជាង $\tau\sigma_{\max}$។ determinant តូចខ្លាំងមិនចាំបាច់មានន័យថាជិត singular ទេ៖ $\det(10^{-4}I_2)=10^{-8}$ មាន $\kappa=1$ រីឯ $\operatorname{diag}(10^6,10^{-6})$ មាន determinant $1$ និង $\kappa=10^{12}$។
+
+\subsection{Shape នៃ backpropagation}
+
+សម្រាប់ scalar loss $L$ និង $A\in\R^{m\times n}$, $\partial L/\partial A$ មាន shape ដូច $A$៖ $dL=\sum_{i,j}(\partial L/\partial A_{ij})dA_{ij}+o(\|dA\|)$ មានមេគុណដែលដាក់ index ដូច $A$។ សម្រាប់ $y=Ax+b$, $A\in\R^{m\times n}$, $g:=\partial L/\partial y\in\R^m$,
+\begin{equation}
+  \frac{\partial L}{\partial A}=gx^\T\in\R^{m\times n},\qquad
+  \frac{\partial L}{\partial b}=g\in\R^m,\qquad
+  \frac{\partial L}{\partial x}=A^\T g\in\R^n,
+  \label{eq:gradmv}
+\end{equation}
+ពី $dL=\sum_{i,j}g_ix_j\,dA_{ij}+\sum_ig_i\,db_i+\sum_{i,j}g_iA_{ij}\,dx_j$។ សម្រាប់ batch $X\in\R^{N\times n}$, $W\in\R^{n\times m}$, $b\in\R^m$, $Y=XW+\mathbf 1_Nb^\T$ និង $G:=\partial L/\partial Y\in\R^{N\times m}$ ការប្រៀបធៀបមេគុណផ្ដល់
+\begin{equation}
+  \frac{\partial L}{\partial W}=X^\T G\in\R^{n\times m},\qquad
+  \frac{\partial L}{\partial b}=\mathbf 1_N^\T G\in\R^m,\qquad
+  \frac{\partial L}{\partial X}=GW^\T\in\R^{N\times n}.
+  \label{eq:gradbatch}
+\end{equation}
+$X^\T G$ ជាផលបូកនៃពាក្យ rank មួយចំនួន $N$ គឺ $x_ig_i^\T$ ដែលមាន shape របស់ $W$; gradient របស់ bias បូកសរុបលើ batch ហើយ mean loss បន្ថែម $1/N$។ នៅ $N=32,n=64,m=128$ shape ទាំងនោះគឺ $(64,128)$, $(128)$, $(32,64)$។
+
+\textbf{Softmax និង attention។} សម្រាប់ $p=\softmax(s)$ លើជួរ $s\in\R^T$,
+\begin{equation}
+  \frac{\partial p_i}{\partial s_j}=p_i(\delta_{ij}-p_j),\qquad
+  \Bigl(\frac{\partial L}{\partial s}\Bigr)_j=p_j\Bigl(g_j-\sum_{i=1}^{T}p_ig_i\Bigr),\quad
+  g:=\frac{\partial L}{\partial p}.
+  \label{eq:softmaxgrad}
+\end{equation}
+softmax លាយធាតុនៅក្នុងជួរមួយ តែរក្សាប្រវែងរបស់វា។ ជាមួយ $Q,K\in\R^{T\times d_h}$ និង $S=QK^\T/\sqrt{d_h}$,
+\begin{equation}
+  \frac{\partial L}{\partial Q}=\frac{1}{\sqrt{d_h}}\frac{\partial L}{\partial S}K\in\R^{T\times d_h},\qquad
+  \frac{\partial L}{\partial K}=\frac{1}{\sqrt{d_h}}\Bigl(\frac{\partial L}{\partial S}\Bigr)^\T Q\in\R^{T\times d_h}.
+  \label{eq:attnback}
+\end{equation}
+
+\textbf{សម្មតិកម្ម និងព្រំដែន។} (A1)~លំហចំនួនពិតវិមាត្រកំណត់ ជាមួយ inner product ស្តង់ដារ (លើ $\C$ transpose ក្លាយជា conjugate transpose)។ (A2)~ផលគុណតម្រូវឱ្យវិមាត្រខាងក្នុងស្មើគ្នា; broadcasting មិនមែនជាផលគុណ matrix ទេ។ (A3)~rank ពិតប្រាកដលើ $\R$; rank លេខអាស្រ័យលើ tolerance។ (A4)~សមីការ~\eqref{eq:var} សន្មតកូអរដោនេឯករាជ្យ មធ្យមសូន្យ និង variance ឯកតា; cosine មិនត្រូវបានកំណត់នៅសូន្យទេ។ (A5)~gradient តម្រូវឱ្យមាន scalar loss ដែលអាចដេរីវេបាននៅចំណុច forward; ReLU ប្រើ subgradient mask ដែលបានជ្រើស ហើយ mean loss បន្ថែម $1/N$។ (A6)~ការគុណមិនមានលក្ខណៈត្រឡប់ទេ; ត្រូវបញ្ជាក់ទិសដៅដែលបានផ្ទុកឱ្យច្បាស់។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} $A\in\R^{m\times n}$ ជា map $\R^n\to\R^m$; ផលគុណ $(m,n)(n,p)\to(m,p)$ ធ្វើ contraction លើ index ខាងក្នុង ហើយរក្សា index ខាងក្រៅ។ rank គឺ $\dim\col(A)\le\min(m,n)$ ដោយមាន $\rank(AB)\le\min(\rank A,\rank B)$ និង $\rank(UV^\T)\le r$; matrix ពិន្ទុ attention មាន rank យ៉ាងច្រើន $\min(T,d_h)$។ parameter អាស្រ័យតែលើវិមាត្រស្រទាប់ ហើយ gradient នីមួយៗមាន shape ដូចអារេរបស់វា។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:worked}
+
+\textbf{បញ្ហា។} attention head មួយ ($T=4$ token, $d=8$ feature) គណនា $Q=XW_Q$, $K=XW_K$, $V=XW_V$, $S=QK^\T/\sqrt8$, $P=\softmax_{\text{row}}(S)$ និង $O=PV$។ projection នីមួយៗមាន bias ដែលស្មើសូន្យនៅក្នុងឧទាហរណ៍លេខ។ ចូររក shape ចំនួនធាតុ និង parameter ទាំងអស់; គណនា $S$, ជួរ softmax ដើម $(2,0,-1,1)$, ជួរ output និង $\rank S$; បន្ទាប់មករាយ shape របស់ backward gradient ទាំងអស់។
+
+\subsection*{ជំហានទី 1៖ វត្ថុ និង parameter}
+$X$ មាន shape $(4,8)$៖ ជួរ token បួន, feature ប្រាំបី, ធាតុ $32$។ $W_Q,W_K,W_V$ ដែលផ្ទុកនីមួយៗមាន shape $(8,8)$ ជាមួយ bias $(8)$ ផ្ដល់ $(4,8)(8,8)\to(4,8)$ សម្រាប់ $Q,K,V$។ projection នីមួយៗមាន parameter $8\cdot8+8=72$ ដូច្នេះ head នេះមាន $3\cdot72=216$។ matrix square លាក់ transposition នៃការផ្ទុក។
+
+\subsection*{ជំហានទី 2៖ ពិន្ទុជា dot product ដែលបានកំណត់មាត្រដ្ឋាន}
+$QK^\T:(4,8)(8,4)\to(4,4)$ ផ្ដល់ $S=QK^\T/\sqrt8\in\R^{4\times4}$ ជាមួយ $S_{ij}=q_i\cdot k_j/\sqrt8=\frac{1}{\sqrt8}\sum_{r=1}^{8}q_{ir}k_{jr}$៖ ធាតុ $16$ ដែលនីមួយៗជា dot product $8$ ពាក្យ។ ករណីមួយដែលផលិតឡើងវិញនូវជួរ v1 គឺ
+\[
+  X=\sqrt8[\,I_4\ \ 0_{4\times4}\,],\quad W_Q=W_V=I_8,\quad
+  W_K=\begin{pmatrix}S_0/\sqrt8&0\\0&0\end{pmatrix},\quad b_Q=b_K=b_V=0,
+\]
+ជាមួយ matrix ស៊ីមេទ្រី
+\begin{equation}
+  S_0=\begin{pmatrix}2&0&-1&1\\0&1&0&-1\\-1&0&2&0\\1&-1&0&1\end{pmatrix},
+  \qquad \det S_0=-2,\qquad \rank S_0=4=\min(4,8).
+  \label{eq:workedS}
+\end{equation}
+ពេលនោះ $Q=V=X$, $K=XW_K=[\,S_0\ \ 0\,]$, ហើយ $QK^\T/\sqrt8=S_0$។ ជួរទី~1 គឺ $(2,0,-1,1)$។ ដោយ $\det S_0=-2\ne0$ ដែនកំណត់ rank $4$ ត្រូវបានសម្រេច; singular value របស់ $S_0$ គឺ $3.3028,2,1,0.3028$។
+
+\subsection*{ជំហានទី 3៖ Softmax តាមជួរ}
+សម្រាប់ជួរទី~1, $s=(2,0,-1,1)^\T$, $e^s\approx(7.3891,1.0000,0.3679,2.7183)^\T$ និង $\sum_je^{s_j}\approx11.4752$ ដូច្នេះ
+\[
+  p=\frac{e^s}{\sum_je^{s_j}}\approx(0.6439,0.0871,0.0321,0.2369)^\T,
+\]
+ជាទម្ងន់ v1 ($0.644,0.087,0.032,0.237$ ដល់ទសភាគបី) ដែលវិជ្ជមាន និងមានផលបូកស្មើ $1$។ ជួរទាំងបួនសុទ្ធតែមានផលបូកស្មើ $1$; ជួរទី~4 គឺ $(0.3995,0.0541,0.1470,0.3995)$ ព្រោះ $(1,-1,0,1)=(2,0,1,2)-1$ ហើយ softmax មិនប្រែប្រួលតាមការរំកិលថេរ (shift-invariant)។ វាធ្វើប្រតិបត្តិការលើ axis key ដោយផ្ដល់ឱ្យ query នីមួយៗនូវការចែកចាយមួយលើ token ទាំង $T=4$។
+
+\subsection*{ជំហានទី 4៖ ការបូកបញ្ចូលមានទម្ងន់ និងបញ្ជីកត់ត្រា}
+ដោយ $V=X$, $o_i=\sum_jP_{ij}v_j$ នីមួយៗជាបន្សំប៉ោង (convex combination) នៃជួរ value។ សម្រាប់ជួរទី~1, $o_1=\sqrt8\,(0.6439,0.0871,0.0321,0.2369,0,0,0,0)\approx(1.8213,0.2465,0.0907,0.6700,0,0,0,0)$ មិនអវិជ្ជមាន និងមានផលបូកស្មើ $\sqrt8\approx2.8284$។ តារាង~\ref{tab:lesson03-worked} ជាបញ្ជីកត់ត្រា forward; រូបភាព~\ref{fig:lesson03-procedure} គូរវា។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.2cm}>{\raggedright\arraybackslash}p{1.1cm}>{\raggedright\arraybackslash}p{1.25cm}>{\raggedright\arraybackslash}p{3.95cm}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{ការគណនា} & \textbf{Shape} & \textbf{ធាតុ} & \textbf{Params} & \textbf{តម្លៃ ឬការផ្ទៀងផ្ទាត់}\\
+\midrule
+Input & $X=\sqrt8[I_4\ 0]$ & $(4,8)$ & $32$ & $0$ & ជួរ $\sqrt8 e_j^\T$\\
+Queries & $Q=XW_Q$, $W_Q\in\R^{8\times8}$ & $(4,8)$ & $32$ & $72$ & $Q=X$\\
+Keys & $K=XW_K$, $W_K\in\R^{8\times8}$ & $(4,8)$ & $32$ & $72$ & $K=[S_0\ 0]$\\
+Values & $V=XW_V$, $W_V\in\R^{8\times8}$ & $(4,8)$ & $32$ & $72$ & $V=X$\\
+ពិន្ទុដើម & $QK^\T$: $(4,8)(8,4)$ & $(4,4)$ & $16$ & $0$ & $\sqrt8\,S_0$\\
+ពិន្ទុមាត្រដ្ឋាន & $S=QK^\T/\sqrt8$ & $(4,4)$ & $16$ & $0$ & $S_0$; ជួរ 1 $(2,0,-1,1)$\\
+ទម្ងន់ & $P=\softmax_{\text{row}}(S)$ & $(4,4)$ & $16$ & $0$ & ជួរ 1 $(0.6439,0.0871,$ $(0.0321,0.2369)$\\
+Output & $O=PV$: $(4,4)(4,8)$ & $(4,8)$ & $32$ & $0$ & ជួរ 1 $(1.8213,0.2465,0.0907,$ $(0.6700,0,0,0,0)$\\
+\midrule
+សរុប & & & & $\mathbf{216}$ & $3(8\cdot8+8)$\\
+\bottomrule
+\end{tabularx}
+\caption{បញ្ជីកត់ត្រា forward៖ មានតែ projection ប៉ុណ្ណោះដែលផ្ទុក parameter ($72$ ក្នុងមួយ); ជួរនៃ $P$ បូកបាន $1$ និងជួរនៃ $O$ បូកបាន $\sqrt8$។ bias ស្មើសូន្យនៅទីនេះ តែត្រូវបានរាប់។}
+\label{tab:lesson03-worked}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,
+  stage/.style={draw=steel!75, rounded corners=3pt, fill=softblue, line width=0.65pt,
+    text width=2.12cm, minimum height=2.02cm, align=center, inner sep=2pt},
+  inp/.style={draw=amberrule!80, rounded corners=3pt, fill=amberfill, line width=0.65pt,
+    text width=2.12cm, minimum height=2.02cm, align=center, inner sep=2pt},
+  note/.style={text width=2.55cm, align=center, font=\scriptsize, text=notegray, anchor=north},
+  flow/.style={-{Stealth[length=4pt,width=3.2pt]}, draw=steel, line width=0.85pt}
+]
+\node[inp] (x) at (1.30,3.50)
+  {\textbf{Input}\\[1pt] $X:(4,8)$\\[1pt] $32$ ធាតុ\\[1pt] 4 token $\times$ 8 feature};
+\node[stage] (qkv) at (4.50,3.50)
+  {\textbf{Projections}\\[1pt] $Q=XW_Q$, $K=XW_K$,\\ $V=XW_V$\\[1pt]
+   $(4,8)$ នីមួយៗ; $3\times32$ ធាតុ};
+\node[stage] (s) at (7.70,3.50)
+  {\textbf{ពិន្ទុមាត្រដ្ឋាន}\\[1pt] $S=QK^\T/\sqrt8$\\[1pt]
+   $(4,8)(8,4)\to(4,4)$\\[1pt] $16$ ធាតុ};
+\node[stage] (p) at (10.90,3.50)
+  {\textbf{Softmax តាមជួរ}\\[1pt] $P=\softmax(S)$\\[1pt]
+   $(4,4)\to(4,4)$\\[1pt] $16$ ធាតុ};
+\node[stage] (o) at (14.10,3.50)
+  {\textbf{Output}\\[1pt] $O=PV$\\[1pt]
+   $(4,4)(4,8)\to(4,8)$\\[1pt] $32$ ធាតុ};
+\draw[flow] (x) -- (qkv);
+\draw[flow] (qkv) -- (s);
+\draw[flow] (s) -- (p);
+\draw[flow] (p) -- (o);
+\node[note] at (1.30,2.26) {ជួរជា token;\\ជួរឈរជា feature};
+\node[note] at (4.50,2.26) {$3(8\cdot8+8)$\\$=3\cdot72=216$ params};
+\node[note] at (7.70,2.26) {contract ខាងក្នុង $8$;\\ជួរ 1: $(2,0,-1,1)$;\\$\det S_0=-2\Rightarrow\rank=4$};
+\node[note] at (10.90,2.26) {លើ axis key;\\ជួរ 1: $(0.6439,0.0871,$\\$0.0321,0.2369)$};
+\node[note] at (14.10,2.26) {contract ខាងក្នុង $4$;\\ជួរ 1: $(1.8213,0.2465,$\\$0.0907,0.6700,$\\$0,0,0,0)$};
+\end{tikzpicture}
+\caption{ដំណើរការនៃឧទាហរណ៍ដែលបានដោះស្រាយ៖ សញ្ញាព្រួញធ្វើ contraction លើ $8$, axis key, បន្ទាប់មក $4$; កំណត់សម្គាល់ពណ៌ប្រផេះផ្ដល់ចំនួន និងតម្លៃ (ធាតុផ្ទុក $32,3\times32,16,16,32$)។}
+\label{fig:lesson03-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ Shape របស់ backward និងការផ្ទៀងផ្ទាត់}
+សម្រាប់ scalar loss $L$ តាង $\bar O:=\partial L/\partial O\in\R^{4\times8}$។ តារាង~\ref{tab:lesson03-backward} រាយ gradient នីមួយៗ និងខ្សែចង្វាក់ shape របស់វា។ ឧទាហរណ៍ $\bar V=P^\T\bar O$ គឺ $(4,4)(4,8)\to(4,8)$ ហើយ $\bar W_Q=X^\T\bar Q$ គឺ $(8,4)(4,8)\to(8,8)$។ ដោយ $Q,K,V$ ប្រើ $X$ រួមគ្នា
+\[
+  \frac{\partial L}{\partial X}=\frac{\partial L}{\partial Q}W_Q^\T
+  +\frac{\partial L}{\partial K}W_K^\T+\frac{\partial L}{\partial V}W_V^\T\in\R^{4\times8}.
+\]
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.25cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.35cm}@{}}
+\toprule
+\textbf{Local map} & \textbf{រូបមន្ត gradient} & \textbf{ខ្សែចង្វាក់ shape (shape លទ្ធផល)}\\
+\midrule
+$O=PV$ & $\bar V=P^\T\bar O$;\quad $\bar P=\bar O V^\T$ & $(4,4)(4,8)\to(4,8)$;\ $(4,8)(8,4)\to(4,4)$\\
+$P=\softmax_{\text{row}}(S)$ & $\bar S_{ij}=P_{ij}(\bar P_{ij}-\sum_lP_{il}\bar P_{il})$ & $(4,4)\to(4,4)$\\
+$S=QK^\T/\sqrt8$ & $\bar Q=\bar S K/\sqrt8$;\quad $\bar K=\bar S^\T Q/\sqrt8$ & $(4,4)(4,8)\to(4,8)$ នីមួយៗ\\
+$Q=XW_Q$ & $\bar W_Q=X^\T\bar Q$;\quad $\bar b_Q=\mathbf 1_4^\T\bar Q$ & $(8,4)(4,8)\to(8,8)$;\ $(4)(4,8)\to(8)$\\
+$X$ fan-out & $\bar X=\bar QW_Q^\T+\bar KW_K^\T+\bar VW_V^\T$ & $(4,8)(8,8)\to(4,8)$ នីមួយៗ\\
+\bottomrule
+\end{tabularx}
+\caption{បញ្ជីកត់ត្រា backward៖ gradient នីមួយៗមាន shape ដូចអារេរបស់វា ហើយ parameter gradient របស់ $K,V$ ដូចគ្នានឹង $Q$។}
+\label{tab:lesson03-backward}
+\end{table}
+
+\textbf{ការផ្ទៀងផ្ទាត់។} (i)~parameter៖ $3(8\cdot8+8)=192+24=216$។ (ii)~shape៖ $(4,8)\to(4,8)\to(4,4)\to(4,4)\to(4,8)$ ជាមួយធាតុ $32,32,16,16,32$។ (iii)~ទម្ងន់ជួរ~1 បូកបាន $1$; ជួរ~4 បញ្ជាក់ shift invariance។ (iv)~ជួរ~1 នៃ $O$ មិនអវិជ្ជមាន និងបូកបាន $\sqrt8$ ដូចដែលបន្សំប៉ោងនីមួយៗត្រូវតែមាន។ (v)~shape របស់ gradient នីមួយៗក្នុងតារាង~\ref{tab:lesson03-backward} ស្មើនឹង shape នៃអារេរបស់វា។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:second}
+
+\subsection{Model 12 ស្រទាប់ និង low-rank adaptation}
+
+\textbf{បញ្ហា។} transformer 12 ស្រទាប់មួយមាន $d=512$, ទំហំ vocabulary $V=50{,}257$ និង $d_{\mathrm{ff}}=2048$ ជាមួយ attention projection បួន $W_Q,W_K,W_V,W_O\in\R^{512\times512}$ និង feed-forward map $W_1\in\R^{2048\times512}$, $W_2\in\R^{512\times2048}$ ក្នុងមួយស្រទាប់ ទាំងអស់សុទ្ធតែមាន bias។ តាមកំណែ v1 មិនរាប់ layer norm ហើយប្រៀបធៀប embedding ដែលចងភ្ជាប់ (tied) និងមិនចងភ្ជាប់ (untied)។ ដោយឡែក ពិនិត្យ $\Delta W=UV^\T$ ជាមួយ $U,V\in\R^{512\times8}$។ ចូររាប់ parameter, rank, nullity និង memory ហើយរកកន្លែងដែលការកែប្រែនេះមានឥទ្ធិពល។
+
+\textbf{ការរាប់។} attention projection មួយមាន parameter $512^2+512=262{,}656$ ដូច្នេះបួនផ្ដល់ $1{,}050{,}624$ ក្នុងមួយស្រទាប់; feed-forward map ផ្ដល់ $512\cdot2048+2048=1{,}050{,}624$ និង $2048\cdot512+512=1{,}049{,}088$ សរុប $2{,}099{,}712$។ មួយស្រទាប់មាន $3{,}150{,}336$ ហើយដប់ពីរស្រទាប់មាន $37{,}804{,}032\approx37.8$M។ តារាង $E\in\R^{V\times d}$ មានធាតុ $Vd=25{,}731{,}584\approx25.7$M។ ពេលចងភ្ជាប់ (tied) ទៅ output head សរុបគឺ $63{,}535{,}616\approx63.5$M; ពេលមិនចងភ្ជាប់ (untied) matrix $Vd$ ទីពីរបន្ថែមឱ្យបាន $89{,}267{,}200\approx89.3$M។ ការចងភ្ជាប់កាត់បន្ថយគូ embedding-plus-head ពាក់កណ្តាល ($51.5$M$\to25.7$M) មិនមែនតារាងតែមួយទេ។ ពេល tied តារាងស្មើ $40.50\%$ នៃ model ហើយ MLP ស្មើ $66.65\%$ នៃ block ទាំង $37.8$M; ពេល untied តារាងតែមួយស្មើ $28.83\%$, គូស្មើ $57.65\%$ និង MLP ស្មើ $28.23\%$។ (layer norm ពីរក្នុងមួយស្រទាប់ បូកមួយចុងក្រោយ បន្ថែម $(12\cdot2+1)\cdot2d=25{,}600$ ឬ $0.04\%$។) ក្នុង float32 weight របស់ block ប្រើទំហំ $151{,}216{,}128$ byte ($\approx151$ MB ឬ $144$ MiB) ឬ $76$ MB ក្នុង bfloat16 មុនពេលរាប់ optimizer state។
+
+\textbf{Low-rank adaptation (LoRA)។} $\Delta W=UV^\T$ មាន shape $(512,8)(8,512)\to(512,512)$, rank យ៉ាងច្រើន $8$, និង parameter $2\cdot512\cdot8=8{,}192$ ពោលគឺ $3.125\%$ នៃ $262{,}144$។ លើជួរឈរ $x$, $(W+UV^\T)x=Wx+U(V^\T x)$ ឆ្លងកាត់ bottleneck $8$ ចំនួនគឺ $V^\T x\in\R^8$; $\Delta W$ បំបាត់ (annihilate) subspace មួយដែលមានវិមាត្រយ៉ាងតិច $512-8=504$ ដូច្នេះ $W+\Delta W$ និង $W$ ផ្ដល់តម្លៃដូចគ្នានៅទីនោះ ហើយ output ផ្លាស់ប្តូរតែនៅក្នុង column space ដែលមានវិមាត្រយ៉ាងច្រើន $8$។ ជាទូទៅ rank គឺ $8$; នៅ initialisation ធម្មតា $V=0$ (ឬ $U=0$), $\Delta W=0$ មាន rank $0$។ តម្លៃ $2dr$ ជាប្រភាគ $2r/d$ នៃ dense matrix $d\times d$៖ ការបង្រួមកើតឡើងសម្រាប់ $r<d/2=256$, ស្មើគ្នានៅ $r=256$, ហើយ $r=512$ គុណតម្លៃទ្វេដង (រូបភាព~\ref{fig:lesson03-parameters}b)។ ជាមួយ $G=\partial L/\partial(\Delta W)\in\R^{512\times512}$, $\partial L/\partial U=GV\in\R^{512\times8}$ និង $\partial L/\partial V=G^\T U\in\R^{512\times8}$ ស៊ីគ្នានឹង $U$ និង $V$។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson03-parameters.tex}
+\caption{គណនេយ្យ parameter។ (a)~Model tied $63.54$M៖ embedding $40.5\%$, MLP $39.7\%$ ($66.7\%$ នៃ block), attention $19.8\%$; untied បន្ថែម head $25.73$M សរុប $89.27$M។ (b)~ចំណែក LoRA $2r/d$ សម្រាប់ $d=512$៖ $r=8$ គឺ $3.125\%$ ហើយ $r=256$ ដល់ $100\%$។}
+\label{fig:lesson03-parameters}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់}
+
+\textbf{ដែនកំណត់ rank ក្នុង head តូចមួយ។} យក $T=6$, $d_h=2$ និង
+\[
+  Q=\bigl(\begin{smallmatrix}1&0\\0&1\\1&1\\1&-1\\2&1\\1&2\end{smallmatrix}\bigr),\qquad
+  K=\bigl(\begin{smallmatrix}1&0\\1&1\\0&1\\2&-1\\-1&1\\1&-2\end{smallmatrix}\bigr).
+\]
+ទាំងពីរមាន rank $2$ ដូច្នេះទោះជា $S=QK^\T/\sqrt2$ មាន shape $(6,6)$ ជាមួយធាតុ $36$ ក៏ដោយ សមីការ~\eqref{eq:rankattn} ផ្ដល់ $\rank S\le2$៖ singular value របស់វាគឺ $4.899,4.899$ និង $4.6\times10^{-16},2.4\times10^{-16},5.8\times10^{-17},4.5\times10^{-17}$ ពោលគឺសូន្យបង្គត់បួន (រូបភាព~\ref{fig:lesson03-rank}b)។ ជួរទាំងប្រាំមួយស្ថិតក្នុង subspace ពីរវិមាត្រ ដូច្នេះមានទម្រង់ query--key ឯករាជ្យតែពីរប៉ុណ្ណោះ។ នៅ $d_h=1$, $\rank S\le1$; ពេល $d_h$ ដល់ $T$ ដែនកំណត់ឈានដល់ $T$ ហើយមិនអាចកើនទៀតទេ។ តាមទម្រង់នៅ $d_h=0$ គ្មានពិន្ទុទេ ហើយ attention យកមធ្យមលើ value ដោយស្មើគ្នា។
+
+\textbf{Shear ជិត singular។} សម្រាប់ $A(\varepsilon)=\bigl(\begin{smallmatrix}1&1\\1&1+\varepsilon\end{smallmatrix}\bigr)$, $\det A=\varepsilon$៖ នៅ $\varepsilon=0$ ជួរឈរស្មើគ្នា ហើយ $\rank A=1$; ចំពោះគ្រប់ $\varepsilon\ne0$, $\rank A=2$។ ដោយ $\sigma_1\sigma_2=|\varepsilon|$, $\sigma_1\to2$ និង $\sigma_2\approx|\varepsilon|/2$ ពេល $\varepsilon\to0$; នៅ $\varepsilon=1$ ពួកវាគឺ $(3\pm\sqrt5)/2\approx(2.618,0.382)$។ នៅ $\varepsilon=10^{-8}$, $\sigma_2\approx5\times10^{-9}$ និង $\kappa\approx4\times10^8$៖ matrix អាចច្រាសបាន ប៉ុន្តែបាត់ប្រហែលប្រាំបីខ្ទង់ក្នុង double precision ហើយ singular value ចុងក្រោយស្ថិតក្រោម tolerance ជាក់ស្តែងណាមួយ (រូបភាព~\ref{fig:lesson03-rank}a)។ rank គឺជាគែមកាំបិត; conditioning ប្រែប្រួលជាបន្តបន្ទាប់។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson03-rank.tex}
+\caption{Rank ពិតប្រាកដ ប៉ុន្តែផុយស្រួយ។ (a)~$\sigma_1\to2$, $\sigma_2\approx|\varepsilon|/2$, $|\det A|=\varepsilon$៖ $\rank A(0)=1$ ខណៈ $\rank A(10^{-8})=2$ ជាមួយ $\kappa\approx4\times10^8$។ (b)~ពិន្ទុពី $T=6$, $d_h=2$៖ singular value មិនសូន្យពីរ និងសូន្យបង្គត់បួន ដូចដែល $\rank(QK^\T)\le\min(T,d_h)=2$ ព្យាករ។}
+\label{fig:lesson03-rank}
+\end{figure}
+
+\textbf{សម្មតិកម្មមាត្រដ្ឋាន dot product។} សម្រាប់ $q=k=(1,\dots,1)^\T\in\R^d$ កូអរដោនេមានទំនាក់ទំនងគ្នា ជាមួយមធ្យម $1$ ដូច្នេះសមីការ~\eqref{eq:var} បរាជ័យ៖ $q\cdot k=d$ ហើយពិន្ទុដែលបានកំណត់មាត្រដ្ឋានគឺ $\sqrt d$ ($8$ នៅ $d=64$, $22.6$ នៅ $d=512$) ផ្ដល់ទម្ងន់ softmax $0.99966$ និង $1-1.5\times10^{-10}$ ទល់នឹងពិន្ទុប្រកួតប្រជែង $0$។ cosine មិនខ្វល់ពីប្រវែងទេ៖ $(1,0)$ និង $(10,0)$ មាន cosine $1$ ខណៈ $(1,0)$ និង $(0,0.1)$ កែងគ្នា។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{«$AB=BA$ រាល់ពេលទាំងពីរត្រូវបានកំណត់។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} scalar ត្រឡប់គ្នាបាន ហើយ matrix square អនុញ្ញាតលំដាប់ទាំងពីរ។
+  \textcolor{misred}{\textbf{ការកែ៖}} shear ខាងលើផ្ដល់ $AB\ne BA$; $A\in\R^{m\times n}$, $B\in\R^{n\times p}$ ចតុកោណកែង អនុញ្ញាត $BA$ តែពេល $p=m$ ជាមួយ shape $(n,n)$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} គុណគូនោះ ឬ operand ចតុកោណកែង រួច assert $(m,p)$។
+  \item \textbf{«$W\in\R^{n\times m}$ ដែលផ្ទុកគឺជា map $\R^n\to\R^m$ ដូច្នេះ gradient របស់វាជា $(n,m)$ ហើយអាចមិនខ្វល់ពី transposition បាន។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} កូដប្រើ $Y=XW+\mathbf1b^\T$ ខណៈគណិតវិទ្យាប្រើ $y=Ax$; weight square លាក់វា។
+  \textcolor{misred}{\textbf{ការកែ៖}} map matrix គឺ $W^\T$ ប៉ុន្តែ gradient ដើរតាមអារេដែលផ្ទុក៖ $\partial L/\partial W=X^\T G\in\R^{n\times m}$, $\partial L/\partial b=\mathbf1^\T G\in\R^m$ ក្នុង~\eqref{eq:gradbatch}។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} សម្រាប់ $n\ne m$ ពិនិត្យធាតុ output មួយ ហើយ assert \code{X.shape[-1] == W.shape[0]}, \code{W.grad.shape == W.shape}។
+  \item \textbf{«$QK^\T$ ជាផលបូកនៃ outer product តាមជួរ $T$ ដូច្នេះ rank ឡើងដល់ $T$ (ឬ $\min(T,d)$ ដោយហេតុផលនោះ)។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} គ្រប់ matrix $T\times T$ សុទ្ធតែជាផលបូកបែបនេះ ហើយនៅ $T=4$ វាផ្ដល់ដែនកំណត់ត្រូវដោយចៃដន្យ។
+  \textcolor{misred}{\textbf{ការកែ៖}} ការបំបែកតាម feature មាន $d_h$ ពាក្យ ដូច្នេះ $\rank\le\min(T,d_h)$; នៅ $T=6,d_h=2$ matrix ពិន្ទុ $6\times6$ មាន rank យ៉ាងច្រើន $2$ (រូបភាព~\ref{fig:lesson03-rank}b)។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $\rank Q$, $\rank K$ ឬរាប់ singular value មិនសូន្យ។
+  \item \textbf{«determinant ឬ singular value តូចខ្លាំងមានន័យថាបាត់ rank; $\det=1$ មានន័យថា condition ល្អ។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\det A=0$ កំណត់លក្ខណៈ matrix square singular យ៉ាងពិតប្រាកដ។
+  \textcolor{misred}{\textbf{ការកែ៖}} $A(\varepsilon)$ មាន rank $2$ ចំពោះ $\varepsilon\ne0$ តែ $\kappa\approx4/|\varepsilon|$; $\det(10^{-4}I_2)=10^{-8}$ មាន $\kappa=1$ ខណៈ $\operatorname{diag}(10^6,10^{-6})$ មាន $\det=1$, $\kappa=10^{12}$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ $\sigma_{\min}/\sigma_{\max}$ (ឬ \code{cond}) ធៀបនឹង tolerance។
+  \item \textbf{«$\Delta W=UV^\T$ ជាមួយ $U,V\in\R^{512\times8}$ មាន rank $8$ ផ្លាស់ប្តូរ $8$ ជួរនៃ $W$ ហើយទុក $504$ ជួរមិនប៉ះពាល់។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} rank $\le8$ និង parameter $8{,}192$ នាំឱ្យគិតដល់ $8$ ជួរ ហើយ «$504$ ទិសដៅមិនប្រែប្រួល» នាំឱ្យច្រឡំជា «$504$ ជួរ»។
+  \textcolor{misred}{\textbf{ការកែ៖}} ជាទូទៅ $\Delta W$ គឺ dense ដោយមាន rank យ៉ាងច្រើន $8$ ($0$ បើ factor ណាមួយសូន្យនៅ initialisation, $8$ ជាទូទៅ)។ អថេរមិនប្រែប្រួលគឺ $\dim\ker(\Delta W)\ge504$៖ $W+\Delta W$ និង $W$ ផ្ដល់តម្លៃដូចគ្នាលើ subspace នោះ ហើយ output ផ្លាស់ប្តូរតែក្នុង subspace មានវិមាត្រយ៉ាងច្រើន $8$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert $\rank(\Delta W)\le8$, ពិនិត្យជួរទូទៅថាមិនសូន្យ ហើយប្រៀបធៀប $2dr$ ជាមួយ $d^2$។
+  \item \textbf{«ការចងភ្ជាប់ embedding ទៅ head (tying) កាត់បន្ថយតារាង $25.7$M ពាក់កណ្តាលទៅ $12.9$M។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឃ្លា «កាត់បន្ថយ embedding parameter ពាក់កណ្តាល» ធ្វើឱ្យស្រពិចស្រពិលថាវត្ថុណាត្រូវបានកាត់ពាក់កណ្តាល។
+  \textcolor{misred}{\textbf{ការកែ៖}} $Vd=25{,}731{,}584$; head មិនចងភ្ជាប់បន្ថែម matrix $Vd$ ទីពីរ ដូច្នេះគូទាំងពីរគឺ $2Vd=51{,}463{,}168$; tying កាត់បន្ថយ\textbf{គូទាំងពីរ}ពាក់កណ្តាលមក $Vd$។
+  \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert head shape $(d,V)$ ហើយរាប់ $Vd$ ធៀបនឹង $2Vd$៖ ពេល tied តារាងស្មើ $40.50\%$ នៃ $63.5$M; ពេល untied វាស្មើ $28.83\%$ នៃ $89.3$M។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}\label{sec:exercises}
+
+\begin{practice}
+  \exercise{គណនា $\|(3,4)\|_2$ និង unit direction របស់វា; រួចរក $\|(3,4)\|_1$ និង $\|(3,4)\|_\infty$ ហើយផ្ទៀងផ្ទាត់ $\ell_2$-norm របស់ unit vector នោះ។}{easy}
+  \exercise{រក cosine similarity និងមុំរវាង $(1,0)$ និង $(1,1)$; ធ្វើដដែលចំពោះ $(2,0)$ និង $(3,3)$។ តើបរិមាណណាបានផ្លាស់ប្តូរ ហើយបរិមាណណានៅដដែល?}{easy}
+  \exercise{ផ្ដល់ $\rank(A)$ សម្រាប់ $A=\bigl(\begin{smallmatrix}1&2&3\\2&4&6\end{smallmatrix}\bigr)$ និងមូលហេតុ; ផ្ដល់ basis នៃ column space និង null space របស់វា និង $A=uv^\T$។}{medium}
+  \exercise{សម្រាប់ $d=512$, $h=8$, $T=128$ ចូររាប់ parameter ក្នុង projection $Q,K,V$ ទាំងអស់ និងផ្ដល់ shape នៃ weight ដែលផ្ទុកក្នុងមួយ head, shape នៃពិន្ទុរបស់ head មួយសម្រាប់លំដាប់មួយ និងជាមួយ batch $B$, ព្រមទាំងដែនកំណត់ rank។}{medium}
+  \exercise{បង្ហាញថា $\rank(A+B)\le\rank A+\rank B$ តាមរយៈ column space; ផ្ដល់គូមួយដែលសម្រេចសមភាព និងគូមួយដែលមានវិសមភាពតឹងរ៉ឹង។}{hard}
+  \exercise{សម្រាប់ $X\in\R^{N\times n}$, $W_1\in\R^{n\times h}$, $b_1\in\R^h$, $Z=XW_1+\mathbf1_Nb_1^\T$, $A_1=\operatorname{ReLU}(Z)$, $W_2\in\R^{h\times k}$, $b_2\in\R^k$, $Y=A_1W_2+\mathbf1_Nb_2^\T$ និង $G=\partial L/\partial Y$ ចូរផ្ដល់ shape និងរូបមន្តសម្រាប់ $\partial L/\partial W_2$, $\partial b_2$, $\partial A_1$, $\partial Z$, $\partial W_1$, $\partial b_1$, $\partial X$; រាប់ parameter ហើយវាយតម្លៃនៅ $N=32,n=64,h=128,k=10$។}{medium}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យលើដំណោះស្រាយដែលដកស្រង់ខាងក្រោម៖ កំណត់ការអះអាងខុសនីមួយៗ កែវាដោយលេខ ហើយផ្ដល់ assertion ដែលរកឃើញកំហុស។
+  \begin{quote}\small
+  «សម្រាប់ $T=6$, $d_h=2$, $QK^\T\in\R^{6\times6}$ គឺជាផលបូកនៃ outer product ចំនួនប្រាំមួយ មួយក្នុងមួយ token ដូច្នេះ rank របស់វាឡើងដល់ $6$។ សម្រាប់ weight $512\times512$, $\Delta W=UV^\T$ ជាមួយ $U,V\in\R^{512\times8}$ មាន rank $8$ និង parameter $8{,}192$ ដូច្នេះវាផ្លាស់ប្តូរ $8$ ជួរនៃ $W$ ហើយទុក $504$ ជួរទៀតមិនប៉ះពាល់។ ការចងភ្ជាប់ embedding ទៅ head កាត់បន្ថយតារាង $25.7$M ពាក់កណ្តាលទៅ $12.9$M។»
+  \end{quote}}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item $\|(3,4)\|_2=\sqrt{9+16}=5$; unit vector គឺ $(0.6,0.8)^\T$ ជាមួយ $\sqrt{0.36+0.64}=1$។ ម្យ៉ាងទៀត $\|(3,4)\|_1=7$ និង $\|(3,4)\|_\infty=4$; unit vector មាន $\ell_1$-norm $1.4$ និង $\ell_\infty$-norm $0.8$។
+
+  \item សម្រាប់ $(1,0)^\T,(1,1)^\T$៖ dot product $1$, norm $1,\sqrt2$ ដូច្នេះ $\cos\theta=1/\sqrt2\approx0.7071$ និង $\theta=45^\circ$។ សម្រាប់ $(2,0)^\T,(3,3)^\T$៖ dot product $6$, norm $2,3\sqrt2$ ដូច្នេះ $\cos\theta'=6/(6\sqrt2)=1/\sqrt2$ គឺ $45^\circ$ ដដែល។ dot product កើនពី $1$ ទៅ $6$ (វាជា bilinear); cosine មិនអាស្រ័យលើមាត្រដ្ឋានទេ។
+
+  \item ជួរ~2 ជាពីរដងនៃជួរ~1 ដូច្នេះ row space មានវិមាត្រ $1$ ហើយ $\rank(A)=1$; ពិតមែន $A=uv^\T$ ជាមួយ $u=(1,2)^\T$, $v=(1,2,3)^\T$។ basis នៃ column space គឺ $\{(1,2)^\T\}$។ rank--nullity ផ្ដល់ $\dim\ker(A)=3-1=2$; $Ax=0$ គឺ $x_1+2x_2+3x_3=0$ ជាមួយ basis នៃ null space គឺ $\{(-2,1,0)^\T,(-3,0,1)^\T\}$ (ផ្ទៀងផ្ទាត់៖ $A(-2,1,0)^\T=A(-3,0,1)^\T=0$)។ singular value មិនសូន្យគឺ $\|u\|_2\|v\|_2=\sqrt5\sqrt{14}=\sqrt{70}\approx8.367$។
+
+  \item $d_h=d/h=64$។ projection ដែលផ្ទុករបស់ head នីមួយៗមាន shape $(512,64)$ ជាមួយ bias $(64)$ ផ្ដល់ parameter $512\cdot64+64=32{,}832$។ ជាមួយ $8$ head និង $3$ projection សរុបគឺ $3\cdot8\cdot32{,}832=787{,}968$ (សមមូលនឹង $3(512^2+512)$; បើគ្មាន bias គឺ $786{,}432$)។ សម្រាប់លំដាប់មួយ $Q_h,K_h\in\R^{128\times64}$ និង $S_h=Q_hK_h^\T/\sqrt{64}\in\R^{128\times128}$; ជាមួយ batch $B$ គឺ $(B,128,128)$។ rank របស់វាធំបំផុត $\min\{\rank Q_h,\rank K_h\}\le\min(128,64)=64$ ដូច្នេះ matrix ពិន្ទុ $128\times128$ ពី head ទទឹង $64$ មិនអាចលើស rank $64$ បានទេ។
+
+  \item ជួរឈរនីមួយៗនៃ $A+B$ គឺ $(A+B)x=Ax+Bx\in\col(A)+\col(B)$ ដូច្នេះ $\col(A+B)\subseteq\col(A)+\col(B)$។ basis នៃផលបូកត្រូវបានទាញចេញពីប្រជុំនៃ basis របស់ $\col(A)$ និង $\col(B)$ ដូច្នេះវិមាត្ររបស់វាធំបំផុត $\rank A+\rank B$; ហេតុនេះ
+  \[
+  \rank(A+B)=\dim\col(A+B)\le\dim(\col(A)+\col(B))\le\rank A+\rank B .
+  \]
+  សមភាព៖ $\operatorname{diag}(1,0)$ និង $\operatorname{diag}(0,1)$ មាន rank $1$ ហើយបូកបាន $I_2$ មាន rank $2$។ វិសមភាពតឹងរ៉ឹង៖ $I_2$ និង $-I_2$ មាន rank $2$ តែបូកបាន $0$ មាន rank $0<4$។ អំណះអំណាងដូចគ្នាផ្ដល់ $\rank(A-B)\le\rank A+\rank B$។
+
+  \item shape៖ $Z,A_1$ ជា $(N,h)$; $Y,G$ ជា $(N,k)$។ តាមសមីការ~\eqref{eq:gradbatch},
+  \[
+  \frac{\partial L}{\partial W_2}=A_1^\T G\in\R^{h\times k},\quad
+  \frac{\partial L}{\partial b_2}=\mathbf1_N^\T G\in\R^{k},\quad
+  \frac{\partial L}{\partial A_1}=GW_2^\T\in\R^{N\times h}.
+  \]
+  ដោយ $G_{A_1}:=\partial L/\partial A_1$, ReLU ផ្ដល់ $G_Z:=\partial L/\partial Z=G_{A_1}\odot\mathbf1[Z>0]\in\R^{N\times h}$ (យក $0$ នៅ $Z=0$)។ អនុវត្តសមីការ~\eqref{eq:gradbatch} លើ $Z$៖
+  \[
+  \frac{\partial L}{\partial W_1}=X^\T G_Z\in\R^{n\times h},\quad
+  \frac{\partial L}{\partial b_1}=\mathbf1_N^\T G_Z\in\R^{h},\quad
+  \frac{\partial L}{\partial X}=G_ZW_1^\T\in\R^{N\times n}.
+  \]
+  parameter៖ $64\cdot128+128=8{,}320$ និង $128\cdot10+10=1{,}290$ សរុប $9{,}610$។ នៅ $N=32,n=64,h=128,k=10$៖ $Y,G$ ជា $(32,10)$; $\partial W_2$ ជា $(128,10)$; $\partial b_2$ ជា $(10)$; $Z,A_1,\partial A_1,G_Z$ ជា $(32,128)$; $\partial W_1$ ជា $(64,128)$; $\partial b_1$ ជា $(128)$; $\partial X$ ជា $(32,64)$; contraction គឺ $N=32$ និង $k=10$; mean loss បន្ថែម $1/32$។
+
+  \item \textbf{ការអះអាង 1} («outer product ប្រាំមួយ rank ឡើងដល់ $6$») ខុស៖ $Q,K\in\R^{6\times2}$ ផ្ដល់ $QK^\T=\sum_{r=1}^{2}q_{:,r}k_{:,r}^\T$ ដូច្នេះ $\rank(QK^\T)\le2$ (ស្មើ $2$ ចំពោះ $Q,K$ full column rank); ការបំបែកតាមជួរប្រាំមួយពាក្យគ្រាន់តែជាដែនកំណត់ $6\times6$ ធម្មតា។ ការរកឃើញ៖ \code{assert Q.shape == K.shape == (6,2)} និង \code{np.linalg.matrix\_rank(Q @ K.T) <= 2}; មាន singular value តែពីរប៉ុណ្ណោះដែលលើស round-off។
+  \textbf{ការអះអាង 2}៖ ចំនួន $2\cdot512\cdot8=8{,}192$ ($3.125\%$ នៃ $262{,}144$) ត្រឹមត្រូវ ប៉ុន្តែ rank យ៉ាងច្រើន $8$ (សូន្យបើ $V=0$ ឬ $U=0$ នៅ initialisation; ប្រាំបីជាទូទៅ) ហើយជាទូទៅ $\Delta W$ គឺ dense មិនមែននៅតែក្នុង $8$ ជួរទេ។ អថេរមិនប្រែប្រួលគឺ $\dim\ker(\Delta W)\ge504$៖ $W+\Delta W$ និង $W$ ផ្ដល់តម្លៃដូចគ្នានៅទីនោះ ហើយ output ផ្លាស់ប្តូរតែក្នុង subspace មានវិមាត្រយ៉ាងច្រើន $8$។ ការរកឃើញ៖ assert $\rank(\Delta W)=8$, nullity $504$ និងជួរទូទៅមិនសូន្យ។
+  \textbf{ការអះអាង 3}៖ តារាងគឺ $Vd=25{,}731{,}584$; head មិនចងភ្ជាប់បន្ថែម $Vd$ មួយទៀត ដូច្នេះគូគឺ $2Vd=51{,}463{,}168$។ tying កាត់បន្ថយគូទាំងពីរមក $Vd$ មិនមែនតារាងទេ៖ សរុប $63{,}535{,}616$ ពេល tied, $89{,}267{,}200$ ពេល untied។ ការរកឃើញ៖ assert head shape $(d,V)$; រាប់ $Vd$ ធៀបនឹង $2Vd$៖ tied $40.50\%$, untied table $28.83\%$, គូ $57.65\%$។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+Orientation~00 និងមេរៀនទី~01--02 ផ្ដល់ shape និងផលគុណ matrix--vector; នៅទីនេះពួកវាក្លាយជាសមីការ~\eqref{eq:shaperule} និង column/null space។ បន្ទាប់៖ មេរៀនទី~04 eigenvector, 05 singular value, 06 attention, 10 matrix gradient តាមសមីការ~\eqref{eq:gradbatch}, 28 transformer block។ កិច្ចការ \code{BUILD.md} គឺ \code{rules.py} មាន assertion ចំនួន $20$ រួមទាំង $(3,1)\odot(3,4)\to(3,4)$; \code{build/checks/s03.py} ឆ្លងកាត់។
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.31\linewidth}@{}}
+\toprule
+\textbf{តម្រូវការជាមុន} & \textbf{មេរៀននេះ (03)} & \textbf{បន្ទាប់ និងការប្រើប្រាស់}\\
+\midrule
+Orientation~00; មេរៀនទី~01--02 (shape, map) &
+Map $\R^n\to\R^m$ $\to$ ខ្សែចង្វាក់ shape $\to$ dot product, norm $\to$ rank $\to$ បញ្ជីកត់ត្រា attention, transformer និង gradient &
+04 eigenvector; 05 SVD; 06 attention; 10 matrix gradient; 28 block shape\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson03-concept} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ទាញយកវិធាន shape, Cauchy--Schwarz, ដែនកំណត់ rank និងសមីការ~\eqref{eq:gradbatch}; បញ្ជាក់ (A1)--(A6)។
+  \item ផលិតឡើងវិញនូវតារាង~\ref{tab:lesson03-worked} និងរូបភាព~\ref{fig:lesson03-procedure} រួមទាំងជួរ softmax និង parameter $216$។
+  \item ជួសជុលការភាន់ច្រឡំទាំងប្រាំមួយ រួមទាំងដែនកំណត់ $\min(T,d_h)$ និង LoRA nullity $504$។
+  \item ឆ្លងកាត់ \code{s03.py} និងកិច្ចការ \code{rules.py} ដែលមាន $20$ assertion; ដោះស្រាយករណីថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\textbf{ការផលិតឡើងវិញ។} រូបភាព~\ref{fig:lesson03-norms}, \ref{fig:lesson03-rank}, \ref{fig:lesson03-parameters}៖ \code{make\_lesson03.py} (asserted); រូបភាព 1, 3៖ TikZ។
+
+\end{document}
