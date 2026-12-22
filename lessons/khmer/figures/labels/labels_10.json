@@ -1,0 +1,88 @@
+{
+  "translations": {
+    "(a) Activation functions": "(a) មុខងារ activation",
+    "pre-activation $z$": "pre-activation $z$",
+    "activation $f(z)$": "activation $f(z)$",
+    "ReLU": "ReLU",
+    "sigmoid $\\sigma$": "sigmoid $\\sigma$",
+    "(b) Derivative: the per-unit gain in the backward pass": "(b) ដេរីវេ៖ gain ក្នុងមួយ unit នៃ backward pass",
+    "local gain $f'(z)$": "local gain $f'(z)$",
+    "sigmoid maximum 0.25": "sigmoid អតិបរមា 0.25",
+    "tanh": "tanh",
+    "leaky ReLU, $\\alpha=0.1$": "leaky ReLU, $\\alpha=0.1$",
+    "ReLU gain $1$ on $z>0$": "ReLU gain $1$ លើ $z>0$",
+    "at $z=0$: ReLU uses $0$, leaky ReLU uses $\\alpha$": "នៅ $z=0$៖ ReLU ប្រើ $0$, leaky ReLU ប្រើ $\\alpha$",
+    "forward difference: truncation $O(h)$, slope 1": "forward difference៖ truncation $O(h)$, ជម្រាល 1",
+    "central difference: exact truncation here, round-off only": "central difference៖ truncation ពិតប្រាកដ, មានតែ round-off",
+    "(a) Six parameter gradients: analytic vs numerical": "(a) gradient parameter ទាំងប្រាំមួយ៖ analytic vs numerical",
+    "gradient entry": "ធាតុ gradient",
+    "bars: backward pass    diamonds: central difference, $h=10^{-5}$": "bars៖ backward pass\\quad diamonds៖ central difference, $h=10^{-5}$",
+    "(b) Error against step size for $W_{1,11}$": "(b) កំហុសធៀបនឹងទំហំជំហានសម្រាប់ $W_{1,11}$",
+    "step size $h$": "ទំហំជំហាន $h$",
+    "(a) Propagation in a width-512 ReLU stack": "(a) ការសាយពាសក្នុង stack ReLU ទទឹង 512",
+    "layer depth $\\ell$ (number of ReLU layers)": "ជម្រៅស្រទាប់ $\\ell$ (ចំនួនស្រទាប់ ReLU)",
+    "activation standard deviation (relative to input)": "គម្លាតស្តង់ដារ activation (ធៀបនឹង input)",
+    "input scale": "input scale",
+    "(b) One layer's multiplier; $n=512$": "(b) មេគុណនៃស្រទាប់មួយ; $n=512$",
+    "weight standard deviation $\\sigma_w$": "គម្លាតស្តង់ដារ weight $\\sigma_w$",
+    "variance multiplier per layer (width 512)": "មេគុណ variance ក្នុងមួយស្រទាប់ (ទទឹង 512)",
+    "variance preserved": "រក្សា variance",
+    "$1/\\sqrt{512}$\nlinear": "$1/\\sqrt{512}$ linear",
+    "$\\sqrt{2/512}$\nReLU": "$\\sqrt{2/512}$ ReLU",
+    "0.051\n(linear)": "0.051 (linear)",
+    "linear layer: $n\\sigma_w^2$": "ស្រទាប់ linear៖ $n\\sigma_w^2$",
+    "ReLU layer: $\\frac{1}{2} n\\sigma_w^2$": "ស្រទាប់ ReLU៖ $\\frac{1}{2} n\\sigma_w^2$"
+  },
+  "figures": {
+    "lesson10-gradient-check": {
+      "target_width_cm": 14.2,
+      "nodes": {
+        "(a) Six parameter gradients: analytic vs numerical": {
+          "font_scale": 0.84
+        },
+        "(b) Error against step size for $W_{1,11}$": {
+          "font_scale": 0.9
+        },
+        "bars: backward pass    diamonds: central difference, $h=10^{-5}$": {
+          "font_scale": 0.68,
+          "dy": 0.06
+        },
+        "forward difference: truncation $O(h)$, slope 1": {
+          "font_scale": 0.8
+        },
+        "central difference: exact truncation here, round-off only": {
+          "font_scale": 0.8
+        }
+      }
+    },
+    "lesson10-activations": {
+      "target_width_cm": 14.2
+    },
+    "lesson10-initialisation": {
+      "target_width_cm": 14.2,
+      "nodes": {
+        "input scale": {
+          "dx": -0.1,
+          "dy": -0.05,
+          "font_scale": 0.78
+        },
+        "variance preserved": {
+          "dx": 0.18,
+          "dy": 0.02,
+          "font_scale": 0.82
+        },
+        "$1/\\sqrt{512}$\nlinear": {
+          "dy": 0.1,
+          "font_scale": 0.68
+        },
+        "$\\sqrt{2/512}$\nReLU": {
+          "dy": 0.1,
+          "font_scale": 0.68
+        },
+        "0.051\n(linear)": {
+          "font_scale": 0.68
+        }
+      }
+    }
+  }
+}

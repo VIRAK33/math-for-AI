@@ -1,0 +1,454 @@
+% lesson-11-khmer.tex -- Khmer edition of Lesson 11, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 1 and 3 are native TikZ diagrams; Figures 2, 4 and 5 are
+% overlaid with native XeTeX Google Sans via figures/lesson11-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{11}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 11 \textperiodcentered\ Gradients of Common Neural Network Layers}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\ReLU}{\operatorname{ReLU}}
+\newcommand{\mean}{\operatorname{mean}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{3em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.68em}{0.15em}
+\titlespacing*{\subsection}{0pt}{0.40em}{0.05em}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.21}\selectfont
+\setlength{\parskip}{0.20em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{11}{Gradients of Common Neural Network Layers}{រូបមន្ត និងការទាញយកសម្រាប់ស្រទាប់ស្តង់ដារទាំងប្រាំ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 07--10៖ chain rule ជាផលគុណ Jacobian, ដេរីវេនៃមុខងារបឋម និង activation, ការកត់ត្រាបញ្ជី reverse-mode $\bar v=\partial L/\partial v$ និង shape របស់ matrix។ អ្នកគួរអាចគុណ matrix និងបង្កើត outer product បាន។\\[0.16em]
+\textbf{គោលបំណង។} \code{backward()} របស់ library សម្រាប់ស្រទាប់មួយ អនុវត្ត Jacobian local របស់វាទៅលើ upstream gradient។ ក្បួនទាំងប្រាំនេះកើតឡើងម្តងហើយម្តងទៀតក្នុងគ្រប់ network ស្តង់ដារ; ការទាញយកពួកវាដោយបញ្ជាក់ shape និង reduction ឱ្យច្បាស់លាស់ ធ្វើឱ្យកំហុស gradient មើលឃើញ មុនពេលវាក្លាយជាខ្សែក្រាហ្វ training។\\[0.16em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.03em]
+  \item ចែងក្បួន forward និង backward ព្រមទាំង shape ទាំងអស់ សម្រាប់ affine layer, ReLU, softmax ជាមួយ cross-entropy, mean squared error និង L2 penalty។
+  \item ទាញយកក្បួននីមួយៗពី Jacobian local របស់វា រួមទាំង ReLU mask, outer product នៃ weight និងការលុបបំបាត់ $\partial L/\partial z=p-y$។
+  \item បញ្ចប់ forward/backward sweep ពីរស្រទាប់ជាមួយ ReLU unit និង L2 term ហើយផ្ទៀងផ្ទាត់វាដោយ finite difference និង autograd។
+  \item ទស្សន៍ទាយថាតើ pairing, សញ្ញា, saturation, អនុសញ្ញា និង batch reduction ផ្លាស់ប្តូរ gradient យ៉ាងដូចម្តេច ហើយធ្វើរោគវិនិច្ឆ័យកំហុសស្តង់ដារ រួមទាំងកំហុស v1 ដែលបានកែនៅទីនេះ។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+ស្រទាប់មួយជា map $v=f(u)$ ដែលមាន Jacobian local $J_f$; backpropagation គឺជា chain rule ក្នុងលំដាប់បញ្ច្រាសលើ computation graph។ រូបភាព~\ref{fig:lesson11-concept} ដាក់ក្បួន backward របស់ស្រទាប់នីមួយៗនៅខាងក្រោម forward pass របស់វា។ សូមអានជួរខាងលើពីឆ្វេងទៅស្តាំ បន្ទាប់មកជួរខាងក្រោមពីស្តាំទៅឆ្វេង៖ seed $\delta_L=1$ រួចគុណសារចូលនីមួយៗនឹង transpose នៃ Jacobian local។ shape ត្រូវបានរក្សា ($\delta_z$ ជា column ដូច $z$, $\delta_W$ ជា matrix ដូច $W$), forward pass ត្រូវរក្សាទុក (cache) សញ្ញារបស់ ReLU និងប្រូបាប៊ីលីតេរបស់ softmax, ហើយមានតែ softmax ជាមួយ cross-entropy ប៉ុណ្ណោះដែលបង្រួមទៅជាការដក; ជាមួយ loss ផ្សេង Jacobian ពេញលេញរបស់ softmax នៅតែមាន។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  fw/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum height=11mm,
+    inner sep=3pt, align=center},
+  bw/.style={draw=misred!70, rounded corners=3pt, fill=misfill, minimum height=13mm,
+    inner sep=3pt, align=center, font=\scriptsize},
+  arr/.style={->, draw=steel, line width=0.85pt},
+  barr/.style={->, draw=misred!80, line width=0.85pt},
+  lab/.style={font=\scriptsize, text=notegray}
+]
+  \node[fw] (a)  at (0.55,2.35) {$a$};
+  \node[fw, right=4.2mm of a]  (l1) {affine\\$z=Wa+b$};
+  \node[fw, right=4.2mm of l1] (r)  {ReLU\\$a'=(z)^+$};
+  \node[fw, right=4.2mm of r]  (l2) {affine\\$z'=W'a'+b'$};
+  \node[fw, right=4.2mm of l2] (s)  {softmax\\$p=\softmax(z')$};
+  \node[fw, right=4.2mm of s]  (L)  {cross-entropy\\$L=-\log p_y$};
+  \foreach \u/\v in {a/l1,l1/r,r/l2,l2/s,s/L}{\draw[arr] (\u) -- (\v);}
+  \node[lab, above=1pt of l1] {$W\in\mathbb R^{d'\times d}$};
+  \node[lab, above=1pt of r]  {រក្សាទុក $z$};
+  \node[lab, above=1pt of l2] {រក្សាទុក $a'$};
+  \node[lab, above=1pt of s]  {រក្សាទុក $p$};
+  \node[lab, above=1pt of L]  {scalar};
+  \node[bw, below=11mm of a]  (ba) {$\delta_a$};
+  \node[bw, below=11mm of l1] (b1) {$\delta_a=W^\top\delta_z$};
+  \node[bw, below=11mm of r]  (br) {$\delta_z=\delta_{a'}\odot m$};
+  \node[bw, below=11mm of l2] (b2) {$\delta_{a'}=W'^\top\delta_{z'}$};
+  \node[bw, below=11mm of s]  (bs) {$\delta_{z'}=p-y$};
+  \node[bw, below=11mm of L]  (bL) {seed $\delta_L=1$};
+  \foreach \u/\v in {bL/bs,bs/b2,b2/br,br/b1,b1/ba}{\draw[barr] (\u) -- (\v);}
+  \node[lab, below=2pt of b1] {សារចូល};
+  \node[lab, below=2pt of br] {$m=\mathbf1[z>0]$};
+  \node[lab, below=2pt of b2] {សារចូល};
+  \node[lab, below=2pt of bs] {ការលុបបំបាត់};
+  \node[lab, below=2pt of bL] {ចាប់ផ្តើមទីនេះ};
+\end{tikzpicture}
+\caption{Forward រក្សាទុកតម្លៃ; backward ដើរកាត់ graph ក្នុងលំដាប់បញ្ច្រាស។ សារ $\delta$ នីមួយៗមាន shape ដូចតម្លៃ forward ដែលស្ថិតនៅខាងលើវា។ affine layer បញ្ជូន $W^\top\delta_z$ ទៅ input របស់វា ហើយមាន gradient របស់ parameter $\nabla_W=\delta_z a^\top$ និង $\nabla_b=\delta_z$ (មាន prime សម្រាប់ស្រទាប់ទីពីរ); ReLU គុណនឹង mask ដែលបានរក្សាទុក $m=\mathbf1[z>0]$; softmax ជាមួយ cross-entropy បង្រួមទៅជា $p-y$។ L2 term បន្ថែម $2\lambda W$ ទៅ gradient នៃ weight នីមួយៗ។}
+\label{fig:lesson11-concept}
+\end{figure}
+
+\section{គំនិត និងការទាញយក}
+
+\textbf{សញ្ញាសម្គាល់, shape និងក្បួនមេ។} កំណត់ loss scalar មួយ $L$ ហើយសរសេរ $\delta_v:=\partial L/\partial v$; វាមាន shape ដូច $v$។ ចំពោះ map ដែល differentiable $v=f(u)$ ជាមួយ Jacobian $J_{f,ij}=\partial v_i/\partial u_j$,
+\begin{equation}\label{eq:master}
+  \delta_u=J_f^\top\delta_v,\qquad
+  (\delta_u)_j=\sum_i \delta_{v,i}\,\frac{\partial v_i}{\partial u_j}.
+\end{equation}
+ប្រសិនបើតម្លៃមួយចូលទៅកូនច្រើន សូមបូកសាររបស់ពួកវា; parameter ដែលចងគ្នា (tied) ទទួលបានផលបូកនៃ gradient របស់ពួកវា។ backward pass អនុវត្ត \eqref{eq:master} តាមលំដាប់ topological បញ្ច្រាស ក្រោយពីបានរក្សាទុកតម្លៃ forward ដែល $J_f$ ត្រូវការ។
+
+\textbf{សម្មតិកម្ម។} (A1)~$L$ ជា scalar និង differentiable លើកលែងតែនៅ ReLU kink។ (A2)~ឧទាហរណ៍មួយត្រូវបានពិចារណាមុនគេ; batch reduction នីមួយៗត្រូវបានសរសេរច្បាស់លាស់។ (A3)~vector ទាំងអស់ជា column។ (A4)~target ត្រូវបានធ្វើឱ្យស្តង់ដារ៖ one-hot $y$ ឬ soft $q$ ដែល $q_k>0$, $\sum_kq_k=1$។ (A5)~upstream gradient ត្រឹមត្រូវ និងឯករាជ្យពី parameter ដែលគេធ្វើដេរីវេ។ (A6)~ក្បួនទាំងនេះពិតប្រាកដក្នុងនព្វន្តពិតប្រាកដ។
+
+\textbf{ស្រទាប់ linear (affine)។} សូមឱ្យ $a\in\mathbb R^{d_{\rm in}}$, $W\in\mathbb R^{d_{\rm out}\times d_{\rm in}}$, $b\in\mathbb R^{d_{\rm out}}$ និង $z=Wa+b$។ ដោយ $\partial z_i/\partial W_{kl}=\delta_{ik}a_l$, $\partial z_i/\partial b_k=\delta_{ik}$ និង $\partial z_i/\partial a_j=W_{ij}$, សមីការ \eqref{eq:master} ផ្តល់
+\begin{equation}\label{eq:affine}
+  \nabla_WL=\delta_z a^\top,\qquad
+  \nabla_bL=\delta_z,\qquad
+  \delta_a=W^\top\delta_z.
+\end{equation}
+ធាតុនីមួយៗនៃ $\nabla_WL$ ជាសមាសធាតុ upstream មួយគុណនឹងសមាសធាតុ input មួយ៖ gradient របស់ weight គឺជា outer product $\delta_z a^\top\in\mathbb R^{d_{\rm out}\times d_{\rm in}}$ មិនមែនជាផលគុណតាមសមាសធាតុទេ។ ចំពោះឧទាហរណ៍ $B$ ដែលរក្សាទុកជា column, $A\in\mathbb R^{d_{\rm in}\times B}$, $Z=WA+b\mathbf1_B^\top$ និង $\Delta:=\partial L/\partial Z$,
+\begin{equation}\label{eq:batch-linear}
+  \nabla_WL=\Delta A^\top=\sum_{i=1}^{B}\delta_{z_i}a_i^\top,\qquad
+  \nabla_bL=\Delta\mathbf1_B=\sum_{i=1}^{B}\delta_{z_i},\qquad
+  \nabla_A L=W^\top\Delta.
+\end{equation}
+រូបមន្តទាំងនេះមានសុពលភាពចំពោះ reduction ណាក៏ដោយដែលកំណត់ $L$៖ ចំពោះ mean loss $\delta_{z_i}=\frac1B\partial\ell_i/\partial z_i$ ដូច្នេះកត្តា $1/B$ មាននៅទីនោះរួចហើយ; ចំពោះ summed loss សូមបូក gradient ក្នុងមួយឧទាហរណ៍ដែលមិនបាន scale។ ស្រទាប់នេះមាន parameter ចំនួន $d_{\rm out}(d_{\rm in}+1)$។
+
+\textbf{ReLU។} ReLU ធ្វើសកម្មភាពតាមកូអរដោនេនីមួយៗ $a_i=\max(0,z_i)$ ដូច្នេះ Jacobian របស់វាជា diagonal៖
+\begin{equation}\label{eq:relu}
+  J_{ij}=\frac{\partial a_i}{\partial z_j}=\mathbf1[z_i>0]\,\delta_{ij},
+  \qquad
+  \delta_z=\delta_a\odot\mathbf1[z>0].
+\end{equation}
+mask ប្រើ pre-activation ដែលបានរក្សាទុក។ unit ដែលមាន $z_i<0$ លើទិន្នន័យទាំងអស់គឺ \emph{dead}៖ សារចេញរបស់វាស្មើសូន្យពិតប្រាកដ ដូច្នេះ weight របស់វាផ្លាស់ទីតែក្រោម weight decay ប៉ុណ្ណោះ។ ចំពោះ $z_i>0$ ជម្រាលស្មើ $1$ ពិតប្រាកដ៖ ReLU មិន saturate; failure mode របស់វាគឺ mask សូន្យដាច់ខាត។ នៅ $z_i=0$ ដេរីវេមិនមាន; subdifferential គឺ $[0,1]$, library ជ្រើសរើសតម្លៃមួយ (PyTorch ប្រើ $0$), ហើយ central finite difference ផ្តល់ $1/2$។ នៅទីនោះ សូមប្រើ one-sided difference ឬបញ្ជាក់អនុសញ្ញា។
+
+\textbf{Softmax ជាមួយ cross-entropy។} សូមឱ្យ $z\in\mathbb R^K$, $S=\sum_je^{z_j}$ និង $p_i=e^{z_i}/S$។ ការដេរីវេនៃផលធៀបនេះផ្តល់
+\begin{equation}\label{eq:softmax-jac}
+  \frac{\partial p_i}{\partial z_j}
+  =\frac{e^{z_i}\delta_{ij}}{S}-\frac{e^{z_i}e^{z_j}}{S^2}
+  =p_i\delta_{ij}-p_ip_j=p_i(\delta_{ij}-p_j),
+\end{equation}
+ដូច្នេះ Jacobian របស់ softmax គឺ $J=\operatorname{diag}(p)-pp^\top$។ វាបំពេញ $J\mathbf1=0$ (ការបន្ថែម constant ទៅ logits ទាំងអស់ មិនធ្វើឱ្យ $p$ ប្រែប្រួល), $J=J^\top$ និង $\operatorname{rank}J=K-1$៖ វាជា singular ហើយបញ្ជូន gradient ទៅកាន់ subspace ដែលផលបូកស្មើសូន្យ។ ចំពោះ $L=-\sum_kq_k\ln p_k$,
+\begin{align}
+  \delta_{z,j}
+  &=\sum_{i=1}^K\left(-\frac{q_i}{p_i}\right)p_i(\delta_{ij}-p_j)
+  =-q_j+p_j\sum_{i=1}^Kq_i
+  =p_j-q_j.\label{eq:softmax-ce}
+\end{align}
+ចំពោះ one-hot $q=y$ នេះគឺ $\delta_z=p-y$។ យន្តការនេះជាការលុបបំបាត់៖ ការដេរីវេនៃ $\ln p_i$ ផ្តល់ $1/p_i$, Jacobian ផ្តល់ $p_i$, ហើយ $\sum_iq_i=1$ លុបតួដែលនៅសល់។ code ដែលមានលំនឹងប្រើ $m=\max_kz_k$ និង $L=m+\ln\sum_ke^{z_k-m}-z_y$ (ទម្រង់ log-sum-exp)។ រូបភាព~\ref{fig:lesson11-jacobian} បង្ហាញ $J$ និងការលុបបំបាត់នេះ។ ចំពោះ one-hot target $\delta_{z,j}\in(-1,1)$ ដោយធាតុ true class គឺ $p_y-1$ ហើយធាតុផ្សេងទៀត $p_j$; ដូច្នេះ «bounded by $1$» របស់ v1 ពិតតាមសមាសធាតុ តែមិនពិតជា norm ទេ៖ $\|\delta_z\|_2\le\sqrt2$ និង $\|\delta_z\|_1=2(1-p_y)$។ ពេល $p_y\to0$, សមាសធាតុ true class មានទំនោរទៅ $-1$៖ cross-entropy មិន saturate នៅកំហុសដែលជឿជាក់ខ្លាំងទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson11-jacobian.tex}
+  \caption{Jacobian របស់ softmax និងការលុបបំបាត់ សម្រាប់ $z=(2,1,0)^\top$, $y=e_1$។ (a)~Jacobian $J=\operatorname{diag}(p)-pp^\top$ មានធាតុអង្កត់ទ្រូងវិជ្ជមាន ធាតុក្រៅអង្កត់ទ្រូងអវិជ្ជមាន ហើយផលបូកជួរស្មើសូន្យ (shift invariance)។ (b)~ក្រោយ $\partial L/\partial p_j=-y_j/p_j$ តួទាំងពីរនៃ $\delta_z=J^\top\delta_p$ គឺ $-y_j$ និង $+p_j$៖ ចំពោះថ្នាក់~1 ពួកវាគឺ $-1$ និង $+0.665$ បូកគ្នាបាន $-0.335$; ចំពោះថ្នាក់~2 និង~3 តួទីមួយស្មើសូន្យ។ តួ $1/p$ របស់លោការីតបានលុប $p$ របស់ softmax ចោល ដោយបន្សល់ $p-y$។}
+  \label{fig:lesson11-jacobian}
+\end{figure}
+
+\textbf{Mean squared error។} ចំពោះ $\hat y,y\in\mathbb R^n$ ដែល $n$ ជាចំនួនធាតុ scalar ដែលគេយកមធ្យម (ចំពោះឧទាហរណ៍ $B$ ជាមួយ output $K$, $n=BK$ បើយកមធ្យមលើទាំងពីរ),
+\begin{equation}\label{eq:mse}
+  L=\frac1n\sum_{i=1}^n(\hat y_i-y_i)^2
+  \quad\Longrightarrow\quad
+  \delta_{\hat y}=\frac2n(\hat y-y).
+\end{equation}
+Hessian គឺ $\frac2nI_n$៖ loss ជា convex ក្នុង $\hat y$ ដោយគ្មានការភ្ជាប់ឆ្លងកូអរដោនេ។ minimiser $\hat y=y$ មិនអាស្រ័យលើកត្តាវិជ្ជមាននោះទេ; រីឯ gradient អាស្រ័យ។ តារាង~1 រាយការធ្វើឱ្យស្តង់ដារទាំងបួនដែលប្រើ។ keybox របស់ v1 ប្រើ half-sum (ជួរ~1) ហើយតារាងសង្ខេបរបស់វាប្រើ mean ធម្មតា (ជួរ~3)៖ ទាំងពីរត្រឹមត្រូវជាមួយ loss របស់ខ្លួន តែ gradient ខុសគ្នាដោយកត្តា $2$។ ចំពោះ mean លើ batch, $\delta_{\hat y_i}=2(\hat y_i-y_i)/(BK)$; ចំពោះ summed loss លើឧទាហរណ៍ និង output កត្តាគឺ $2$; ចំពោះ mean លើឧទាហរណ៍នៃផលបូកក្នុងមួយឧទាហរណ៍ កត្តាគឺ $2/B$។ reduction ត្រូវតែភ្ជាប់ជាមួយរូបមន្តជានិច្ច។
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{អនុសញ្ញា} & \textbf{Loss លើឧទាហរណ៍មួយ} & $\boldsymbol{\delta_{\hat y}=\partial L/\partial\hat y}$\\
+\midrule
+ផលបូកពាក់កណ្តាល (half-sum) & $\frac12\sum_{i=1}^n(\hat y_i-y_i)^2$ & $\hat y-y$\\
+មធ្យមពាក់កណ្តាល (half-mean) & $\frac1{2n}\sum_{i=1}^n(\hat y_i-y_i)^2$ & $(\hat y-y)/n$\\
+មធ្យម (mean, តារាង 1 របស់ v1) & $\frac1n\sum_{i=1}^n(\hat y_i-y_i)^2$ & $2(\hat y-y)/n$\\
+ផលបូក (sum) & $\sum_{i=1}^n(\hat y_i-y_i)^2$ & $2(\hat y-y)$\\
+\bottomrule
+\end{tabular}}
+\tabcap{1}{ការធ្វើឱ្យស្តង់ដារទាំងបួននៃកំហុសការ៉េ។ រូបមន្ត keybox របស់ v1 $\delta_{\hat y}=\hat y-y$ គឺ half-sum; គុណនឹង $2/n$ ផ្តល់ mean ធម្មតា គឺជួរ~3។}
+\end{center}
+
+\textbf{L2 penalty។} ចំពោះ $R(W)=\lambda\|W\|_F^2=\lambda\sum_{i,j}W_{ij}^2$,
+\begin{equation}\label{eq:l2}
+  \frac{\partial R}{\partial W_{kl}}=2\lambda W_{kl},\qquad \nabla_WR=2\lambda W.
+\end{equation}
+ការដក gradient នេះ បង្រួម weight នីមួយៗតាមសមាមាត្រទៅនឹងទំហំរបស់វា; ក្រោម SGD ធម្មតា $W\leftarrow W-\eta(\delta_W+2\lambda W)=(1-2\eta\lambda)W-\eta\delta_W$។ ជាទូទៅមានតែ weight matrix ប៉ុណ្ណោះដែលត្រូវបាន regularise។ អត្ថបទជាច្រើនសរសេរ $R=\frac{\lambda'}2\|W\|_F^2$ ជាមួយ gradient $\lambda'W$; ដើម្បីផ្គូផ្គងនឹង \eqref{eq:l2} ត្រូវការ $\lambda'=2\lambda$។ Decoupled weight decay (AdamW) ជាការធ្វើបច្ចុប្បន្នភាពខុសគ្នា។ លំហាត់~4 របស់ v1 មានតម្លៃ $0.02$ នៅ $W_{kl}=1$ គឺត្រឹមត្រូវ តែ «the rest is zero» មិនស៊ីគ្នាជាមួយ $\|W\|_F^2=50$ ទេ៖ ធាតុផ្សេងទៀតគឺ $2\lambda W_{ij}$ ហើយធាតុមិនសូន្យតែមួយដែលស្មើ $1$ នឹងផ្តល់ $\|W\|_F^2=1$ មិនមែន $50$ ទេ។
+
+\textbf{Related reduction ពីតារាងរបស់ v1៖ layer normalisation។} LayerNorm មិនមែនជាក្បួនមួយក្នុងចំណោមក្បួនទាំងប្រាំក្នុង keybox របស់ v1 ទេ តែតារាងសង្ខេបរបស់ v1 រួមបញ្ចូលវាជាមួយក្បួន backward ដែលមិនពេញលេញ។ ចំពោះ $x\in\mathbb R^N$ សូមឱ្យ $\mu=\mean(x)$, $\sigma^2=\mean((x-\mu)^2)$ (ចែកនឹង $N$) និង $\hat x=(x-\mu)/\sigma$។ ជាមួយ gain $\gamma$ និង shift $\beta$, $y=\gamma\odot\hat x+\beta$; សូមឱ្យ $\delta_{\hat x}=\delta_y\odot\gamma$។ នោះ
+\begin{equation}\label{eq:ln}
+  \delta_x=\frac1\sigma\Bigl[\delta_{\hat x}-\mean(\delta_{\hat x})
+  -\hat x\odot\mean(\delta_{\hat x}\odot\hat x)\Bigr],
+\end{equation}
+ជាមួយ $\nabla_\gamma L=\delta_y\odot\hat x$ និង $\nabla_\beta L=\delta_y$; វាកើតចេញពី $\partial\hat x_i/\partial x_j=(\delta_{ij}-1/N)/\sigma-\hat x_i\hat x_j/(N\sigma)$។ រូបមន្តរបស់ v1 «subtract the mean of $\delta$, divide by $\sigma$» រក្សាតួពីរដំបូង ហើយបោះបង់តួទីបី។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} backward pass របស់ស្រទាប់នីមួយៗគឺ $\delta_u=J_f^\top\delta_v$។ ចំពោះ $z=Wa+b$៖ $\nabla_W=\delta_z a^\top$, $\nabla_b=\delta_z$, $\delta_a=W^\top\delta_z$។ ReLU ដាក់ mask ដោយ $\mathbf1[z>0]$; softmax ជាមួយ cross-entropy លុបបំបាត់ទៅជា $\delta_z=p-y$ (ឬ $p-q$ ចំពោះ soft target); ចំពោះ $L=\frac1n\sum(\hat y-y)^2$, $\delta_{\hat y}=2(\hat y-y)/n$; ចំពោះ $R=\lambda\|W\|_F^2$, $\nabla_WR=2\lambda W$។ សូមបញ្ជាក់ reduction និងអនុសញ្ញា $\tfrac12$ មុនពេលប្រៀបធៀបទំហំ gradient។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} classifier ពីរស្រទាប់មួយមាន input $a^{(0)}=(2,-1)^\top$,
+\[
+W^{(1)}=\begin{pmatrix}1&1\\-1&1\end{pmatrix},\quad b^{(1)}=\begin{pmatrix}0\\0\end{pmatrix},\qquad
+W^{(2)}=\begin{pmatrix}1&2\\-1&1\\\tfrac12&-\tfrac12\end{pmatrix},\quad
+b^{(2)}=\begin{pmatrix}1\\2\\-\tfrac12\end{pmatrix},
+\]
+hidden activation $a^{(1)}=\ReLU(z^{(1)})$, logits $z^{(2)}=W^{(2)}a^{(1)}+b^{(2)}$, softmax $p=\softmax(z^{(2)})$ និង one-hot target $y=e_1$។ loss គឺ $L=L_{\rm CE}+\lambda(\|W^{(1)}\|_F^2+\|W^{(2)}\|_F^2)$ ជាមួយ $L_{\rm CE}=-\ln p_1$ និង $\lambda=0.01$។ (a)~ធ្វើ forward pass។ (b)~គណនា gradient ទាំងអស់។ (c)~ផ្ទៀងផ្ទាត់ដោយ finite difference និង autograd ហើយធ្វើមួយជំហានជាមួយ $\eta=0.1$។
+
+\textbf{ជំហានទី 1៖ Forward pass។} ពី input,
+\[
+z^{(1)}=\begin{pmatrix}1&1\\-1&1\end{pmatrix}\begin{pmatrix}2\\-1\end{pmatrix}
+=\begin{pmatrix}1\\-3\end{pmatrix},\qquad
+a^{(1)}=\begin{pmatrix}1\\0\end{pmatrix},\qquad
+z^{(2)}=\begin{pmatrix}1\\-1\\ \tfrac12\end{pmatrix}+\begin{pmatrix}1\\2\\-\tfrac12\end{pmatrix}
+=\begin{pmatrix}2\\1\\0\end{pmatrix}.
+\]
+logits គឺជាឧទាហរណ៍លើកទឹកចិត្តរបស់ v1 ពិតប្រាកដ។ ដូច្នេះ
+\[
+p=\frac{(7.389056,\,2.718282,\,1)^\top}{11.107338}
+=\begin{pmatrix}0.665241\\0.244728\\0.090031\end{pmatrix},\qquad
+L_{\rm CE}=-\ln0.665241=0.407606,
+\]
+ហើយ $\|W^{(1)}\|_F^2=4$, $\|W^{(2)}\|_F^2=7.5$, $L_{\rm reg}=0.01(4+7.5)=0.115$, $L=0.522606$។ ដូច្នេះស្ថានភាព forward គឺ $a^{(0)}=(2,-1)^\top\to z^{(1)}=(1,-3)^\top\to a^{(1)}=(1,0)^\top\to z^{(2)}=(2,1,0)^\top$, ជាមួយ mask $(1,0)^\top$; តម្លៃបង្គត់ $(0.665,0.245,0.090)$, $0.408$ និង gradient ខាងក្រោមបង្កើតបញ្ជីគណនេយ្យរបស់ v1 ឡើងវិញ។
+
+\textbf{ជំហានទី 2៖ Backward នៃ softmax--cross-entropy។} ជាមួយ $y=(1,0,0)^\top$,
+\[
+\delta_{z^{(2)}}=p-y=(-0.334759,\ 0.244728,\ 0.090031)^\top,
+\qquad \sum_j\delta_{z^{(2)},j}=0,\qquad \|\delta_{z^{(2)}}\|_2=0.424336.
+\]
+
+\textbf{ជំហានទី 3៖ Backward នៃ affine និង ReLU ជាមួយ L2 term។} ចំពោះស្រទាប់ affine ទីពីរ \eqref{eq:affine} ជាមួយ $a=a^{(1)}=(1,0)^\top$ ផ្តល់
+\begin{align*}
+\nabla_{W^{(2)}}L&=\delta_{z^{(2)}}(a^{(1)})^\top+2\lambda W^{(2)}
+=\begin{pmatrix}-0.314759&0.04\\0.224728&0.02\\0.100031&-0.01\end{pmatrix},\\
+\nabla_{b^{(2)}}L&=\delta_{z^{(2)}},\qquad
+\delta_{a^{(1)}}=(W^{(2)})^\top\delta_{z^{(2)}}=(-0.534472,-0.469805)^\top.
+\end{align*}
+ReLU ប្រើ mask ដែលបានរក្សាទុកពី $z^{(1)}=(1,-3)^\top$៖ $\delta_{z^{(1)}}=\delta_{a^{(1)}}\odot(1,0)^\top=(-0.534472,0)^\top$។ ចំពោះស្រទាប់ affine ទីមួយ $a^{(0)}=(2,-1)^\top$៖ $\nabla_{W^{(1)}}L=\delta_{z^{(1)}}(a^{(0)})^\top+2\lambda W^{(1)}=(-1.048944,\allowbreak\ 0.554472;\allowbreak\ -0.02,\allowbreak\ 0.02)$ (ជួរបំបែកដោយសញ្ញាសេមីកូឡុង), $\nabla_{b^{(1)}}L=\delta_{z^{(1)}}$ និង $\delta_{a^{(0)}}=(W^{(1)})^\top\delta_{z^{(1)}}=(-0.534472,\allowbreak-0.534472)^\top$។ តារាង~2 គឺជាបញ្ជីគណនេយ្យ backward ពេញលេញ។ សូមកត់សម្គាល់ hidden unit ទីពីរ៖ $z^{(1)}_2=-3<0$ ដូច្នេះ data gradient របស់វាស្មើសូន្យ តែជួរទម្ងន់របស់វាទទួលបាន $0.02\,(-1,1)^\top=(-0.02,0.02)$ ពី L2 term; unit ដែល dead នៅតែ decay ក្រោម weight decay។
+
+\begin{table}[htbp]
+\centering
+{\small
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Gradient} & \textbf{ក្បួន} & \textbf{តម្លៃ}\\
+\midrule
+$\delta_{z^{(2)}}$ & $p-y$ & $(-0.334759,\ 0.244728,\ 0.090031)^\top$\\
+$\nabla_{W^{(2)}}L$ & $\delta_{z^{(2)}}(a^{(1)})^\top+2\lambda W^{(2)}$ &
+$\begin{pmatrix}-0.314759&0.04\\0.224728&0.02\\0.100031&-0.01\end{pmatrix}$\\
+$\nabla_{b^{(2)}}L$ & $\delta_{z^{(2)}}$ & $(-0.334759,\ 0.244728,\ 0.090031)^\top$\\
+$\delta_{a^{(1)}}$ & $(W^{(2)})^\top\delta_{z^{(2)}}$ & $(-0.534472,\ -0.469805)^\top$\\
+$\delta_{z^{(1)}}$ & $\delta_{a^{(1)}}\odot\mathbf1[z^{(1)}>0]$ & $(-0.534472,\ 0)^\top$\\
+$\nabla_{W^{(1)}}L$ & $\delta_{z^{(1)}}(a^{(0)})^\top+2\lambda W^{(1)}$ &
+$\begin{pmatrix}-1.048944&0.554472\\-0.02&0.02\end{pmatrix}$\\
+$\nabla_{b^{(1)}}L$ & $\delta_{z^{(1)}}$ & $(-0.534472,\ 0)^\top$\\
+$\delta_{a^{(0)}}$ & $(W^{(1)})^\top\delta_{z^{(1)}}$ & $(-0.534472,\ -0.534472)^\top$\\
+\bottomrule
+\end{tabular}}
+\tabcap{2}{បញ្ជីគណនេយ្យ backward ពេញលេញតាមលំដាប់ topological បញ្ច្រាស។ សារនីមួយៗមាន shape ដូចតម្លៃ forward របស់វា; $2\lambda W$ ត្រូវបានបន្ថែមទៅ gradient របស់ weight តែប៉ុណ្ណោះ។}
+\end{table}
+
+\textbf{ជំហានទី 4៖ ការត្រួតពិនិត្យឯករាជ្យ។} central difference ជាមួយ $h=10^{-6}$ លើ loss ពេញលេញ ត្រូវគ្នានឹងតារាង~2 នៅគ្រប់ parameter ទាំងដប់ប្រាំ (កំហុសដាច់ខាតអតិបរមា $1.1\times10^{-10}$)៖ ឧទាហរណ៍ $W^{(2)}_{11}$ ផ្តល់ $-0.3147590443$ ធៀបនឹង $-0.3147590442$, ហើយ $W^{(1)}_{22}$ ផ្តល់ $0.0200000000$។ finite difference មិនប្រើក្បួន backward ណាមួយឡើយ ដូច្នេះនេះជាការត្រួតពិនិត្យពិតប្រាកដ; ដោយ $z^{(1)}=(1,-3)^\top$, ជំហាននេះមិនដែលឆ្លងកាត់ ReLU kink ទេ។ PyTorch ក្នុង \code{float64} ត្រូវគ្នានឹងតារាង~2 ដល់ $2.8\times10^{-17}$។ ផលបូក softmax--CE ស្មើសូន្យដល់ $10^{-16}$ ហើយការរំកិល logits ទាំងអស់ដោយ constant មិនធ្វើឱ្យ $L_{\rm CE}$ និង $\delta_{z^{(2)}}$ ប្រែប្រួល; ការត្រួតពិនិត្យ S11 របស់ v1 សាកល្បងអត្តសញ្ញាណទាំងនេះនៅ $z=(2,1,0.1)$, $y=0$ ហើយជាប់។ ជាមួយ $\eta=0.1$ មួយជំហាន $\theta\leftarrow\theta-\eta\nabla_\theta L$ ផ្តល់ $z^{(1)}_1=(1.318683,-2.994)^\top$ (mask នៅតែ $(1,0)^\top$), $p_1=(0.783913,0.134000,0.082087)^\top$ និង $L_1=0.360292$ គឺជាការថយចុះ $0.162314$។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  card/.style={draw=steel!70, rounded corners=4pt, fill=white, text width=3.55cm,
+    align=flush left, inner sep=4pt, anchor=north west}
+]
+  \node[card] (c1) at (0,0) {\textbf{\footnotesize 1 \ $\cdot$ \ Affine 1}\\[1.5pt]
+    \textcolor{steel}{$a=(2,-1)$}\\
+    \textcolor{steel}{$z=Wa+b=(1,-3)$}\\[1pt]
+    \textcolor{misred}{$\delta_z=(-.5345,\ 0)$}\\
+    \textcolor{misred}{$\nabla_W=\delta_z a^\top+0.02W$}\\
+    \textcolor{misred}{$\delta_a=(-.5345,\,-.5345)$}};
+  \node[card] (c2) at (3.99,0) {\textbf{\footnotesize 2 \ $\cdot$ \ ReLU}\\[1.5pt]
+    \textcolor{steel}{$z=(1,-3),\ \ a'=(1,0)$}\\
+    \textcolor{steel}{mask $\mathbf1[z>0]=(1,0)$}\\[1pt]
+    \textcolor{misred}{$\delta_{a'}=(-.5345,\,-.4698)$}\\
+    \textcolor{misred}{$\delta_z=\delta_{a'}\odot\mathrm{mask}$}\\
+    \textcolor{misred}{dead unit៖ data grad $0$}};
+  \node[card] (c3) at (7.98,0) {\textbf{\footnotesize 3 \ $\cdot$ \ Affine 2}\\[1.5pt]
+    \textcolor{steel}{$a'=(1,0),\ \ z'=(2,1,0)$}\\
+    \textcolor{steel}{$z'=W'a'+b'$}\\[1pt]
+    \textcolor{misred}{$\delta_{z'}=p-y$}\\
+    \textcolor{misred}{$=(-.335,.245,.090)$}\\
+    \textcolor{misred}{$\delta_{a'}=W'^\top\delta_{z'}$}\\
+    \textcolor{misred}{$\nabla_{W'}=\delta_{z'}a'^\top+0.02W'$}};
+  \node[card] (c4) at (11.97,0) {\textbf{\footnotesize 4 \ $\cdot$ \ Softmax + CE}\\[1.5pt]
+    \textcolor{steel}{$z'\ \to\ p=(.665,.245,.090)$}\\
+    \textcolor{steel}{$L_{\rm CE}=.4076$}\\
+    \textcolor{steel}{$L_{\rm reg}=.1150,\quad L=.5226$}\\[1pt]
+    \textcolor{misred}{$\delta_{z'}=p-y,\qquad \delta_L=1$}};
+  \draw[->, draw=steel, line width=1pt] (-0.05,0.75) -- (15.80,0.75)
+    node[midway, above=1pt, font=\scriptsize, text=steel]
+    {forward sweep៖ រក្សាទុក $z$, mask $\mathbf1[z>0]$, $a'$, $z'$, $p$ និង loss};
+  \draw[->, draw=misred!85, line width=1pt] (15.80,-3.70) -- (-0.05,-3.70)
+    node[midway, below=1pt, font=\scriptsize, text=misred]
+    {backward sweep៖ seed $\delta_L=1$, អនុវត្តក្បួន local នីមួយៗ, បូកបញ្ចូល gradient របស់ parameter};
+\end{tikzpicture}
+\caption{ឧទាហរណ៍ដែលបានដោះស្រាយជានីតិវិធី forward/backward ដែលបែងចែកជាកាតបួនសន្លឹក។ កាតនីមួយៗបង្ហាញតម្លៃ forward ដែលស្រទាប់បានរក្សាទុក (ពណ៌ steel) និងបរិមាណ backward ដែលវាបង្កើត (ពណ៌ក្រហម); កាត affine ក៏បង្ហាញ L2 term $2\lambda W$ ដែរ។ កាត~2 កត់ត្រា hidden unit ដែលមិនសកម្ម។ ការធ្វើបច្ចុប្បន្នភាព $\theta_1=\theta_0-0.1\nabla_\theta L$ និងការវាយតម្លៃឡើងវិញរបស់វា ($L:0.5226\to0.3603$) ត្រូវបានផ្ទៀងផ្ទាត់ក្នុងអត្ថបទ។}
+\label{fig:lesson11-procedure}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\textbf{Pairing៖ cross-entropy ធៀបនឹង squared error។} ចំពោះ output logistic ពីរថ្នាក់ $p=\sigma(z)$ ជាមួយ target $y\in\{0,1\}$, binary cross-entropy $L_{\rm CE}=-y\ln p-(1-y)\ln(1-p)=\ln(1+e^z)-yz$ មាន logit gradient
+\begin{equation}\label{eq:bce-logit}
+  \frac{\partial L_{\rm CE}}{\partial z}=p-y,
+\end{equation}
+ព្រោះជម្រាល sigmoid $\sigma'(z)=p(1-p)$ លុប $1/(1-p)$ ឬ $1/p$ ពីលោការីត។ squared error លើប្រូបាប៊ីលីតេ $L_{\rm SE}=(p-y)^2$ មិនលុបទេ៖
+\begin{equation}\label{eq:se-logit}
+  \frac{\partial L_{\rm SE}}{\partial z}
+  =2(p-y)\frac{\partial p}{\partial z}=2(p-y)\,p(1-p).
+\end{equation}
+នៅ $y=0$, $p=0.99$៖ $L_{\rm CE}=-\ln0.01=4.605170$ និង $\partial L_{\rm CE}/\partial z=0.99$; $L_{\rm SE}=0.980100$, $\partial L_{\rm SE}/\partial p=1.98$, $\partial p/\partial z=0.0099$ និង $\partial L_{\rm SE}/\partial z=0.019602$; ផលធៀបគឺ $50.505$។ តារាង~3 រាយនិន្នាការ៖ gradient logit នៃ squared error $2p^2(1-p)$ ឈានដល់កំពូល $8/27\approx0.296296$ នៅ $p=2/3$ ហើយធ្លាក់ដល់សូន្យពេល $p\to1$ ខណៈ gradient នៃ cross-entropy $p$ កើនដល់ $1$។ ផលធៀបរបស់ពួកវា $1/[2p(1-p)]\ge2$ ដោយសមភាពនៅ $p=1/2$ មានតម្លៃធំគ្មានកំណត់នៅចុងទាំងពីរ។ ចំពោះការទស្សន៍ទាយដែលជឿជាក់ខ្លាំង ហើយ\emph{ត្រឹមត្រូវ} gradient ទាំងពីរមានទំនោរទៅសូន្យ (loss តូចរួចទៅហើយ); ភាពមិនប្រក្រតីនេះកើតឡើងជាក់លាក់ចំពោះកំហុសដែលជឿជាក់ខ្លាំង។
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}c c c c c c@{}}
+\toprule
+$p$ (ខុស, $y=0$) & $-\ln(1-p)$ & $\partial L_{\rm CE}/\partial z=p$ & $p^2$ &
+$2p^2(1-p)$ & ផលធៀប\\
+\midrule
+$0.500$ & $0.693147$ & $0.500000$ & $0.250000$ & $0.250000$ & $2.00$\\
+$0.900$ & $2.302585$ & $0.900000$ & $0.810000$ & $0.162000$ & $5.56$\\
+$0.990$ & $4.605170$ & $0.990000$ & $0.980100$ & $0.019602$ & $50.51$\\
+$0.999$ & $6.907755$ & $0.999000$ & $0.998001$ & $0.001996$ & $500.50$\\
+\bottomrule
+\end{tabular}}
+\tabcap{3}{cross-entropy ធៀបនឹង squared error លើ output sigmoid ពីរថ្នាក់ នៅការទស្សន៍ទាយខុសមួយ ($y=0$)។ ជួរ $p=0.99$ បង្កើត v1 ឡើងវិញ៖ $0.99$, $0.98$, $1.98\times0.0099=0.0196$។}
+\end{center}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson11-pairing.tex}
+  \caption{Pairing និង saturation សម្រាប់ sigmoid ពីរថ្នាក់។ (a)~$\sigma'=p(1-p)\le1/4$ ដោយសមភាពនៅ $z=0$។ (b)~ចំពោះការទស្សន៍ទាយខុស ($y=0$) gradient logit នៃ cross-entropy $p$ កើនដល់ $1$ ខណៈ gradient នៃ squared error $2p^2(1-p)$ ឈានដល់កំពូល $8/27$ នៅ $p=2/3$ ហើយរលាយទៅសូន្យពេល $p\to1$; នៅ $p=0.99$ ពួកវាគឺ $0.99$ និង $0.019602$។ (c)~ផលធៀបគឺ $1/[2p(1-p)]$ យ៉ាងតិច $2$ ហើយ $50.5$ នៅ $p=0.99$។}
+  \label{fig:lesson11-pairing}
+\end{figure}
+
+ភាពបរាជ័យដូចគ្នាកើតឡើងចំពោះ $K>1$ ថ្នាក់។ ជាមួយ output softmax $p$ និង squared error លើប្រូបាប៊ីលីតេ, $\delta_z=2J(p-y)$ ជាមួយ $J=\operatorname{diag}(p)-pp^\top$។ នៅ $K=3$, $p=(0.005,0.005,0.99)^\top$ និង $y=e_1$,
+\begin{align*}
+\delta_{z,\rm CE}&=p-y=(-0.995,\ 0.005,\ 0.99)^\top,\\
+\delta_{z,\rm SE}&=2J(p-y)=(-0.019702,\ -0.009702,\ 0.029403)^\top,
+\end{align*}
+មាន norm $1.403620$ និង $0.036699$ (ផលធៀប $38.247$)។ ពេល $p\to e_k$ ចំពោះថ្នាក់ខុស $k$, $p\odot(p-y)\to p$ និង $p\cdot(p-y)\to1$ ដូច្នេះ $J(p-y)\to0$៖ squared error រលាយបាត់នៅកំហុសដែលជឿជាក់ខ្លាំង សម្រាប់ softmax ដែរ។ លំហាត់~5 របស់ v1 និយាយថា gradient នៃ squared error «contains $p(1-p)$»; នេះពិតប្រាកដចំពោះ sigmoid ពីរថ្នាក់ (ឬ softmax ពីរថ្នាក់ដែលបង្រួមទៅជា logit gap មួយ) តែចំពោះ $K>2$ កត្តា local គឺ matrix $J$ មិនមែន scalar $p(1-p)$ ទេ។
+
+\textbf{សញ្ញា។} gradient ចង្អុលទៅទិសដែល\emph{កើនឡើង}ខ្លាំងបំផុត; descent ធ្វើដំណើរផ្ទុយពីវា។ ចំពោះ $z=(2,1,0)^\top$ និង $\delta_z=(-0.334759,0.244728,0.090031)^\top$ ជាមួយ $\eta=0.1$,
+\[
+L(z+\eta\delta_z)=0.425944>L(z)=0.407606,\qquad
+L(z-\eta\delta_z)=0.389928<L(z).
+\]
+សមាសធាតុអវិជ្ជមាននៃ true class បញ្ជាក់ថាការបង្កើន $z_1$ បន្ថយ $L$ ដូច្នេះទិស gradient $+\delta_z$ បន្ថយ true logit និងដំឡើងពួកផ្សេង; ទិស descent $-\delta_z$ ដំឡើង true logit និងបន្ថយពួកផ្សេង។ ប្រយោគក្នុងជំហាន~3 របស់ v1 («it points in the direction that lowers the true logit and raises the others») ពិពណ៌នាទិស descent មិនមែន gradient ហើយវាត្រូវបានដាក់បញ្ច្រាស។ ការរកឃើញ៖ ប្រៀបធៀប loss ក្រោយ $z\pm\eta\delta_z$; មានតែជំហានដកប៉ុណ្ណោះដែលគួរធ្លាក់ចុះ ចំពោះ $\eta$ តូច។
+
+\textbf{Batch reduction និងមាត្រដ្ឋាននៃសំឡេងរំខាន។} ដោយប្រើតម្លៃរបស់ v1 $g_1=(-0.335,0.245,0.090)^\top$ និង $g_2=(0.1,-0.4,0.3)^\top$,
+\[
+\begin{gathered}
+\bar g=\frac{g_1+g_2}{2}=(-0.1175,-0.0775,0.195)^\top\approx(-0.118,\allowbreak-0.078,\allowbreak0.195)^\top,\\
+g_1+g_2=2\bar g=(-0.235,-0.155,0.390)^\top.
+\end{gathered}
+\]
+ជាមួយ $g_1=p-y=(-0.334759,0.244728,0.090031)^\top$ ដែលមិនបង្គត់ គេទទួលបាន $\bar g=(-0.117380,\allowbreak-0.077636,\allowbreak0.195015)^\top$។ vector នីមួយៗបូកស្មើសូន្យ ហើយការផ្គុំ linear ណាមួយក៏ដូចគ្នា។ mean គឺជាមធ្យមនៃ gradient ក្នុងមួយឧទាហរណ៍; sum គឺ $B$ ដងនៃ mean ដូច្នេះអត្រា summed-loss $\eta_{\rm sum}$ ផ្គូផ្គងនឹងអត្រា mean-loss $\eta_{\rm mean}=B\eta_{\rm sum}$ (សមមូល $\eta_{\rm sum}=\eta_{\rm mean}/B$)។ ចំពោះ $B=2$, $\eta_{\rm sum}=10^{-3}$ ផ្គូផ្គងនឹង $\eta_{\rm mean}=2\times10^{-3}$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson11-batch.tex}
+  \caption{Batch mean និងសំឡេងរំខានរបស់វា។ (a)~gradient ពីររបស់ v1 $g_1$ (steel), $g_2$ (amber) និង mean របស់វា (navy); mean ជាមធ្យមនៃទាំងពីរ ហើយនៅតែបូកស្មើសូន្យ។ (b)~ចំពោះ logits ស្មើគ្នា និង label ចៃដន្យស្មើគ្នាជាមួយ $K=3$, gradient ក្នុងមួយឧទាហរណ៍មានមធ្យមសូន្យ និង $\operatorname{tr}\Sigma_g=2/3$។ RMS norm នៃ mean gradient ធ្លាក់ដូច $\sqrt{2/(3B)}$ រីឯរបស់ summed gradient កើនដូច $\sqrt{2B/3}$; ខ្សែដាច់ៗជាទ្រឹស្តី សញ្ញាសម្គាល់ជាសាកល្បងដែលមាន seed។}
+  \label{fig:lesson11-batch}
+\end{figure}
+
+ចំពោះសំឡេងរំខាន សូមសន្មតថា gradient ក្នុងមួយឧទាហរណ៍ $g_i$ ឯករាជ្យគ្នា មានមធ្យម $\mu$ និង covariance $\Sigma_g$ (នេះជាសម្មតិកម្ម មិនមែនទ្រឹស្តីបទទេ)។ នោះ
+\[
+\mathbb E[\bar g]=\mu,\qquad \operatorname{Cov}(\bar g)=\frac{\Sigma_g}{B},\qquad
+\mathbb E\Bigl[\sum_{i=1}^Bg_i\Bigr]=B\mu,\qquad
+\operatorname{Cov}\Bigl(\sum_{i=1}^Bg_i\Bigr)=B\Sigma_g.
+\]
+mean ជា unbiased ដោយគម្លាតស្តង់ដារតាមសមាសធាតុធ្លាក់ដូច $1/\sqrt B$; sum មានតម្លៃ $B$ ដងនៃ mean ហើយគម្លាតស្តង់ដារកើនដូច $\sqrt B$។ រូបភាព~\ref{fig:lesson11-batch}(b) បង្ហាញរឿងនេះចំពោះ $z=0$, $K=3$ និង label ស្មើគ្នា ដែល $g=p-e_y$ ជាមួយ $p=(1/3,1/3,1/3)^\top$, $\mathbb E[g]=0$ និង $\operatorname{tr}\Sigma_g=\mathbb E\|g\|_2^2=2/3$៖ RMS norm នៃ mean gradient គឺ $\sqrt{2/(3B)}$ ហើយរបស់ sum គឺ $\sqrt{2B/3}$ ដែលត្រូវគ្នានឹងសាកល្បងដែលមាន seed ក្នុងកម្រិតបីភាគរយ។ អត្តសញ្ញាណពិតប្រាកដគឺថា ការប្តូរពី mean ទៅ sum គុណ gradient នឹង $B$ ហើយចែក learning rate សមមូលនឹង $B$; អត្ថធិប្បាយរបស់ v1 អំពី learning rate $\sqrt2$ ជា heuristic អំពីសំឡេងរំខាន (វារក្សា $\eta\sigma/\sqrt B$ ឱ្យនៅថេរ) មិនមែនជាអត្តសញ្ញាណទេ។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{«Softmax ជា elementwise ដូច្នេះ backward pass របស់វាជា diagonal ហើយ $\delta_z=p-y$ ចំពោះ loss ណាក៏ដោយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} activation ផ្សេងទៀតជា elementwise ហើយ $p-y$ ជា gradient softmax តែមួយគត់ដែលគេបង្ហាញជាទូទៅ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $J=\operatorname{diag}(p)-pp^\top$ មានធាតុក្រៅអង្កត់ទ្រូងអវិជ្ជមាន និងផលបូកជួរស្មើសូន្យ; $1/p$ របស់ cross-entropy លុប $p$ ក្នុង $J$ ចោល តែ squared error បន្សល់ $2J(p-y)$។ សូមពិនិត្យ $\sum_j\delta_{z,j}=0$ ហើយធ្វើ finite difference លើឧទាហរណ៍ multi-class។
+
+  \item \textbf{«Gradient ចង្អុលចុះក្រោម ដូច្នេះ $z\leftarrow z+\eta\delta_z$ ជា descent។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} សញ្ញាដកក្នុងការធ្វើបច្ចុប្បន្នភាពងាយបំភ្លេច។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $\delta_z$ ចង្អុលឡើងលើ; descent គឺ $z\leftarrow z-\eta\delta_z$។ នៅ logits របស់ v1, $L(z+0.1\delta_z)=0.425944$ កើនឡើង ហើយ $L(z-0.1\delta_z)=0.389928$ ធ្លាក់ចុះ។ សូមពិនិត្យសញ្ញាទាំងពីរ។
+
+  \item \textbf{«Squared error គ្រាន់តែជា cross-entropy ដែលបាន rescale ដូច្នេះ softmax ជាមួយ MSE បណ្តុះបណ្តាលបានល្អដូចគ្នា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} loss ទាំងពីរមិនអវិជ្ជមាន ហើយរលាយបាត់នៅ output one-hot ដែលត្រឹមត្រូវ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} pairing ផ្លាស់ប្តូរ gradient។ ជាមួយ $p=(0.005,0.005,0.99)^\top$, $y=e_1$, $\|\delta_{\rm CE}\|=1.404$ តែ $\|\delta_{\rm SE}\|=0.0367$; ពេល $p\to e_k$ ចំពោះថ្នាក់ខុស gradient MSE មានទំនោរទៅសូន្យ ខណៈ cross-entropy មានទំនោរទៅ norm $\sqrt2$។ សូមគណនាទាំងពីរលើឧទាហរណ៍មួយដែលខុសដោយជឿជាក់ខ្លាំង។
+
+  \item \textbf{«កត្តា $2$, $n$ និង $B$ ព្រមទាំងជម្រើសរវាង sum ឬ mean ជាអនុសញ្ញាដែលមិនសំខាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ពួកវាមិនរំកិល minimiser ទេ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ពួកវា scale gradient ដូច្នេះក៏ scale learning rate ដែលមានប្រសិទ្ធភាពដែរ។ keybox របស់ v1 ប្រើ half-sum ($\delta_{\hat y}=\hat y-y$) ហើយតារាងសង្ខេបរបស់វាប្រើ mean ធម្មតា ($\delta_{\hat y}=2(\hat y-y)/n$); ក្បួន L2 របស់ v1 ប្រើ $2\lambda W$ មិនមែន $\lambda W$ ទេ។ សូមពិនិត្យនិយមន័យ loss ក្នុង code, ធ្វើ finite difference លើកូអរដោនេមួយ ហើយប្រៀបធៀប mean និង sum (ខុសគ្នា $B$ ដង)។
+
+  \item \textbf{«Batch mean មានសំឡេងរំខានតិចជាង $1/B$ ហើយ mean gradient គឺជាផលបូកនៃ gradient ក្នុងមួយឧទាហរណ៍។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} mean ចែកនឹង $B$ ហើយអារម្មណ៍ធម្មតាបំភ្លេចឫសការ៉េ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $\operatorname{Cov}(\bar g)=\Sigma_g/B$ (គម្លាតស្តង់ដារតូចជាង $1/\sqrt B$ ដង), $\operatorname{Cov}(\sum g_i)=B\Sigma_g$; mean មិនមែន sum ទេ។ សូមប្តូរ reduction ហើយប្រៀបធៀប norm; ចំពោះ $B=2$ mean និង sum ខុសគ្នា $2$ ដង មិនមែន $\sqrt2$ ទេ។
+
+  \item \textbf{«LayerNorm backward គ្រាន់តែជា៖ ដក mean នៃ $\delta$ រួចចែកនឹង $\sigma$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} នេះជាសង្ខេបដែល v1 បានបោះពុម្ព ហើយរក្សាតួដែលមើលឃើញទាំងពីរ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ក្បួនត្រឹមត្រូវគឺ \eqref{eq:ln}; តួ $-\hat x\odot\mean(\delta_{\hat x}\odot\hat x)/\sigma$ ត្រូវបានបោះបង់។ ចំពោះ $x=(1,2,3)$, $\gamma=1$, $\beta=0$ និង $\delta_y=(1,0,0)$, រូបមន្តសង្ខេបផ្តល់ $(0.8165,-0.4082,-0.4082)$ តែ gradient ពិតគឺ $(0.2041,-0.4082,0.2041)$។ ទាំងពីរបូកស្មើសូន្យ ដូច្នេះការត្រួតពិនិត្យផលបូកមិនអាចចាប់បានទេ; សូមប្រើ directional finite difference។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{logits $z=(0,0)$ ជាមួយ true class $1$៖ គណនា $p$, cross-entropy loss និង $\delta_z$។ ផ្ទៀងផ្ទាត់ថាធាតុទាំងអស់បូកស្មើសូន្យ ហើយវាយតម្លៃ norm នៃ gradient។}{easy}
+
+  \exercise{logits $z=(5,0)$ ជាមួយ true class $1$៖ គណនា $p$, loss និង $\delta_z$។ តើ gradient មានអ្វីកើតឡើង នៅពេលគម្លាតកើនឡើង ហើយហេតុអ្វីនេះមិនមែនជា saturation នៅការទស្សន៍ទាយខុសដែលជឿជាក់ខ្លាំង?}{easy}
+
+  \exercise{ជាមួយ $\hat y=2$, $y=3$ និងឧទាហរណ៍មួយ ចូរគណនា $\delta_{\hat y}$ សម្រាប់ $L=\sum_i(\hat y_i-y_i)^2$, $L=\frac1n\sum_i(\hat y_i-y_i)^2$, $L=\frac12\sum_i(\hat y_i-y_i)^2$ និង $L=\frac1{2n}\sum_i(\hat y_i-y_i)^2$។ តើចម្លើយរបស់ v1 «$-2$ សម្រាប់ទម្រង់ sum, $-2/n$ សម្រាប់ mean» ប្រើអនុសញ្ញាមួយណា?}{easy}
+
+  \exercise{weight matrix មួយមាន $\|W\|_F^2=50$ និង $\lambda=0.01$ ហើយធាតុមួយគឺ $W_{kl}=1$។ តើ $R=\lambda\|W\|_F^2$ រួមចំណែកអ្វីនៅ $(k,l)$? តើ Frobenius norm នៃ penalty gradient ទាំងមូលជាអ្វី ហើយកត្តាបង្រួមបន្ទាប់ពីមួយជំហាន SGD ជាមួយ $\eta=0.1$ លើ penalty តែម្នាក់ឯងជាអ្វី? តើនេះស៊ីគ្នានឹង «the rest is zero» របស់ v1 ឬទេ?}{medium}
+
+  \exercise{សូមឱ្យ $a=(1,2)^\top$, $W=\begin{pmatrix}2&-1\\1&3\end{pmatrix}$, $b=(0.5,-1)^\top$, $z=Wa+b$, $a'=\ReLU(z)$ និង $\delta_{a'}=(1,-2)^\top$។ គណនា $z$, $a'$, $\nabla_W$, $\nabla_b$ និង $\delta_a$។ ធ្វើម្តងទៀតជាមួយ $b=(0,-1)^\top$ ដូច្នេះ $z_1=0$៖ បញ្ជាក់អនុសញ្ញារបស់អ្នកនៅ kink, ផ្តល់ gradient សម្រាប់ $1[z>0]$ និងសម្រាប់ subgradient symmetric $1/2$, ហើយបញ្ជាក់ថា central finite difference នៅ $z_1=0$ ផ្តល់លទ្ធផលអ្វី។}{medium}
+
+  \exercise{\textbf{Pairing។} model logistic ពីរថ្នាក់មួយផ្តល់ $p=\sigma(z)=0.99$ សម្រាប់ថ្នាក់ខុស (target $y=0$)។ (a)~គណនា cross-entropy loss និង $\partial L/\partial z$; squared error លើ $p$, ដេរីវេរបស់វាឆ្លងកាត់ $\sigma'=p(1-p)$, និងផលធៀប។ (b)~ចំពោះ $p$ ទូទៅ ចូរទាញយក logit gradient ទាំងពីរ និងអតិបរមានៃ gradient squared error ព្រមទាំងផលធៀបអប្បបរមា។ (c)~ចំពោះ softmax $K=3$ ជាមួយ $p=(0.005,0.005,0.99)^\top$, $y=e_1$, គណនា $\delta_z$ សម្រាប់ cross-entropy និងសម្រាប់ squared error លើ $p$, ព្រមទាំងផលធៀប norm។ (d)~ប្រយោគណាមួយក្នុងលំហាត់~5 របស់ v1 ដែលពិតប្រាកដតែសម្រាប់ករណី sigmoid ពីរថ្នាក់?}{hard}
+
+  \exercise{\textbf{Batch និងការធ្វើរោគវិនិច្ឆ័យ LayerNorm។} (a)~ចំពោះ batch របស់ v1 $g_1=(-0.335,0.245,0.090)^\top$ និង $g_2=(0.1,-0.4,0.3)^\top$, ចូរគណនា mean និង sum (ពីតម្លៃដែលបានបោះពុម្ព) ហើយជាមួយ $g_1=p-y$ ដែលមិនបង្គត់សម្រាប់ $z=(2,1,0)$។ ការរត់ summed-loss ប្រើ $\eta_{\rm sum}=10^{-3}$; តើអត្រា mean-loss ណាដែលផ្តល់ជំហានដូចគ្នា? តើ covariance និងគម្លាតស្តង់ដារនៃ mean gradient scale ជាមួយ $B$ យ៉ាងដូចម្តេច ចំពោះឧទាហរណ៍ i.i.d.? (b)~និស្សិតម្នាក់អនុវត្ត LayerNorm backward ជា $(\delta_{\hat x}-\mean(\delta_{\hat x}))/\sigma$ ហើយសាកល្បង $x=(1,2,3)$, $\gamma=1$, $\beta=0$, $\delta_y=(1,0,0)$។ គណនា gradient ពិត \eqref{eq:ln}, output របស់និស្សិត និងការត្រួតពិនិត្យដោយ central difference នៅ $h=10^{-6}$; កំណត់តួដែលខ្វះ។ ហេតុអ្វីការត្រួតពិនិត្យ sum-to-zero មិនអាចរកឃើញ bug នេះ?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item $z=(0,0)$ ផ្តល់ $p=(0.5,0.5)^\top$ ស្មើគ្នា, $L=\ln2=0.693147$ និង $\delta_z=p-y=(-0.5,0.5)^\top$ សម្រាប់ $y=(1,0)^\top$; ផលបូកស្មើសូន្យ ហើយ $\|\delta_z\|_2=\sqrt{0.5}=0.707107$។ ធាតុ true class គឺ $p_1-1=-0.5$ រីឯធាតុផ្សេង $p_2=0.5$។ central difference ក្នុង $z_1$ បញ្ជាក់ $-0.5$។
+
+  \item $p=\softmax(5,0)=(e^5/(e^5+1),1/(e^5+1))^\top=(0.993307,0.006693)^\top$, $L=\ln(1+e^{-5})=0.006715$ និង $\delta_z=p-y=(-0.00669285,0.00669285)^\top$ (norm $0.009465$)។ ជាមួយ $\Delta=z_1-z_2$, $\delta_z=(-1/(1+e^\Delta),\,1/(1+e^\Delta))^\top$។ ពេល $\Delta\to+\infty$ (ជឿជាក់ ត្រឹមត្រូវ) វាមានទំនោរទៅ $0$ ព្រោះ loss តូចជាទីបំផុតរួចទៅហើយ; ពេល $\Delta\to-\infty$ (ជឿជាក់ ខុស) វាមានទំនោរទៅ $(-1,1)^\top$។ នេះផ្ទុយពី saturation នៃ squared error (លំហាត់~6); $(-0.007,0.007)$ របស់ v1 គឺ vector នេះដែលបានបង្គត់។
+
+  \item ជាមួយ $\hat y-y=-1$៖ $\partial L/\partial\hat y=2(\hat y-y)=-2$ សម្រាប់ sum និងសម្រាប់ $L=\frac1n\sum_i(\hat y_i-y_i)^2$ នៅ $n=1$; វាគឺ $\hat y-y=-1$ សម្រាប់ half-sum $L=\frac12(\hat y-y)^2$ និង half-mean នៅ $n=1$។ ចម្លើយរបស់ v1 ប្រើ sum និង mean ដែលគ្មានកត្តាពាក់កណ្តាល ដែលផ្គូផ្គងគ្នានៅ $n=1$។ loss ទាំងបួនមាន minimiser នៅ $\hat y=y=3$ ជាមួយ curvature វិជ្ជមាន; មានតែមាត្រដ្ឋាន gradient ដែលខុសគ្នា ហើយ finite difference ត្រឡប់អនុសញ្ញាដែលបានសរសេរក្នុង code។
+
+  \item នៅ $W_{kl}=1$, $\partial R/\partial W_{kl}=2\lambda W_{kl}=0.02$។ gradient ទាំងមូលគឺ $2\lambda W$ ជាមួយ $\|2\lambda W\|_F=0.02\sqrt{50}=0.141421$; នៅកន្លែងផ្សេង វាគឺ $2\lambda W_{ij}$ (សូន្យតែពេល $W_{ij}=0$)។ មួយជំហាន SGD លើ penalty តែម្នាក់ឯងផ្តល់ $(1-0.002)W=0.998W$។ $0.02$ របស់ v1 ត្រឹមត្រូវ តែ «the rest is zero» មិនស៊ីគ្នាជាមួយ $\|W\|_F^2=50$ ទេ៖ ធាតុមិនសូន្យមួយដែលស្មើ $1$ នឹងផ្តល់ squared norm $1$។ កែតម្រូវ៖ តាមធាតុ $2\lambda W_{ij}$ (អនុសញ្ញាពាក់កណ្តាល $\lambda'=2\lambda$)។
+
+  \item \textbf{(a)} $z=(0.5,6)^\top$, $a'=(0.5,6)^\top$, mask $(1,1)^\top$ ដូច្នេះ $\delta_z=(1,-2)^\top$, $\nabla_W=(1,2;\,-2,-4)$ (សញ្ញាសេមីកូឡុងបំបែកជួរ), $\nabla_b=(1,-2)^\top$, $\delta_a=W^\top\delta_z=(0,-7)^\top$។
+  \textbf{(b)} ជាមួយ $b=(0,-1)^\top$, $z=(0,6)^\top$ ស្ថិតនៅ kink។ ក្រោម $1[z>0]$៖ mask $(0,1)^\top$, $\delta_z=(0,-2)^\top$, $\nabla_W=(0,0;\,-2,-4)$, $\delta_a=(-2,-6)^\top$។ ក្រោម subgradient symmetric $1/2$៖ mask $(1/2,1)^\top$, $\delta_z=(0.5,-2)^\top$, $\nabla_W=(0.5,1;\,-2,-4)$, $\delta_a=(-1,-6.5)^\top$។ central difference នៃ $a'_1$ នៅ $z_1=0$ ផ្តល់ $1/2$។ subgradient ទាំងពីរមានសុពលភាព; សូមជៀសវាងតម្លៃសូន្យពិតប្រាកដ ឬបញ្ជាក់អនុសញ្ញា។
+
+  \item \textbf{(a)} ចំពោះ $y=0$, $p=0.99$៖ $L_{\rm CE}=-\ln0.01=4.605170$ និង $\partial L_{\rm CE}/\partial z=0.99$; $L_{\rm SE}=0.980100$, $\partial L_{\rm SE}/\partial p=1.98$, $\partial p/\partial z=0.0099$ ដូច្នេះ $\partial L_{\rm SE}/\partial z=0.019602$; ផលធៀប $50.505$។
+  \textbf{(b)} ចំពោះ $p$ ទូទៅ៖ $\partial L_{\rm CE}/\partial z=p$ និង $\partial L_{\rm SE}/\partial z=2p^2(1-p)$ ជាមួយអតិបរមា $8/27$ នៅ $p=2/3$; ផលធៀប $1/[2p(1-p)]$ មានអប្បបរមានៅ $p=1/2$ (តម្លៃ $2$) ហើយមានតម្លៃធំគ្មានកំណត់នៅចុងទាំងពីរ។
+  \textbf{(c)} $\delta_{\rm CE}=(-0.995,0.005,0.99)^\top$ មាន norm $1.403620$។ ជាមួយ $J=\operatorname{diag}(p)-pp^\top$, $J(p-y)=p\odot(p-y)-p[p\cdot(p-y)]=(-0.00985075,-0.00485075,0.0147015)^\top$ ដូច្នេះ $\delta_{\rm SE}=2J(p-y)=(-0.0197015,-0.0097015,0.029403)^\top$, norm $0.036699$, ផលធៀប $38.247$។
+  \textbf{(d)} «Contains $p(1-p)$» ពិតប្រាកដសម្រាប់ sigmoid ពីរថ្នាក់ (ឬ $\sigma(z_1-z_2)$ ពីរថ្នាក់); ចំពោះ $K>2$ កត្តាគឺ matrix $J$ ដូច្នេះ gradient MSE គឺ $2J(p-y)$។ ទាំងពីររលាយបាត់ ពេល $p$ ក្លាយជា one-hot ខុស; cross-entropy មិនរលាយទេ។
+
+  \item \textbf{(a)} ពី $g_1,g_2$ ដែលបានបង្គត់, $\bar g=(-0.1175,-0.0775,0.195)^\top\approx(-0.118,-0.078,0.195)^\top$ និង $g_1+g_2=(-0.235,-0.155,0.390)^\top=2\bar g$; ជាមួយ $g_1$ ដែលមិនបង្គត់, $\bar g=(-0.117380,-0.077636,0.195015)^\top$ និង $g_1+g_2=(-0.234759,-0.155272,0.390031)^\top$។ អត្រា summed-loss $\eta_{\rm sum}=10^{-3}$ ផ្គូផ្គងនឹង $\eta_{\rm mean}=B\eta_{\rm sum}=2\times10^{-3}$។ ចំពោះ $g_i$ i.i.d., $\operatorname{Cov}(\bar g)=\Sigma_g/B$ ដូច្នេះគម្លាតស្តង់ដារថយតាម $1/\sqrt B$ ខណៈ $\operatorname{Cov}(\sum g_i)=B\Sigma_g$; មធ្យមគឺ $\mu$ និង $B\mu$។
+  \textbf{(b)} នៅទីនេះ $\sigma=\sqrt{2/3}$, $\hat x=(-1.224745,0,1.224745)^\top$, $\mean(\delta_{\hat x})=1/3$ និង $\mean(\delta_{\hat x}\odot\hat x)=-0.408248$។ សមីការ~\eqref{eq:ln} ផ្តល់ $\delta_x=(0.204124,-0.408248,0.204124)^\top$; រូបមន្តសង្ខេបផ្តល់ $(0.816497,-0.408248,-0.408248)^\top$។ តួដែលខ្វះគឺ $-\hat x\odot\mean(\delta_{\hat x}\odot\hat x)/\sigma=(-0.612372,0,0.612372)^\top$។ central difference នៅ $h=10^{-6}$ ត្រូវគ្នានឹងរូបមន្តពិតដល់ $10^{-10}$។ vector ទាំងពីរបូកស្មើសូន្យ (តួទីបីមានមធ្យមសូន្យ) ដូច្នេះមានតែការសាកល្បងតាមទិស (directional test) ប៉ុណ្ណោះដែលអាចឃើញការខ្វះនេះ។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{ផែនទីគំនិត។} \emph{តម្រូវការជាមុន៖} មេរៀនទី 07--10 (chain rule និង Jacobian; ដេរីវេបឋម; reverse-mode bars; shape របស់ matrix និង backpropagation)។ \emph{មេរៀននេះ៖} Jacobian local $J_f$ និងក្បួនមេ $\delta_u=J_f^\top\delta_v$; ក្បួន backward ទាំងប្រាំជាមួយ shape និង reduction; ការផ្ទៀងផ្ទាត់ដោយ finite difference និង autograd។ \emph{បន្ទាប់៖} likelihood និង cross-entropy (មេរៀនទី 12, 17); descent, stability និង optimiser (មេរៀនទី 19--20); log-sum-exp ដែលមានលំនឹង (មេរៀនទី 23); attention, LayerNorm និង transformer backward pass (មេរៀនទី 28--29)។
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson11-concept} និងសេចក្តីថ្លែងសំខាន់ ដោយគ្មានកត់សម្គាល់។
+  \item ទាញយកក្បួនទាំងប្រាំ, $p-y$ និង reduction របស់ LayerNorm ជាមួយ shape និងអនុសញ្ញា។
+  \item ផលិតឡើងវិញនូវ forward/backward sweep ដែលបានដោះស្រាយ និងការត្រួតពិនិត្យឯករាជ្យទាំងបីរបស់វា។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំ រួមទាំងកំហុស v1 ខាងលើ។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យ S11 របស់មេរៀនទី 11 ហើយដោះស្រាយករណីលេខថ្មីមួយ។
+\end{enumerate}
+\end{keybox}
+
+\emph{ការអនុវត្ត និងភាពអាចផលិតឡើងវិញ។} សូមអនុវត្ត backward pass សម្រាប់ softmax, cross-entropy និង LayerNorm; ផ្ទៀងផ្ទាត់ $\nabla_{\rm logits}=p-y$, $|\sum_i(p_i-y_i)|<10^{-12}$ និង S11 នៅ $z=(2,1,0.1)$, $y=0$។ រូបភាព 2, 4 និង 5 ត្រូវបានបង្កើត និងអះអាងដោយ \code{make\_lesson11.py}។
+
+\end{document}

@@ -1,0 +1,418 @@
+% lesson-12-khmer.tex -- Khmer edition of Lesson 12, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson12-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{12}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 12 \textperiodcentered\ Random Variables and Summary Statistics}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.65em}{0.15em}
+\titlespacing*{\subsection}{0pt}{0.40em}{0.05em}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.26}\selectfont
+\setlength{\parskip}{0.22em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{12}{អថេរចៃដន្យ និងស្ថិតិសង្ខេប}{ការចែកចាយប្រូបាប៊ីលីតេ តម្លៃរំពឹងទុក និង variance}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} ផលបូកមានកំណត់ អាំងតេក្រាលកំណត់បឋម និងមធ្យមថ្លឹងទម្ងន់; មិនតម្រូវ measure theory ទេ។\\[0.15em]
+\textbf{គោលបំណង។} ដើម្បីពណ៌នាភាពចៃដន្យតាមការចែកចាយរបស់វា និងប្រើតម្លៃរំពឹងទុក និង variance ដើម្បីវាស់បរិមាណភាពប្រែប្រួលនៃទិន្នន័យ initialisation និង mini-batch។\\[0.15em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item សរសេរ និងផ្ទៀងផ្ទាត់ PMF PDF និង CDF ហើយគណនាតម្លៃរំពឹងទុកដោយបូក ឬអាំងតេក្រាល។
+  \item ទាញយក និងអនុវត្តតម្លៃរំពឹងទុក variance លក្ខណៈលីនេអ៊ែរ constant ក្បួន affine និង standardisation។
+  \item ទាញយក $\Var(X+Y)$ និង $\Var(\bar X_n)$; ប្រៀបធៀបមធ្យម មេដ្យាន និងម៉ូដ; អនុវត្ត Markov, Chebyshev និងច្បាប់នៃចំនួនធំ; បកស្រាយឯកតា។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ និងឧទាហរណ៍ជាបន្ត ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំ និងឆ្លងកាត់ការត្រួតពិនិត្យប្រេកង់ token។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson12-concept.tex}
+  \caption{ការចែកចាយមួយសម្បូរព័ត៌មានជាងសេចក្តីសង្ខេបតែមួយណាមួយ។ (a)~PMF របស់គ្រាប់ឡុកឡាក់យុត្តិធម៌ $p(x)=1/6$ ជាមួយមធ្យម និងមេដ្យាន $3.5$ លទ្ធផលទាំងប្រាំមួយស្មើគ្នាជា mode ហើយខ្សែក្រវាត់ស្រមោល $\mu\pm\sigma=[1.79,5.21]$ មានលទ្ធផលបួនក្នុងចំណោមប្រាំមួយ (ប្រូបាប៊ីលីតេ $2/3$)។ មធ្យមគឺជាចំណុចទ្រទ្រង់សមតុល្យ មិនមែនជាលទ្ធផលដែលអាចបោះបានទេ។ (b)~ការចែកចាយពីរដែលមានមធ្យមដូចគ្នា $5$ តែ variance $0.5$ និង $12.5$៖ មធ្យមមិនកំណត់ភាពខ្ចាត់ខ្ចាយទេ ហើយភាពខ្ចាត់ខ្ចាយតែម្នាក់ឯងក៏មិនអាចសង់រូបរាងឡើងវិញបានដែរ។}
+  \label{fig:lesson12-concept}
+\end{figure}
+
+អថេរចៃដន្យមួយភ្ជាប់ប្រូបាប៊ីលីតេទៅនឹងចំនួន។ រូបភាព~\ref{fig:lesson12-concept}(a) គឺជាវត្ថុពេញលេញសម្រាប់គ្រាប់ឡុកឡាក់យុត្តិធម៌មួយ៖ មានម៉ាសស្មើគ្នាប្រាំមួយដែលបូកស្មើមួយ; រាល់សេចក្តីសង្ខេបត្រូវបានគណនាចេញពីវា ហើយបាត់បង់ព័ត៌មាន។ មធ្យម $3.5$ ធ្វើឱ្យម៉ាសមានសមតុល្យ តែមិនអាចទទួលបានជាលទ្ធផលទេ; មេដ្យានក៏ $3.5$ ដែរ (ចំណុចណាមួយក្នុង $[3,4]$ សុទ្ធតែបាន); លទ្ធផលទាំងប្រាំមួយស្មើគ្នាជា mode។ ខ្សែក្រវាត់ $\mu\pm\sigma$ មានលទ្ធផលបួន (ប្រូបាប៊ីលីតេ $2/3$) មិនមែន $68\%$ ជាសកលទេ៖ តួលេខនោះជាក់លាក់សម្រាប់ការចែកចាយ normal។ រូបភាព~\ref{fig:lesson12-concept}(b) រក្សាមធ្យមនៅ $5$ ហើយប្តូរភាពខ្ចាត់ខ្ចាយ (variance $0.5$ លើ $\{4,5,6\}$ ធៀបនឹង $12.5$ លើ $\{0,5,10\}$) ដូច្នេះមធ្យមតែម្នាក់ឯងមិនអាចកំណត់ភាពខ្ចាត់ខ្ចាយបានទេ។ មធ្យម និង variance បញ្ចូលគ្នាក៏នៅតែខ្វះ skewness និងកន្ទុយ; រូបភាព~\ref{fig:lesson12-lln} ក្រោយមកបង្ហាញគំនិតដូចគ្នានេះជាបែបថាមវន្ត។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{អថេរចៃដន្យ PMF PDF និង CDF}
+
+អថេរចៃដន្យ (random variable) $X$ គឺជាមុខងារតម្លៃពិតនៃលទ្ធផលចៃដន្យមួយ; \emph{ការចែកចាយ}របស់វាផ្តល់ $\Pr(X\in A)$ ចំពោះគ្រប់សំណុំ $A\subseteq\mathbb{R}$។ បើ $X$ ទទួលតម្លៃក្នុងសំណុំអាចរាប់បាន $S$ នោះ \emph{អនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ} (probability mass function, PMF) $p(x)=\Pr(X=x)$ មានសុពលភាពពិតប្រាកដកាលណា $p(x)\ge0$ ចំពោះគ្រប់ $x\in S$ និង $\sum_{x\in S}p(x)=1$; ពេលនោះ $\Pr(X\in A)=\sum_{x\in A\cap S}p(x)$។ តារាងដែលមានធាតុអវិជ្ជមាន ឬផលបូក $1.05$ មិនមែនជា PMF ទេ។ ក្នុងករណីបន្ត អនុគមន៍ដង់ស៊ីតេប្រូបាប៊ីលីតេដែលមិនអវិជ្ជមាន (PDF) $f$ ផ្ទៀងផ្ទាត់ $\Pr(a\le X\le b)=\int_a^b f(x)\,dx$ និង $\int_{-\infty}^{\infty}f(x)\,dx=1$; ពេលនោះ $\Pr(X=x)=0$ ចំពោះគ្រប់ $x$។ ដង់ស៊ីតេគឺជាអត្រា មិនមែនជាប្រូបាប៊ីលីតេទេ៖ ចំពោះ $X$ uniform លើ $[0,\tfrac12]$, $f=2$ នៅទីនោះ។ \emph{អនុគមន៍ចែកចាយប្រមូល} (cumulative distribution function, CDF) $F(x)=\Pr(X\le x)$ គឺជាផលបូក ឬអាំងតេក្រាលដែលឆ្លើយតប; វាមិនថយចុះ និងបន្តពីស្តាំ ដោយមានលីមីត $0$ នៅ $-\infty$ និង $1$ នៅ $+\infty$, ផ្តល់ $\Pr(a<X\le b)=F(b)-F(a)$, ហើយផ្ទៀងផ្ទាត់ $F'=f$ នៅកន្លែងដែល $F$ អាចដេរីវេបាន។
+
+សម្រាប់មុខងារ $g$ ណាមួយ តម្លៃរំពឹងទុកត្រូវបានយកទៅតាមការចែកចាយ (ហៅថា law of the unconscious statistician)៖
+\begin{equation}\label{eq:12-lotus}
+  \mathbb{E}[g(X)]=\sum_{x\in S}g(x)\,p(x)\quad\text{or}\quad
+  \mathbb{E}[g(X)]=\int_{-\infty}^{\infty}g(x)\,f(x)\,dx .
+\end{equation}
+វត្តមានតម្រូវឱ្យមានការបញ្ចូលគ្នាដាច់ខាត៖ $\sum_x|x|p(x)<\infty$ ឬ $\int|x|f(x)\,dx<\infty$។ ច្បាប់ចែកចាយដែលមានសុពលភាពមួយអាចគ្មានមធ្យមក៏បាន---ដង់ស៊ីតេ Cauchy $f(x)=1/[\pi(1+x^2)]$ មានអាំងតេក្រាលស្មើមួយ តែ $\int|x|f(x)\,dx=\infty$---ដូច្នេះ moments ត្រូវបានចែងជាសម្មតិកម្មជានិច្ច។ គ្រប់ច្បាប់ក្នុងមេរៀននេះមាន moments ជាកំណត់។
+
+\subsection{តម្លៃរំពឹងទុក៖ មធ្យមថ្លឹងទម្ងន់}
+
+\emph{តម្លៃរំពឹងទុក} (មធ្យម, expected value) របស់ $X$ ដែលអាំងតេក្រាលបានគឺ
+\begin{equation}\label{eq:12-mean}
+  \mu=\mathbb{E}[X]=\sum_{x\in S}x\,p(x)\quad\text{or}\quad
+  \mu=\mathbb{E}[X]=\int_{-\infty}^{\infty}x\,f(x)\,dx .
+\end{equation}
+វាជាមជ្ឈមណ្ឌលម៉ាស ហើយមានឯកតារបស់ $X$។ \emph{លក្ខណៈលីនេអ៊ែរ}កើតចេញដោយផ្ទាល់ពីនិយមន័យ ហើយមិនត្រូវការភាពឯករាជ្យទេ៖ ចំពោះ constant $a,b$ និង $X,Y$ ដែលអាំងតេក្រាលបាន,
+\begin{equation}\label{eq:12-lin}
+  \mathbb{E}[aX+b]=a\,\mathbb{E}[X]+b,\qquad
+  \mathbb{E}[X+Y]=\mathbb{E}[X]+\mathbb{E}[Y],\qquad
+  \mathbb{E}\Bigl[\sum_{i=1}^{n}a_iX_i\Bigr]=\sum_{i=1}^{n}a_i\,\mathbb{E}[X_i].
+\end{equation}
+ឧទាហរណ៍ $\mathbb{E}[aX+b]=\sum_x(ax+b)p(x)=a\sum_xxp(x)+b\sum_xp(x)=a\mathbb{E}[X]+b$ ក្នុងករណី discrete។ \emph{Constant} $X\equiv c$ មាន $\mathbb{E}[c]=c$ ព្រោះប្រូបាប៊ីលីតេបូកស្មើមួយ។ second moment $\mathbb{E}[X^2]$ ត្រូវបានយកពី~\eqref{eq:12-lotus} ជាមួយ $g(x)=x^2$; វា \emph{មិនមែន} ជាការេនៃមធ្យមទេ ហើយចន្លោះរវាងពួកវាគឺ variance ដែលកំណត់បន្ទាប់។
+
+\subsection{Variance គម្លាតស្តង់ដារ និងការបម្លែង affine}
+
+\emph{Variance} របស់ $X$ ដែលមានមធ្យម $\mu$ គឺជាតម្លៃរំពឹងទុកនៃគម្លាតការេ,
+\begin{equation}\label{eq:12-var}
+  \Var(X)=\mathbb{E}\bigl[(X-\mu)^2\bigr]
+  =\sum_x (x-\mu)^2p(x)\quad\text{or}\quad\int_{-\infty}^{\infty}(x-\mu)^2 f(x)\,dx .
+\end{equation}
+ដោយសារ $(X-\mu)^2\ge0$ variance មិនអវិជ្ជមាន ហើយសូន្យតែពេល $X=\mu$ ដោយប្រូបាប៊ីលីតេមួយប៉ុណ្ណោះ៖ គឺ constant។ វាមានឯកតាការេ ខណៈ\emph{គម្លាតស្តង់ដារ} $\sigma_X=\sqrt{\Var(X)}$ មានឯកតារបស់ $X$ ហើយជាឫសការេនៃមធ្យមការេនៃគម្លាតពីមធ្យម។ ចំពោះគ្រាប់ឡុកឡាក់យុត្តិធម៌ $\sigma_X=\sqrt{35/12}\approx1.708$ pips។
+
+ចំពោះ \emph{affine} map $Y=aX+b$,
+\begin{equation}\label{eq:12-affine}
+  \mathbb{E}[Y]=a\mu+b,\qquad Y-\mathbb{E}[Y]=a(X-\mu),\qquad
+  \Var(aX+b)=a^2\Var(X),\qquad \sigma_{aX+b}=|a|\,\sigma_X .
+\end{equation}
+ការរំកិលផ្លាស់ប្តូរមជ្ឈមណ្ឌលដោយមិនប្តូរភាពខ្ចាត់ខ្ចាយ; ការធ្វើមាត្រដ្ឋានគុណ variance នឹង $a^2$; $a$ អវិជ្ជមានឆ្លុះ support។ ពេល $\sigma_X>0$ អថេរ \emph{standardised}
+\begin{equation}\label{eq:12-standard}
+  Z=\frac{X-\mu}{\sigma_X}
+\end{equation}
+មាន $\mathbb{E}[Z]=0$ និង $\Var(Z)=1$។ វាគ្មានវិមាត្រ និងមិនប្រែប្រួលតាមឯកតា ដែលជាហេតុធ្វើឱ្យ standardising feature ដាក់ពួកវាលើមូលដ្ឋានរួមគ្នា; វាមិនធ្វើឱ្យការចែកចាយក្លាយជា normal ឬចាក់សោវាក្នុង $[0,1]$ ទេ គ្រាន់តែកំណត់ទីតាំង និងមាត្រដ្ឋានប៉ុណ្ណោះ។ ផ្ទុយទៅវិញ $X=\mu+\sigma_XZ$; បើ $\sigma_X=0$, $Z$ មិនកំណត់ទេ។
+
+\subsection{ផលបូក ភាពឯករាជ្យ និង covariance}
+
+សម្រាប់អថេរដែលមាន variance កំណត់ ការពន្លាត $\mathbb{E}[(X+Y-\mu_X-\mu_Y)^2]$ ផ្តល់
+\begin{equation}\label{eq:12-sumvar}
+  \begin{aligned}
+  \Var(X+Y)&=\Var(X)+\Var(Y)+2\Cov(X,Y),\\
+  \Cov(X,Y)&=\mathbb{E}\bigl[(X-\mu_X)(Y-\mu_Y)\bigr]=\mathbb{E}[XY]-\mathbb{E}[X]\mathbb{E}[Y].
+  \end{aligned}
+\end{equation}
+បើ $X$ និង $Y$ \emph{ឯករាជ្យ} ច្បាប់រួមរបស់ពួកវាកត្តាបាន ហើយ $\mathbb{E}[XY]=\mathbb{E}[X]\mathbb{E}[Y]$ ដូច្នេះ $\Cov(X,Y)=0$ ហើយ
+\begin{equation}\label{eq:12-indep}
+  \Var(X+Y)=\Var(X)+\Var(Y),\qquad
+  \Var\Bigl(\sum_{i=1}^{n}a_iX_i\Bigr)=\sum_{i=1}^{n}a_i^2\Var(X_i)\quad\text{(independent $X_i$)}.
+\end{equation}
+ភាពឯករាជ្យគឺគ្រប់គ្រាន់ តែមិនចាំបាច់ទេ៖ covariance សូន្យ («uncorrelated») លុបតួផ្គុំចោលរួចហើយ។ បើគ្មានវា តួនោះនៅដដែល; ចំពោះ $Y=X$, $\Var(2X)=4\Var(X)$ មិនមែន $2\Var(X)$ ទេ។
+
+ចំពោះ $X_1,\dots,X_n$ i.i.d.\ ដែលមាន variance $\sigma^2$ មធ្យមគំរូ $\bar X_n=\tfrac1n\sum_iX_i$ មាន
+\begin{equation}\label{eq:12-sem}
+  \Var(\bar X_n)=\frac{1}{n^2}\sum_{i=1}^{n}\Var(X_i)=\frac{\sigma^2}{n},\qquad
+  \operatorname{SE}(\bar X_n)=\frac{\sigma}{\sqrt n}.
+\end{equation}
+ច្បាប់ $1/\sqrt n$ នេះគឺជាខ្លឹមសារបរិមាណនៃច្បាប់នៃចំនួនធំ៖ ការយកមធ្យមលុបបំបាត់ noise ឯករាជ្យបានតែតាមអត្រាឫសការេប៉ុណ្ណោះ។
+
+\subsection{មធ្យម មេដ្យាន និងម៉ូដ}
+
+មជ្ឈមណ្ឌលទាំងបីឆ្លើយសំណួរផ្សេងគ្នា។ \emph{មធ្យម}ធ្វើឱ្យ $\mathbb{E}[(X-c)^2]=\Var(X)+(c-\mu)^2$ អប្បបរមា ហើយប្រតិកម្មទៅនឹងរាល់តម្លៃ រួមទាំងតម្លៃខ្លាំងកម្រ។ \emph{មេដ្យាន}គឺជា $m$ ណាមួយដែល $\Pr(X\le m)\ge\tfrac12$ និង $\Pr(X\ge m)\ge\tfrac12$; វាធ្វើឱ្យ $\mathbb{E}|X-c|$ អប្បបរមា ហើយធន់នឹងកន្ទុយ។ គ្រប់ $m\in[3,4]$ សុទ្ធតែជាមេដ្យានរបស់គ្រាប់ឡុកឡាក់យុត្តិធម៌។ \emph{ម៉ូដ}ធ្វើឱ្យ $p(x)$ ឬ $f(x)$ អតិបរមា ហើយអាចមានច្រើន៖ លទ្ធផលទាំងប្រាំមួយស្មើគ្នា, គ្រប់ $x\in[0,1]$ ជាម៉ូដនៃដង់ស៊ីតេ uniform, ហើយម៉ូដនៃ exponential គឺ $0$។ ចំពោះ $X\sim\operatorname{Exponential}(1)$, ម៉ូដ $0<$ មេដ្យាន $\ln2\approx0.693<$ មធ្យម $1$; ការស៊ីគ្នានៃទាំងបីគឺជាពិសេសសម្រាប់គ្រួសារ symmetric unimodal ជាក់លាក់។
+
+\subsection{ការប្រមូលផ្តុំ៖ Markov, Chebyshev និងច្បាប់នៃចំនួនធំ}
+
+\emph{វិសមភាព Markov។} បើ $Y\ge0$ និង $a>0$ នោះ
+\begin{equation}\label{eq:12-markov}
+  \Pr(Y\ge a)\le\frac{\mathbb{E}[Y]}{a}.
+\end{equation}
+ពិតមែនហើយ $Y\ge a\,\mathbf{1}\{Y\ge a\}$ គ្រប់ចំណុច ដូច្នេះការយកតម្លៃរំពឹងទុកផ្តល់ Markov; $Y=(X-\mu)^2$, $a=k^2\sigma^2$ បន្ទាប់មកផ្តល់ \emph{វិសមភាព Chebyshev}៖
+\begin{equation}\label{eq:12-cheb}
+  \Pr(|X-\mu|\ge k\sigma)\le\frac{1}{k^2}\qquad(k>0)
+  \qquad\Longleftrightarrow\qquad
+  \Pr(|X-\mu|<k\sigma)\ge1-\frac{1}{k^2}.
+\end{equation}
+វាមិនអាស្រ័យលើការចែកចាយ ហើយរលុង៖ យ៉ាងតិច $3/4$ ក្នុងរង្វង់ $2\sigma$ និង $8/9$ ក្នុងរង្វង់ $3\sigma$---មិនមែនតួលេខ normal $95\%$ និង $99.7\%$ ទេ។
+
+ចំពោះ $X_i$ i.i.d.\ ដែលមាន variance កំណត់ $\sigma^2$, ~\eqref{eq:12-sem} និង~\eqref{eq:12-cheb} ផ្តល់សម្រាប់គ្រប់ $\varepsilon>0$,
+\begin{equation}\label{eq:12-wlln}
+  \Pr\bigl(|\bar X_n-\mu|\ge\varepsilon\bigr)
+  \le\frac{\sigma^2}{n\varepsilon^2}\;\longrightarrow\;0\qquad(n\to\infty).
+\end{equation}
+ដូច្នេះ $\bar X_n\to\mu$ \emph{ក្នុងប្រូបាប៊ីលីតេ}; គ្មានសមភាពណាមួយកើតឡើងនៅ $n$ កំណត់ទេ ហើយកំហុសធម្មតា $\sigma/\sqrt n$ ថយកើតពាក់កណ្តាលតែពេល $n$ កើនបួនដង។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះមធ្យម $\mu$ និង variance កំណត់ $\sigma^2$៖ $\mathbb{E}$ ជាលីនេអ៊ែរដោយមិនតម្រូវឯករាជ្យ; $\Var(X)=\mathbb{E}[(X-\mu)^2]=\mathbb{E}[X^2]-\mu^2\ge0$, ហើយ $\sigma=\sqrt{\Var(X)}$ មានឯកតារបស់ $X$។ ការបម្លែង affine ផ្តល់ $\mathbb{E}[aX+b]=a\mu+b$ និង $\Var(aX+b)=a^2\sigma^2$ ដូច្នេះ $Z=(X-\mu)/\sigma$ មានមធ្យម $0$ និង variance $1$។ ចំពោះអថេរឯករាជ្យ (ឬ uncorrelated) variance បូកគ្នា៖ $\Var(\bar X_n)=\sigma^2/n$; Chebyshev ផ្តល់ $\Pr(|X-\mu|\ge k\sigma)\le1/k^2$, ហើយ $\bar X_n\to\mu$ ក្នុងប្រូបាប៊ីលីតេតាមអត្រា $\sigma/\sqrt n$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} គ្រាប់ឡុកឡាក់យុត្តិធម៌មួយត្រូវបានបោះម្តង ហើយ $X$ ជាលទ្ធផល។ (a)~សរសេរ និងផ្ទៀងផ្ទាត់ PMF របស់វា។ (b)~គណនា $\mathbb{E}[X]$, $\mathbb{E}[X^2]$, $\Var(X)$ និង $\sigma_X$ តាមរយៈការរួមចំណែកកម្រិតកណ្តាល។ (c)~ចំពោះ $Y=2X-1$ គណនា $\mathbb{E}[Y]$, $\Var(Y)$ និង $\sigma_Y$ ដោយផ្ទៀងផ្ទាត់ $\Var(Y)$ តាមរយៈ $\mathbb{E}[Y^2]$។ (d)~បកស្រាយតម្លៃ ឯកតា និងខ្សែក្រវាត់ $\mu\pm\sigma$។
+
+\subsection*{ជំហានទី 1៖ ការចែកចាយ និងតម្លៃរំពឹងទុក}
+
+នៅទីនេះ $S=\{1,\dots,6\}$ និង $p(x)=\tfrac16$៖ ម៉ាសទាំងអស់វិជ្ជមាន ហើយបូកស្មើ $1$ ដូច្នេះ PMF មានសុពលភាព។ តារាង~1 បញ្ជីការរួមចំណែកថ្លឹងទម្ងន់; ជួរឈរពីរចុងក្រោយផ្ទៀងផ្ទាត់រូបមន្ត variance ដោយផ្ទាល់។
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.00}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$x$ & $p(x)$ & $x\,p(x)$ & $x^2p(x)$ & $(x-3.5)^2p(x)$ & ផលបូករត់ $\sum u\,p(u)$\\
+\midrule
+1 & $1/6$ & $1/6$ & $1/6$ & $25/24$ & $1/6$\\
+2 & $1/6$ & $2/6=1/3$ & $4/6=2/3$ & $3/8$ & $3/6=1/2$\\
+3 & $1/6$ & $3/6=1/2$ & $9/6=3/2$ & $1/24$ & $6/6=1$\\
+4 & $1/6$ & $4/6=2/3$ & $16/6=8/3$ & $1/24$ & $10/6=5/3$\\
+5 & $1/6$ & $5/6$ & $25/6$ & $3/8$ & $15/6=5/2$\\
+6 & $1/6$ & $6/6=1$ & $36/6=6$ & $25/24$ & $21/6=7/2$\\
+\midrule
+សរុប & $1$ & $21/6=7/2$ & $91/6$ & $35/12$ & \\
+\bottomrule
+\end{tabular}
+\tabcap{1}{តម្លៃកម្រិតកណ្តាលសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយនៃគ្រាប់ឡុកឡាក់យុត្តិធម៌។ ផលបូកផ្តល់ $\mathbb{E}[X]=3.5$, $\mathbb{E}[X^2]=91/6$, $\Var(X)=35/12\approx2.917$ និង $\sigma_X\approx1.708$។}
+\end{minipage}
+
+ពីតារាង~1,
+\[
+  \begin{aligned}
+  \mathbb{E}[X]&=\frac{1+2+3+4+5+6}{6}=\frac{21}{6}=\frac72=3.5,\\
+  \mathbb{E}[X^2]&=\frac{1+4+9+16+25+36}{6}=\frac{91}{6}\approx15.1667 .
+  \end{aligned}
+\]
+\subsection*{ជំហានទី 2៖ Variance និងគម្លាតស្តង់ដារ}
+
+តាម~\eqref{eq:12-var},
+\[
+  \Var(X)=\frac{91}{6}-\Bigl(\frac72\Bigr)^2
+  =\frac{91}{6}-\frac{49}{4}
+  =\frac{182-147}{12}
+  =\frac{35}{12}\approx2.9167,
+  \qquad
+  \sigma_X=\sqrt{\frac{35}{12}}=\frac{\sqrt{105}}{6}\approx1.7078 .
+\]
+ជួរឈរចុងក្រោយនៃតារាង~1 បញ្ជាក់ $\mathbb{E}[(X-\mu)^2]=2(\tfrac{25}{24}+\tfrac{3}{8}+\tfrac{1}{24})=\tfrac{35}{12}$; រូបភាព~\ref{fig:lesson12-worked} បង្ហាញជួរឈរទាំងពីរជារូបភាព។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson12-worked.tex}
+  \caption{នព្វន្តមានកំណត់សម្គាល់នៃឧទាហរណ៍ដែលបានដោះស្រាយ។ (a)~ការរួមចំណែក $x\,p(x)$ (bar និងស្លាកជាប្រភាគភាគប្រាំមួយ) ប្រមូលផ្តុំតាមខ្សែកោងទៅ $\mathbb{E}[X]=21/6=3.5$ (បន្ទាត់ដាច់ៗ)។ (b)~គម្លាតការេរបស់លទ្ធផលនីមួយៗ $(x-3.5)^2$ គុណនឹង $1/6$; bar ទាំងប្រាំមួយបូកបាន $\Var(X)=35/12$ ហើយឫសការេគឺ $\sigma_X\approx1.708$។ ប្រអប់បញ្ចូលកត់ត្រារូបមន្តខ្លី $\mathbb{E}[X^2]-\mu^2$។}
+  \label{fig:lesson12-worked}
+\end{figure}
+
+\subsection*{ជំហានទី 3៖ រង្វាន់ affine និងការផ្ទៀងផ្ទាត់ឯករាជ្យ}
+
+ឱ្យ $Y=2X-1$ ដែលមាន support $\{1,3,5,7,9,11\}$ និងម៉ាស $1/6$ នៅចំណុចនីមួយៗ។ តាម~\eqref{eq:12-affine},
+\[
+  \mathbb{E}[Y]=2(3.5)-1=6,\qquad
+  \Var(Y)=4\cdot\frac{35}{12}=\frac{35}{3}\approx11.6667,\qquad
+  \sigma_Y=2\sqrt{\frac{35}{12}}=\sqrt{\frac{35}{3}}\approx3.4157 .
+\]
+ជាការផ្ទៀងផ្ទាត់ឯករាជ្យ $\mathbb{E}[Y^2]=\mathbb{E}[(2X-1)^2]=4\mathbb{E}[X^2]-4\mathbb{E}[X]+1=4\cdot\tfrac{91}{6}-14+1=\tfrac{143}{3}$ ដូច្នេះ $\Var(Y)=\tfrac{143}{3}-36=\tfrac{35}{3}$។
+
+\subsection*{ជំហានទី 4៖ ការបកស្រាយ ឯកតា និង standardisation}
+
+មធ្យម $3.5$ ធ្វើឱ្យពាក់កណ្តាលទាំងពីរនៃការចែកចាយមានសមតុល្យ ហើយមិនចាំបាច់ជាតម្លៃអាចទទួលបានទេ។ គម្លាតស្តង់ដារ $\sigma_X\approx1.708$ pips គឺជាឫសការេនៃមធ្យមការេនៃគម្លាត; ខ្សែក្រវាត់ $\mu\pm\sigma=[1.79,5.21]$ មានលទ្ធផល $2,3,4,5$ ដែលមានប្រូបាប៊ីលីតេសរុប $4/6=2/3$ មិនមែន $68\%$ ទេ។ ចំពោះ $Y=2X-1$ variance $35/3$ មានឯកតាការេនៃរង្វាន់ ហើយការរំកិលមិនចូលរួមក្នុងវាទេ; $\sigma_Y\approx3.416$ ឯកតារង្វាន់គឺជាភាពខ្ចាត់ខ្ចាយ។ standardisation ផ្តល់ $Z=(X-3.5)/\sqrt{35/12}$ ដោយ $\mathbb{E}[Z]=0$ និង $\Var(Z)=1$ តាម~\eqref{eq:12-standard}; តម្លៃ standardised ទាំងប្រាំមួយត្រូវបានបង្ហាញក្នុងរូបភាព~\ref{fig:lesson12-affine}(c) មានប្រូបាប៊ីលីតេស្មើគ្នា និងរូបរាងមិនប្រែប្រួល។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយគឺ discrete មានព្រំដែន និង symmetric; ឥឡូវនេះយើងប្តូរលក្ខណៈនីមួយៗដោយច្បាប់បន្តសំប៉ែត ច្បាប់គ្មានព្រំដែនដែល skew ទៅស្តាំ ការបម្លែង affine និងការបោះឯករាជ្យជាច្រើន។
+
+\subsection*{Uniform ជាបន្តលើ $[0,1]$}
+
+ឱ្យ $X\sim\operatorname{Uniform}[0,1]$ មាន $f(x)=1$ លើ $[0,1]$ និង $f(x)=0$ នៅកន្លែងផ្សេង។ CDF របស់វាគឺ $F(x)=0$ ចំពោះ $x<0$, $F(x)=x$ លើ $[0,1]$ និង $F(x)=1$ ចំពោះ $x>1$។ ដោយសារ $f\ge0$ និង $\int_0^1 1\,dx=1$ ហើយ $\Pr(a\le X\le b)=F(b)-F(a)=b-a$ ប្រូបាប៊ីលីតេគឺជាប្រវែង។ ការអាំងតេក្រាល~\eqref{eq:12-mean} និង~\eqref{eq:12-var} ផ្តល់
+\[
+  \mathbb{E}[X]=\int_0^1 x\,dx=\frac12,\qquad
+  \mathbb{E}[X^2]=\int_0^1 x^2\,dx=\frac13,
+\]
+\[
+  \Var(X)=\frac13-\frac14=\frac1{12}\approx0.08333,\qquad
+  \sigma_X=\frac1{\sqrt{12}}\approx0.2887 .
+\]
+ជាទូទៅ $X\sim\operatorname{Uniform}[a,b]$ មានមធ្យម $\tfrac{a+b}{2}$ និង variance $\tfrac{(b-a)^2}{12}$៖ សរសេរ $X=a+(b-a)U$ ហើយអនុវត្ត~\eqref{eq:12-affine}; ដូច្នេះ uniform initialisation លើ $[-\sqrt{3/n},\sqrt{3/n}]$ មាន variance $1/n$។
+
+\emph{ការកែតម្រូវលើ v1។} កំណែទីមួយបានហៅ $\Var(X)=1/12$ ថា «ជា variance តូចបំផុតដែលអថេរណាមួយដែលមាន support លើចន្លោះប្រវែងមួយអាចមាន»។ នេះមិនពិតទេ៖ ម៉ាសចំណុចនៅ $\tfrac12$ មាន variance $0$ ហើយដង់ស៊ីតេបន្តដែលប្រមូលផ្តុំជិត $\tfrac12$ (ឧ.~ដង់ស៊ីតេ beta ដែលមាន parameter ធំ) មាន variance ជិត $0$ បានប៉ុន្មានក៏បាន។ ចំពោះ $X\in[0,1]$ ណាមួយ $0\le\Var(X)\le\tfrac14$ ដោយសមភាពនៅអថេរ Bernoulli$(\tfrac12)$ ដូច្នេះ $\tfrac1{12}$ មិនមែនជាអប្បបរមា ឬអតិបរមាទេ។ វាជា variance របស់ច្បាប់ uniform---ច្បាប់ maximum-entropy លើចន្លោះនោះ---និងជាមាត្រដ្ឋានយោង មិនមែនជាជាន់ក្រោមសម្រាប់គ្រប់ការចែកចាយទេ។
+
+\subsection*{ច្បាប់គ្មានព្រំដែនដែល skew ទៅស្តាំ៖ ការចែកចាយ exponential}
+
+ឱ្យ $X\sim\operatorname{Exponential}(1)$ មាន $f(x)=e^{-x}$ លើ $x\ge0$ និង $F(x)=1-e^{-x}$។ ការអាំងតេក្រាលដោយផ្នែកផ្តល់
+\[
+  \mathbb{E}[X]=\int_0^\infty xe^{-x}\,dx=\Bigl[-xe^{-x}\Bigr]_0^\infty+\int_0^\infty e^{-x}\,dx=1,
+  \qquad
+  \mathbb{E}[X^2]=\int_0^\infty x^2e^{-x}\,dx=2,
+\]
+ដូច្នេះ $\Var(X)=2-1=1$ និង $\sigma_X=1$។ មេដ្យានគឺចម្លើយនៃ $1-e^{-m}=\tfrac12$ ដែលផ្តល់ $m=\ln2\approx0.693$; ម៉ូដគឺ $0$។ ហេតុនេះ ម៉ូដ $0<$ មេដ្យាន $\ln2<$ មធ្យម $1$ ជាហត្ថលេខានៃការ skew ទៅស្តាំ។ គ្រួសារដែលមានអត្រា $\lambda>0$ មានមធ្យម $1/\lambda$, variance $1/\lambda^2$, មេដ្យាន $(\ln2)/\lambda$ និងម៉ូដ $0$; បើ $X$ គិតជាវិនាទី $\lambda$ មានឯកតា $\mathrm{s}^{-1}$ ហើយ variance មានឯកតា $\mathrm{s}^2$។ ចំពោះ $\operatorname{Exponential}(1)$, Markov ផ្តល់ $\Pr(X\ge2)\le\tfrac{\mathbb{E}[X]}2=\tfrac12$ ធៀបនឹងតម្លៃពិត $e^{-2}\approx0.1353$, ហើយ Chebyshev ជាមួយ $k=2$ ផ្តល់ $\Pr(|X-1|\ge2)\le\tfrac14$ ធៀបនឹង $e^{-3}\approx0.0498$៖ មានសុពលភាព តែរលុង។
+
+តារាង~2 ប្រមូលច្បាប់ទាំងបី ហើយរូបភាព~\ref{fig:lesson12-continuous} គូរដង់ស៊ីតេបន្តទាំងពីរជាមួយ CDF របស់ពួកវា; មានតែ exponential ប៉ុណ្ណោះដែលបែងចែកមជ្ឈមណ្ឌលទាំងបី។
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ច្បាប់ & មធ្យម & variance & $\sigma_X$ & មេដ្យាន & ម៉ូដ\\
+\midrule
+គ្រាប់ឡុកឡាក់យុត្តិធម៌ & $7/2=3.5$ & $35/12\approx2.917$ & $1.708$ & គ្រប់ $m\in[3,4]$ & ទាំងប្រាំមួយស្មើគ្នា\\
+$\operatorname{Uniform}[0,1]$ & $1/2$ & $1/12\approx0.0833$ & $0.2887$ & $1/2$ & គ្រប់ $x\in[0,1]$\\
+$\operatorname{Exponential}(1)$ & $1$ & $1$ & $1$ & $\ln2\approx0.693$ & $0$\\
+\bottomrule
+\end{tabular}
+\tabcap{2}{ទីតាំង និងភាពខ្ចាត់ខ្ចាយនៃច្បាប់យោងទាំងបី; មានតែ exponential ប៉ុណ្ណោះដែលបែងចែក mode មេដ្យាន និងមធ្យម។}
+\end{minipage}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson12-continuous.tex}
+  \caption{ច្បាប់បន្តជំនួសផលបូកដោយអាំងតេក្រាល។ (a)~ដង់ស៊ីតេ uniform សំប៉ែត $f=1$ លើ $[0,1]$ និង CDF របស់វា $F(x)=x$; មធ្យម មេដ្យាន និងគ្រប់ចំណុចស្មើគ្នាជាមជ្ឈមណ្ឌល ហើយខ្សែក្រវាត់ស្រមោលគឺ $\mu\pm\sigma=[0.211,0.789]$។ (b)~ដង់ស៊ីតេ $\operatorname{Exponential}(1)$ គឺ $e^{-x}$ និង CDF $1-e^{-x}$៖ ម៉ូដ $0$ មេដ្យាន $\ln2\approx0.693$ និងមធ្យម $1$ ដូច្នេះ ម៉ូដ $<$ មេដ្យាន $<$ មធ្យម។ ដង់ស៊ីតេទាំងពីរអាំងតេក្រាលស្មើមួយ ហើយ CDF ទាំងពីរកើនពី $0$ ទៅ $1$។}
+  \label{fig:lesson12-continuous}
+\end{figure}
+
+\subsection*{ការបម្លែង affine និង standardisation}
+
+រូបភាព~\ref{fig:lesson12-affine} អនុវត្ត~\eqref{eq:12-affine} លើគ្រាប់ឡុកឡាក់។ ចំពោះ $Y=2X-1$ មធ្យមផ្លាស់ពី $3.5$ ទៅ $6$ គម្លាតស្តង់ដារពី $1.708$ ទៅ $2(1.708)=3.416$ ហើយ variance ត្រូវបានគុណនឹង $4$ ទៅ $35/3$; $Z=(X-3.5)/\sigma_X$ មានមធ្យម $0$ និងគម្លាតស្តង់ដារ $1$។ ក្នុងគ្រប់ panel ខ្សែក្រវាត់ $\mu\pm\sigma$ មានលទ្ធផលបួនក្នុងចំណោមប្រាំមួយ ព្រោះ affine map ដែលមាន $a\ne0$ រក្សាទីតាំង standardised។ ការប្តូរ $b$ រំកិលរូបភាព ការប្តូរ $a$ លាតវា និងធ្វើមាត្រដ្ឋាន variance ឡើងវិញនឹង $a^2$ ហើយការប្តូរសញ្ញា $a$ ឆ្លុះវា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson12-affine.tex}
+  \caption{ការបម្លែងទីតាំង--មាត្រដ្ឋាននៃគ្រាប់ឡុកឡាក់យុត្តិធម៌។ (a)~$X$៖ មធ្យម $3.5$ គម្លាតស្តង់ដារ $1.708$។ (b)~$Y=2X-1$៖ ប្រូបាប៊ីលីតេដូចគ្នានៅទីតាំងដែលបានលាត និងរំកិល មធ្យម $6$ និងគម្លាតស្តង់ដារ $3.416$។ (c)~$Z=(X-3.5)/\sigma_X$៖ មធ្យម $0$ និងគម្លាតស្តង់ដារ $1$។ ខ្សែក្រវាត់ស្រមោល $\mu\pm\sigma$ មានលទ្ធផលបួនក្នុងចំណោមប្រាំមួយក្នុង panel នីមួយៗ ដូច្នេះ standardisation កំណត់មជ្ឈមណ្ឌល និងមាត្រដ្ឋាន តែទុករូបរាង និងប្រូបាប៊ីលីតេមិនប្រែប្រួល។}
+  \label{fig:lesson12-affine}
+\end{figure}
+
+\subsection*{ការបង្ហាញជាលេខនៃច្បាប់នៃចំនួនធំ}
+
+បោះគ្រាប់ឡុកឡាក់យុត្តិធម៌ $n$ ដង ហើយឱ្យ $\bar X_n$ ជាមធ្យមគំរូ។ ការបោះនីមួយៗមាន $\mu=3.5$ និង $\sigma^2=35/12$ ដូច្នេះតាម~\eqref{eq:12-sem} standard error គឺ $\sigma/\sqrt n$៖
+\[
+  n=10:\ \frac{\sigma}{\sqrt{10}}\approx0.540,\qquad
+  n=100:\ \frac{\sigma}{10}\approx0.171,\qquad
+  n=10{,}000:\ \frac{\sigma}{100}\approx0.0171 .
+\]
+កត្តា $100$ នីមួយៗនៃទំហំគំរូទិញបានកត្តា $10$ នៃភាពត្រឹមត្រូវ។ រូបភាព~\ref{fig:lesson12-lln}(a) បង្ហាញការរត់ដោយ seed ថេរបីនៃមធ្យមរត់៖ ពួកវាបង្រួមចូលក្នុង funnel $\mu\pm2\sigma/\sqrt n$ ហើយបញ្ចប់នៅ $3.5023$, $3.5155$ និង $3.4800$ ក្រោយការបោះ $20{,}000$ ដង។ រូបភាព~\ref{fig:lesson12-lln}(b) ផ្ទៀងផ្ទាត់~\eqref{eq:12-sem}៖ គម្លាតស្តង់ដារជាក់ស្តែងនៃមធ្យម batch សាកល្បងចំនួន $2000$ ស្ថិតលើបន្ទាត់ $\sigma/\sqrt n$ ដោយធ្លាក់ពី $0.514$ នៅ $n=10$ ទៅ $0.0172$ នៅ $n=10{,}000$ (តម្លៃពិត $0.540$ និង $0.0171$)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson12-lln.tex}
+  \caption{ច្បាប់នៃចំនួនធំសម្រាប់ការបោះគ្រាប់ឡុកឡាក់យុត្តិធម៌។ (a)~មធ្យមគំរូរត់សម្រាប់ seed ថេរបី ជាមួយ funnel $\mu\pm2\sigma/\sqrt n$; ទាំងអស់ស្ថិតនៅជិត $\mathbb{E}[X]=3.5$ ហើយភាពយោលថយចុះ។ (b)~គំនូរ log--log នៃ $\sigma/\sqrt n$ (បន្ទាត់) ជាមួយគម្លាតស្តង់ដារជាក់ស្តែងនៃមធ្យម batch សាកល្បង $2000$ នៅទំហំគំរូប្រាំពីរ (រង្វង់ ដាក់ស្លាកតម្លៃសាកល្បង); ជម្រាលគឺ $-1/2$ ដូច្នេះ standard error ធ្លាក់ដូច $n^{-1/2}$។}
+  \label{fig:lesson12-lln}
+\end{figure}
+
+ចំពោះ $n=100$ ពីរដងនៃ standard error គឺ $2(0.1708)=0.3416$ ដែលផ្តល់ $[3.158,3.842]\approx[3.16,3.84]$។ ការប៉ាន់ស្មាន normal ដាក់ប្រូបាប៊ីលីតេនៃការស្ថិតក្នុងចន្លោះនេះប្រហែល $0.955$; ផលបូកពិតនៃគ្រាប់ឡុកឡាក់ $100$ ផ្តល់ $0.9568$។ Chebyshev តែម្នាក់ឯងធានាបានតែ $\Pr(|\bar X_{100}-3.5|<2\sigma/\sqrt{100})\ge1-\tfrac14=0.75$។ ដូច្នេះ «ប្រហែល $95\%$» របស់កំណែទីមួយគឺត្រូវជាលេខ តែបានតែជាការប៉ាន់ស្មាន central-limit ប៉ុណ្ណោះ។ ច្បាប់នៃចំនួនធំគឺការបញ្ចូលគ្នាក្នុងប្រូបាប៊ីលីតេ៖ $\bar X_{100}$ នៅតែមានគម្លាតស្តង់ដារ $0.171$ ហើយនៅឆ្ងាយពីការជាប្រាកដថាស្មើ $3.5$។
+
+\subsection*{ប្រភពនៃភាពប្រែប្រួល និងឯកតា}
+
+គំរូប្រូបាប៊ីលីតេចូលក្នុង machine learning ចាប់ពីបីកម្រិត។ \emph{ការយកគំរូទិន្នន័យ (data sampling)}៖ loss ឬ feature លើឧទាហរណ៍ចៃដន្យមួយជាអថេរចៃដន្យ ដោយតម្លៃរំពឹងទុកជា population risk និងគម្លាតស្តង់ដារជា sampling noise។ \emph{ភាពចៃដន្យរបស់ model}៖ initialisation $W_{ij}\sim\operatorname{Uniform}[-\sqrt{3/d_{\mathrm{in}}},\sqrt{3/d_{\mathrm{in}}}]$ មាន variance $1/d_{\mathrm{in}}$ ហើយ dropout mask $M_i\sim\operatorname{Bernoulli}(p)$ មានមធ្យម $p$ និង variance $p(1-p)$។ \emph{ភាពចៃដន្យនៃ algorithm}៖ gradient របស់ mini-batch យកមធ្យមលើ gradient ក្នុងមួយឧទាហរណ៍ចំនួន $B$ ដូច្នេះចំពោះតួឯករាជ្យ variance របស់វាគឺ variance ក្នុងមួយឧទាហរណ៍ចែកនឹង $B$ ហើយ noise របស់វាធ្វើមាត្រដ្ឋានដូច $1/\sqrt B$។ រក្សាឯកតាឱ្យនៅជាប់៖ តម្លៃរំពឹងទុកមានឯកតារបស់ $X$ variance មានឯកតាការេ គម្លាតស្តង់ដារ និង standard error មានឯកតាដើម ហើយប្រូបាប៊ីលីតេគ្មានវិមាត្រ។ មេគុណនៃភាពប្រែប្រួល $\sigma_X/\mu_X$ គ្មានវិមាត្រ ($0.577$ ចំពោះ $\operatorname{Uniform}[0,1]$, $1$ ចំពោះ $\operatorname{Exponential}(1)$); ការបូក variance ត្រូវការឯកតារួមគ្នា ហើយការប្រៀបធៀប variance នឹងមធ្យមគឺជាកំហុសប្រភេទ (category error)។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{«តម្លៃរំពឹងទុកត្រូវតែជាតម្លៃមួយដែលអថេរអាចទទួលបាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} មធ្យមនៃចំនួនសង្កេតគឺជាតម្លៃសង្កេត។ \textcolor{misred}{\textbf{ការកែ៖}} តម្លៃរំពឹងទុកគឺជាមជ្ឈមណ្ឌលថ្លឹងទម្ងន់ដោយប្រូបាប៊ីលីតេ ដែលស្ថិតនៅរវាងតម្លៃអាចទទួលបាន; គ្រាប់ឡុកឡាក់យុត្តិធម៌មិនដែលបង្ហាញ $3.5$ ទេ តែ $\mathbb{E}[X]=3.5$ គឺជាតម្លៃជាក់លាក់ ហើយមេដ្យានក៏ដូចគ្នាអាចមិនអាចទទួលបាន។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ផ្ទៀងផ្ទាត់ $\mathbb{E}[X]$ ជាមួយ support; ពេលមានប្រូបាប៊ីលីតេវិជ្ជមាននៅពីរខាងនៃចន្លោះប្រហោង មធ្យមអាចស្ថិតក្នុងចន្លោះនោះ។
+
+  \item \textbf{«ច្បាប់ uniform លើ $[0,1]$ មាន variance តូចបំផុតដែលអាចធ្វើបាន គឺ $1/12$ ក្នុងចំណោមអថេរលើចន្លោះឯកតា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ច្បាប់ uniform គឺជាច្បាប់ដែលរាលដាលខ្លាំងបំផុតក្នុងអត្ថន័យ maximum-entropy ដូច្នេះគេស្រមៃថា variance របស់វាជាជាន់ក្រោម។ \textcolor{misred}{\textbf{ការកែ៖}} នេះជាកំហុសរបស់ v1។ ម៉ាសចំណុចនៅ $\tfrac12$ មាន variance $0$ ហើយដង់ស៊ីតេបន្តដែលមានកំពូលជាន់ជិត $\tfrac12$ មាន variance ជិត $0$ បានប៉ុន្មានក៏បាន; ច្បាប់ uniform ស្ថិតនៅកណ្តាល។ ចំពោះ $X\in[0,1]$ ណាមួយ $0\le\Var(X)\le\tfrac14$ ដោយសមភាពនៅ $\operatorname{Bernoulli}(\tfrac12)$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} សាកល្បងជាន់ក្រោមដែលគេអះអាងជាមួយអថេរថេរ; គណនា $\Var(X)$ សម្រាប់ច្បាប់ពីរចំណុចលើ $\{0,1\}$។
+
+  \item \textbf{«Variance ជាលីនេអ៊ែរដូចតម្លៃរំពឹងទុក៖ $\Var(aX+b)=a\Var(X)+b$ ហើយ $\Var(X+Y)=\Var(X)+\Var(Y)$ ជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\mathbb{E}$ ជាលីនេអ៊ែរ ហើយសញ្ញាដូចគ្នាធ្វើឱ្យគិតថាពិជគណិតដូចគ្នា។ \textcolor{misred}{\textbf{ការកែ៖}} ការរំកិលលុបខ្លួនវាក្នុង $Y-\mathbb{E}[Y]$ ហើយមាត្រដ្ឋានចូលពីរដង ដូច្នេះ $\Var(aX+b)=a^2\Var(X)$ និង $\sigma_{aX+b}=|a|\sigma_X$; ឧទាហរណ៍ $\Var(2X-1)=4(35/12)=35/3$ មិនមែន $2(35/12)-1$ ទេ។ ចំពោះផលបូក $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$; ជាមួយ $Y=X$ នេះគឺ $4\Var(X)$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពន្លាតនិយមន័យ; ពិនិត្យឯកតា (ការបូក $b$ ទៅបរិមាណឯកតាការេគឺមិនអាចធ្វើបានតាមវិមាត្រ); គណនា $\Cov(X,Y)$ មុនពេលបូក variance។
+
+  \item \textbf{«Chebyshev និយាយថាប្រហែល $95\%$ នៃការចែកចាយស្ថិតក្នុងពីរគម្លាតស្តង់ដារ ហើយច្បាប់នៃចំនួនធំនិយាយថាមធ្យមគំរូស្មើ $\mu$ ពេល $n$ ធំ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ក្បួន $68$--$95$--$99.7$ សម្រាប់ទិន្នន័យ normal ត្រូវបានទន្ទេញ ហើយ «$n$ ធំ» ត្រូវបានអានថាជាសមភាព។ \textcolor{misred}{\textbf{ការកែ៖}} Chebyshev ផ្តល់តែ $\Pr(|X-\mu|<2\sigma)\ge1-\tfrac14=\tfrac34$ សម្រាប់ការចែកចាយតាមអំពើចិត្ត; $95\%$ គឺជាការប៉ាន់ស្មាន normal ឬ central-limit។ ចំពោះ $X$ ដែលទទួលតម្លៃ $0,\pm2$ ដោយប្រូបាប៊ីលីតេ $3/4,1/8,1/8$ មធ្យមគឺ $0$, $\sigma=1$ និង $\Pr(|X|\ge2)=1/4$ ដែលឈានដល់ព្រំដែន។ ច្បាប់នៃចំនួនធំនិយាយថា $\bar X_n\to\mu$ ក្នុងប្រូបាប៊ីលីតេ ដោយកំហុសធម្មតា $\sigma/\sqrt n$; នៅ $n=100$ មធ្យមរបស់គ្រាប់ឡុកឡាក់នៅតែមានគម្លាតស្តង់ដារ $0.171$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ជំនួស $k=2$ ក្នុង $1/k^2$; សាងសង់ច្បាប់បីចំណុច; ពិនិត្យថាការអះអាងសំដៅលើអថេរតែមួយ មធ្យមគំរូ ឬលីមីត។
+
+  \item \textbf{«មធ្យម មេដ្យាន និងម៉ូដគឺជាឈ្មោះផ្លាស់ប្តូរគ្នាបានសម្រាប់មជ្ឈមណ្ឌល ហើយមេដ្យានគឺជាចំណុចដែល $F(m)=\tfrac12$ ជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំពោះទិន្នន័យបន្ត symmetric ទាំងបីច្រើនតែស៊ីគ្នា ហើយ $F(m)=\tfrac12$ រកចំណុចកណ្តាល។ \textcolor{misred}{\textbf{ការកែ៖}} មធ្យមធ្វើឱ្យកំហុសការេអប្បបរមា ហើយងាយប៉ះពាល់ដោយកន្ទុយ; មេដ្យានធ្វើឱ្យកំហុសដាច់ខាតអប្បបរមា ហើយអាចជាចន្លោះ (គ្រប់ $m\in[3,4]$ ចំពោះគ្រាប់ឡុកឡាក់យុត្តិធម៌); ម៉ូដគឺជាកំពូល ហើយអាចមានច្រើន (លទ្ធផលទាំងប្រាំមួយស្មើគ្នា)។ ចំពោះ $\operatorname{Exponential}(1)$ ម៉ូដ $=0<$ មេដ្យាន $=\ln2<$ មធ្យម $=1$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនាទាំងបីដោយឡែកៗ; ចំពោះច្បាប់ discrete ពិនិត្យ $\Pr(X\le m)$ និង $\Pr(X\ge m)$។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{កាក់មានភាពលម្អៀងមួយផ្តល់ $+1$ ដោយប្រូបាប៊ីលីតេ $0.4$ និង $-1$ ដោយប្រូបាប៊ីលីតេ $0.6$។ សរសេរ និងផ្ទៀងផ្ទាត់ PMF របស់វា រួចគណនា $\mathbb{E}[X]$, $\mathbb{E}[X^2]$, $\Var(X)$ និង $\sigma_X$ ហើយបកស្រាយសញ្ញានៃមធ្យម។}{easy}
+  \exercise{គ្រាប់ឡុកឡាក់យុត្តិធម៌ពីរត្រូវបានបោះ ហើយ $S=X_1+X_2$។ ដោយប្រើ~\eqref{eq:12-indep} គណនា $\mathbb{E}[S]$, $\Var(S)$ និង $\sigma_S$ ប្រៀបធៀបនឹងគ្រាប់ឡុកឡាក់តែមួយ ហើយផ្ទៀងផ្ទាត់ $\Var(S)$ តាមរយៈ $\mathbb{E}[S^2]$។}{easy}
+  \exercise{បង្ហាញថា $\Var(X)\ge0$ ដោយសមភាពកើតឡើងតែពេល $X$ ជា constant ដោយប្រូបាប៊ីលីតេមួយប៉ុណ្ណោះ។ ទាញយកថា $\Var(c)=0$ និង $\Var(cX)=c^2\Var(X)$ ចំពោះ constant $c$ ណាមួយ។}{easy}
+  \exercise{អថេរមួយមានមធ្យម $10$ និងគម្លាតស្តង់ដារ $2$។ រកមធ្យម variance និងគម្លាតស្តង់ដារនៃ $5X+3$ និងនៃ $-2X+7$; រក $a,b$ ដើម្បីឱ្យ $aX+b$ មានមធ្យម $0$ និងគម្លាតស្តង់ដារ $1$ ដោយបញ្ជាក់ពីបទដ្ឋានសញ្ញាសម្រាប់ standardisation។}{medium}
+  \exercise{ឱ្យ $X\sim\operatorname{Uniform}[0,4]$។ សរសេរដង់ស៊ីតេ និង CDF របស់វា ផ្ទៀងផ្ទាត់ការធ្វើ normalisation ហើយគណនា $\mathbb{E}[X]$, $\Var(X)$, $\sigma_X$, $\Pr(1\le X\le3)$ និងគម្លាតស្តង់ដារនៃ $2X-1$។}{medium}
+  \exercise{របាយការណ៍មួយអំពីគ្រាប់ឡុកឡាក់យុត្តិធម៌ចែងថា៖ (i)~$\mathbb{E}[X^2]=(\mathbb{E}[X])^2=12.25$ ដូច្នេះ $\Var(X)=0$; (ii)~ចំពោះ $Y=2X-1$, $\Var(Y)=2(35/12)-1=29/6$; (iii)~ច្បាប់មាន skew ព្រោះមធ្យម $3.5$ មិនអាចទទួលបាន មេដ្យានរបស់វាគឺ $3.5$ ហើយម៉ូដតែមួយគត់របស់វាគឺ $3.5$; (iv)~ចំពោះការបោះ $n=100$ ដង Chebyshev ធានាថា $\Pr(|\bar X_n-3.5|\le0.34)\ge0.95$; (v)~ដូច្នេះច្បាប់នៃចំនួនធំនិយាយថា $\bar X_{100}=3.5$ ជាក់លាក់។ ចូរកំណត់ និងកែកំហុសនីមួយៗ ដោយផ្តល់តម្លៃត្រឹមត្រូវ និងការធានាត្រឹមត្រូវ។}{hard}
+  \exercise{ចំពោះអត្ថបទប្រាំបី token \code{the cat sat on the mat the end}៖ (a)~បង្កើត PMF ជាក់ស្តែងលើ \emph{ប្រភេទ}ពាក្យ (word types) បញ្ជាក់ទំហំ vocabulary ហើយផ្ទៀងផ្ទាត់ថាប្រូបាប៊ីលីតេបូកស្មើ $1$ ក្នុងកំហុស $10^{-12}$; (b)~បង្កើតការចែកចាយប្រវែង ហើយគណនា $\mathbb{E}[L]$, $\mathbb{E}[L^2]$, $\Var(L)$ និង $\sigma_L$; (c)~ពន្យល់ពីរបៀបដែលការចែកចាយទាំងពីរខុសគ្នា និងអ្វីដែលខុស បើចំនួនត្រូវបានចែកនឹងទំហំ vocabulary ជំនួសឱ្យចំនួន token; (d)~បើប្រវែងមានលក្ខណៈ i.i.d.\ ពី PMF ប្រវែង តើត្រូវការ token ប៉ុន្មានដើម្បីឱ្យ standard error នៃមធ្យមប្រវែងមានតម្លៃយ៉ាងច្រើន $0.05$?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item support គឺ $\{-1,+1\}$ ជាមួយ $p(+1)=\tfrac25$ និង $p(-1)=\tfrac35$៖ ម៉ាសទាំងពីរមិនអវិជ្ជមាន ហើយបូកស្មើ $1$។ នោះ
+  \[
+    \mathbb{E}[X]=\tfrac25-\tfrac35=-\tfrac15=-0.2,\qquad
+    \mathbb{E}[X^2]=\tfrac25+\tfrac35=1,\qquad
+    \Var(X)=1-\tfrac1{25}=\tfrac{24}{25}=0.96,
+  \]
+  ដូច្នេះ $\sigma_X=\sqrt{24/25}=\tfrac{2\sqrt6}{5}\approx0.9798$។ ផ្ទៀងផ្ទាត់៖ $\mathbb{E}[(X+0.2)^2]=(1.2)^2(0.4)+(0.8)^2(0.6)=0.576+0.384=0.96$។ មធ្យមអវិជ្ជមានគឺជាការខាតបង់មធ្យម $0.2$ ក្នុងមួយលេង; គម្លាតស្តង់ដារគឺជិតមួយឯកតា ដូច្នេះការលេងនីមួយៗមានភាពយោលខ្លាំងជុំវិញ drift តូចនោះ។
+
+  \item លក្ខណៈលីនេអ៊ែរផ្តល់ $\mathbb{E}[S]=3.5+3.5=7$។ ភាពឯករាជ្យផ្តល់ $\Var(S)=\Var(X_1)+\Var(X_2)=2\cdot\tfrac{35}{12}=\tfrac{35}{6}\approx5.8333$ និង $\sigma_S=\sqrt{35/6}\approx2.4152$។ មធ្យមកើនពីរដង variance កើនពីរដង តែគម្លាតស្តង់ដារកើនតែ $\sqrt2$ ដង។ ចំពោះការផ្ទៀងផ្ទាត់ $\mathbb{E}[S^2]=2\cdot\tfrac{91}{6}+2\cdot\tfrac{49}{4}=\tfrac{182+147}{6}=\tfrac{329}{6}$ ដូច្នេះ $\Var(S)=\tfrac{329}{6}-49=\tfrac{35}{6}$។
+
+  \item តាមនិយមន័យ $\Var(X)=\mathbb{E}[(X-\mu)^2]$។ តួការេនីមួយៗ និងប្រូបាប៊ីលីតេនីមួយៗមិនអវិជ្ជមាន ដូច្នេះផលបូក ឬអាំងតេក្រាលមិនអវិជ្ជមាន។ បើ $\Var(X)=0$ នោះ $\mathbb{E}[(X-\mu)^2]=0$; អថេរមិនអវិជ្ជមានដែលមានតម្លៃរំពឹងទុកសូន្យ ផុតទៅវិញដោយប្រូបាប៊ីលីតេមួយ បើមិនដូច្នេះទេវានឹងរួមចំណែកវិជ្ជមានលើសំណុំដែលមានប្រូបាប៊ីលីតេ ឬរង្វាស់វិជ្ជមាន។ ដូច្នេះ $X=\mu$ ដោយប្រូបាប៊ីលីតេមួយ ពោលគឺ $X$ ជា constant។ ផ្ទុយទៅវិញ constant មាន variance សូន្យ។ ចំពោះ constant $c$, $\Var(c)=\mathbb{E}[(c-c)^2]=0$; ជាមួយ $Y=cX$, $\mathbb{E}[Y]=c\mu$ និង $Y-\mathbb{E}[Y]=c(X-\mu)$ ដូច្នេះ $\Var(cX)=c^2\Var(X)$។
+
+  \item ចំពោះ $Y=5X+3$៖ $\mathbb{E}[Y]=5(10)+3=53$, $\Var(Y)=25\cdot4=100$, $\sigma_Y=10$។ ចំពោះ $Y=-2X+7$៖ $\mathbb{E}[Y]=-20+7=-13$, $\Var(Y)=4\cdot4=16$, $\sigma_Y=4$។ standardisation យក $a=\tfrac1{\sigma_X}=\tfrac12$ និង $b=-\tfrac{\mu_X}{\sigma_X}=-5$ ដែលផ្តល់ $Z=\tfrac{X-10}{2}$ មានមធ្យម $0$ និង variance $\tfrac14\cdot4=1$។ ការតម្រូវ $a>0$ កំណត់ $a=+\tfrac12$; ជម្រើសអវិជ្ជមានក៏ផ្តល់មធ្យម $0$ និង variance $1$ ដែរ តែបញ្ច្រាសលំដាប់។
+
+  \item លើ $[0,4]$, $f(x)=\tfrac14$ (សូន្យនៅកន្លែងផ្សេង) មិនអវិជ្ជមាន ជាមួយ $\int_0^4\tfrac14\,dx=1$។ CDF គឺ $F(x)=0$ ចំពោះ $x<0$, $F(x)=x/4$ លើ $[0,4]$ និង $F(x)=1$ ចំពោះ $x>4$។ នោះ $\mathbb{E}[X]=\int_0^4\tfrac{x}{4}\,dx=\tfrac14\cdot\tfrac{16}{2}=2$ និង $\mathbb{E}[X^2]=\int_0^4\tfrac{x^2}{4}\,dx=\tfrac{64}{12}=\tfrac{16}{3}$ ដូច្នេះ $\Var(X)=\tfrac{16}{3}-4=\tfrac43\approx1.3333$ និង $\sigma_X=\tfrac{2}{\sqrt3}\approx1.1547$។ ដូចគ្នា $\Pr(1\le X\le3)=F(3)-F(1)=\tfrac34-\tfrac14=\tfrac12$ ហើយ $\sigma_{2X-1}=2\sigma_X=\tfrac{4}{\sqrt3}\approx2.3094$។ រូបមន្ត $\Var(X)=\tfrac{(4-0)^2}{12}=\tfrac43$ ស៊ីគ្នា។
+
+  \item ធាតុនីមួយៗខុស។
+
+  \textbf{(i)}~$\mathbb{E}[X^2]\ne(\mathbb{E}[X])^2$៖ តារាង~1 ផ្តល់ $\mathbb{E}[X^2]=\tfrac{91}{6}\approx15.167$ និង $\mu^2=\tfrac{49}{4}=12.25$ ដោយផលដក $\Var(X)=\tfrac{35}{12}\approx2.917\ne0$។ សមភាពនឹងត្រូវការអថេរជា constant។
+
+  \textbf{(ii)}~$\Var(2X-1)=2^2\Var(X)=4\cdot\tfrac{35}{12}=\tfrac{35}{3}\approx11.667$៖ ការរំកិលមិនចូលក្នុង variance ទេ ហើយកត្តាចូលជាការេ។
+
+  \textbf{(iii)}~មធ្យមដែលមិនអាចទទួលបានមិនមែនជា skewness ទេ។ គ្រាប់ឡុកឡាក់គឺ symmetric គឺ $p(x)=p(7-x)$ ជុំវិញ $3.5$; គ្រប់ $m\in[3,4]$ ជាមេដ្យាន ហើយគ្មានម៉ូដតែមួយគត់ទេ៖ លទ្ធផលទាំងប្រាំមួយឈានដល់ម៉ាសអតិបរមា $1/6$។
+
+  \textbf{(iv)}~ជាមួយ $n=100$, $\operatorname{SE}=\sigma/10\approx0.17078$ និង $0.34\approx2\operatorname{SE}$។ Chebyshev ផ្តល់ $\Pr(|\bar X-3.5|\ge2\operatorname{SE})\le\tfrac14$ ដូច្នេះ $\Pr(|\bar X-3.5|<2\operatorname{SE})\ge\tfrac34=0.75$ មិនមែន $0.95$ ទេ។ ការប៉ាន់ស្មាន normal ផ្តល់ប្រហែល $0.955$; ការរាប់ពិតនៃផលបូកគ្រាប់ឡុកឡាក់ $100$ ផ្តល់ $\Pr(316\le S\le384)=0.95678$។
+
+  \textbf{(v)}~ច្បាប់ខ្សោយនិយាយថា $\Pr(|\bar X_n-3.5|\ge\varepsilon)\to0$ ចំពោះ $\varepsilon>0$ ថេរនីមួយៗ៖ ការបញ្ចូលគ្នាក្នុងប្រូបាប៊ីលីតេ មិនមែនជាសមភាពនៅ $n$ កំណត់ទេ។ នៅ $n=100$, $\bar X_{100}$ នៅតែមានគម្លាតស្តង់ដារ $0.171$ ហើយមិនចាំបាច់ស្មើ $3.5$ ទេ។
+
+  \item (a)~មានប្រាំបី token ដូច្នេះ $n=8$ ហើយប្រភេទសង្កេតបានប្រាំមួយ៖ $\text{the},\text{cat},\text{sat},\text{on},\text{mat},\text{end}$។ ចំនួនរាប់របស់ពួកវាគឺ $3,1,1,1,1,1$ ដែលផ្តល់ $p(\text{the})=\tfrac38$ និង $p(w)=\tfrac18$ ចំពោះប្រភេទផ្សេងទៀតនីមួយៗ; ផលបូកគឺ $\tfrac38+\tfrac58=1$ ជាក់លាក់ (និងក្នុងកំហុស $10^{-12}$ ក្នុង floating point)។
+
+  (b)~ប្រវែងពាក្យគឺ $3$ សម្រាប់ token ចំនួនប្រាំពីរ (the បីដង, cat, sat, mat, end) និង $2$ សម្រាប់មួយ (on)។ ដូច្នេះ $\Pr(L=2)=\tfrac18$ និង $\Pr(L=3)=\tfrac78$ ហើយ
+  \[
+    \mathbb{E}[L]=2\cdot\tfrac18+3\cdot\tfrac78=\tfrac{23}{8}=2.875,\qquad
+    \mathbb{E}[L^2]=4\cdot\tfrac18+9\cdot\tfrac78=\tfrac{67}{8},
+  \]
+  \[
+    \Var(L)=\tfrac{67}{8}-\Bigl(\tfrac{23}{8}\Bigr)^2=\tfrac{536-529}{64}=\tfrac{7}{64}\approx0.109375,\qquad
+    \sigma_L=\tfrac{\sqrt7}{8}\approx0.3307 .
+  \]
+  ការផ្ទៀងផ្ទាត់ផ្ទាល់៖ $\tfrac18(\tfrac78)^2+\tfrac78(\tfrac18)^2=\tfrac{49+7}{512}=\tfrac{7}{64}$។
+
+  (c)~PMF ប្រភេទឆ្លើយសំណួរ «តើពាក្យណាកើតឡើង?»; PMF ប្រវែងឆ្លើយសំណួរ «តើ token មួយវែងប៉ុន្មាន?»។ ពួកវាជាមុខងារផ្សេងគ្នានៃការទាញ token ដដែល។ ការអនុវត្តត្រឹមត្រូវរាប់ token កំណត់ $n=\sum_w c(w)$ (មិនមែន $|V|$) បង្កើត $p(w)=c(w)/n$ ហើយ assert ថា $\bigl|\sum_wp(w)-1\bigr|<10^{-12}$។ ការចែកចំនួនរាប់នឹង $|V|=6$ ផ្តល់ផលបូក $n/|V|=\tfrac86\ne1$; ការផ្តល់ឱ្យប្រភេទនីមួយៗ $1/|V|$ ស្តារផលបូកឯកតាឡើងវិញ តែបំផ្លាញប្រេកង់ («the» នឹងទទួល $1/6$ ជំនួសឱ្យ $3/8$)។ នេះជាការត្រួតពិនិត្យ \code{s12.py}៖ $n=8$, $\sum p=1$, មធ្យម $>0$, variance $\ge0$។
+
+  (d)~ជាមួយ $\sigma_L=\sqrt7/8\approx0.3307$ standard error នៃមធ្យមនៃប្រវែងចំនួន $n_{\text{tok}}$ ដែល i.i.d.\ គឺ $\sigma_L/\sqrt{n_{\text{tok}}}$។ ការតម្រូវឱ្យវាយ៉ាងច្រើន $0.05$ ផ្តល់ $n_{\text{tok}}\ge(\sigma_L/0.05)^2\approx43.76$ ដូច្នេះត្រូវការ $44$ token។ ប្រាំបី token នៅទីនេះជាប្រយោគថេរ មិនមែនជាគំរូ i.i.d.\ ទេ; នេះជាក្បួនទំហំគំរូសម្រាប់ corpus អនាគតពីច្បាប់ប្រវែងដូចគ្នា។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\noindent\textbf{ផែនទីគំនិត។} ភាពចៃដន្យ $\longrightarrow$ អថេរចៃដន្យ $X$ $\longrightarrow$ ការចែកចាយ (PMF/PDF/CDF) $\longrightarrow$ តម្លៃរំពឹងទុក $\mathbb{E}[X]$ (ទីតាំង) និង variance $\Var(X)$ (ភាពខ្ចាត់ខ្ចាយ) $\longrightarrow$ ក្បួន affine និង standardisation $\longrightarrow$ ផលបូក ភាពឯករាជ្យ និង covariance $\longrightarrow$ មធ្យមគំរូ Chebyshev និងច្បាប់នៃចំនួនធំ។ នេះភ្ជាប់ទៅមេរៀនទី 13 (ការចែកចាយមានឈ្មោះ និង loss), មេរៀនទី 14 (joint distributions), មេរៀនទី 17--18 (likelihood និង cross-entropy) និងមេរៀនទី 19--21 (gradient និង mini-batch noise)។
+
+\noindent\textbf{លំហាត់ត្រួតពិនិត្យមេរៀន (កូដដើម \code{s12.py})។} ចំពោះ \code{the cat sat on the mat the end} ប្រេកង់ token ប្រាំបីបង្កើតបាន PMF ដែលបូកស្មើ $1$ ក្នុងកំហុស $10^{-12}$; មធ្យមប្រវែងពាក្យគឺ $23/8=2.875>0$ ហើយ variance របស់វាគឺ $7/64\approx0.109375\ge0$។ កម្មវិធីបង្កើត \code{figures/make\_lesson12.py} អះអាងតម្លៃទាំងនេះ ប្រភាគនៃឧទាហរណ៍ដោះស្រាយ ប្រូបាប៊ីលីតេពិត $0.95678$ និងការត្រួតពិនិត្យ Monte Carlo ដែលបានកំណត់ seed។ កិច្ចការអនុវត្ត \code{counts.py} អាន token រាប់វាដោយ \code{Counter} ចែកនឹងចំនួន token (មិនមែនទំហំ vocabulary) assert ផលបូកឯកតា ហើយប្រៀបធៀបមធ្យម និង variance ជាមួយការរាប់ដោយដៃ។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson12-concept} ហើយរៀបរាប់សេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់ចំណាំ។
+  \item កំណត់ PMF PDF និង CDF ដែលមានសុពលភាព; ទាញយក $\Var(X)=\mathbb{E}[X^2]-\mu^2$ ក្បួន affine និង $\Var(\bar X_n)=\sigma^2/n$។
+  \item គណនាឧទាហរណ៍គ្រាប់ឡុកឡាក់យុត្តិធម៌ ហើយផ្ទៀងផ្ទាត់វាតាមរយៈតារាង និង $\mathbb{E}[Y^2]$។
+  \item ប្រៀបធៀបមធ្យម មេដ្យាន និងម៉ូដ; ចែងព្រំដែន Markov និង Chebyshev។
+  \item ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំទាំងប្រាំ ហើយឆ្លងកាត់ការត្រួតពិនិត្យប្រេកង់ token។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

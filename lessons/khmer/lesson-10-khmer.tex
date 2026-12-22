@@ -1,0 +1,813 @@
+% lesson-10-khmer.tex -- Khmer edition of Lesson 10, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 1--2 are native TikZ diagrams.
+% Figures 3--5 are overlaid with native XeTeX Google Sans via figures/lesson10-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{10}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 10 \textperiodcentered\ Backpropagation in a Two-Layer Network}
+\newcommand{\ReLU}{\operatorname{ReLU}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.55em}{0.10em}
+\titlespacing*{\subsection}{0pt}{0.30em}{0.03em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.05}\selectfont
+\setlength{\parskip}{0.08em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{10}{Backpropagation ក្នុងបណ្តាញពីរស្រទាប់}{Matrix gradient និង mask របស់ activation}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 01--03 (shape, transpose និងផលគុណ matrix--vector); មេរៀនទី 07 (chain rule, Jacobian និង reverse mode $g_x=J^\top g_y$); មេរៀនទី 08 (ដេរីវេ activation និង one-sided slope នៅ kink); មេរៀនទី 09 (forward/backward sweep លើ scalar ជាមួយ finite-difference check)។\\[0.2em]
+\textbf{គោលបំណង។} លើក backpropagation លើ scalar ទៅជា network ReLU ពីរស្រទាប់៖ ទាញយកក្បួន matrix ដែលចែកចាយ credit ដល់ weight នីមួយៗ បូកតាមផ្លូវទាំងអស់ និងបិទ unit ដែលត្រូវបាន mask; ផ្ទៀងផ្ទាត់ពួកវាតាមធាតុនីមួយៗ; ហើយមើលថាតើ activation និង initialisation កំណត់យ៉ាងណាថាតើ signal អាចរស់រានឆ្លងកាត់ជម្រៅឬអត់។\\[0.2em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.04em]
+  \item គូរ computation graph និងរៀបរាប់ shape របស់វត្ថុ forward និង backward នីមួយៗ។
+  \item ទាញយក $G_W=\delta u^\top$, $\delta_u=W^\top\delta$ និង mask អង្កត់ទ្រូង $\delta_h=\delta_a\odot\mathbf 1[h>0]$។
+  \item បញ្ចប់ឧទាហរណ៍ដែលបានដោះស្រាយ កែប្រែស្រទាប់ទាំងពីរ ហើយផ្ទៀងផ្ទាត់ gradient parameter ទាំងប្រាំមួយដោយ central difference។
+  \item ទស្សន៍ទាយថាតើសញ្ញា input, pre-activation សូន្យ, saturation ឬ scale របស់ weight ផ្លាស់ប្តូរ gradient យ៉ាងណា ហើយរកឃើញកំហុស batch/bias reduction។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុសស្តង់ដារទាំងប្រាំមួយដោយការគណនាបញ្ច្រាសច្បាស់លាស់ ហើយកែតម្រូវពួកវា។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+network ពីរស្រទាប់ជាខ្សែសង្វាក់នៃ affine map, elementwise nonlinearity, affine map មួយទៀត និង loss ការ៉េ។ ការហ្វឹកហ្វឺនត្រូវការដេរីវេនៃ loss scalar ធៀបនឹង weight នីមួយៗ។
+រូបភាព~\ref{fig:lesson10-concept} បង្ហាញ pass ទាំងពីរ៖ ព្រួញ forward ពណ៌ navy វាយតម្លៃ និង \emph{រក្សាទុក} $x$, pre-activation $h$ និង activation $a$; ព្រួញ backward ដាច់ៗពណ៌ក្រហមផ្ទុក sensitivity $\delta=\partial L/\partial(\text{node})$ ដែលមាន shape ដូច node ហើយចាប់ផ្តើមដោយ $\bar L=1$ នៅ loss។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  leaf/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum height=10mm,
+    inner sep=3pt, align=center},
+  op/.style={draw=navy, rounded corners=3pt, fill=white, line width=0.8pt,
+    minimum height=10mm, inner sep=3pt, align=center},
+  bw/.style={draw=misred!65, rounded corners=3pt, fill=misfill, minimum height=10mm,
+    inner sep=3pt, align=center},
+  grad/.style={draw=misred!65, rounded corners=3pt, fill=white, minimum height=10mm,
+    inner sep=3pt, align=center},
+  fwd/.style={->, draw=steel, line width=0.85pt},
+  back/.style={->, draw=misred, line width=0.9pt, dashed},
+  lab/.style={font=\footnotesize, text=notegray, inner sep=2pt}
+]
+  \node[leaf] (x)  at (0.95,1.55) {$x$\\$\R^{d}$};
+  \node[op]   (h)  at (4.00,1.55) {$h=W_1x$\\$\R^{n}$};
+  \node[op]   (a)  at (7.00,1.55) {$a=\ReLU(h)$\\$\R^{n}$};
+  \node[op]   (y)  at (10.05,1.55) {$\hat y=W_2a$\\$\R^{m}$};
+  \node[op]   (L)  at (13.30,1.55) {$L=\tfrac12\|\hat y-y\|^2$\\$\R$};
+  \node[leaf] (W1) at (4.00,0.15) {$W_1\in\R^{n\times d}$};
+  \node[leaf] (W2) at (10.05,0.15) {$W_2\in\R^{m\times n}$};
+  \node[bw]   (d2) at (12.20,-1.35) {$\delta_2=\hat y-y$\\$\R^{m}$};
+  \node[bw]   (da) at (8.60,-1.35)  {$\delta_a=W_2^\top\delta_2$\\$\R^{n}$};
+  \node[bw]   (dh) at (4.20,-1.35)  {$\delta_h=\delta_a\odot m$\\$\R^{n}$};
+  \node[grad] (g1) at (4.20,-2.75)  {$G_{W_1}=\delta_hx^\top$\\$\R^{n\times d}$};
+  \node[grad] (g2) at (11.15,-2.75) {$G_{W_2}=\delta_2a^\top$\\$\R^{m\times n}$};
+  \draw[fwd] (x) -- (h);
+  \draw[fwd] (h) -- (a);
+  \draw[fwd] (a) -- (y);
+  \draw[fwd] (y) -- (L);
+  \draw[fwd] (W1) -- (h);
+  \draw[fwd] (W2) -- (y);
+  \draw[back] (d2) -- (da);
+  \draw[back] (da) -- (dh);
+  \draw[back] (dh) -- (g1);
+  \draw[back] (d2) -- (g2);
+  \draw[->, dashed, draw=misred, line width=0.9pt]
+    (13.55,-3.80) -- (-0.25,-3.80)
+    node[midway, below=1pt, font=\footnotesize, text=misred]
+    {backward sweep៖ គែមនីមួយៗជាផលគុណ vector--Jacobian; seed គឺ $\bar L=1$};
+\end{tikzpicture}
+\caption{computation graph ពីរស្រទាប់។ ផ្លូវ forward (navy) រក្សាទុក $x,h,a$; ផ្លូវ backward (ក្រហម ពីស្តាំទៅឆ្វេង) ផ្ទុក $\delta_2=\partial L/\partial\hat y=\hat y-y$ បញ្ជូន state sensitivity តាម transpose និង mask ReLU អង្កត់ទ្រូង $m$ ហើយបង្កើត gradient ជា outer product ជាមួយ input ដែលបានរក្សាទុក។ bias បន្ថែម $G_{b_2}=\delta_2$ និង $G_{b_1}=\delta_h$។}
+\label{fig:lesson10-concept}
+\end{figure}
+
+ព្រួញ backward បំពេញការងារបី។ \emph{transpose} បញ្ជូន state sensitivity ឆ្លងកាត់ weight matrix ($\delta_a=W_2^\top\delta_2$); \emph{mask} រក្សាកូអរដោនេដែលមាន pre-activation វិជ្ជមាន ហើយលុបកូអរដោនេផ្សេងទៀត; \emph{outer product} ផ្គូផ្គង sensitivity ចូលជាមួយ input ដែលបានរក្សាទុក ដើម្បីបង្កើត matrix ដែលមាន shape ដូច weight។ gradient របស់ $W_2$ ត្រូវការ $a$ រីឯ gradient របស់ $W_1$ ត្រូវការ $x$។ ផ្នែក~3--4 ដំណើរការ graph នេះនៅ $x=(1,1)^\top$ បន្ទាប់មកនៅ $x=(1,-1)^\top$ ជាមួយ loss ដូចគ្នា តែ mask និង support ខុសគ្នា។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{ការកំណត់, shape និងសម្មតិកម្ម}
+
+សម្រាប់ឧទាហរណ៍មួយ សូមឱ្យ $x\in\R^{d\times1}$ និង $y\in\R^{m\times1}$ ជាទិន្នន័យថេរ ហើយសូមឱ្យ
+\begin{equation}
+h=W_1x+b_1,\qquad a=\ReLU(h),\qquad \hat y=W_2a+b_2,\qquad
+L=\tfrac12\|\hat y-y\|_2^2=\tfrac12\sum_{k=1}^{m}(\hat y_k-y_k)^2,
+\label{eq:10-model}
+\end{equation}
+ដែល $W_1\in\R^{n\times d}$, $b_1\in\R^{n}$, $h,a\in\R^{n}$, $W_2\in\R^{m\times n}$, $b_2\in\R^{m}$,
+$\hat y,y\in\R^{m}$, $L\in\R$។ network មាន parameter ចំនួន $nd+n+mn+m$។ ក្នុងឧទាហរណ៍លេខ
+$d=n=2$, $m=1$ ហើយ bias សូន្យលុះត្រាតែមានបញ្ជាក់ផ្សេង; ពេលនោះ $W_2$ ជាជួរ $1\times2$ ហើយ $\hat y$ ជា
+scalar។ កត្តា $\tfrac12$ ធ្វើឱ្យ $\partial L/\partial\hat y=\hat y-y$។ សម្មតិកម្មបួនគ្រប់គ្រងការទាញយក។ (A1) ទិន្នន័យ និង parameter ជាចំនួនពិត និងមានកំណត់។ (A2) $L$ មានដេរីវេនៅចំណុចដែលបានវាយតម្លៃ; នៅ ReLU kink $h_i=0$ យើងប្រើ subgradient តាមអនុសញ្ញា $m_i=\mathbf 1[h_i>0]=0$។ (A3) ផ្លូវ forward និង backward ប្រើតម្លៃដែលបានរក្សាទុកដូចគ្នា។ (A4) $\eta>0$ មិនមែនជាផ្នែកនៃ $L$។
+
+\subsection{ក្បួន node ជាផលគុណ vector--Jacobian}
+
+សម្រាប់ scalar $L$ និង node $v$ ណាមួយ សរសេរ $\bar v:=\partial L/\partial v$ (shape ដូច $v$) ហើយដាក់
+seed $\bar L=1$។ បើ $u=f(v)$ មាន Jacobian $J=\partial u/\partial v$ នោះ perturbation $\delta v$ ផ្លាស់ប្តូរ $u$
+តាម $J\,\delta v$ ដល់លំដាប់ទីមួយ ដូច្នេះ chain rule ផ្តល់
+\begin{equation}
+\bar v=J^\top\bar u,\qquad\text{i.e.}\qquad
+\bar v_j=\sum_i\bar u_i\,\frac{\partial u_i}{\partial v_j}.
+\label{eq:10-vjp}
+\end{equation}
+នេះជា reverse mode ម្តងមួយ node៖ node ដែលចិញ្ចឹមកូនច្រើនបូកការរួមចំណែករបស់ពួកវា ហើយលំដាប់ topological
+បញ្ច្រាសធានាថាកូននីមួយៗមាន bar រួចហើយ។
+
+\subsection{ស្រទាប់ linear៖ outer product និង transpose}
+
+សម្រាប់ $z=Wu+b$ ដែល $W\in\R^{p\times q}$, $u\in\R^{q}$, $b,z\in\R^{p}$ និង sensitivity ចូល
+$\delta:=\partial L/\partial z\in\R^{p}$ សមាសធាតុគឺ $z_i=\sum_{j=1}^{q}W_{ij}u_j+b_i$ ដូច្នេះ
+$\partial z_k/\partial W_{ij}=\delta_{ki}u_j$, $\partial z_k/\partial b_i=\delta_{ki}$ និង
+$\partial z_k/\partial u_j=W_{kj}$។ ការជំនួសចូល~\eqref{eq:10-vjp} បង្រួមផលបូកលើ $k$៖
+\begin{equation}
+\frac{\partial L}{\partial W_{ij}}=\sum_{k=1}^{p}\delta_k\,\delta_{ki}u_j=\delta_i u_j,
+\qquad
+\frac{\partial L}{\partial b_i}=\delta_i,
+\qquad
+\frac{\partial L}{\partial u_j}=\sum_{k=1}^{p}\delta_kW_{kj}=(W^\top\delta)_j.
+\label{eq:10-linear}
+\end{equation}
+ក្នុងទម្រង់ matrix,
+\begin{formbox}
+$G_W:=\dfrac{\partial L}{\partial W}=\delta\,u^\top\in\R^{p\times q},\qquad
+G_b:=\dfrac{\partial L}{\partial b}=\delta\in\R^{p\times1},\qquad
+\delta_u:=\dfrac{\partial L}{\partial u}=W^\top\delta\in\R^{q\times1}.$
+\end{formbox}
+gradient របស់ weight គឺជា \emph{outer product}៖ ជួរទី $i$ គឺ $\delta_i u^\top$ ហើយ shape របស់វាដូច $W$។
+gradient របស់ bias គឺ sensitivity ចូលដែលមិនប្រែប្រួល ($\partial z_i/\partial b_i=1$)។ gradient របស់ state
+ប្រើ $W^\top$ ព្រោះ input $u_j$ ប៉ះពាល់ដល់ output $z_i$ នីមួយៗតាម $W_{ij}$ ហើយការរួមចំណែកបូកគ្នា។
+
+\subsection{activation elementwise៖ mask អង្កត់ទ្រូង}
+
+សូមឱ្យ $a=f(h)$ ធ្វើសកម្មភាពតាមកូអរដោនេនីមួយៗ ជាមួយ sensitivity ចូល $\delta_a=\partial L/\partial a$។ ពេលនោះ
+$\partial a_i/\partial h_j=f'(h_i)\delta_{ij}$ ដូច្នេះ Jacobian ជាអង្កត់ទ្រូង ហើយ~\eqref{eq:10-vjp} ផ្តល់
+\begin{equation}
+\delta_h=J_f^\top\delta_a=\delta_a\odot f'(h),\qquad
+\text{i.e.}\qquad (\delta_h)_i=\delta_{a,i}\,f'(h_i).
+\label{eq:10-mask}
+\end{equation}
+ចំពោះ $\ReLU$, $f'(h_i)=\mathbf 1[h_i>0]=:m_i$ ដូច្នេះ
+\begin{equation}
+\delta_h=\delta_a\odot m=\diag(m)\,\delta_a,\qquad m\in\{0,1\}^{n}.
+\label{eq:10-relu}
+\end{equation}
+mask ប្រើ \emph{pre-activation} $h$ ដែលបានរក្សាទុក៖ កូអរដោនេសកម្មឆ្លងកាត់ដោយ gain ពិតប្រាកដ $1$;
+កូអរដោនេមិនសកម្មត្រូវបានលុបចោល ដោយបាត់បង់ជួរទាំងមួយនៃ $G_{W_1}$។ diagonal gain ផ្សេងទៀតគឺ sigmoid
+$a_i(1-a_i)\in(0,\tfrac14]$, tanh $1-a_i^2\in(0,1]$ និង leaky ReLU $1$ ឬ $\alpha$ តូច។ នៅ $h_i=0$
+គ្មាន classical derivative ទេ; យើងដាក់ $m_i=0$ (ផ្នែក~4.1)។
+
+\subsection{Backward pass របស់ស្រទាប់ពីរ}
+
+នៅ output, $\delta_2:=\partial L/\partial\hat y=\hat y-y$។ អនុវត្ត~\eqref{eq:10-linear} លើស្រទាប់ទាំងពីរ
+ជាមួយ~\eqref{eq:10-relu} នៅចន្លោះ ផ្តល់
+\begin{equation}
+\begin{aligned}
+\delta_2&=\hat y-y, &
+G_{W_2}&=\delta_2\,a^\top, &
+G_{b_2}&=\delta_2,\\[1pt]
+\delta_a&=W_2^\top\delta_2, &
+m&=\mathbf 1[h>0], &
+\delta_h&=\delta_a\odot m,\\[1pt]
+G_{W_1}&=\delta_h\,x^\top, &
+G_{b_1}&=\delta_h, &
+\delta_x&=W_1^\top\delta_h.
+\end{aligned}
+\label{eq:10-fourlines}
+\end{equation}
+លំដាប់ត្រូវបានកំណត់ជាកាតព្វកិច្ច៖ $G_{W_2}$ ប្រើ $a$ ដែលបានរក្សាទុក; $\delta_a$ បូកលើ output unit តាម $W_2^\top$;
+mask គ្រប់គ្រងកូអរដោនេ hidden នីមួយៗ; $G_{W_1}$ ផ្គូផ្គង sensitivity ដែលនៅរស់នីមួយៗជាមួយ $x$
+ដែលបានរក្សាទុក។ diagnostic $\delta_x$ បន្តទៅស្រទាប់មុន។ gradient នីមួយៗត្រូវគ្នានឹង shape របស់វត្ថុរបស់វា;
+$G_{W_1}$ ក្នុងមួយឧទាហរណ៍មាន rank មួយ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ស្រទាប់ dense $z=Wu+b$ មានផលគុណ vector--Jacobian បី៖
+$G_W=\delta u^\top$ (outer product), $G_b=\delta$ និង $\delta_u=W^\top\delta$ (transpose)។ activation elementwise
+បញ្ចូល mask អង្កត់ទ្រូង $\delta_h=\delta_a\odot f'(h)$។ ចំពោះ network ReLU ពីរស្រទាប់,
+\[
+\delta_2=\hat y-y,\quad G_{W_2}=\delta_2a^\top,\quad
+\delta_a=W_2^\top\delta_2,\quad \delta_h=\delta_a\odot\mathbf 1[h>0],\quad
+G_{W_1}=\delta_hx^\top,
+\]
+ជាមួយ $G_{b_2}=\delta_2$ និង $G_{b_1}=\delta_h$។ unit មិនសកម្ម ($h_i\le0$) មិនរួមចំណែកអ្វីដល់ bias
+ឬ weight ចូលរបស់វាសម្រាប់ឧទាហរណ៍នោះទេ; unit សកម្មបញ្ជូន sensitivity ដោយ gain ពិតប្រាកដមួយ។
+\end{keybox}
+
+\subsection{Reduction៖ bias, batch និងផលបូក}
+
+សម្រាប់ batch $X\in\R^{B\times d}$ (ជួរជា $x^{(b)\top}$) សូមឱ្យ $H,A\in\R^{B\times n}$ មានជួរ
+$h^{(b)\top},a^{(b)\top}$ ហើយសូមឱ្យ $\bar Y\in\R^{B\times m}$ មានជួរ
+$\bar y^{(b)\top}=\partial L/\partial\hat y^{(b)}$។ ពេលនោះ
+\begin{equation}
+G_{W_2}=\bar Y^\top A,\quad
+G_{b_2}=\bar Y^\top\mathbf 1_B,\quad
+\Delta_a=\bar YW_2,\quad
+\Delta_h=\Delta_a\odot M,\quad
+G_{W_1}=\Delta_h^\top X,\quad
+G_{b_1}=\Delta_h^\top\mathbf 1_B,
+\label{eq:10-batch}
+\end{equation}
+ដែល $M_{bi}=\mathbf 1[h_{bi}>0]$។ ចំពោះ mean loss $L=\frac1B\sum_b L_b$ ជាមួយ scalar output ជួរនៃ
+$\bar Y$ គឺ $(\hat y^{(b)}-y^{(b)})/B$; ចំពោះ sum loss ពួកវាលែងមាន $1/B$។ សមមូលគ្នា mean reduction
+យកមធ្យម gradient ក្នុងមួយឧទាហរណ៍៖ បើចម្លងឧទាហរណ៍នីមួយៗ mean gradient មិនប្រែប្រួល ខណៈ sum gradient
+កើនទ្វេដង។ gradient របស់ bias $G_{b_1}=\Delta_h^\top\mathbf 1_B$ ជាផលបូក batch (ចែកនឹង $B$ ចំពោះ mean)
+ដោយមានធាតុមួយក្នុងមួយ hidden unit។ hidden sensitivity នីមួយៗ
+$\delta_{a,i}=\sum_k W_{2,ki}\delta_{2,k}$ ជា reduction លើ output unit ទាំង $m$។
+
+\subsection{ការផ្ទៀងផ្ទាត់ឯករាជ្យ}
+
+សម្រាប់ loss scalar $L(\theta)$ និងធាតុ parameter $\theta_k$ មួយ central difference
+\begin{equation}
+\frac{L(\theta+h e_k)-L(\theta-h e_k)}{2h}
+=\frac{\partial L}{\partial\theta_k}+O(h^2)+O(\varepsilon/h)
+\label{eq:10-fd}
+\end{equation}
+មាន truncation $O(h^2)$ និង round-off $O(\varepsilon/h)$ ចំពោះ machine epsilon
+$\varepsilon\approx2.2\times10^{-16}$៖ តួទីមួយថយចុះតាម $h$ រីឯតួទីពីរកើនឡើងពេល $h\to0$។ forward
+difference មាន truncation $O(h)$។ ប្រៀបធៀបគ្រប់ធាតុក្នុង shape ទាំងពីរ មិនមែនត្រឹម norm ទេ៖ weight
+ដែលត្រូវបាន transpose អាចរក្សា shape និងធាតុមួយចំនួនបាន។ រំខានធាតុម្តងមួយៗ ហើយកុំឆ្លងកាត់ ReLU kink
+ដែល $\pm h$ អាចធ្វើឱ្យ mask ខុសគ្នាសកម្ម។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} network ReLU ពីរស្រទាប់មួយមាន
+\[
+x=\begin{pmatrix}1\\1\end{pmatrix},\qquad
+W_1=\begin{pmatrix}2&-1\\1&1\end{pmatrix},\qquad
+W_2=(1,1),\qquad y=5,
+\]
+ជាមួយ bias សូន្យ, $\hat y=W_2\ReLU(W_1x)$ និង $L=\tfrac12(\hat y-y)^2$។ ចូរអនុវត្ត forward pass,
+គណនា sensitivity កម្រិតកណ្តាលទាំងអស់ និង gradient parameter ទាំងពីរ, ធ្វើមួយជំហានដោយ $\eta=0.01$,
+ដំណើរការ forward pass ម្តងទៀត, ហើយផ្ទៀងផ្ទាត់ gradient ទាំងប្រាំមួយដោយឯករាជ្យ។
+
+\subsection*{ជំហានទី 1៖ Forward pass (វាយតម្លៃ និងរក្សាទុក)}
+
+$h_1=2\cdot1+(-1)\cdot1=1$ និង $h_2=1\cdot1+1\cdot1=2$ ដូច្នេះ
+\[
+h=\begin{pmatrix}1\\2\end{pmatrix},\qquad
+a=\ReLU(h)=\begin{pmatrix}1\\2\end{pmatrix},\qquad
+\hat y=(1,1)\begin{pmatrix}1\\2\end{pmatrix}=3,\qquad
+L=\tfrac12(3-5)^2=2.
+\]
+pre-activation ទាំងពីរវិជ្ជមាន ដូច្នេះ $m=(1,1)^\top$។ តារាង~1 កត់ត្រាបញ្ជីគណនេយ្យពេញលេញ;
+រូបភាព~\ref{fig:lesson10-procedure} រៀបចំវាជានីតិវិធី។
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.09}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l L{0.35\linewidth} c l@{}}
+\toprule
+\textbf{បរិមាណ} & \textbf{និយមន័យ ឬក្បួន} & \textbf{Shape} & \textbf{តម្លៃ}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Forward pass}}\\
+$x$ & input & $2\times1$ & $(1,1)^\top$\\
+$W_1$ & weight ស្រទាប់ hidden & $2\times2$ & $\begin{pmatrix}2&-1\\1&1\end{pmatrix}$\\
+$h$ & $W_1x$ & $2\times1$ & $(1,2)^\top$\\
+$m$ & $\mathbf 1[h>0]$ & $2\times1$ & $(1,1)^\top$\\
+$a$ & $h\odot m$ & $2\times1$ & $(1,2)^\top$\\
+$W_2$ & weight ស្រទាប់ output & $1\times2$ & $(1,1)$\\
+$\hat y$ & $W_2a$ & $1\times1$ & $1\cdot1+1\cdot2=3$\\
+$L$ & $\tfrac12(\hat y-y)^2$ & scalar & $\tfrac12(3-5)^2=2$\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Backward pass (seed $\bar L=1$; $\delta_2:=\partial L/\partial\hat y$)}}\\
+$\delta_2$ & $\hat y-y$ & $1\times1$ & $3-5=-2$\\
+$G_{W_2}$ & $\delta_2a^\top$ & $1\times2$ & $(-2)(1,2)=(-2,-4)$\\
+$\delta_a$ & $W_2^\top\delta_2$ & $2\times1$ & $(1,1)^\top(-2)=(-2,-2)^\top$\\
+$\delta_h$ & $\delta_a\odot m$ & $2\times1$ & $(-2,-2)^\top\odot(1,1)^\top=(-2,-2)^\top$\\
+$G_{W_1}$ & $\delta_hx^\top$ & $2\times2$ & $\begin{pmatrix}-2\\-2\end{pmatrix}(1,1)=\begin{pmatrix}-2&-2\\-2&-2\end{pmatrix}$\\
+$\delta_x$ & $W_1^\top\delta_h$ (diagnostic) & $2\times1$ & $(-6,0)^\top$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{1}{បញ្ជីគណនេយ្យ forward និង backward ពេញលេញ។ ជួរ backward នីមួយៗប្រើតម្លៃ forward ដែលបានរក្សាទុក;
+ជាមួយ bias, $G_{b_2}=-2$ និង $G_{b_1}=(-2,-2)^\top$។}
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  val/.style={draw=steel!70, rounded corners=3pt, fill=white, minimum height=9mm,
+    inner sep=4pt, align=center},
+  arr/.style={->, draw=steel, line width=0.9pt},
+  barr/.style={->, draw=misred, line width=0.9pt},
+  hdr/.style={anchor=west, font=\small\bfseries, inner sep=2pt}
+]
+  \node[hdr, text=steel] (h1) at (-7.70,3.05) {1\quad Forward៖ $h=W_1x$, $a=\ReLU(h)$, $\hat y=W_2a$, $L=\tfrac12(\hat y-y)^2$};
+  \node[val] (f1) at (-5.90,2.30) {$x=(1,1)^\top$};
+  \node[val, right=7mm of f1] (f2) {$h=(1,2)^\top$};
+  \node[val, right=7mm of f2] (f3) {$a=(1,2)^\top$};
+  \node[val, right=7mm of f3] (f4) {$\hat y=3$};
+  \node[val, right=7mm of f4] (f5) {$L=2$};
+  \draw[arr] (f1) -- (f2);
+  \draw[arr] (f2) -- (f3);
+  \draw[arr] (f3) -- (f4);
+  \draw[arr] (f4) -- (f5);
+  \begin{scope}[on background layer]
+    \node[fill=softblue, rounded corners=5pt, inner sep=6pt, fit=(h1)(f1)(f2)(f3)(f4)(f5)] {};
+  \end{scope}
+  \node[hdr, text=misred] (h2) at (-7.70,1.52) {2\quad Backward៖ seed $\bar L=1$, VJP មួយក្នុងមួយគែម};
+  \node[val, draw=misred!55] (b1) at (6.20,0.78) {$\delta_2=-2$};
+  \node[val, draw=misred!55, left=5mm of b1] (b2) {$\delta_a=W_2^\top\delta_2=(-2,-2)^\top$};
+  \node[val, draw=misred!55, left=5mm of b2] (b3) {$\delta_h=\delta_a\odot m=(-2,-2)^\top$};
+  \node[val, draw=misred!55, left=5mm of b3] (b4) {$G_{W_1}=\delta_hx^\top=\begin{psmallmatrix}-2&-2\\-2&-2\end{psmallmatrix}$};
+  \node[val, draw=misred!55] (g2) at (5.20,-0.72) {$G_{W_2}=\delta_2a^\top=(-2,-4)$};
+  \draw[barr] (b1) -- (b2);
+  \draw[barr] (b2) -- (b3);
+  \draw[barr] (b3) -- (b4);
+  \draw[barr] (b1) -- (g2);
+  \begin{scope}[on background layer]
+    \node[fill=misfill, rounded corners=5pt, inner sep=6pt, fit=(h2)(b1)(b2)(b3)(b4)(g2)] {};
+  \end{scope}
+  \node[hdr, text=notegray] (h3) at (-7.70,-1.72) {3\quad កែប្រែស្រទាប់ទាំងពីរ រួចដំណើរការ forward pass ម្តងទៀត};
+  \node[val, draw=amberrule!70] (u1) at (-4.10,-2.48) {$W_1'=\begin{psmallmatrix}2.02&-0.98\\1.02&1.02\end{psmallmatrix}$};
+  \node[val, draw=amberrule!70, right=6mm of u1] (u2) {$W_2'=(1.02,1.04)$};
+  \node[val, draw=amberrule!70, right=8mm of u2] (u3) {$\hat y'=3.1824,\quad L'=1.6518<2$ \ \checkmark};
+  \draw[arr, draw=amberrule] (u2) -- (u3);
+  \begin{scope}[on background layer]
+    \node[fill=amberfill, rounded corners=5pt, inner sep=6pt, fit=(h3)(u1)(u2)(u3)] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{ឧទាហរណ៍ដែលបានដោះស្រាយជានីតិវិធី។ (1)~រក្សាទុកតម្លៃ forward; $m=(1,1)^\top$ ត្រូវបានអានពី
+$h=(1,2)^\top$។ (2)~ដើរពីស្តាំទៅឆ្វេង៖ $\delta_2=-2$, $G_{W_2}=(-2,-4)$, $\delta_a=(-2,-2)^\top$, mask
+ទៅ $\delta_h$, រួច $G_{W_1}=\delta_hx^\top$។ (3)~កែប្រែ និងវាយតម្លៃឡើងវិញ៖ loss ធ្លាក់ពី $2$ មក $1.6518$។}
+\label{fig:lesson10-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 2៖ Output sensitivity និង gradient របស់ $W_2$}
+
+ជាមួយ $\delta_2=\hat y-y=-2$, $G_{W_2}=\delta_2a^\top=(-2)(1,2)=(-2,-4)$។ តាមធាតុ
+$\partial L/\partial W_{2,j}=\delta_2a_j$៖ weight លើ $a_1=1$ ទទួល $-2$, weight លើ $a_2=2$
+ទទួល $-4$។ ទាំងពីរអវិជ្ជមាន ព្រោះកំហុស និង activation វិជ្ជមាន។
+
+\subsection*{ជំហានទី 3៖ ឆ្លងកាត់ transpose និង mask ReLU ចូលទៅ $W_1$}
+
+$\delta_a=W_2^\top\delta_2=(1,1)^\top(-2)=(-2,-2)^\top$៖ hidden unit ទាំងពីរចូលទៅ output តែមួយតាម
+weight $1$។ ដោយ $h=(1,2)^\top>0$, $m=(1,1)^\top$ ហើយ $\delta_h=\delta_a\odot m=(-2,-2)^\top$។ outer
+product ជាមួយ $x=(1,1)^\top$ ផ្តល់
+\[
+G_{W_1}=\delta_hx^\top=
+\begin{pmatrix}-2\\-2\end{pmatrix}(1,1)
+=\begin{pmatrix}-2&-2\\-2&-2\end{pmatrix}.
+\]
+តាមធាតុ $\partial L/\partial W_{1,ij}=(\delta_h)_i x_j$; នេះមិនមែនជា dot product
+$\delta_h\cdot x=-4$ ទេ ព្រោះការតភ្ជាប់ទាំងបួនផ្គូផ្គង hidden sensitivity មួយជាមួយកូអរដោនេ input មួយ។
+diagnostic គឺ $\delta_x=W_1^\top\delta_h=(-6,0)^\top$ (តារាង~1)។
+
+\subsection*{ជំហានទី 4៖ កែប្រែស្រទាប់ទាំងពីរ និងវាយតម្លៃឡើងវិញ}
+
+ជាមួយ $\eta=0.01$,
+\[
+W_1'=W_1-\eta G_{W_1}
+=\begin{pmatrix}2&-1\\1&1\end{pmatrix}
+-0.01\begin{pmatrix}-2&-2\\-2&-2\end{pmatrix}
+=\begin{pmatrix}2.02&-0.98\\1.02&1.02\end{pmatrix},
+\]
+\[
+W_2'=W_2-\eta G_{W_2}=(1,1)-0.01(-2,-4)=(1.02,1.04).
+\]
+ធាតុ off-diagonal ជាអន្ទាក់សញ្ញា៖ $W_{1,12}'=-1-0.01(-2)=-1+0.02=-0.98$ មិនមែន $+0.98$ ទេ;
+gradient អវិជ្ជមានបង្កើន parameter របស់វា។ ដំណើរការ forward pass ម្តងទៀតផ្តល់
+\[
+h'=\begin{pmatrix}2.02-0.98\\1.02+1.02\end{pmatrix}=\begin{pmatrix}1.04\\2.04\end{pmatrix},\qquad
+a'=h',
+\]
+\[
+\hat y'=1.02(1.04)+1.04(2.04)=1.0608+2.1216=3.1824,\qquad
+L'=\tfrac12(1.8176)^2=1.65183488<2.
+\]
+loss ធ្លាក់ $0.34816512$ (ប្រហែល $17.4\%$)។ ការទស្សន៍ទាយ linear គឺ
+$-\eta(\|G_{W_1}\|_F^2+\|G_{W_2}\|^2)=-0.01(16+20)=-0.36$; សមតុល្យ $+0.01183488$ ជា curvature។
+
+\subsection*{ជំហានទី 5៖ ការផ្ទៀងផ្ទាត់ឯករាជ្យ}
+
+\textbf{(a) Central difference តាមសមាសធាតុ។} រំខានធាតុ parameter មួយដោយ $\pm h$ ជាមួយ $h=10^{-5}$
+រួចគណនា forward pass ឡើងវិញ។ ធាតុទាំងប្រាំដែល gradient analytic របស់វាគឺ $-2$ ត្រឡប់
+$-2.000000000013$; $W_{2,2}$ ដែល gradient analytic គឺ $-4$ ត្រឡប់ $-4.000000000026$។ គ្រប់ធាតុ
+ផ្ទៀងគ្នានឹងកំហុសធៀប $6.6\times10^{-12}$; រូបភាព~\ref{fig:lesson10-check}(a) គូសធាតុទាំងប្រាំមួយ។
+
+\begin{figure}[H]
+\centering
+\input{figures/lesson10-gradient-check.tex}
+\caption{ការផ្ទៀងផ្ទាត់ឯករាជ្យ។ (a)~ធាតុ analytic ទាំងប្រាំមួយ (bars) ត្រូវគ្នានឹង central difference
+(diamonds) នៅ $h=10^{-5}$។ (b)~កំហុសធៀបនឹងទំហំជំហានសម្រាប់ $W_{1,11}$។ ReLU unit ទាំងពីរសកម្ម
+ដូច្នេះ $L$ ជា quadratic ពិតប្រាកដ៖ central difference គ្មានតួ truncation ហើយកំហុសរបស់វាជា round-off
+ដែលកើនឡើងពេល $h$ តូច; forward difference រក្សាកំហុស truncation $O(h)$ របស់វារហូតដល់ round-off
+នៅជិត $h\approx10^{-8}$។}
+\label{fig:lesson10-check}
+\end{figure}
+
+\textbf{(b) ហេតុអ្វីការផ្ទៀងផ្ទាត់នៅទីនេះមានភាពត្រឹមត្រូវខ្ពស់ និងការសាកល្បងតាមទិស។} នៅកន្លែងដែល mask
+ថេរ $\hat y$ ជា affine ក្នុងធាតុ parameter នីមួយៗ ហើយ $L$ ជា quadratic ដូច្នេះ central difference
+ពិតប្រាកដក្នុងនព្វន្តពិត ហើយភាពខុសគ្នា $10^{-11}$ គឺ round-off។ forward difference មានកំហុស
+$\tfrac12hL''$ ដែលស្មើ $5\times10^{-4}$ ចំពោះ $W_{1,11}$ នៅ $h=10^{-3}$ ហើយថយចុះដប់ដងតាម $h$។
+តាមជំហានជាក់ស្តែង,
+\[
+L(\theta-\eta G)-L(\theta)
+=-\eta\|G\|_F^2+O(\eta^2\|G\|^2)
+=-0.36+0.01183488=-0.34816512,
+\]
+គឺជាភាពខុសគ្នាពិតប្រាកដ $L'-L$។ ដេរីវេតាមទិសអវិជ្ជមានធានាការចុះក្រោមតែពេល $\eta$ តូចគ្រប់គ្រាន់ប៉ុណ្ណោះ។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Input ទីពីរ៖ loss ដូចគ្នា តែ support gradient ខុសគ្នា}
+
+រក្សា $W_1$, $W_2$, $y=5$ និង $\eta=0.01$ តែបញ្ជូន $x=(1,-1)^\top$ ឆ្លងកាត់ network៖
+\[
+h=W_1x=\begin{pmatrix}2+1\\1-1\end{pmatrix}=\begin{pmatrix}3\\0\end{pmatrix},\quad
+a=\ReLU(h)=\begin{pmatrix}3\\0\end{pmatrix},\quad
+m=\begin{pmatrix}1\\0\end{pmatrix},\quad
+\hat y=3,\quad L=2.
+\]
+loss និង $\delta_2=-2$ គឺដូចឧទាហរណ៍មេ តែ
+\[
+G_{W_2}=(-2)(3,0)=(-6,0),\qquad
+\delta_a=W_2^\top\delta_2=(-2,-2)^\top,\qquad
+\delta_h=\delta_a\odot m=(-2,0)^\top,
+\]
+\[
+G_{W_1}=\delta_hx^\top=\begin{pmatrix}-2\\0\end{pmatrix}(1,-1)=\begin{pmatrix}-2&2\\0&0\end{pmatrix}.
+\]
+ក្នុងឧទាហរណ៍មេ រាល់ធាតុនៃ $G_{W_1}$ គឺ $-2$; នៅទីនេះ ជួរទី~2 សូន្យ ព្រោះ hidden unit ទី~2
+មាន $h_2=0$ ហើយ mask លុបវាចោល ខណៈក្នុងជួរទី~1 ជួរឈរទីពីរប្តូរសញ្ញា ព្រោះ sensitivity ដូចគ្នា $-2$
+គុណនឹង $x_2=-1$។ ធាតុទីពីរនៃ $G_{W_2}$ សូន្យ ព្រោះ $a_2=0$។ support នៃ $G_{W_1}$ គឺ unit សកម្ម (ជួរ)
+គុណនឹងកូអរដោនេ input ដែលមិនសូន្យ (ជួរឈរ)៖ loss និង output error តែឯងមិនកំណត់ gradient ទេ។
+
+pre-activation ទីពីរសូន្យស្មើៗ គឺ ReLU kink ដែលគ្មាន classical derivative។ ជាមួយ
+$m_2=\mathbf 1[h_2>0]=0$ gradient គឺដូចដែលបានគណនា; one-sided right derivative នឹងប្រើ $m_2=1$ ហើយផ្តល់
+ជួរទី~2 ជា $(-2,2)$; subdifferential គឺ $[0,1]$ ហើយ framework ជាធម្មតាជ្រើស $0$។ ដូច្នេះ central
+difference ក្នុងធាតុដែលធ្វើឱ្យ $h_2$ ផ្លាស់ប្តូរ អាចលាយ mask ពីរ ហើយមិនមែនជា classical derivative ទេ
+ហើយ perturbation តូចតាមអំពោសណាមួយនៃ $W_{1,2,\cdot}$ ឬ $x_2$ ប្តូរ mask។ មួយជំហានផ្តល់
+\[
+W_1'=\begin{pmatrix}2.02&-1.02\\1&1\end{pmatrix},\quad
+W_2'=(1.06,1.00),\quad
+h'=\begin{pmatrix}3.04\\0\end{pmatrix},\quad
+a'=\begin{pmatrix}3.04\\0\end{pmatrix},
+\]
+\[
+\hat y'=1.06\cdot3.04=3.2224,\qquad L'=1.57993088,
+\]
+ដែលជាការធ្លាក់ $0.42006912$; ការទស្សន៍ទាយលំដាប់ទីមួយគឺ $-0.44$ ហើយសមតុល្យ curvature
+$+0.01993088$។ unit ទីពីរនៅតែនៅ kink របស់វា។
+
+\subsection{ជម្រើស activation៖ mask, gain និង saturation}
+
+ReLU ពិសេស ព្រោះ gain របស់វាពិតប្រាកដ $1$ លើសាខាសកម្ម និង $0$ លើសាខាមិនសកម្ម
+(រូបភាព~\ref{fig:lesson10-activations})។ ជំនួសវាដោយ sigmoid លើ pre-activation ដដែល $h=(1,2)^\top$
+ផ្តល់ $a=(0.73106,0.88080)^\top$, $\hat y=1.61186$, $\delta_2=-3.38814$,
+\[
+G_{W_2}=(-2.47693,-2.98427),\qquad
+\delta_h=(-0.66615,-0.35573)^\top,
+\]
+\[
+G_{W_1}=\begin{pmatrix}-0.66615&-0.66615\\-0.35573&-0.35573\end{pmatrix}.
+\]
+local gain $0.19661$ និង $0.10499$ បន្ថយ hidden sensitivity ប្រហែល $5$ និង $10$ ដង។
+loss ធំជាង ($5.7398$ ធៀបនឹង $2$) ព្រោះ sigmoid ជា nonlinearity ផ្សេង មិនមែនជា ReLU
+ដែលបាន scale ឡើងវិញទេ។ នៅ $|h|=10$, $\sigma'(h)\approx4.54\times10^{-5}$ ហើយដេរីវេរបស់ tanh
+$1-\tanh^2(h)\le1$ តូចជាអិចស្ប៉ូណង់ស្យែលនៅ $|h|$ ធំ។ sigmoid stack ជ្រៅគុណ gain ដែលមានតម្លៃច្រើនបំផុត $1/4$
+ដូច្នេះ gradient រលាយបាត់តាមអិចស្ប៉ូណង់ស្យែល; ReLU ជៀសវាងការបង្រួមតូចលើផ្លូវសកម្ម តែអាចលុប
+unit មួយសម្រាប់ឧទាហរណ៍មួយ ឬគ្រប់ឧទាហរណ៍ (dead)។ leaky ReLU រក្សា slope តូច $\alpha$ លើភាគអវិជ្ជមាន។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson10-activations.tex}
+\caption{មុខងារ activation និង local gain។ (a)~ReLU, sigmoid, tanh។ (b)~ដេរីវេគុណ sensitivity ចូល៖
+ReLU ផ្តល់ $1$ លើ $z>0$ និង $0$ លើ $z<0$; sigmoid $\le0.25$; tanh $\le1$ ហើយឆ្អែត; leaky ReLU
+រក្សា slope $\alpha=0.1$ លើ $z<0$។ ជម្រៅគុណ gain ទាំងនេះ។}
+\label{fig:lesson10-activations}
+\end{figure}
+
+\subsection{Initialisation, scale និងការសាយពាស gradient}
+
+ហេតុអ្វី scale initial ជាក់លាក់ធ្វើឱ្យ network ជ្រៅអាចហ្វឹកហ្វឺនបាន? សូមឱ្យ
+$W\in\R^{n_{\rm out}\times n_{\rm in}}$ មានធាតុឯករាជ្យមានមធ្យម $0$ និង variance $\sigma_w^2$
+ហើយសូមឱ្យ input $u_j$ ឯករាជ្យមានមធ្យម $0$ និង variance $q$ (bias បន្ថែមចំនួនថេរ)។
+pre-activation នីមួយៗជាផលបូកនៃផលគុណឯករាជ្យចំនួន $n_{\rm in}$ ដូច្នេះ
+\begin{equation}
+\Var(z_i)=\sum_{j=1}^{n_{\rm in}}\Var(W_{ij}u_j)=n_{\rm in}\sigma_w^2q.
+\label{eq:10-var}
+\end{equation}
+ចំពោះស្រទាប់ linear ការរក្សា scale ត្រូវការ $\sigma_w^2=1/n_{\rm in}$ គឺ $\sigma_w=1/\sqrt{n_{\rm in}}$
+(LeCun/Xavier)។ ចំពោះ ReLU ដែលមាន $z_i$ symmetric, $\mathbb E[a_i^2]=\tfrac12\mathbb E[z_i^2]$
+ដូច្នេះ second moment ត្រូវបានបន្ថយពាក់កណ្តាល ហើយការរក្សាវាត្រូវការ $\sigma_w^2=2/n_{\rm in}$ (He/Kaiming)។
+តាមន័យតឹងរ៉ឹង ReLU បង្កើតមធ្យមវិជ្ជមាន ដូច្នេះ centred variance របស់វាគឺ
+$(\tfrac12-\tfrac1{2\pi})n_{\rm in}\sigma_w^2q\approx0.341\,n_{\rm in}\sigma_w^2q$; «ការបន្ថយ variance ពាក់កណ្តាល»
+សំដៅលើ second moment គឺ scale RMS។ ចំពោះ $n_{\rm in}=512$ scale linear គឺ
+$1/\sqrt{512}\approx0.04419$ ហើយ scale ReLU គឺ $\sqrt{2/512}=0.0625$។
+
+ការសាយពាសថយក្រោយមានកត្តារៀងៗខ្លួន។ ចំពោះ $\delta_u=W^\top\delta_z$ ជាមួយ
+$\delta_{z,i}$ ឯករាជ្យមានមធ្យមសូន្យ និង variance $r$,
+\begin{equation}
+\Var\bigl((\delta_u)_j\bigr)=\sum_{i=1}^{n_{\rm out}}W_{ij}^2\,r=n_{\rm out}\sigma_w^2r.
+\label{eq:10-backvar}
+\end{equation}
+ឆ្លងកាត់ ReLU mask $0/1$ ដដែលរួមចំណែកកត្តាមធ្យមប្រហែល $\tfrac12$ ដល់ sensitivity ការ៉េ។ ដូច្នេះ forward
+second moment ត្រូវបានគុណនឹង $\tfrac12n_{\rm in}\sigma_w^2$ ក្នុងមួយស្រទាប់ ReLU ហើយ backward variance
+ត្រូវបានគុណនឹង $\tfrac12n_{\rm out}\sigma_w^2$។ $\sigma_w^2$ តែមួយរក្សាទិសទាំងពីរបាន លុះត្រាតែ
+fan-in និង fan-out ប្រហាក់ប្រហែលគ្នា; residual connection បន្ថែមផ្លូវ identity ដោយគ្មានកត្តា weight។
+
+រូបភាព~\ref{fig:lesson10-init} ធ្វើឱ្យរឿងនេះជាក់ស្តែងនៅ $n=512$។ ជាមួយ $\sigma_w=0.1$ កត្តា variance
+របស់ស្រទាប់ linear គឺ $n\sigma_w^2=5.12$ ក្នុងមួយស្រទាប់៖ ស្រទាប់ដប់គុណ variance ដោយ
+$5.12^{10}\approx1.24\times10^7$ ហើយគម្លាតស្តង់ដារដោយ $5.12^5\approx3518$។ ជាមួយ $\sigma_w=0.01$
+កត្តាគឺ $0.0512$៖ ដប់ស្រទាប់ផ្តល់ variance $\times1.24\times10^{-13}$ និងគម្លាតស្តង់ដារ
+$\times3.52\times10^{-7}$។ ក្នុង ReLU stack កត្តា second-moment ក្នុងមួយស្រទាប់ស្មើពាក់កណ្តាលនៃតម្លៃទាំងនេះ
+($2.56$ និង $0.0256$)៖ ដប់ស្រទាប់ផ្តល់ variance $\times1.21\times10^4$ (គម្លាតស្តង់ដារ $\times110$)
+ចំពោះ $\sigma_w=0.1$ និង $\times1.21\times10^{-16}$ (គម្លាតស្តង់ដារ $\times1.10\times10^{-8}$)
+ចំពោះ $\sigma_w=0.01$។ scale linear $1/\sqrt{512}$ ថយចុះដោយ $0.5$ ក្នុងមួយស្រទាប់ ReLU ដល់គម្លាតស្តង់ដារ
+$0.03125$ ក្រោយដប់ស្រទាប់; scale He $\sqrt{2/512}$ រក្សាវានៅ $1$។ $5.12^{10}$ គឺជា\emph{variance}
+មិនមែនកត្តា amplitude ទេ។ សូមបោះពុម្ពគម្លាតស្តង់ដារក្នុងមួយស្រទាប់នៃ activation និង backward sensitivity៖
+និន្នាការឯកទិសបង្ហាញបញ្ហា initialisation ឬការធ្វើ scale activation។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson10-initialisation.tex}
+\caption{ការសាយពាស scale ក្នុង ReLU stack ទទឹង 512។ (a)~គម្លាតស្តង់ដារនៃ activation ក្រោយស្រទាប់ ReLU
+ចំនួន $\ell$ ធៀបនឹង input ដែលមាន variance ឯកតា ក្រោម
+$\mathbb E[a_\ell^2]=\tfrac12n\sigma_w^2\mathbb E[a_{\ell-1}^2]$។ scale $0.1$ និង $0.01$ ផ្ទុះ និងរលាយបាត់;
+$1/\sqrt{512}$ ថយចុះដោយ $1/\sqrt2$ ក្នុងមួយស្រទាប់ (ReLU បន្ថយ second moment ពាក់កណ្តាល);
+$\sqrt{2/512}$ រក្សាវា។ (b)~កត្តា variance ក្នុងមួយស្រទាប់; ខ្សែ ReLU ស្មើពាក់កណ្តាលនៃខ្សែ linear
+ដូច្នេះ scale សំខាន់ៗគឺ $1/\sqrt{512}$ និង $\sqrt{2/512}$។}
+\label{fig:lesson10-init}
+\end{figure}
+
+\subsection{Symmetry និងការចាប់ផ្តើមដោយសូន្យ}
+
+បើជួរពីរនៃ $W_1$ ដូចគ្នា ជាមួយ bias ស្មើគ្នា និងជួរឈរដែលត្រូវគ្នានៃ $W_2$ ស្មើគ្នា នោះ unit ទាំងពីរ
+មាន pre-activation ស្មើគ្នា, mask, $\delta_{a,i}$ និង $\delta_{h,i}$; ជួររបស់ពួកវាក្នុង $G_{W_1}$ ស្មើគ្នា
+ដូច្នេះជំហាន gradient រក្សាភាពស្មើគ្នា ហើយ network ដើរតួជា unit មួយដែលចម្លងដូចគ្នា។ initial weight
+ឬ bias ខុសៗគ្នាបំបែក symmetry។ បើ weight និង bias ទាំងអស់ចាប់ផ្តើមនៅសូន្យ hidden unit នីមួយៗដូចគ្នា;
+ជាមួយ ReLU និង $m(0)=0$, $h=0$ ផ្តល់ $a=0$, $m=0$, $\delta_h=0$,
+$G_{W_1}=G_{W_2}=G_{b_1}=0$ ដូច្នេះ bias ស្រទាប់ output គឺជា parameter តែមួយគត់ដែលផ្លាស់ទី។ បើ $W_2=0$
+ខណៈ $W_1\ne0$, $G_{W_2}=\delta_2a^\top$ អាចមិនសូន្យ តែ $\delta_a=W_2^\top\delta_2=0$ ធ្វើឱ្យ
+$G_{W_1}=0$៖ មានតែស្រទាប់ចុងក្រោយផ្លាស់ទីដំបូង។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{«Gradient ធៀបនឹង $W$ គឺជា dot product $\delta\cdot u$ (ឬគ្រាន់តែ $\delta$)។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $L$ ជា scalar ហើយក្នុងមួយវិមាត្រ gradient ជាផលគុណនៃចំនួនពីរ។
+  \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $G_{W,ij}=\delta_i u_j$ គឺជា outer product $\delta u^\top$
+  ដែលមាន shape ដូច $W$; scalar មិនអាចប្រាប់ថា weight ណាទទួល credit ណាបានទេ។ នៅទីនេះ $G_{W_1}$ ជា matrix
+  $2\times2$ ដែលគ្រប់ធាតុស្មើ $-2$ មិនមែន $\delta_h\cdot x=-4$ ទេ។ ពិនិត្យ shape ធៀបនឹង $W$ និងធាតុពីរ
+  ដែលមាន $i$ និង $j$ ខុសគ្នាដោយ finite difference។
+  \item \textbf{«Backward ឆ្លងកាត់ weight ប្រើ $W$ មិនមែន $W^\top$។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} forward pass គុណនឹង $W$ ហើយក្នុងស្រទាប់ square ផលគុណខុសមាន
+  shape ត្រឹមត្រូវ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} input $u_j$ ប៉ះពាល់ដល់ output $z_i$
+  នីមួយៗតាម $W_{ij}$ ដូច្នេះ $\partial L/\partial u_j=\sum_i\delta_iW_{ij}=(W^\top\delta)_j$; នៅទីនេះ
+  $\delta_a=(1,1)^\top(-2)$។ ធ្វើ finite difference តាមសមាសធាតុម្តងមួយៗ; ការពិនិត្យ norm អាចបិទបាំងការប្តូរ
+  transpose។
+  \item \textbf{«ដេរីវេ ReLU គឺ $a_i$ (ឬ $a_i(1-a_i)$) ឬ mask ជាការបិទបើក scalar តែមួយ។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ដេរីវេរបស់ sigmoid គឺ $a(1-a)$ ហើយ «gate លើ activation»
+  ស្តាប់ទៅត្រឹមត្រូវ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ចំពោះ $a=\ReLU(h)$ ដេរីវេគឺ
+  $\mathbf 1[h>0]$ លើ \emph{pre-activation}៖ $0$ សម្រាប់ $h<0$, $1$ សម្រាប់ $h>0$; មិនមែន $a$ ឬ $a(1-a)$
+  ទេ។ mask មានធាតុមួយក្នុងមួយ unit៖ ក្នុងផ្នែក~4.1, $m=(1,0)^\top$ សម្លាប់តែជួរទីពីរនៃ $G_{W_1}$។
+  ប្រៀបធៀប row support នៃ $G_{W_1}$ ជាមួយសញ្ញានៃ $h$។
+  \item \textbf{«បើ loss កើនឡើងក្រោយជំហានមួយ gradient ប្រហែលជាខុស។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឧទាហរណ៍ដែលបានដោះស្រាយបញ្ជាក់ការចុះក្រោម ហើយកំហុសសញ្ញាជា
+  រឿងធម្មតា។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} gradient ត្រឹមត្រូវធានាការចុះក្រោមតែពេល
+  $\eta$ តូចគ្រប់គ្រាន់ប៉ុណ្ណោះ; curvature អាចគ្របដណ្តប់។ ក្នុងឧទាហរណ៍មេជាមួយ $\eta=1$ ការកែប្រែ\emph{ត្រឹមត្រូវ}
+  ផ្តល់ $W_1'=\bigl(\begin{smallmatrix}4&1\\3&3\end{smallmatrix}\bigr)$, $W_2'=(3,5)$, $h'=(5,6)^\top$,
+  $\hat y'=45$ និង $L'=800$ (កើនពី $2$) ខណៈការពិនិត្យ gradient នៅតែត្រឡប់ $(-2,-4)$ និង $-2$
+  បួន។ ប្រៀបធៀបការផ្លាស់ប្តូរដែលបានទស្សន៍ទាយ $-\eta\|G\|_F^2$ ជាមួយការផ្លាស់ប្តូរជាក់ស្តែង
+  ហើយបន្ថយ $\eta$។
+  \item \textbf{«Unit ដែលមាន $h_i\le0$ មិនទទួល gradient ដូច្នេះវាស្លាប់ជារៀងរហូត។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ជួររបស់វាក្នុង $G_{W_1}$ សូន្យសម្រាប់ឧទាហរណ៍នោះ។
+  \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} mask គឺតាមឧទាហរណ៍ និងតាមកូអរដោនេ។ unit រស់ឡើងវិញភ្លាមៗ
+  ពេលឧទាហរណ៍ផ្សេង ឬ bias ដែលបានកែប្រែធ្វើឱ្យ $h_i>0$; វាស្លាប់ជាអចិន្ត្រៃយ៍តែបើ $h_i\le0$
+  ចំពោះគ្រប់ input ដែលបានឆ្លងកាត់ (ជាមួយ bias សូន្យ $h_i=0$ នៅតែសូន្យក្រោមអនុសញ្ញារបស់យើង)។
+  ក្នុងលំហាត់~7 ឧទាហរណ៍~2 ចាប់ផ្តើមដោយ $h_2=0$ តែក្រោយជំហានមួយ $b_{1,2}=0.01$ និង $h_2=0.01>0$
+  ដូច្នេះ unit ទទួល gradient ក្នុង pass បន្ទាប់។ កត់ត្រា mask លើ batch ឬពេញការហ្វឹកហ្វឺន មិនមែនសម្រាប់
+  ឧទាហរណ៍តែមួយទេ។
+  \item \textbf{«Batch gradient ជាផលបូក; bias បន្ថែមស្កាឡារមួយ; $1/B$ មិនសំខាន់ទេ។»}
+  \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} batch loss ច្រើនតែសរសេរជាផលបូក ហើយការកែ bias មើលទៅដូចចំនួនតែមួយ។
+  \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ចំពោះ mean loss $L=\frac1B\sum_bL_b$ sensitivity ក្នុងមួយឧទាហរណ៍
+  នីមួយៗផ្ទុក $1/B$ ដូច្នេះ $G_{W_1}=\frac1B\sum_b\delta_h^{(b)}(x^{(b)})^\top$ និង
+  $G_{b_1}=\frac1B\sum_b\delta_h^{(b)}$; sum loss លែងមាន $1/B$ ហើយ scale gradient ទាំងអស់ដោយ $B$។
+  gradient របស់ bias ជា vector ដែលមានធាតុមួយក្នុងមួយ hidden unit មិនមែនជា scalar ទេ។ ចម្លងឧទាហរណ៍នីមួយៗ៖
+  mean loss និង gradient ត្រូវតែមិនប្រែប្រួល ខណៈ sum loss កើនទ្វេដង។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{network មួយមាន $d=3$, $n=5$, $m=2$ និង batch size $B=4$, ជាមួយ bias, ReLU និង mean loss
+  $L=\frac1{2B}\sum_b\|\hat y^{(b)}-y^{(b)}\|^2$។ (a)~ផ្តល់ shape របស់ $W_1,b_1,W_2,b_2,h,a,\hat y$
+  និង gradient parameter ទាំងបួនសម្រាប់ឧទាហរណ៍មួយ។ (b)~ចុះ gradient ប្រែប្រួលយ៉ាងណាចំពោះ sum loss?
+  (c)~ហេតុអ្វី $\partial L/\partial b_1$ មាន shape $5\times1$ មិនមែន $5\times4$?}{easy}
+  \exercise{ជាមួយ $W_1=\bigl(\begin{smallmatrix}1&0\\0&2\end{smallmatrix}\bigr)$, $x=(3,1)^\top$,
+  $W_2=(1,1)$, $y=0$ និង $\eta=0.05$៖ គណនា $h,a,\hat y,L$, បរិមាណ backward កម្រិតកណ្តាលទាំងអស់,
+  gradient parameter ទាំងពីរ, និងការទស្សន៍ទាយ និង loss ថ្មីក្រោយជំហានមួយ។ ពិនិត្យថា $G_{W_1}$ ជា outer
+  product។}{easy}
+  \exercise{ប្រើ network មេ $W_1=\bigl(\begin{smallmatrix}2&-1\\1&1\end{smallmatrix}\bigr)$,
+  $W_2=(1,1)$, $y=5$ ជាមួយ $x=(-1,1)^\top$។ (a)~គណនា forward pass, mask, $\delta_a,\delta_h$,
+  $G_{W_2}$ និង $G_{W_1}$។ (b)~gradient parameter ទាំងពីរសូន្យ ទោះបី $L=12.5$ និង $\delta_2=-5$
+  ក៏ដោយ; ហេតុអ្វី? (c)~ជំហាន gradient មួយប្តូរ network ឬទេ? (d)~ផ្តល់ការកែប្រែមួយ (bias,
+  ការប្តូរ activation ឬ input ផ្សេង) ដែលបង្កើត gradient មិនសូន្យ ហើយគណនាវា។}{medium}
+  \exercise{ក្នុងឧទាហរណ៍មេដែលបានដោះស្រាយ រក្សា $W_1,W_2,x,y$ និង gradient តែដាក់ $\eta=1$។
+  អនុវត្តការកែប្រែ, គណនា $h',a',\hat y'$ និង $L'$ ឡើងវិញ, ហើយពន្យល់ថាហេតុអ្វី loss កើនឡើង
+  ទោះបី gradient ត្រឹមត្រូវក៏ដោយ។ តើនេះប្រាប់អ្វីខ្លះអំពីការប្រើការថយចុះ loss ដើម្បីបញ្ជាក់
+  gradient?}{medium}
+  \exercise{ជំនួស ReLU ក្នុងឧទាហរណ៍មេដោយ sigmoid ដោយរក្សា $W_1,W_2,x=(1,1)^\top,y=5$
+  ដូច្នេះ pre-activation គឺ $h=(1,2)^\top$។ គណនា $a,\hat y,L,\delta_2,G_{W_2},\delta_a,\delta_h$
+  និង $G_{W_1}$ ដល់បួនខ្ទង់ទសភាគ។ ប្រៀបធៀប $G_{W_1}$ ជាមួយតម្លៃ ReLU ហើយពន្យល់តួនាទីរបស់
+  $a_i(1-a_i)$។ តើកត្តាធំប៉ុណ្ណាពេល $|h|=10$?}{medium}
+  \exercise{ដំណោះស្រាយរបស់និស្សិតម្នាក់សម្រាប់ឧទាហរណ៍ទីពីរ $x=(1,-1)^\top$ (network មេ
+  $W_1,W_2$, $y=5$, $\eta=0.01$) សរសេរថា៖
+  \[
+  h=(3,0)^\top,\ a=(3,0)^\top,\ \hat y=3,\ L=2,\ \delta_2=-2,\ G_{W_2}=(-6,0),\ \delta_a=(-2,-2)^\top.
+  \]
+  «នៅ $h_2=0$, ReLU មានដេរីវេ $1$ ដូច្នេះ $m=(1,1)^\top$, $\delta_h=(-2,-2)^\top$ និង
+  $G_{W_1}=\bigl(\begin{smallmatrix}-2&2\\-2&2\end{smallmatrix}\bigr)$; ហេតុនេះ
+  $W_1'=\bigl(\begin{smallmatrix}2.02&-1.02\\1.02&0.98\end{smallmatrix}\bigr)$ និង $W_2'=(1.06,1)$។»
+  (a)~កំណត់កំហុសទីមួយក្រោម $m_i=\mathbf 1[h_i>0]$។ (b)~កែ gradient និងការកែប្រែ ហើយគណនា loss
+  ថ្មីដែលត្រឹមត្រូវ។ (c)~ជំហានខុសផ្តល់ $L'=1.5096<2$; ហេតុអ្វី loss ថយចុះមិនបញ្ជាក់ gradient នេះ?
+  (d)~ហេតុអ្វី central finite difference មិនគួរទុកចិត្តជាពិសេសនៅទីនេះ?}{hard}
+  \exercise{ប្រើ network មេជាមួយ bias សូន្យ និង mean loss លើ batch $x^{(1)}=(1,1)^\top$,
+  $x^{(2)}=(1,-1)^\top$ ទាំងពីរជាមួយ $y=5$៖ $L=\tfrac12(L_1+L_2)$, $L_b=\tfrac12(\hat y^{(b)}-5)^2$។
+  (a)~គណនា forward pass, mask, $\delta_2,\delta_a,\delta_h$ និង gradient ក្នុងមួយឧទាហរណ៍សម្រាប់
+  ឧទាហរណ៍នីមួយៗ។ (b)~គណនា mean gradient $G_{W_1},G_{b_1},G_{W_2},G_{b_2}$។ (c)~ធ្វើមួយជំហានដោយ
+  $\eta=0.01$ ហើយគណនា pre-activation ថ្មី និង mean loss។ (d)~ចុះ gradient ប្រែប្រួលយ៉ាងណាចំពោះ sum
+  loss? តើមានអ្វីកើតឡើងចំពោះ mask របស់ unit~2 សម្រាប់ឧទាហរណ៍~2 ក្រោយជំហាន?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item (a)~$x\in\R^3$, $h,a\in\R^5$, $\hat y,y\in\R^2$ ដូច្នេះ $W_1\in\R^{5\times3}$,
+  $b_1\in\R^5$, $W_2\in\R^{2\times5}$, $b_2\in\R^2$ ហើយ gradient នីមួយៗមាន shape របស់ parameter របស់វា៖
+  $G_{W_1}\in\R^{5\times3}$, $G_{b_1}\in\R^5$, $G_{W_2}\in\R^{2\times5}$, $G_{b_2}\in\R^2$។
+  (b)~ចំពោះ mean loss $\bar y^{(b)}=(\hat y^{(b)}-y^{(b)})/B$; ចំពោះ sum loss
+  $\bar y^{(b)}=\hat y^{(b)}-y^{(b)}$។ gradient parameter នីមួយៗធំជាង $B$ ដងសម្រាប់ sum loss
+  (mean $=$ sum$/B$)។ (c)~bias $b_{1,i}$ ជា parameter មួយក្នុងមួយ hidden unit ដែលចែករំលែកដោយឧទាហរណ៍ទាំងបួន
+  និង broadcast ឆ្លងកាត់ batch; backward pass បូក (mean៖ យកមធ្យម) $\delta_{h,i}^{(b)}$ ក្នុងមួយឧទាហរណ៍
+  ចូលជាចំនួនមួយក្នុងមួយ unit។ វត្ថុ $5\times4$ នឹងចាត់ទុកវាជា parameter បួន។
+  \item Forward៖ $h=(3,2)^\top$, $a=(3,2)^\top$, $m=(1,1)^\top$, $\hat y=5$, $L=\tfrac12(5-0)^2=12.5$។
+  Backward៖ $\delta_2=5$, $G_{W_2}=\delta_2a^\top=(15,10)$, $\delta_a=(5,5)^\top$, $\delta_h=(5,5)^\top$,
+  \[
+  G_{W_1}=\delta_hx^\top=\begin{pmatrix}5\\5\end{pmatrix}(3,1)
+  =\begin{pmatrix}15&5\\15&5\end{pmatrix}.
+  \]
+  ជួរ $i$ គឺ $\delta_{h,i}x^\top$; ការរអិលធម្មតា
+  $\bigl(\begin{smallmatrix}15&5\\5&5\end{smallmatrix}\bigr)$ ភ្លេចថា unit~2 ក៏ឃើញ $x_1=3$ ដែរ។
+  ជាមួយ $\eta=0.05$,
+  \[
+  W_1'=\begin{pmatrix}1&0\\0&2\end{pmatrix}-0.05\begin{pmatrix}15&5\\15&5\end{pmatrix}
+  =\begin{pmatrix}0.25&-0.25\\-0.75&1.75\end{pmatrix},
+  \]
+  \[
+  W_2'=(1,1)-0.05(15,10)=(0.25,0.50).
+  \]
+  រួច $h'=W_1'x=(0.5,-0.5)^\top$, $a'=(0.5,0)^\top$, $\hat y'=0.25(0.5)=0.125$ និង
+  $L'=\tfrac12(0.125)^2=0.0078125<12.5$។ ការទស្សន៍ទាយ linear
+  $-\eta\|G\|_2^2=-0.05(15^2+5^2+15^2+5^2+15^2+10^2)=-41.25$ លើសព្រោះ unit~2 ឆ្លងចូលសាខាសូន្យនៃ ReLU។
+  \item (a)~$h=(-3,0)^\top$, $a=(0,0)^\top$, $\hat y=0$, $L=12.5$, $\delta_2=-5$,
+  $G_{W_2}=(-5)(0,0)=(0,0)$, $\delta_a=(-5,-5)^\top$, $m=(0,0)^\top$, $\delta_h=(0,0)^\top$ និង
+  $G_{W_1}=0_{2\times2}$។ (b)~$\delta_2\ne0$ ប្រាប់ថាការបង្កើន $\hat y$ នឹងបន្ថយ loss តែ parameter
+  ទៅដល់ $\hat y$ បានតែតាម $a$ ហើយ unit ទាំងពីរស្ថិតក្នុងតំបន់សំប៉ែតនៃ ReLU សម្រាប់ input នេះ;
+  $\partial a_i/\partial h_i=0$ កាត់ខ្សែសង្វាក់មុន weight ណាមួយ។ នេះជា mask សូន្យ មិនមែនកំហុសតូចទេ។
+  (c)~gradient ទាំងអស់សូន្យ ដូច្នេះជំហាន gradient មិនប្តូរអ្វី ហើយ $L$ នៅតែ $12.5$។ (d)~ធ្វើឱ្យ
+  pre-activation មួយវិជ្ជមាន ឬផ្តល់ slope ដល់សាខាអវិជ្ជមាន។ ជាមួយ leaky ReLU មាន slope $\alpha=0.1$
+  (និង $m(0)=0$)៖ $a=(-0.3,0)^\top$, $\hat y=-0.3$, $\delta_2=-5.3$,
+  $G_{W_2}=\delta_2a^\top=(1.59,0)$, $\delta_a=(-5.3,-5.3)^\top$,
+  $\delta_h=\delta_a\odot(0.1,0)=(-0.53,0)^\top$ និង
+  $G_{W_1}=(-0.53,0)^\top(-1,1)=\bigl(\begin{smallmatrix}0.53&-0.53\\0&0\end{smallmatrix}\bigr)\ne0$។
+  bias វិជ្ជមានលើ unit~2 ឬ input ដែលបានផ្លាស់ centre ក៏ដំណើរការដែរ។
+  \item ជាមួយ $\eta=1$, $W_1'=W_1-G_{W_1}=\bigl(\begin{smallmatrix}4&1\\3&3\end{smallmatrix}\bigr)$
+  (ឧ. $W_{1,12}'=-1-(-2)=1$) និង $W_2'=(1,1)-(-2,-4)=(3,5)$។ រួច $h'=(5,6)^\top$,
+  $a'=(5,6)^\top$, $\hat y'=3(5)+5(6)=45$ និង $L'=\tfrac12(45-5)^2=800$។ gradient ត្រឹមត្រូវ៖
+  ការទស្សន៍ទាយលំដាប់ទីមួយ $-1(16+20)=-36$ ចង្អុលបង្ហាញការធ្លាក់ តែជំហាននេះផ្លាស់ប្តូរ
+  pre-activation ដោយ $4$ និង $5$ ហើយ curvature គ្របដណ្តប់។ ការថយចុះ loss នៅជំហានកំណត់មិនអាច
+  បញ្ជាក់ gradient បានទេ; ផ្ទៀងផ្ទាត់ដោយ central difference នៅចំណុចដើម ឬសាកល្បងជំហានតូច។
+  \item ជាមួយ $a=\sigma(h)$ និង $h=(1,2)^\top$, $a=(0.7311,0.8808)^\top$, $\hat y=1.6119$,
+  $L=\tfrac12(1.6119-5)^2=5.7398$, $\delta_2=-3.3881$, $G_{W_2}=(-2.4769,-2.9843)$ និង
+  $\delta_a=(-3.3881,-3.3881)^\top$។ ដោយ $\sigma'(h_i)=a_i(1-a_i)$ ស្មើ $0.1966$ និង $0.1050$,
+  $\delta_h=(-0.6661,-0.3557)^\top$ និង
+  \[
+  G_{W_1}=\begin{pmatrix}-0.6661&-0.6661\\-0.3557&-0.3557\end{pmatrix},
+  \]
+  ខណៈធាតុ ReLU នីមួយៗគឺ $-2$។ កត្តាបន្ថែម $0.1966$ និង $0.1050$ បង្រួម hidden sensitivity; $\delta_2$
+  ធំជាងក្នុងទំហំ ព្រោះការទស្សន៍ទាយ sigmoid $1.6119$ ឆ្ងាយពី $5$។ local gain គោរព
+  $a(1-a)\le0.25$ (សមភាពនៅ $h=0$) ដូច្នេះ sigmoid stack ជ្រៅគុណ gradient ដោយច្រើនបំផុត $0.25$
+  ក្នុងមួយស្រទាប់ តិចជាងច្រើនពេលឆ្អែត; នៅ $|h|=10$ កត្តាគឺ $\sigma'(10)=4.54\times10^{-5}$។
+  \item (a)~កំហុសទីមួយគឺ mask នៅ $h_2=0$៖ ក្រោម $m_i=\mathbf 1[h_i>0]$, $m=(1,0)^\top$។ គ្មាន classical
+  derivative នៅទីនោះទេ; ដេរីវេខាងស្តាំគឺ $1$, ខាងឆ្វេង $0$, ហើយ $[0,1]$ ជាចន្លោះ subdifferential។
+  ដូច្នេះ $\delta_h=(-2,0)^\top$ និង
+  $G_{W_1}=(-2,0)^\top(1,-1)=\bigl(\begin{smallmatrix}-2&2\\0&0\end{smallmatrix}\bigr)$;
+  $G_{W_2}=(-6,0)$ ត្រឹមត្រូវ។ (b)~ការកែប្រែត្រឹមត្រូវគឺ
+  $W_1'=\bigl(\begin{smallmatrix}2.02&-1.02\\1&1\end{smallmatrix}\bigr)$,
+  $W_2'=(1.06,1.00)$; forward ឡើងវិញផ្តល់ $h'=(3.04,0)^\top$, $a'=(3.04,0)^\top$,
+  $\hat y'=3.2224$ និង $L'=1.57993088$។ gradient ជួរទី~2 របស់និស្សិតផ្តល់
+  $W_{1,2,\cdot}'=(1.02,0.98)$ ហើយនៅ $x^{(2)}=(1,-1)^\top$ នេះធ្វើឱ្យ
+  $h_2'=1.02-0.98=0.04>0$; unit~2 នឹងសកម្ម ហើយផ្តល់ $\hat y'=3.2624$, $L'=1.50962688$។
+  (c)~loss ទាបជាងមិនបញ្ជាក់ gradient ទេ៖ ដេរីវេនៅ kink មិនកំណត់តាម classical ទេ ហើយ mask ខុសបានផ្តល់
+  ការចុះក្រោមដោយចៃដន្យ។ ពិនិត្យ gradient នៅកន្លែងដែល mask ថេរក្នុងតំបន់តូចមួយ។ (d)~ការរំខានធាតុដែល
+  ធ្វើឱ្យ $h_2$ ផ្លាស់ប្តូរដោយ $\pm h$ វាយតម្លៃ $L$ លើភាគទាំងពីរនៃ kink (មួយមាន $m_2=1$, មួយទៀត
+  $m_2=0$); ផលធៀប central មិនប៉ាន់ស្មានដេរីវេម្ខាងណាមួយទេ ហើយអាចយកមធ្យមបានតម្លៃក្នុង $[0,1]$
+  ដែលមិនមែនជា slope របស់សាខាណាមួយ។ ពិនិត្យនៅ $h_2\ne0$ ឬប្រើ one-sided difference ក្នុងសាខាមួយ
+  ហើយបញ្ជាក់អនុសញ្ញា។
+  \item (a)~ឧទាហរណ៍~1៖ $h=(1,2)^\top$, $a=(1,2)^\top$, $m=(1,1)^\top$, $\hat y=3$, $L_1=2$,
+  $\delta_2=-2$, $G_{W_2}=(-2,-4)$, $\delta_a=(-2,-2)^\top$, $\delta_h=(-2,-2)^\top$,
+  $G_{W_1}=\bigl(\begin{smallmatrix}-2&-2\\-2&-2\end{smallmatrix}\bigr)$, $G_{b_1}=(-2,-2)^\top$,
+  $G_{b_2}=-2$។ ឧទាហរណ៍~2៖ $h=(3,0)^\top$, $a=(3,0)^\top$, $m=(1,0)^\top$, $\hat y=3$, $L_2=2$,
+  $\delta_2=-2$, $G_{W_2}=(-6,0)$, $\delta_a=(-2,-2)^\top$, $\delta_h=(-2,0)^\top$,
+  $G_{W_1}=\bigl(\begin{smallmatrix}-2&2\\0&0\end{smallmatrix}\bigr)$, $G_{b_1}=(-2,0)^\top$,
+  $G_{b_2}=-2$; mean loss គឺ $2$។ (b)~យកមធ្យម gradient ក្នុងមួយឧទាហរណ៍៖
+  \[
+  G_{W_1}=\tfrac12\left[\begin{pmatrix}-2&-2\\-2&-2\end{pmatrix}
+  +\begin{pmatrix}-2&2\\0&0\end{pmatrix}\right]
+  =\begin{pmatrix}-2&0\\-1&-1\end{pmatrix},
+  \]
+  \[
+  G_{b_1}=\tfrac12\bigl((-2,-2)+(-2,0)\bigr)=(-2,-1)^\top,\quad
+  G_{W_2}=\tfrac12\bigl((-2,-4)+(-6,0)\bigr)=(-4,-2),
+  \]
+  \[
+  G_{b_2}=\tfrac12(-2-2)=-2.
+  \]
+  (c)~ជាមួយ $\eta=0.01$, $W_1'=\bigl(\begin{smallmatrix}2.02&-1.00\\1.01&1.01\end{smallmatrix}\bigr)$,
+  $W_2'=(1.04,1.02)$, $b_1'=(0.02,0.01)^\top$, $b_2'=0.02$។ ឧទាហរណ៍~1៖ $h'=(1.04,2.03)^\top$,
+  $\hat y'=1.04(1.04)+1.02(2.03)+0.02=3.1722$, $L_1'=\tfrac12(-1.8278)^2=1.67042642$។ ឧទាហរណ៍~2៖
+  $h'=(3.04,0.01)^\top$, $\hat y'=1.04(3.04)+1.02(0.01)+0.02=3.1918$,
+  $L_2'=\tfrac12(-1.8082)^2=1.63479362$។ mean loss ថ្មីគឺ
+  $(1.67042642+1.63479362)/2=1.65261002<2$។ (d)~ចំពោះ sum loss gradient នីមួយៗកើនទ្វេដង
+  ($G^{\rm sum}=2G^{\rm mean}$) ដូច្នេះ $\eta$ ដូចគ្នាបង្កើនជំហានទ្វេដង (សមមូលគ្នានឹងការបន្ថយ $\eta$
+  ពាក់កណ្តាល)។ mask របស់ unit~2 សម្រាប់ឧទាហរណ៍~2 គឺ $0$ នៅ $h_2=0$; ក្រោយជំហាន $b_{1,2}=0.01$
+  ផ្តល់ $h_2'=1.01-1.01+0.01=0.01>0$ ដូច្នេះធាតុ mask ក្លាយជា $1$ ហើយ unit ទទួល gradient ក្នុង pass
+  បន្ទាប់។ mask គឺតាមឧទាហរណ៍ និងតាមជំហាន ហើយ bias អាចបំបែក symmetry។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+មេរៀនទី 01--03 ផ្តល់ shape និងផលគុណ matrix--vector; មេរៀនទី 07 ផ្តល់ chain rule និងផលគុណ
+vector--Jacobian; មេរៀនទី 08 ដេរីវេ activation; មេរៀនទី 09 backpropagation លើ scalar។ មេរៀនទី 11
+អនុវត្តប្រតិបត្តិការដូចគ្នា (outer product, transpose, mask អង្កត់ទ្រូង) លើស្រទាប់ស្តង់ដារ; មេរៀនទី 19
+ពិចារណាទំហំជំហាន និង curvature; មេរៀនទី 20 បង្កើត optimiser stochastic និង adaptive។ framework
+autodiff ដំណើរការ~\eqref{eq:10-fourlines} តាមលំដាប់ topological បញ្ច្រាស; \code{mlp\_bp.py}
+សរសេរឧទាហរណ៍ដែលបានដោះស្រាយជាមួយ gradient ទាំងអស់ដែលបានពិនិត្យ។
+រូបភាព~\ref{fig:lesson10-check}--\ref{fig:lesson10-init} មកពី \code{make\_lesson10.py} ដែល
+assert តម្លៃដែលបានស្រង់នៅទីនេះ; គ្មាន randomness ត្រូវបានប្រើ។
+
+\begin{center}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}L{0.28\linewidth}L{0.34\linewidth}L{0.30\linewidth}@{}}
+\toprule
+\textbf{តម្រូវការជាមុន} & \textbf{មេរៀននេះ (10)} & \textbf{បន្ទាប់ និងការប្រើប្រាស់}\\
+\midrule
+មេរៀនទី 01--03៖ shape, transpose, ផលគុណ matrix--vector\newline
+មេរៀនទី 07៖ chain rule, Jacobian, $g_x=J^\top g_y$\newline
+មេរៀនទី 08៖ ដេរីវេ activation, kink\newline
+មេរៀនទី 09៖ backpropagation លើ scalar &
+network ReLU ពីរស្រទាប់; បន្ទាត់បួន
+$\delta_2=\hat y-y$, $G_{W_2}=\delta_2a^\top$, $\delta_a=W_2^\top\delta_2$,
+$\delta_h=\delta_a\odot m$, $G_{W_1}=\delta_hx^\top$; bias និង batch reduction;
+finite-difference check; gain activation និង scale initialisation &
+មេរៀនទី 11៖ gradient នៃស្រទាប់ទូទៅ\newline
+មេរៀនទី 19៖ gradient descent និង stability\newline
+មេរៀនទី 20៖ SGD, momentum, Adam\newline
+មេរៀនទី 28+៖ transformer block\newline
+\code{mlp\_bp.py}៖ implement និង gradient-check\\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.03em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson10-concept} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ទាញយកបន្ទាត់ទាំងបួនជាមួយ shape, អនុសញ្ញា kink និង reduction។
+  \item បង្កើតឧទាហរណ៍ដែលបានដោះស្រាយឡើងវិញ ការកែប្រែ និងការពិនិត្យ gradient ឯករាជ្យ។
+  \item កែតម្រូវការភាន់ច្រឡំទាំងប្រាំមួយ ជាពិសេស outer product និង mask។
+  \item ទស្សន៍ទាយ depth scaling ពី $\sigma_w$ ហើយដោះស្រាយករណីលេខថ្មី។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

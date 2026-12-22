@@ -1,0 +1,78 @@
+{
+  "translations": {
+    "(a) Fair die: one distribution, several summaries": "(a) គ្រាប់ឡុកឡាក់យុត្តិធម៌៖ ការចែកចាយមួយ សេចក្តីសង្ខេបជាច្រើន",
+    "outcome $x$ (pips)": "លទ្ធផល $x$ (pips)",
+    "probability mass $p(x)$": "ម៉ាសប្រូបាប៊ីលីតេ $p(x)$",
+    "mean = median = 3.5": "មធ្យម = មេដ្យាន = 3.5",
+    "modes: all six outcomes tie": "ម៉ូដ៖ លទ្ធផលទាំងប្រាំមួយស្មើគ្នា",
+    "shaded: $\\mu\\pm\\sigma$\n$[1.79,\\,5.21]$": "ស្រមោល៖ $\\mu\\pm\\sigma$\\\\\\fontsize{6.08}{7.78}\\selectfont $[1.79,\\,5.21]$",
+    "3.5 is a balance point,\nnot an attainable roll": "3.5 ជាចំណុចទ្រទ្រង់សមតុល្យ,\\\\\\fontsize{6.24}{7.99}\\selectfont មិនមែនលទ្ធផលបោះទេ",
+    "(b) Same mean, different spread": "(b) មធ្យមដូចគ្នា ភាពខ្ចាត់ខ្ចាយផ្សេងគ្នា",
+    "value": "តម្លៃ",
+    "probability mass": "ម៉ាសប្រូបាប៊ីលីតេ",
+    "common mean 5": "មធ្យមរួម 5",
+    "narrow\n$\\mathrm{Var}=0.5$": "ចង្អៀត\\\\\\fontsize{6.32}{8.09}\\selectfont $\\mathrm{Var}=0.5$",
+    "wide\n$\\mathrm{Var}=12.5$": "ធំទូលាយ\\\\\\fontsize{6.32}{8.09}\\selectfont $\\mathrm{Var}=12.5$",
+    "(a) Building $\\mathbb{E}[X]$ by running sums": "(a) ការបង្កើត $\\mathbb{E}[X]$ ដោយផលបូករត់",
+    "outcome $x$": "លទ្ធផល $x$",
+    "running total $\\sum_{u\\leq x}u\\,p(u)$": "ផលបូករត់ $\\sum_{u\\leq x}u\\,p(u)$",
+    "contribution $x\\,p(x)$": "ការរួមចំណែក $x\\,p(x)$",
+    "(b) Weighted squared deviations give $\\mathrm{Var}(X)$": "(b) គម្លាតការេថ្លឹងទម្ងន់ផ្តល់ $\\mathrm{Var}(X)$",
+    "squared-deviation weight": "ទម្ងន់គម្លាតការេ",
+    "(a) Uniform$[0,1]$: flat density, linear CDF": "(a) Uniform$[0,1]$៖ ដង់ស៊ីតេសំប៉ែត CDF លីនេអ៊ែរ",
+    "density / probability": "ដង់ស៊ីតេ / ប្រូបាប៊ីលីតេ",
+    "$F(\\frac{1}{2})=\\frac{1}{2}$\nmean = median $=\\frac{1}{2}$": "$F(\\frac{1}{2})=\\frac{1}{2}$\\\\\\fontsize{6.24}{7.99}\\selectfont មធ្យម = មេដ្យាន $=\\frac{1}{2}$",
+    "$f=1$ on $[0,1]$; mode: any $x\\in[0,1]$": "$f=1$ លើ $[0,1]$; ម៉ូដ៖ គ្រប់ $x\\in[0,1]$",
+    "(b) Exponential$(1)$: mode $<$ median $<$ mean": "(b) Exponential$(1)$៖ ម៉ូដ $<$ មេដ្យាន $<$ មធ្យម",
+    "mode $=0$": "ម៉ូដ $=0$",
+    "median $\\approx0.693$": "មេដ្យាន $\\approx0.693$",
+    "mean $=1$": "មធ្យម $=1$",
+    "density $f(x)=e^{-x}$": "ដង់ស៊ីតេ $f(x)=e^{-x}$",
+    "CDF $F(x)=1-e^{-x}$": "CDF $F(x)=1-e^{-x}$",
+    "unbounded\nright tail": "គ្មានព្រំដែន\\\\\\fontsize{6.08}{7.78}\\selectfont កន្ទុយស្តាំ",
+    "(a) $X$: die roll": "(a) $X$៖ ការបោះគ្រាប់ឡុកឡាក់",
+    "probability mass $p=1/6$": "ម៉ាសប្រូបាប៊ីលីតេ $p=1/6$",
+    "(a) Running sample mean of die rolls": "(a) មធ្យមគំរូរត់នៃការបោះគ្រាប់ឡុកឡាក់",
+    "number of rolls $n$ (log scale)": "ចំនួនបោះ $n$ (មាត្រដ្ឋាន log)",
+    "running sample mean $\\bar X_n$": "មធ្យមគំរូរត់ $\\bar X_n$",
+    "spread shrinks\nlike $1/\\sqrt{n}$": "ភាពខ្ចាត់ខ្ចាយថយចុះ\\\\\\fontsize{6.24}{7.99}\\selectfont ដូច $1/\\sqrt{n}$",
+    "seed 12": "seed 12",
+    "seed 21": "seed 21",
+    "seed 42": "seed 42",
+    "(b) Standard error falls like $n^{-1/2}$": "(b) standard error ថយចុះដូច $n^{-1/2}$",
+    "sample size $n$ (log scale)": "ទំហំគំរូ $n$ (មាត្រដ្ឋាន log)",
+    "standard deviation of $\\bar X_n$ (log scale)": "គម្លាតស្តង់ដារនៃ $\\bar X_n$ (មាត្រដ្ឋាន log)",
+    "exact standard errors\n$n=10:\\ 0.540$\n$n=100:\\ 0.171$\n$n=10{,}000:\\ 0.0171$": "standard error ពិត\\\\\\fontsize{6.0}{7.68}\\selectfont $n=10:\\ 0.540$\\\\\\fontsize{6.0}{7.68}\\selectfont $n=100:\\ 0.171$\\\\\\fontsize{6.0}{7.68}\\selectfont $n=10{,}000:\\ 0.0171$",
+    "exact $\\sigma/\\sqrt{n}$": "តម្លៃពិត $\\sigma/\\sqrt{n}$",
+    "2000 simulated batches": "batch សាកល្បង 2000",
+    "$\\mathbb{E}[X^2]=\\sum x^2p(x)=\\frac{91}{6}\\approx15.167$\n$\\mathrm{Var}(X)=\\mathbb{E}[X^2]-\\mu^2=\\frac{91}{6}-\\frac{49}{4}=\\frac{35}{12}\\approx2.917$\n$\\sigma=\\sqrt{\\mathrm{Var}(X)}=\\sqrt{35/12}\\approx1.708$": "$\\mathbb{E}[X^2]=\\sum x^2p(x)=\\frac{91}{6}\\approx15.167$\\\\\\fontsize{5.99}{7.66}\\selectfont $\\mathrm{Var}(X)=\\mathbb{E}[X^2]-\\mu^2=\\frac{91}{6}-\\frac{49}{4}=\\frac{35}{12}\\approx2.917$\\\\\\fontsize{5.99}{7.66}\\selectfont $\\sigma=\\sqrt{\\mathrm{Var}(X)}=\\sqrt{35/12}\\approx1.708$"
+  },
+  "figures": {
+    "lesson12-concept": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson12-worked": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.82
+    },
+    "lesson12-continuous": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson12-affine": {
+      "target_width_cm": 14.8,
+      "font_scale": 0.8
+    },
+    "lesson12-lln": {
+      "target_width_cm": 14.8,
+      "font_scale": 0.8,
+      "nodes": {
+        "spread shrinks\nlike $1/\\sqrt{n}$": {
+          "dx": -1.35,
+          "dy": -0.25
+        }
+      }
+    }
+  }
+}

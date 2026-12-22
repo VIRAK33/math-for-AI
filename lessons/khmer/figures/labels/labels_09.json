@@ -1,0 +1,86 @@
+{
+  "translations": {
+    "(a) The loss bowl and one descent step": "(a) រាងចាន loss និងជំហាន descent មួយ",
+    "weight $w$": "weight $w$",
+    "loss $L(w)$": "loss $L(w)$",
+    "tangent slope at $w_0$:\n$\\bar w_0=-2$": "ជម្រាលតង់សង់នៅ $w_0$:\\\\$\\bar w_0=-2$",
+    "(b) Trajectories from $w_0=3$ at $x=2$": "(b) គន្លងចេញពី $w_0=3$ នៅ $x=2$",
+    "gradient-descent step $t$": "ជំហាន gradient descent $t$",
+    "weight $w_t$": "weight $w_t$",
+    "$\\eta=0.25$  (one step)": "$\\eta=0.25$  (មួយជំហាន)",
+    "$\\eta=0.50$  (period 2)": "$\\eta=0.50$  (ខួប 2)",
+    "(a) Same $\\eta=0.1$, two input scales": "(a) $\\eta=0.1$ ដដែល មានមាត្រដ្ឋានធាតុបញ្ចូលពីរ",
+    "loss $L_t$  (logarithmic scale)": "loss $L_t$  (មាត្រដ្ឋានលោការីត)",
+    "$x=2$: loss $\\times 0.36$ per step": "$x=2$៖ loss $\\times 0.36$ ក្នុងមួយជំហាន",
+    "$x=10$: loss $\\times 81$ per step": "$x=10$៖ loss $\\times 81$ ក្នុងមួយជំហាន",
+    "(b) The contraction factor $|1-\\eta x^2|$": "(b) កត្តាបង្រួម $|1-\\eta x^2|$",
+    "dimensionless step size $s=\\eta x^2$": "step size គ្មានវិមាត្រ $s=\\eta x^2$",
+    "error multiplier $|1-s|$": "មេគុណកំហុស $|1-s|$",
+    "$s=1$: one step\n$q=0$": "$s=1$៖ មួយជំហាន\\\\$q=0$",
+    "$s=2$: boundary\n$q=1$": "$s=2$៖ ព្រំដែន\\\\$q=1$",
+    "stable for the loss:\n$0<s<2$": "មានស្ថិរភាពចំពោះ loss៖\\\\$0<s<2$",
+    "$\\mathdefault{10^{-6}}$": "",
+    "$\\mathdefault{10^{-3}}$": ""
+  },
+  "figures": {
+    "lesson09-loss-bowl": {
+      "target_width_cm": 15.2,
+      "font_scale": 0.86,
+      "subplots_adjust": {
+        "left": 0.085,
+        "right": 0.985,
+        "top": 0.86,
+        "bottom": 0.27,
+        "wspace": 0.3
+      },
+      "nodes": {
+        "tangent slope at $w_0$:\n$\\bar w_0=-2$": {
+          "dx": 0.28,
+          "font_scale": 0.82
+        },
+        "(a) The loss bowl and one descent step": {
+          "font_scale": 0.92
+        },
+        "(b) Trajectories from $w_0=3$ at $x=2$": {
+          "font_scale": 0.92
+        }
+      }
+    },
+    "lesson09-step-size": {
+      "target_width_cm": 15.0,
+      "font_scale": 0.86,
+      "subplots_adjust": {
+        "left": 0.085,
+        "right": 0.985,
+        "top": 0.86,
+        "bottom": 0.19,
+        "wspace": 0.3
+      },
+      "nodes": {
+        "$x=2$: loss $\\times 0.36$ per step": {
+          "dx": -0.85,
+          "dy": 0.6,
+          "font_scale": 0.74
+        },
+        "(a) Same $\\eta=0.1$, two input scales": {
+          "font_scale": 0.9
+        },
+        "(b) The contraction factor $|1-\\eta x^2|$": {
+          "font_scale": 0.9
+        },
+        "$s=2$: boundary\n$q=1$": {
+          "dx": 0.22,
+          "font_scale": 0.76
+        },
+        "$s=3$: $q=2$\n$x=10,\\ \\eta=0.03$": {
+          "font_scale": 0.8
+        },
+        "$s=1$: one step\n$q=0$": {
+          "dx": -0.07,
+          "dy": 0.0,
+          "font_scale": 0.68
+        }
+      }
+    }
+  }
+}

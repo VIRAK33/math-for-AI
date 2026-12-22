@@ -1,0 +1,458 @@
+% lesson-09-khmer.tex -- Khmer edition of Lesson 09, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 3--4 are overlaid with native XeTeX Google Sans via figures/lesson09-*.tex.
+% Figures 1--2 are native TikZ diagrams.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{09}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 09 \textperiodcentered\ Backpropagation with a Single Parameter}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.95em}{0.25em}
+\titlespacing*{\subsection}{0pt}{0.62em}{0.12em}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{4pt plus 1pt}
+\setlength{\belowdisplayshortskip}{5pt plus 1pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.34}\selectfont
+\setlength{\parskip}{0.34em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{09}{Backpropagation ជាមួយ Parameter តែមួយ}{ការគណនា gradient ពេញលេញដោយដៃ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 07 (chain rule ជាផលគុណនៃ local derivatives) និងមេរៀនទី 08 (power និង sum rules ព្រមទាំងដេរីវេនៃ quadratic មួយ)។ អ្នកក៏គួរអាចវាយតម្លៃ និងគូសក្រាហ្វមុខងារមួយអថេរ ហើយអានជម្រាលពីក្រាហ្វរបស់វាបានដែរ។\\[0.22em]
+\textbf{គោលបំណង។} Backpropagation គឺជា chain rule ដែលអនុវត្តបញ្ច្រាសលើ computation graph។ ជាមួយ parameter តែមួយ គ្រប់តម្លៃ forward ដេរីវេ local និង backward message អាចគណនាបានដោយដៃ។ ករណីមូលដ្ឋាននោះជាគំរូសម្រាប់គ្រប់ backward pass ធំជាង ហើយជាឯកសារយោងសម្រាប់ត្រួតពិនិត្យ gradient របស់ library។\\[0.22em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item គូស graph សម្រាប់ $L=\tfrac12(wx-y)^2$ ហើយសម្គាល់តម្លៃ forward និងភាពរសើបថយក្រោយរបស់វា។
+  \item ទាញយក $\partial L/\partial w=x(wx-y)$ ដោយ chain rule និងដោយពង្រីក quadratic ព្រមទាំងបញ្ជាក់សម្មតិកម្ម។
+  \item បញ្ចប់ forward, backward និង update sweep សម្រាប់ $x=2$, $w=3$, $y=7$, $\eta=0.1$ ហើយផ្ទៀងផ្ទាត់ថា $0.5\to0.18$។
+  \item ផ្ទៀងផ្ទាត់ gradient ដោយដៃដោយឯករាជ្យ ហើយធ្វើរោគវិនិច្ឆ័យកំហុសសញ្ញា កត្តា និងទំហំជំហាន។
+  \item ទស្សន៍ទាយការបង្រួម ឬការផ្ទុះចេញពី step size គ្មានវិមាត្រ $s=\eta x^2$។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+សូមពិចារណាគំរូដែលអាច train បានសាមញ្ញបំផុត៖ ធាតុបញ្ចូល scalar $x$, weight $w$, ការទស្សន៍ទាយ linear $z=wx$ និង loss ការ៉េ $L=\tfrac12(z-y)^2$ ធៀបនឹងគោលដៅ $y$។ ការបណ្តុះបណ្តាលត្រូវការចំនួនតែមួយ $\partial L/\partial w$; យើងគណនាវាដូច framework មួយធ្វើ គឺកត់ត្រា graph នៃប្រតិបត្តិការ elementary រួចដើរតាមវាថយក្រោយ។ រូបភាព~\ref{fig:lesson09-graph} បង្ហាញ graph នោះនៅ $x=2$, $w=3$, $y=7$ ដោយតម្លៃ forward ជាពណ៌ navy និងភាពរសើបថយក្រោយជាពណ៌ក្រហម។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  leaf/.style={draw=steel, rounded corners=3pt, fill=cellblue, minimum width=21mm,
+    minimum height=12mm, align=center, inner sep=3pt},
+  op/.style={draw=navy, rounded corners=3pt, fill=white, line width=0.8pt,
+    minimum width=26mm, minimum height=14mm, align=center, inner sep=3pt},
+  edge/.style={->, draw=steel, line width=0.85pt},
+  lab/.style={font=\footnotesize, text=notegray}
+]
+  \node[leaf] (x) at (0,2.50)  {\textcolor{navy}{$x=2$}\\[1pt] \textcolor{misred}{$\bar x=-3$}};
+  \node[leaf] (w) at (0,0.40)  {\textcolor{navy}{$w=3$}\\[1pt] \textcolor{misred}{$\bar w=-2$}};
+  \node[leaf] (y) at (8.10,3.70) {\textcolor{navy}{$y=7$}\\[1pt] \textcolor{misred}{$\bar y=+1$}};
+  \node[op] (z) at (4.05,1.45) {\textcolor{navy}{$z=wx$}\\[1pt] \textcolor{navy}{$z=6$}\\[1pt] \textcolor{misred}{$\bar z=-1$}};
+  \node[op] (r) at (8.10,1.45) {\textcolor{navy}{$r=z-y$}\\[1pt] \textcolor{navy}{$r=-1$}\\[1pt] \textcolor{misred}{$\bar r=-1$}};
+  \node[op] (L) at (12.15,1.45) {\textcolor{navy}{$L=\tfrac12 r^2$}\\[1pt] \textcolor{navy}{$L=0.5$}\\[1pt] \textcolor{misred}{$\bar L=1$}};
+
+  \draw[edge] (x) -- (z);
+  \draw[edge] (w) -- (z);
+  \node[lab, above=1pt] at (z.north) {$\partial z/\partial x=w=3$};
+  \node[lab, below=1pt] at (z.south) {$\partial z/\partial w=x=2$};
+  \draw[edge] (z) -- (r) node[lab, above=0.85cm] {$\partial r/\partial z=1$};
+  \draw[edge] (y) -- (r) node[lab, right] {$\partial r/\partial y=-1$};
+  \draw[edge] (r) -- (L) node[lab, above=0.85cm] {$\partial L/\partial r=r=-1$};
+
+  \draw[->, dashed, draw=misred, line width=1pt]
+    (13.45,-0.85) -- (-1.30,-0.85)
+    node[midway, below=1pt, font=\footnotesize, text=misred]
+    {backward sweep៖ កូនមុនឪពុកម្តាយ រួចគុណនឹងដេរីវេ local};
+\end{tikzpicture}
+\caption{តម្លៃ forward (navy) និងភាពរសើបថយក្រោយ $\bar v=\partial L/\partial v$ (ក្រហម) លើ graph សម្រាប់ $L=\tfrac12(wx-y)^2$ នៅ $x=2$, $w=3$, $y=7$។ forward pass ដើរពីឆ្វេងទៅស្តាំ ហើយរក្សាទុកតម្លៃ; backward pass ដើរពីស្តាំទៅឆ្វេង ដោយដាក់ seed $\bar L=1$ រួចគុណលេខក្រហមនីមួយៗនឹងដេរីវេ local ពណ៌ប្រផេះនៅជាប់ព្រួញនីមួយៗ។ មានតែ parameter $w$ ប៉ុណ្ណោះដែលត្រូវបាន update។}
+\label{fig:lesson09-graph}
+\end{figure}
+
+អាន graph ពីឆ្វេងទៅស្តាំជាមុនសិន។ leaf $x=2$, $w=3$ និង $y=7$ ជាចំនួនថេរនៅទីនេះ។ node គុណបង្កើត $z=wx=6$; node ដកបង្កើត residual $r=z-y=-1$; node loss លើកការ៉េ រួចចែកពាក់កណ្តាល បាន $L=0.5$។ ប្រតិបត្តិការនីមួយៗជា elementary ដូច្នេះដេរីវេរបស់វាធៀបនឹងធាតុបញ្ចូលនីមួយៗត្រូវបានដឹង៖ លេខពណ៌ប្រផេះទាំងនេះជាដេរីវេ local។
+
+ឥឡូវអានពីស្តាំទៅឆ្វេង។ សរសេរ $\bar v:=\partial L/\partial v$ ហើយដាក់ seed $\bar L=1$។ នៅ node loss $\bar r=\bar L\,r=-1$៖ ការកើនឡើងមួយឯកតានៃ residual បន្ថយ loss មួយឯកតា ព្រោះ loss រាបស្មើតែនៅ $r=0$។ នៅ node ដក $\bar z=\bar r\cdot1=-1$ និង $\bar y=\bar r\cdot(-1)=+1$។ នៅ node គុណ $\bar w=\bar z\,x=(-1)\cdot2=-2$។ លេខក្រហមនីមួយៗគឺជាលេខក្រហមរបស់កូនរបស់វា គុណនឹងលេខប្រផេះនៅជាប់គែមនោះ។
+
+លក្ខណៈពីរនាំយកមេរៀននេះ។ ទីមួយ $\bar w=-2$ អវិជ្ជមាន ដូច្នេះការកើនតូចនៃ $w$ បន្ថយ $L$; ដូច្នេះ descent \emph{បង្កើន} $w$ ដោយដក $\eta\bar w$។ ទីពីរ ដេរីវេ local នីមួយៗត្រូវបានវាយតម្លៃនៅតម្លៃ forward ដែលបានរក្សាទុក (ជម្រាល loss ប្រើ $r=-1$, ជម្រាលគុណប្រើ $x=2$): ហេតុនេះហើយ forward pass ទើបមកមុន។ network ធំជាងបន្ថែម node និងសាខា តែក្បួននៅដដែល៖ បញ្ចូលគ្នានូវភាពរសើប upstream ជាមួយដេរីវេ local។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{ការកំណត់ និយាយសញ្ញា និងសម្មតិកម្ម}
+
+សូមឱ្យ $x\in\mathbb{R}$ ជាធាតុបញ្ចូលថេរ $y\in\mathbb{R}$ ជាគោលដៅថេរ និង $w\in\mathbb{R}$ ជា parameter ដែលអាច train បានតែមួយ។ កំណត់ការទស្សន៍ទាយ residual និង loss ដោយ
+\begin{equation}
+z=wx,\qquad r=z-y,\qquad L=\tfrac12 r^2.
+\label{eq:model}
+\end{equation}
+នៅ weight $w_0$ ដែលបានជ្រើស forward pass វាយតម្លៃ $z_0$, $r_0$ និង $L_0$។ backward pass ផ្តល់ឱ្យគ្រប់ node $v\in\{L,r,z,w,x,y\}$ នូវ scalar $\bar v:=\partial L/\partial v$ ដែលវាយតម្លៃនៅចំណុចដដែល៖ បើ $v$ ត្រូវបានរំខានដោយ $\delta v$ ដោយរក្សា node ផ្សេងទៀតថេរ នោះ $L$ ប្រែប្រួលដោយ $\bar v\,\delta v+o(\delta v)$។
+
+សម្មតិកម្មបួនរៀបរាប់ការទាញយកនេះ។ (A1)~$x$ និង $y$ ជាទិន្នន័យថេរ មិនអាស្រ័យលើ $w$។ (A2)~បរិមាណទាំងអស់ជា real scalar ហើយប្រតិបត្តិការអាចដេរីវេបាននៅជិតចំណុចនោះ (ពិតចំពោះ polynomial; មិនពិតចំពោះ ReLU នៅសូន្យ)។ (A3)~$x\ne0$ នៅគ្រប់កន្លែងដែលគេលើកឡើងអំពី minimiser តែមួយគត់។ (A4)~$\eta>0$ ជា step size ដែលបានជ្រើស មិនមែនជាផ្នែកនៃ $L$ ទេ; ដេរីវេជា local ហើយផលវិបាករបស់វាចំពោះជំហានកំណត់ត្រូវបានវិភាគក្នុងផ្នែក~2.5។
+
+\subsection{ក្បួន node៖ chain rule តាម graph}
+
+សន្មតថា node $v$ ចិញ្ចឹមកូន $u_1,\dots,u_k$។ ការរំខាន $\delta v$ ប្តូរកូននីមួយៗដោយ $(\partial u_j/\partial v)\,\delta v$ ដល់លំដាប់ទីមួយ ហើយការប្តូរទាំងនោះបូកគ្នាក្នុង $L$ ព្រោះការដេរីវេជា linear។ ដូច្នេះ
+\begin{equation}
+\bar v=\sum_{j=1}^{k}\bar u_j\,\frac{\partial u_j}{\partial v},
+\qquad \bar L=1\quad(\text{seed}).
+\label{eq:noderule}
+\end{equation}
+នេះជា chain rule ពហុអថេរ ដែលអានតាម graph។ វាត្រូវបានវាយតម្លៃបន្ទាប់ពីកូន $u_j$ នីមួយៗទទួលបាន bar ផ្ទាល់ខ្លួន ពោលគឺក្នុង \emph{reverse topological order}៖ output មុន input។ seed $\bar L=1$ ចាប់ផ្តើម recursion ព្រោះ $\partial L/\partial L=1$។ ចំពោះខ្សែសង្វាក់ ផលបូកនីមួយៗមានតួតែមួយ ដូច្នេះ~\eqref{eq:noderule} ជាផលគុណនៃដេរីវេ local; node ដែលចិញ្ចឹមកូនច្រើនប្រមូលផ្លូវទាំងអស់។
+
+\emph{វេយ្យាករណ៍។} Backpropagation គឺជា reverse-mode differentiation នៃ loss scalar លើ computation graph៖ forward pass មួយរក្សាទុកតម្លៃ ហើយ backward pass មួយអនុវត្ត~\eqref{eq:noderule} រួចប្រើសារនីមួយៗឡើងវិញ។ មេរៀន~10 ជំនួស scalar ដោយ matrix; នៅទីនេះមិនត្រូវការ matrix ទេ។
+
+\subsection{ដេរីវេ local និងផលគុណតាមខ្សែ}
+
+node ទាំងបីនៃ~\eqref{eq:model} មានដេរីវេ local ដូចតទៅ៖
+\[
+z=wx:\quad \frac{\partial z}{\partial w}=x,\quad \frac{\partial z}{\partial x}=w;
+\qquad
+r=z-y:\quad \frac{\partial r}{\partial z}=1,\quad \frac{\partial r}{\partial y}=-1;
+\qquad
+L=\tfrac12r^2:\quad \frac{dL}{dr}=r.
+\]
+គុណតាមផ្លូវតែមួយពី $L$ ត្រឡប់ទៅ $w$ ផ្តល់
+\begin{equation}
+\frac{\partial L}{\partial w}
+=\frac{\partial L}{\partial r}\,\frac{\partial r}{\partial z}\,\frac{\partial z}{\partial w}
+=r\cdot 1\cdot x
+=x(wx-y).
+\label{eq:chain}
+\end{equation}
+កត្តានីមួយៗត្រូវបានវាយតម្លៃនៅចំណុច forward $(w_0,x,y)$។ ក្បួនដដែលផ្តល់ $\bar x=rw=w(wx-y)$ និង $\bar y=-r=y-wx$; ទាំងនេះមានប្រយោជន៍នៅពេល $x$ មកពីស្រទាប់មុន ឬ $y$ មកពី model ផ្សេង ហើយទាំងពីរមិនត្រូវបាន update នៅទីនេះទេ។ ក្នុងឧទាហរណ៍កំពុងដំណើរការ $r_0=-1$ និង $x=2$ ដូច្នេះផលគុណតាមខ្សែគឺ $1\cdot(-1)\cdot1\cdot2=-2$ ដែលត្រូវគ្នានឹងរូបភាព~\ref{fig:lesson09-graph}។
+
+\subsection{ការផ្ទៀងផ្ទាត់ពីជគណិតពីរ}
+
+ការទាញយកតាម graph អាចផ្ទៀងផ្ទាត់បានដោយគ្មាន graph។ ពង្រីកការ៉េផ្តល់
+\begin{equation}
+L(w)=\tfrac12(wx-y)^2=\tfrac12x^2w^2-xyw+\tfrac12y^2,
+\qquad
+\frac{dL}{dw}=x^2w-xy=x(wx-y).
+\label{eq:poly}
+\end{equation}
+ផ្លូវនេះប្រើតែ power និង sum rules ដូច្នេះវាមិនអាចចម្លងកំហុសសញ្ញា ឬកំហុសកត្តាពីផលគុណតាមខ្សែបានទេ។ ការបំពេញការ៉េសម្រាប់ $x\ne0$ ផ្តល់ទម្រង់ដែលផ្តល់ព័ត៌មានកាន់តែច្បាស់៖
+\begin{equation}
+L(w)=\tfrac12x^2\,(w-w^\star)^2,\qquad w^\star=\frac{y}{x},\qquad L''(w)=x^2>0.
+\label{eq:square}
+\end{equation}
+ដូច្នេះ $L$ ជា parabola ដែលមានអប្បបរមាតែមួយគត់ $w^\star=y/x$ និង curvature $x^2$; gradient គឺ $x^2(w-w^\star)=x(wx-y)$។ ក្នុងឧទាហរណ៍កំពុងដំណើរការ $w^\star=7/2=3.5$ និង $L(w)=2(w-3.5)^2$។
+
+\subsection{អ្វីដែលជំហានមួយសន្យា និងអ្វីដែលវាមិនសន្យា}
+
+ចំពោះការប្តូរកំណត់ $\Delta w$ និយមន័យនៃ $L$ ផ្តល់លទ្ធផលពិតប្រាកដ
+\begin{equation}
+L(w+\Delta w)-L(w)=r\,x\,\Delta w+\tfrac12x^2(\Delta w)^2
+=\bar w\,\Delta w+\tfrac12x^2(\Delta w)^2,
+\label{eq:step}
+\end{equation}
+ព្រោះ $L$ ជា quadratic។ តួទីមួយជាការទស្សន៍ទាយតង់សង់ដោយ gradient; តួទីពីរជាការកែ curvature។ យកជំហាន gradient descent $\Delta w=-\eta\bar w$ ផ្តល់
+\begin{equation}
+\Delta L=-\eta\bar w^2+\tfrac12\eta^2x^2\bar w^2
+=-\eta\bar w^2\Bigl(1-\tfrac12\eta x^2\Bigr).
+\label{eq:decrease}
+\end{equation}
+ដូច្នេះ បើ $\bar w\ne0$ loss ថយចុះពិតប្រាកដនៅពេល $0<\eta x^2<2$ ហើយកើនឡើងនៅពេល $\eta x^2>2$ ដែលតួ curvature លើសតួ linear ទោះបី gradient ត្រឹមត្រូវក៏ដោយ; $\bar w=0$ ជា stationary។ ចំនួនគ្មានវិមាត្រ $s:=\eta x^2$ វាស់ step size ធៀបនឹង curvature ដោយមានព្រំដែនស្ថិរភាព $s=2$។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះ $L=\tfrac12(wx-y)^2$ ដាក់ seed $\bar L=1$ រួចគុណដេរីវេ local តាម graph៖ $\bar w=x(wx-y)$។ gradient គឺជាជម្រាល local នៃ $L$ ក្នុង $w$ ហើយចង្អុលឡើងលើ; update $w\leftarrow w-\eta\bar w$ ផ្លាស់ទីចុះក្រោម។ ជំហាន descent មួយបន្ថយ $L$ តែនៅពេល $0<\eta x^2<2$ ប៉ុណ្ណោះ ហើយឈានដល់ $w^\star=y/x$ ពិតប្រាកដនៅពេល $\eta x^2=1$។
+\end{keybox}
+
+\subsection{node ពាក់ព័ន្ធ៖ bias, មធ្យម batch និង nonlinearity ដែលច្របាច់}
+
+ក្បួន node ជាទូទៅ; ការបន្ថែមបីដែលប្រើនៅពេលក្រោយមានដូចតទៅ។
+
+\textbf{Bias។} ចំពោះ $z=wx+b$ node មានធាតុបញ្ចូលបី ដូច្នេះ $\bar w=x\bar z$, $\bar b=\bar z$ និង $\bar x=w\bar z$៖ bias ទទួល gradient upstream ដដែល ព្រោះ $\partial z/\partial b=1$។
+
+\textbf{មធ្យម batch។} ចំពោះ $L=\frac1m\sum_iL_i$, $\partial L/\partial L_i=1/m$៖ backward pass របស់ឧទាហរណ៍នីមួយៗចាប់ផ្តើមដោយ $\bar L_i=1/m$ ហើយ gradient របស់ batch ជាមធ្យមនៃ gradient ក្នុងមួយឧទាហរណ៍។ mean reduction ចែកនឹង $m$; sum reduction មិនចែកទេ។
+
+\textbf{Sigmoid។} ការបញ្ចូល $a=\sigma(z)$ គុណសារនឹង $\sigma'(z)=a(1-a)$ (មេរៀន~08)។ ជាមួយ $L=\tfrac12(a-y)^2$, $\bar a=a-y$, $\bar z=(a-y)a(1-a)$ និង $\bar w=(a-y)a(1-a)x$។ ដោយសារ $a(1-a)\le\tfrac14$ មានទំនោរទៅសូន្យនៅពេល $a\to0$ ឬ $1$ gradient អាចក្លាយជាសូន្យបាន ទោះបីការទស្សន៍ទាយខុសក៏ដោយ៖ saturation ដោយដេរីវេ local។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} weight តែមួយគណនា $z=wx$។ ឲ្យ $x=2$, $w_0=3$ និងគោលដៅ $y=7$ ជាមួយ $L=\tfrac12(z-y)^2$៖ (i)~អនុវត្ត forward pass និងដេរីវេ local គ្រប់តួ; (ii)~គណនា $\bar w_0=\partial L/\partial w$ នៅ $w_0$ ដោយ backward pass; (iii)~យកជំហាន gradient descent មួយជាមួយ $\eta=0.1$; (iv)~ផ្ទៀងផ្ទាត់ gradient និង update ដោយឯករាជ្យ រួមទាំង loss ថ្មី។ graph ជារូបភាព~\ref{fig:lesson09-graph}; $w_0=3$ ជា parameter តែមួយ $x=2$ និង $y=7$ ជាទិន្នន័យថេរ ហើយ $\bar x_0,\bar y_0$ ត្រូវបានរក្សាជា diagnostics។
+
+\subsection*{ជំហានទី 1៖ Forward pass}
+
+ជំនួសលេខ រួចគណនាចេញពី leaf៖
+\[
+z_0=w_0x=3\cdot2=6,\qquad
+r_0=z_0-y=6-7=-1,\qquad
+L_0=\tfrac12r_0^2=\tfrac12(-1)^2=0.5.
+\]
+ការទស្សន៍ទាយ $6$ ខ្វះមួយឯកតាពីគោលដៅ $7$; residual អវិជ្ជមាន ហើយ loss ជាពាក់កណ្តាលនៃការ៉េរបស់វា។
+
+\subsection*{ជំហានទី 2៖ Backward pass}
+
+ចាប់ផ្តើមនៅ loss ដោយ $\bar L_0=1$ រួចអនុវត្ត~\eqref{eq:noderule} ម្តងក្នុងមួយ node ដោយផ្លាស់ពីស្តាំទៅឆ្វេង៖
+\[
+\bar r_0=\bar L_0\,r_0=1\cdot(-1)=-1,\quad
+\bar z_0=\bar r_0\cdot1=-1,\quad
+\bar w_0=\bar z_0\,x=(-1)\cdot2=-2,
+\]
+ជាមួយ diagnostics $\bar x_0=\bar z_0\,w_0=-3$ និង $\bar y_0=-\bar r_0=+1$។ សមមូលគ្នា ផលគុណតាមខ្សែគឺ $1\cdot(-1)\cdot1\cdot2=-2$។ តារាង~1 កត់ត្រាបញ្ជីគណនេយ្យពេញលេញ ដោយមានទាំងតម្លៃ forward និងសារថយក្រោយ ហើយលេខនព្វន្តបង្ហាញច្បាស់; រូបភាព~\ref{fig:lesson09-procedure} រៀបចំការគណនាដដែលជានីតិវិធី។
+
+\begin{center}
+{\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+\textbf{Node $v$} & \textbf{និយមន័យ} & \textbf{តម្លៃ forward} & \textbf{ក្បួនថយក្រោយ} & $\bar v=\partial L/\partial v$\\
+\midrule
+$L$ & $\tfrac12r^2$ & $\tfrac12(-1)^2=0.5$ & seed & $1$\\
+$r$ & $z-y$ & $6-7=-1$ & $\bar L\,r$ & $1\cdot(-1)=-1$\\
+$z$ & $wx$ & $3\cdot2=6$ & $\bar r\cdot1$ & $(-1)\cdot1=-1$\\
+$w$ & parameter & $3$ & $\bar z\,x$ & $(-1)\cdot2=-2$\\
+$x$ & input & $2$ & $\bar z\,w$ & $(-1)\cdot3=-3$\\
+$y$ & target & $7$ & $-\bar r$ & $+1$\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\tabcap{1}{បញ្ជីគណនេយ្យ forward និង backward ពេញលេញសម្រាប់ $x=2$, $w_0=3$, $y=7$។ ជួរត្រូវបានដាក់តាមលំដាប់ topological បញ្ច្រាសសម្រាប់ជួរឈរថយក្រោយ៖ loss seed បន្ទាប់មក $r$, $z$ និង leaf ទាំងបី។ មានតែជួរទីបួន $\bar w_0=-2$ ប៉ុណ្ណោះដែលជំរុញ update។}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  val/.style={draw=steel!70, rounded corners=3pt, fill=white, minimum height=9mm, inner sep=4pt, align=center},
+  arr/.style={->, draw=steel, line width=0.9pt},
+  hdr/.style={anchor=west, font=\small\bfseries, inner sep=2pt}
+]
+  % Row 1: forward
+  \node[hdr, text=steel] (h1) at (-7.70,2.92) {1\quad Forward pass៖ វាយតម្លៃ និងរក្សាទុក};
+  \node[val] (f1) at (-4.55,2.20) {$z=w x=3\cdot2=6$};
+  \node[val, right=6mm of f1] (f2) {$r=z-y=6-7=-1$};
+  \node[val, right=6mm of f2] (f3) {$L=\tfrac12 r^2=\tfrac12(-1)^2=0.5$};
+  \draw[arr] (f1) -- (f2);
+  \draw[arr] (f2) -- (f3);
+  \begin{scope}[on background layer]
+    \node[fill=softblue, rounded corners=5pt, inner sep=6pt, fit=(h1)(f1)(f2)(f3)] {};
+  \end{scope}
+
+  % Row 2: backward (right to left)
+  \node[hdr, text=misred] (h2) at (-7.70,0.82) {2\quad Backward pass៖ ជម្រាល local មួយក្នុងមួយព្រួញ};
+  \node[val, draw=misred!55] (b1) at (5.40,0.08) {$\bar L=1$ (seed)};
+  \node[val, draw=misred!55, left=6mm of b1] (b2) {$\bar r=1\cdot(-1)=-1$};
+  \node[val, draw=misred!55, left=6mm of b2] (b3) {$\bar z=(-1)\cdot1=-1$};
+  \node[val, draw=misred!55, left=6mm of b3] (b4) {$\bar w=(-1)\cdot2=-2$};
+  \draw[arr, draw=misred] (b1) -- (b2);
+  \draw[arr, draw=misred] (b2) -- (b3);
+  \draw[arr, draw=misred] (b3) -- (b4);
+  \begin{scope}[on background layer]
+    \node[fill=misfill, rounded corners=5pt, inner sep=6pt, fit=(h2)(b1)(b2)(b3)(b4)] {};
+  \end{scope}
+
+  % Row 3: update and re-evaluate
+  \node[hdr, text=notegray] (h3) at (-7.70,-1.28) {3\quad Update រួចដំណើរការ forward pass ឡើងវិញ};
+  \node[val, draw=amberrule!70] (u1) at (-3.40,-2.00) {$w_1=3-0.1\cdot(-2)=3.2$};
+  \node[val, draw=amberrule!70, right=8mm of u1] (u2) {$z_1=6.4,\quad r_1=-0.6,\quad L_1=0.18<0.5$ \ \checkmark};
+  \draw[arr, draw=amberrule] (u1) -- (u2);
+  \begin{scope}[on background layer]
+    \node[fill=amberfill, rounded corners=5pt, inner sep=6pt, fit=(h3)(u1)(u2)] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{ការធ្វើ sweep ពេញលេញជានីតិវិធី។ (1)~វាយតម្លៃ និងរក្សាទុកតម្លៃ forward។ (2)~ដាក់ seed $\bar L=1$ រួចដើរពីស្តាំទៅឆ្វេង ដោយគុណនឹងជម្រាល local មួយក្នុងមួយព្រួញ។ (3)~អនុវត្ត update រួចដំណើរការ forward pass ឡើងវិញ៖ loss ថយពី $0.5$ ទៅ $0.18$ ដូច្នេះនេះជាជំហាន descent។}
+\label{fig:lesson09-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 3៖ Update និងវាយតម្លៃឡើងវិញ}
+
+អនុវត្តក្បួន gradient descent ដោយដក $\eta\bar w_0$៖
+\[
+w_1=w_0-\eta\bar w_0=3-0.1\cdot(-2)=3.2.
+\]
+បន្ទាប់មក ដំណើរការ forward pass ម្តងទៀតនៅ weight ថ្មី៖
+\[
+z_1=w_1x=3.2\cdot2=6.4,\qquad
+r_1=z_1-y=6.4-7=-0.6,\qquad
+L_1=\tfrac12r_1^2=\tfrac12(0.36)=0.18.
+\]
+loss បានថយពី $0.5$ ទៅ $0.18$ គឺថយ $0.32$ ឬ $64\%$។ សមីការ~\eqref{eq:step} ពន្យល់ពីទំហំនេះ៖ ជាមួយ $\Delta w=+0.2$ តួ linear គឺ $\bar w_0\Delta w=(-2)(0.2)=-0.4$ ហើយតួ curvature គឺ $\tfrac12x^2(\Delta w)^2=\tfrac12\cdot4\cdot0.04=+0.08$ ដូច្នេះការប្រែប្រួលពិតប្រាកដគឺ $-0.4+0.08=-0.32$។ តង់សង់បានទស្សន៍ទាយការថយ $0.4$; parabola ផ្តល់ $0.32$។
+
+\subsection*{ជំហានទី 4៖ ការផ្ទៀងផ្ទាត់ដោយឯករាជ្យ}
+
+\textbf{(a) ការផ្ទៀងផ្ទាត់ដោយពហុធា។} ពី~\eqref{eq:poly}, $L(w)=2w^2-14w+24.5$ និង $L'(w)=4w-14$ ដូច្នេះ $L(3)=18-42+24.5=0.5$, $L'(3)=12-14=-2$ និង $L(3.2)=20.48-44.8+24.5=0.18$៖ តម្លៃ graph និង update ត្រូវបានបញ្ជាក់ដោយគ្មាន chain rule។
+
+\textbf{(b) Central finite difference។} ជាមួយ $h=10^{-3}$,
+\[
+\frac{L(3+h)-L(3-h)}{2h}
+=\frac{0.498002-0.502002}{0.002}=-2.000.
+\]
+ចំពោះ quadratic នេះ central difference ពិតប្រាកដគ្រប់ $h$ (តួ $h^2$ រលាយបាត់); forward difference $(L(3.001)-L(3))/0.001=-1.998$ ខុសពី $-2$ ដោយ $hx^2=0.002=\tfrac12hL''$ គឺកំហុស truncation ម្ខាងដែលរំពឹងទុក។ ដោយសារផ្លូវ finite-difference មិនដឹងអំពី graph ការយល់ព្រមគ្នាជាការផ្ទៀងផ្ទាត់ពិតប្រាកដ។
+
+\textbf{(c) Secant ឆ្លងកាត់ជំហាន។} ជម្រាលមធ្យមលើ update ពិតប្រាកដគឺ $(L(3.2)-L(3))/0.2=(0.18-0.5)/0.2=-1.6$ ដែលស្មើនឹង gradient នៅចំណុចកណ្តាល $w=3.1$ គឺ $4(3.1)-14=-1.6$។ gradient ជាជម្រាល \emph{នៅចំណុចមួយ} មិនមែនជាជម្រាលមធ្យមទេ; នៅទីនេះ $(-1.6)(0.2)=-0.32$ ជាការប្រែប្រួលពិតប្រាកដ។
+
+\textbf{(d) ការផ្ទៀងផ្ទាត់ contraction។} ពី~\eqref{eq:square}, $w^\star=3.5$ និង $L(w)=2(w-3.5)^2$។ កំហុស $e_0=-0.5$ ក្លាយជា $e_1=3.2-3.5=-0.3=(1-\eta x^2)e_0=0.6e_0$ ដូច្នេះ loss ធ្វើ scale ដោយ $0.6^2=0.36$៖ $0.5\cdot0.36=0.18$។ ការផ្ទៀងផ្ទាត់ទាំងបួនយល់ព្រមគ្នា។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{ករណីគណនាទីពីរជាមួយ weight ជាប្រភាគ}
+
+\textbf{បញ្ហា។} ធ្វើនីតិវិធីដដែលសម្រាប់ $x=4$, $w_0=0.5$, $y=3$ និង $\eta=0.05$។
+
+\textbf{Forward។} $z_0=0.5\cdot4=2$, $r_0=2-3=-1$, $L_0=\tfrac12(-1)^2=0.5$។
+
+\textbf{Backward។} $\bar L_0=1$, $\bar r_0=r_0=-1$, $\bar z_0=-1$ និង
+\[
+\bar w_0=\bar z_0\,x=(-1)\cdot4=-4,\qquad \bar x_0=\bar z_0\,w_0=(-1)(0.5)=-0.5.
+\]
+residual ត្រូវគ្នានឹងឧទាហរណ៍ស្នូល តែ $x$ ធំជាងពីរដង ដូច្នេះ gradient ចោតជាងពីរដង៖ $-4$ ជំនួស $-2$។
+
+\textbf{Update។} $w_1=0.5-0.05(-4)=0.7$; បន្ទាប់មក $z_1=0.7\cdot4=2.8$, $r_1=2.8-3=-0.2$ និង $L_1=\tfrac12(0.2)^2=0.02$ ថយ $96\%$។ នៅទីនេះ $s=\eta x^2=0.05\cdot16=0.8$ ដូច្នេះមេគុណកំហុសគឺ $1-s=0.2$; minimiser គឺ $w^\star=y/x=0.75$ ហើយ $w_1-w^\star=-0.05=0.2\,(0.5-0.75)$។ មេគុណ loss គឺ $0.2^2=0.04$ ហើយ $0.5\cdot0.04=0.02$។
+
+\subsection{Map ជំហានមួយ និងករណីដែនកំណត់របស់វា}
+
+ចំពោះ $x\ne0$ សរសេរ $w^\star=y/x$ និង $e_t=w_t-w^\star$។ ជំនួស $\Delta w=-\eta\bar w$ ក្នុង~\eqref{eq:square} ផ្តល់ recursion linear ពិតប្រាកដ
+\begin{equation}
+e_{t+1}=(1-\eta x^2)\,e_t=(1-s)\,e_t,\qquad
+L_t=\tfrac12x^2e_t^2,\qquad
+L_{t+1}=(1-s)^2L_t.
+\label{eq:onestep}
+\end{equation}
+ដូច្នេះចំនួនតែមួយ $s=\eta x^2$ កំណត់ជំហានម្តងហើយម្តងទៀត៖ $0<s<1$ ផ្តល់ convergence បែប monotone, $s=1$ ឈានដល់ $w^\star$ ក្នុងមួយជំហាន, $1<s<2$ ផ្តល់ convergence បែបលំយោល, $s=2$ ផ្តល់លំយោលខួបពីរជាមួយ loss មិនប្រែប្រួល ហើយ $s>2$ ផ្តល់ divergence។
+
+\textbf{ការផ្គូផ្គងឥតខ្ចោះ ($r=0$) និងធាតុបញ្ចូលសូន្យ ($x=0$)។} ក្នុងករណីទីមួយ $w=w^\star=y/x$ ផ្តល់ $z=y$, $r=0$, $L=0$ និង $\bar w=0$៖ gradient សូន្យព្រោះ residual សូន្យ ហើយនេះជាចំណុច stationary តែមួយគត់នៅពេល $x\ne0$។ ក្នុងករណីទីពីរ $z=0$ ចំពោះគ្រប់ $w$, $L=\tfrac12y^2$ ថេរ និង $\bar w=0$៖ parameter មិនអាចកំណត់អត្តសញ្ញាណបាន ហើយ gradient សូន្យមកពីដេរីវេ local $\partial z/\partial w=x$ មិនមែនមកពី weight តូចទេ។
+
+\textbf{Weight សូន្យមិនពិសេសទេ។} ចំពោះ $x=2$, $y=7$, $w=0$៖ $z=0$, $r=-7$, $L=24.5$ និង $\bar w=-14\ne0$; ជំហានមួយជាមួយ $\eta=0.1$ ផ្តល់ $w_1=1.4$ និង $L_1=8.82$។ ក្នុង deep network ឧបសគ្គនៅ weight សូន្យគឺភាពស៊ីមេទ្រីរវាង unit មិនមែនដេរីវេសូន្យទេ។
+
+\textbf{ធាតុបញ្ចូលធំ៖ $\eta$ ដដែល divergence។} ប្តូរតែធាតុបញ្ចូលទៅ $x=10$ ដោយរក្សា $w_0=3$, $y=7$ និង $\eta=0.1$។ នោះ $z_0=30$, $r_0=23$, $L_0=\tfrac12(23)^2=264.5$,
+\[
+\bar w_0=r_0x=23\cdot10=230,\qquad w_1=3-0.1\cdot230=-20.
+\]
+នៅ weight ថ្មី $z_1=-200$, $r_1=-207$ និង $L_1=\tfrac12(207)^2=21\,424.5=81\cdot264.5$។ នៅទីនេះ $s=10>2$ ដូច្នេះមេគុណកំហុសគឺ $1-s=-9$ ហើយមេគុណ loss គឺ $81$។ convergence ត្រូវការ $\eta<2/100=0.02$; ជម្រើសជំហានមួយគឺ $\eta=0.01$ បញ្ជូន $w_0=3$ ទៅ $w^\star=0.7$ ដោយផ្ទាល់។ ឧទាហរណ៍ scalar នេះបង្ហាញថាហេតុអ្វី input normalisation សំខាន់៖ step size ដែលសម្រួលសម្រាប់ $|x|\approx1$ ផ្ទុះសម្រាប់ $|x|\approx10$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson09-loss-bowl.tex}
+  \caption{ធរណីមាត្រនៃជំហានមួយនៅ $x=2$, $y=7$។ (a)~loss គឺ parabola $L(w)=2(w-3.5)^2$; តង់សង់ដាច់ៗពណ៌ coral នៅ $w_0=3$ មានជម្រាល $\bar w_0=-2$។ ជំហាន descent រំកិល $0.2$ តាមអ័ក្ស weight ហើយបន្ថយ loss ពី $0.5$ ទៅ $0.18$; តង់សង់មិនអាចដើរតាមខ្សែកោងបានទេ ដែលនោះជាតួ curvature នៃ~\eqref{eq:step}។ (b)~ជំហានម្តងហើយម្តងទៀតពី $w_0=3$ សម្រាប់ learning rate បួន។ មេគុណកំហុស $1-\eta x^2$ គឺ $0.6$ សម្រាប់ $\eta=0.10$ (ការចូលជិតបែប monotone), $0$ សម្រាប់ $\eta=0.25$ (ចុះចតក្នុងមួយជំហាន), $-0.2$ សម្រាប់ $\eta=0.30$ (ការចូលជិតបែបលំយោល) និង $-1$ សម្រាប់ $\eta=0.50$ (ខួបពីរ គ្មានវឌ្ឍនភាព)។}
+  \label{fig:lesson09-loss-bowl}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson09-loss-bowl}(a) បង្ហាញអត្ថន័យនៃ «gradient គឺជាជម្រាលនៃ loss»៖ តង់សង់នៅ $w_0=3$ មានជម្រាល $-2$ ហើយជំហានរំកិលទៅស្តាំ ព្រោះជម្រាលអវិជ្ជមាន។ panel~(b) បង្ហាញថាសញ្ញា និងទំហំនៃ $1-s$ ផ្តល់ការចូលជិតបែប monotone ($\eta=0.10$), ការចុះចតក្នុងមួយជំហាន ($0.25$), ការចូលជិតបែបលំយោល ($0.30$) និងការជាប់គាំងខួបពីរ ($0.50$)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson09-step-size.tex}
+  \caption{Step size មានអត្ថន័យតែធៀបនឹង curvature ប៉ុណ្ណោះ។ (a)~$\eta=0.1$ ដដែល បង្រួម loss ដោយ $0.36$ ក្នុងមួយជំហាននៅពេល $x=2$ ហើយគុណវាដោយ $81$ ក្នុងមួយជំហាននៅពេល $x=10$; អ័ក្សលោការីតបង្ហាញគន្លងទាំងពីរ។ (b)~មេគុណកំហុស $|1-s|$ ជាមួយ $s=\eta x^2$។ loss ថយគ្រប់ជំហានពិតប្រាកដក្នុងខ្សែពណ៌បៃតង $0<s<2$ ដោយ $s=1$ ផ្តល់ការចុះចតក្នុងមួយជំហាននៅ $w^\star$ ហើយ $s=2$ ជាព្រំដែនអព្យាក្រឹត។ ចំពោះ $x=10$ នៅ $\eta=0.1$, $s=10$ ហើយមេគុណគឺ $9$ ដែលនៅឆ្ងាយខាងស្តាំនៃក្រាហ្វ។}
+  \label{fig:lesson09-step-size}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson09-step-size} បំបែកមាត្រដ្ឋាននៃធាតុបញ្ចូល៖ ជាមួយ $\eta$ ថេរ មេគុណ loss ប្រែពី $0.36$ នៅ $x=2$ ទៅ $81$ នៅ $x=10$ (panel a) ខណៈ panel~(b) បង្ហាញថា parabola គ្រប់អនុគមន៍ចែករំលែកខ្សែកោងតែមួយ $|1-s|$។ ការប្តូរ $x$ គ្រាន់តែរំកិល $\eta$ ថេរមួយតាមខ្សែកោងនោះ; ចំពោះ $x=10$ និង $\eta=0.1$, $s=10$ និង $|1-s|=9$។ learning rate ត្រូវតែសម្រួលទៅនឹងមាត្រដ្ឋាននៃធាតុបញ្ចូល។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.14em]
+  \item \textbf{កំហុស៖ «gradient គ្រាន់តែជា residual គឺ $\partial L/\partial w=z-y$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} node loss ផ្តល់ $\bar r=r$ ហើយកន្សោមទាំងពីរស្មើគ្នានៅពេល $x=1$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} node គុណរួមចំណែកជម្រាល local របស់វា គឺ $\bar w=x(z-y)$; ក្នុងឧទាហរណ៍ស្នូល residual គឺ $-1$ តែ gradient គឺ $-2$។ សាកល្បងនៅ $|x|\ne1$៖ បើ gradient មិន scale តាម $x$ នោះកត្តាត្រូវបានខ្វះ។
+
+  \item \textbf{កំហុស៖ «gradient អវិជ្ជមានមានន័យថា weight គួរត្រូវបន្ថយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} update មានសញ្ញាដក ដូច្នេះ «អវិជ្ជមាន» និង «ដក» ត្រូវបានលាយគ្នា។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $w\leftarrow w-\eta\bar w$; នៅពេល $\bar w<0$ weight \emph{កើនឡើង}។ gradient ចង្អុលឡើងលើ ហើយ descent ផ្លាស់ទីផ្ទុយពីវា៖ $\bar w=-2$ ផ្តល់ $w_1=3.2$។ ប្រៀបធៀប $L(w-\eta\bar w)$ ជាមួយ $L(w+\eta\bar w)$; មានតែតួទីមួយប៉ុណ្ណោះដែលថយ។
+
+  \item \textbf{កំហុស៖ «បើ loss កើនបន្ទាប់ពីជំហានមួយ នោះ gradient ប្រហែលខុស។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឧទាហរណ៍ដែលបានដោះស្រាយបញ្ជាក់ពី descent ហើយកំហុសសញ្ញាជារឿងធម្មតា។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} \eqref{eq:decrease} បង្ហាញថា loss ថយកាលណា $0<\eta x^2<2$ ហើយកើននៅពេល $\eta x^2>2$។ លើបញ្ហាស្នូល $\eta=1$ ផ្តល់ $w_1=5$ និង $L_1=4.5>0.5$; ចំពោះ $x=10$, $\eta=0.1$ ផ្តល់ $L_1=21\,424.5$។ គណនា $s=\eta x^2$ រួចបន្ថយ $\eta$ បើ $s>2$; ផ្ទៀងផ្ទាត់ gradient ខ្លួនវាដោយ finite difference។
+
+  \item \textbf{កំហុស៖ «នៅ $w=0$ gradient សូន្យ ដូច្នេះ weight ដែលចាប់ផ្តើមពីសូន្យមិនអាចផ្លាស់ទីបាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $z=wx=0$ នៅ $w=0$ ហើយ «vanishing gradients នៅ zero initialisation» ជាឃ្លាដែលស្គាល់គ្នា។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ជាមួយ $x=2$, $y=7$ និង $w=0$, $r=-7$ និង $\bar w=-14$។ gradient សូន្យតែនៅពេល $x=0$ ឬ $r=0$ ប៉ុណ្ណោះ; នៅ $w=0$ វាស្មើ $-xy$។
+
+  \item \textbf{កំហុស៖ «ដេរីវេ $-2$ គឺជាចំនួនដែល loss ថយនៅពេល $w$ កើនមួយឯកតា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ដេរីវេជាលីមីតនៃ $\Delta L/\Delta w$ ដែលអានថា «ការប្រែប្រួល loss ក្នុងមួយឯកតា weight»។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} វាជាអត្រា local។ ចំពោះ $\Delta w$ កំណត់, $\Delta L=\bar w\Delta w+\tfrac12x^2(\Delta w)^2$; ជាមួយ $\Delta w=0.2$ ការទស្សន៍ទាយ linear គឺ $-0.4$ តែការប្រែប្រួលពិតគឺ $-0.32$ (loss ថ្មី $0.18$ មិនមែន $0.1$ ទេ)។ ត្រូវវាយតម្លៃ $L(w+\Delta w)$ ជានិច្ច។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{គំរូមួយ weight មាន $x=2$ និង $y=7$។ ចូរពន្យល់ដោយមិនគណនា backward pass ពេញលេញថា ហេតុអ្វី $\partial L/\partial w=0$ នៅពេល $x=0$ ចំពោះគ្រប់ $w$ តែ $\partial L/\partial w\ne0$ នៅ $w=0$។ តើសេចក្តីថ្លែងនីមួយៗបង្កប់អត្ថន័យអ្វីអំពីការបណ្តុះបណ្តាល?}{easy}
+
+  \exercise{ជាមួយ $x=2$, $w=1$, $y=7$ និង $L=\tfrac12(wx-y)^2$ ចូរគណនា $z$, $r$, $L$, gradient និង weight ព្រមទាំង loss បន្ទាប់ពីជំហានមួយជាមួយ $\eta=0.1$។ ផ្ទៀងផ្ទាត់ផលធៀប loss ធៀបនឹងកត្តា contraction។}{easy}
+
+  \exercise{ជាមួយ $x=-2$, $w=3$, $y=7$ និង $\eta=0.1$ ចូរគណនា forward pass, $\partial L/\partial w$ និងជំហានមួយ។ ចូរពន្យល់ថាហេតុអ្វី gradient មានសញ្ញាផ្ទុយពី residual ហើយបញ្ជាក់ weight ដែល iteration រំកិលទៅរក។}{medium}
+
+  \exercise{ចំពោះ $z=wx+b$ ជាមួយ $x=2$, $w=1$, $b=3$, $y=9$ និង $\eta=0.1$ ចូរគណនា $z$, $r$, $L$, gradient $\partial L/\partial w$ និង $\partial L/\partial b$ ព្រមទាំងជំហានពេលដដែលមួយនៃ parameter ទាំងពីរ។ ផ្ទៀងផ្ទាត់ loss ថ្មី។}{medium}
+
+  \exercise{សូមឱ្យ $z=wx$, $a=\sigma(z)$ និង $L=\tfrac12(a-y)^2$។ ចូរទាញយក $\partial L/\partial w$ ជាអនុគមន៍នៃ $a$, $y$ និង $x$។ វាយតម្លៃវានៅ $x=0.5$, $w=0$, $y=1$។ ចូរពន្យល់ថាហេតុអ្វី $|z|$ ធំខ្លាំងអាចធ្វើឱ្យ gradient តូច ទោះបីការទស្សន៍ទាយខុសក៏ដោយ។}{medium}
+
+  \exercise{ដំណោះស្រាយរបស់និស្សិតម្នាក់សម្រាប់ $x=2$, $w=3$, $y=7$ និង $\eta=0.1$ មានដូចតទៅ៖
+  \begin{align*}
+  z&=6, \quad r=6-7=-1, \quad L=0.5;\\
+  \frac{\partial L}{\partial w}&=r=-1, \quad
+  w\leftarrow w+\eta\frac{\partial L}{\partial w}=3+0.1(-1)=2.9.
+  \end{align*}
+  «រួច $L(2.9)=0.72>0.5$ ដូច្នេះរូបមន្ត gradient ប្រហែលខុស។» ចូរកំណត់ជំហានមិនត្រឹមត្រូវដំបូង កែការគណនាទាំងមូល ហើយវាយតម្លៃការសន្និដ្ឋានរបស់និស្សិត។}{hard}
+
+  \exercise{សំណុំទិន្នន័យមួយមានឧទាហរណ៍ $(x_1,y_1)=(1,3)$ និង $(x_2,y_2)=(4,10)$, weight មួយ និង batch loss $L(w)=\frac{1}{2m}\sum_{i=1}^{m}(wx_i-y_i)^2$ ជាមួយ $m=2$។ (a)~ចូរទាញយក $L'(w)$ ហើយបង្ហាញថាវាជាមធ្យមនៃ gradient ក្នុងមួយឧទាហរណ៍។ (b)~នៅ $w=1$ ចូរគណនាការទស្សន៍ទាយ residual loss ក្នុងមួយឧទាហរណ៍ និង gradient ទាំងពីរ; យកជំហានមួយជាមួយ $\eta=0.05$ រួចគណនា batch loss មុន និងក្រោយ។ (c)~រក minimiser $w^\star$ និងចន្លោះនៃ $\eta$ ដែល iteration រួមចូល។ (d)~ផ្តល់ learning rate ដែលឈានដល់ $w^\star$ ក្នុងមួយជំហាន រួចផ្ទៀងផ្ទាត់វា។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.16em]
+  \item ដោយសារ $z=wx$ និង $L=\tfrac12(z-y)^2$ chain rule ផ្តល់ $\partial L/\partial w=(z-y)x=x(wx-y)$។ បើ $x=0$ នោះ $z=0$ ចំពោះគ្រប់ $w$ ដូច្នេះ $L=\tfrac12y^2$ ថេរ ហើយ $\partial z/\partial w=x=0$ សម្លាប់សារ៖ $\bar w=0$ ហើយ parameter មិនអាចកំណត់អត្តសញ្ញាណបាន។ ផ្ទុយទៅវិញ នៅ $w=0$ ជាមួយ $x=2$ និង $y=7$, $z=0$, $r=-7$ និង $\bar w=(-7)\cdot2=-14\ne0$៖ weight សូន្យមិនមែនជា stationary ទេ។ loss នៅទីនោះគឺ $24.5$ ធៀបនឹងអប្បបរមា $0$ នៅ $w^\star=3.5$ ដូច្នេះការបណ្តុះបណ្តាលរំកិល weight (ជំហានមួយជាមួយ $\eta=0.1$ ផ្តល់ $w_1=1.4$ និង $L_1=8.82$)។ ធាតុបញ្ចូលសូន្យមានន័យថាគ្មានព័ត៌មាន; weight សូន្យគ្រាន់តែជាចំណុចចាប់ផ្តើមប៉ុណ្ណោះ។
+
+  \item Forward៖ $z=1\cdot2=2$, $r=2-7=-5$, $L=\tfrac12(-5)^2=12.5$។ Backward៖ ដាក់ seed $\bar L=1$ រួច $\bar r=\bar L\,r=-5$, $\bar z=\bar r\cdot1=-5$, $\bar w=\bar z\,x=(-5)\cdot2=-10$ (ក៏មាន $\bar x=\bar z\,w=-5$)។ Update៖ $w_1=1-0.1(-10)=2$។ វាយតម្លៃឡើងវិញ៖ $z_1=4$, $r_1=4-7=-3$, $L_1=\tfrac12(-3)^2=4.5$។ ផលធៀបគឺ $4.5/12.5=0.36$។ នៅទីនេះ $s=\eta x^2=0.4$ ដូច្នេះមេគុណកំហុសគឺ $1-s=0.6$ ហើយមេគុណ loss គឺ $0.6^2=0.36$; ជាមួយ $w^\star=3.5$, $e_0=1-3.5=-2.5$ និង $e_1=2-3.5=-1.5=0.6e_0$។ ផ្ទៀងផ្ទាត់៖ $L(w)=2w^2-14w+24.5$ ផ្តល់ $L(1)=12.5$ និង $L'(1)=4-14=-10$។
+
+  \item Forward៖ $z=3(-2)=-6$, $r=-6-7=-13$, $L=\tfrac12(-13)^2=84.5$។ Backward៖ $\bar r=-13$, $\bar z=-13$ និង $\bar w=\bar z\,x=(-13)(-2)=26$ (ក៏មាន $\bar x=\bar z\,w=-39$)។ Update៖ $w_1=3-0.1\cdot26=0.4$; បន្ទាប់មក $z_1=0.4(-2)=-0.8$, $r_1=-0.8-7=-7.8$ និង $L_1=\tfrac12(7.8)^2=30.42=0.36\cdot84.5$។ gradient វិជ្ជមានទោះបី $r<0$ ព្រោះ $\bar w=xr$ និង $x=-2$៖ ដើម្បីលើក $z=wx$ នៅពេល $x<0$, $w$ ត្រូវតែថយចុះ។ minimiser គឺ $w^\star=y/x=-3.5$; កំហុស $e_0=3+3.5=6.5$ ក្លាយជា $e_1=0.4+3.5=3.9=0.6e_0$ ដែលរំកិលទៅរក $-3.5$។
+
+  \item Forward៖ $z=1\cdot2+3=5$, $r=5-9=-4$, $L=\tfrac12(16)=8$។ Backward៖ ដាក់ seed $\bar L=1$, $\bar r=-4$; node bias គុណសារ upstream នឹងជម្រាល local នីមួយៗ ដូច្នេះ $\bar w=\bar z\,x=(-4)\cdot2=-8$ និង $\bar b=\bar z\cdot1=-4$ (ក៏មាន $\bar x=\bar z\,w=-4$)។ Update៖ $w_1=1-0.1(-8)=1.8$, $b_1=3-0.1(-4)=3.4$។ វាយតម្លៃឡើងវិញ៖ $z_1=1.8\cdot2+3.4=7.0$, $r_1=7-9=-2$, $L_1=\tfrac12(2)^2=2<8$ ដូច្នេះ loss បានថយ $75\%$។
+
+  \item ជាមួយ $a=\sigma(z)$, $z=wx$ និង $L=\tfrac12(a-y)^2$៖ $\bar a=a-y$ បន្ទាប់មក $\bar z=\bar a\,\sigma'(z)=(a-y)a(1-a)$ និង $\partial L/\partial w=\bar z\,x=(a-y)a(1-a)x$។ នៅ $x=0.5$, $w=0$, $y=1$៖ $z=0$, $a=\sigma(0)=0.5$, $L=\tfrac12(0.5-1)^2=0.125$ និង $\partial L/\partial w=(-0.5)(0.5)(0.5)(0.5)=-0.0625=-\tfrac1{16}$។ ចំពោះ $|z|$ ធំ sigmoid ឆ្អែត (saturate)៖ $a(1-a)\to0$ ប្រហែលដូច $e^{-|z|}$ ហើយគុណសារទាំងមូល។ ឧទាហរណ៍ $y=0$, $z=10$ ផ្តល់ $a(1-a)\approx4.5\times10^{-5}$ ហើយនៅ $x=0.5$ gradient មានប្រហែលតែ $2.3\times10^{-5}$ ទោះបី residual ជិត $1$ ក៏ដោយ។ នេះជា saturation មិនមែន residual សូន្យទេ។
+
+  \item ជំហានមិនត្រឹមត្រូវដំបូងគឺដេរីវេ៖ $\partial L/\partial w=r$ ខ្វះជម្រាល local $\partial z/\partial w=x=2$។ ត្រឹមត្រូវគឺ $\bar r=-1$, $\bar z=\bar r\cdot1=-1$ និង $\bar w=\bar z\,x=(-1)\cdot2=-2$។ កំហុសបន្ទាប់គឺសញ្ញា update៖ descent គឺ $w\leftarrow w-\eta\bar w$ មិនមែន $w+\eta\bar w$ ទេ។ ដូច្នេះ $w_1=3-0.1(-2)=3.2$, $z_1=6.4$, $r_1=-0.6$ និង $L_1=0.18<0.5$។ លេខនព្វន្តរបស់និស្សិតសម្រាប់ $w=2.9$ គឺត្រឹមត្រូវ៖ $z=5.8$, $r=-1.2$, $L=0.72$។ តែការកើននោះគឺជាអ្វីដែល gradient ត្រឹមត្រូវទស្សន៍ទាយយ៉ាងពិតប្រាកដ ព្រោះ $\bar w=-2$ និយាយថាការបន្ថយ $w$ រំកិលឡើងលើ ($w^\star=3.5$); ការសន្និដ្ឋានថារូបមន្ត gradient ខុសគឺគ្មានមូលដ្ឋាន។ ការកែតែសញ្ញាផ្តល់ $w=3.1$ និង $L=0.32<0.5$ ទោះបីខ្វះកត្តាក៏ដោយ ដូច្នេះ loss ថយមិនបញ្ជាក់ភាពត្រឹមត្រូវនៃតម្លៃ gradient ទេ; ប្រៀបធៀបជាមួយ $(L(3.001)-L(2.999))/0.002=-2$។
+
+  \item (a)~ដេរីវេតាមតួៗ៖
+  \[
+  L'(w)=\frac1m\sum_{i=1}^{m}(wx_i-y_i)\,x_i
+  =\frac1m\sum_{i=1}^{m}g_i,
+  \qquad g_i:=x_i(wx_i-y_i).
+  \]
+  ក្នុង graph ឧទាហរណ៍នីមួយៗមាន $\bar L_i=1/m$ ដូច្នេះសារថយក្រោយរបស់វាគឺ $g_i/m$ ហើយសារទាំងនោះបូកគ្នានៅ parameter ដែលចែករំលែក។ (b)~នៅ $w=1$៖ ឧទាហរណ៍~1 មាន $z_1=1$, $r_1=1-3=-2$, $L_1=\tfrac12(4)=2$, $g_1=r_1x_1=-2$; ឧទាហរណ៍~2 មាន $z_2=4$, $r_2=4-10=-6$, $L_2=\tfrac12(36)=18$, $g_2=r_2x_2=-6\cdot4=-24$។ ដូច្នេះ $L=(2+18)/2=10$ និង $g=(-2-24)/2=-13$។ សមមូលគ្នា $L(w)=\tfrac14(17w^2-86w+109)$ ដែលមានដេរីវេ $\tfrac12(17w-43)$។ Update៖ $w_1=1-0.05(-13)=1.65$។ ក្នុងមួយឧទាហរណ៍៖ $z_1=1.65$, $r_1=-1.35$, $L_1=\tfrac12(1.35)^2=0.91125$; $z_2=6.6$, $r_2=-3.4$, $L_2=\tfrac12(3.4)^2=5.78$។ batch loss ក្រោយជំហានគឺ $(0.91125+5.78)/2=3.345625<10$។ (c)~ការបំពេញការ៉េផ្តល់ $L(w)=\tfrac{17}{4}(w-\tfrac{43}{17})^2+\tfrac1{17}$ ដូច្នេះ $w^\star=43/17\approx2.5294$ និង $L''=17/2=8.5$។ នោះ $e_{t+1}=(1-8.5\eta)e_t$ ដូច្នេះ iteration រួមចូលកាលណា $|1-8.5\eta|<1$ គឺ $0<\eta<4/17\approx0.2353$; ចន្លោះដដែលផ្តល់ loss ថយគ្រប់ជំហាន។ ជាមួយ $\eta=0.05$, $s=0.425$ និង $e_1=0.575e_0$៖ $e_0=1-43/17=-26/17$ និង $w_1=1.65$ ផ្តល់ $e_1=-0.8794$។ (d)~យក $\eta=1/8.5=2/17$៖ នោះ $w_1=1-(2/17)(-13)=1+26/17=43/17=w^\star$ ហើយ batch loss គឺ $1/17\approx0.0588$ គឺអប្បបរមា។ ជំហាននេះពិតប្រាកដព្រោះមេគុណកំហុស $1-s$ សូន្យនៅ $s=1$។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+មេរៀនជាមុនផ្តល់ក្បួនដេរីវេ; មេរៀននេះផ្តល់បញ្ជីគណនេយ្យតាម graph ដែលបម្លែងក្បួនទាំងនោះទៅជា backward pass។ មេរៀន~10 ជំនួស scalar ដោយ matrix និង vector, មេរៀន~11 អនុវត្តលំនាំដដែលលើស្រទាប់ស្តង់ដារ ហើយមេរៀន~19 ត្រឡប់មករក step size។ ក្នុងការអនុវត្ត~\eqref{eq:noderule} ជា algorithm ដែល library automatic-differentiation អនុវត្ត ហើយឧទាហរណ៍ scalar នេះជាករណីសាកល្បងដំបូងដែលត្រូវសរសេរនៅពេល gradient មើលទៅខុស។
+
+\begin{center}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabular}{@{}L{0.28\linewidth}L{0.34\linewidth}L{0.30\linewidth}@{}}
+\toprule
+\textbf{តម្រូវការជាមុន} & \textbf{មេរៀននេះ (09)} & \textbf{បន្ទាប់ និងការប្រើប្រាស់}\\
+\midrule
+មេរៀនទី 07៖ chain rule\newline
+មេរៀនទី 08៖ ក្បួនដេរីវេ elementary &
+Graph $\to$ ជម្រាល local $\to$ bar ថយក្រោយ $\to$ update; curvature $x^2$; មាត្រដ្ឋានជំហាន $s=\eta x^2$ &
+មេរៀនទី 10៖ backpropagation ពីរស្រទាប់\newline
+មេរៀនទី 11៖ gradient ស្រទាប់\newline
+មេរៀនទី 19៖ gradient descent និងស្ថិរភាព; training loops និង gradient checks\\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\begin{keybox}[breakable=false]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson09-graph} និងសេចក្តីថ្លែងសំខាន់ដោយគ្មានកំណត់សម្គាល់។
+  \item ទាញយក $\bar w=x(wx-y)$ តាមផ្លូវទាំងពីរ ហើយបញ្ជាក់សម្មតិកម្ម។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍ដែលបានដោះស្រាយ និងការផ្ទៀងផ្ទាត់ finite-difference និងពហុធារបស់វា។
+  \item ស្គាល់ និងជួសជុលការភាន់ច្រឡំទូទៅ។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀន ហើយទស្សន៍ទាយការប្តូរ $x$ ឬ $\eta$ ពី $s=\eta x^2$។
+\end{enumerate}
+\end{keybox}
+
+\emph{កំណត់សម្គាល់អំពីភាពអាចផលិតឡើងវិញ។} រូបភាព~\ref{fig:lesson09-loss-bowl} និង~\ref{fig:lesson09-step-size} មកពី \code{make\_lesson09.py} ដែលអះអាងបញ្ជីលេខនព្វន្ត។
+
+\end{document}

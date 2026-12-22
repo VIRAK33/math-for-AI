@@ -1,0 +1,80 @@
+{
+  "translations": {
+    "(a) Softmax Jacobian $J_{ij}=p_i(\\delta_{ij}-p_j)$;\neach row sums to 0": "(a) Softmax Jacobian $J_{ij}=p_i(\\delta_{ij}-p_j)$;\\\\ជួរនីមួយៗបូកស្មើ 0",
+    "(b) The log-$p$ factor cancels the softmax $p$": "(b) កត្តា log-$p$ លុប $p$ របស់ softmax",
+    "contribution to the logit gradient": "ការរួមចំណែកទៅ logit gradient",
+    "class 1": "ថ្នាក់ទី 1",
+    "class 2": "ថ្នាក់ទី 2",
+    "class 3": "ថ្នាក់ទី 3",
+    "sum $=\\delta_{z_j}=p_j-y_j$": "ផលបូក $=\\delta_{z_j}=p_j-y_j$",
+    "(a) Sigmoid and its slope": "(a) Sigmoid និងជម្រាលរបស់វា",
+    "logit $z$": "logit $z$",
+    "probability / slope": "ប្រូបាប៊ីលីតេ / ជម្រាល",
+    "max $\\sigma'=1/4$": "អតិបរមា $\\sigma'=1/4$",
+    "(b) Wrong-class logit gradient": "(b) logit gradient នៃថ្នាក់ខុស",
+    "$p$ on the wrong class (target $y=0$)": "$p$ លើថ្នាក់ខុស (target $y=0$)",
+    "max $8/27$\nat $p=2/3$": "កំពូល $8/27$\\\\$p=2/3$",
+    "CE: $|p-y|=p$": "CE៖ $|p-y|=p$",
+    "SE on $p$: $2p^2(1-p)$": "SE លើ $p$៖ $2p^2(1-p)$",
+    "(c) CE / SE gradient ratio": "(c) ផលធៀប gradient CE / SE",
+    "$p$ on the wrong class": "$p$ លើថ្នាក់ខុស",
+    "$|g_{\\mathrm{CE}}| / |g_{\\mathrm{SE}}|$ (log scale)": "$|g_{\\mathrm{CE}}| / |g_{\\mathrm{SE}}|$ (មាត្រដ្ឋាន log)",
+    "minimum ratio 2 at $p=1/2$": "ផលធៀបអប្បបរមា 2 នៅ $p=1/2$",
+    "(a) Batch mean of the v1 two-example ledger": "(a) Batch mean នៃបញ្ជីគណនេយ្យឧទាហរណ៍ពីររបស់ v1",
+    "softmax-CE logit gradient": "logit gradient នៃ softmax-CE",
+    "example 1: $g_1$": "ឧទាហរណ៍ទី 1៖ $g_1$",
+    "example 2: $g_2$": "ឧទាហរណ៍ទី 2៖ $g_2$",
+    "mean: $(g_1+g_2)/2$": "មធ្យម៖ $(g_1+g_2)/2$",
+    "(b) IID noise: mean falls as $1/\\sqrt{B}$": "(b) សំឡេងរំខាន IID៖ mean ធ្លាក់ដូច $1/\\sqrt{B}$",
+    "batch size $B$ (log scale)": "ទំហំ batch $B$ (មាត្រដ្ឋាន log)",
+    "RMS gradient norm over repeats": "RMS gradient norm លើការធ្វើម្តងទៀត",
+    "mean $\\propto B^{-1/2}$": "mean $\\propto B^{-1/2}$",
+    "sum $\\propto B^{+1/2}$": "sum $\\propto B^{+1/2}$",
+    "mean: $\\|G_{\\mathrm{mean}}\\|_2$": "mean៖ $\\|G_{\\mathrm{mean}}\\|_2$",
+    "sum: $\\|G_{\\mathrm{sum}}\\|_2$": "sum៖ $\\|G_{\\mathrm{sum}}\\|_2$"
+  },
+  "figures": {
+    "lesson11-jacobian": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.78,
+      "nodes": {
+        "contribution to the logit gradient": {
+          "dx": -0.32
+        },
+        "(a) Softmax Jacobian $J_{ij}=p_i(\\delta_{ij}-p_j)$;\neach row sums to 0": {
+          "dy": 0.14,
+          "font_scale": 0.75
+        }
+      }
+    },
+    "lesson11-pairing": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.76,
+      "nodes": {
+        "probability / slope": {
+          "dx": -0.3
+        },
+        "$|g_{\\mathrm{CE}}| / |g_{\\mathrm{SE}}|$ (log scale)": {
+          "dx": -0.3
+        },
+        "max $8/27$\nat $p=2/3$": {
+          "font_scale": 0.7,
+          "dy": 0.46,
+          "dx": -0.12
+        }
+      }
+    },
+    "lesson11-batch": {
+      "target_width_cm": 15.0,
+      "font_scale": 0.76,
+      "nodes": {
+        "softmax-CE logit gradient": {
+          "dx": -0.28
+        },
+        "RMS gradient norm over repeats": {
+          "dx": -0.32
+        }
+      }
+    }
+  }
+}
