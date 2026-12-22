@@ -1,0 +1,339 @@
+% lesson-26-khmer.tex -- Khmer edition of Lesson 26, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson26-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{26}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 26 \textperiodcentered\ An Eight-Week Study Plan}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.55em}{0.10em}
+\titlespacing*{\subsection}{0pt}{0.32em}{0.03em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.08}\selectfont
+\setlength{\parskip}{0.12em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{26}{ផែនការសិក្សាប្រាំបីសប្តាហ៍}{កម្មវិធីសិក្សាមានរចនាសម្ព័ន្ធ ជាមួយ checkpoint និងការវាយតម្លៃដើម}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} សន្លឹកម្ភៃប្រាំមុននេះក្នុងកម្រិត first-pass៖ shape (មេរៀនទី 1), matrix algebra និង eigen-decomposition (មេរៀនទី 2--5), ដេរីវេ និង chain rule (មេរៀនទី 7--10), ប្រូបាប៊ីលីតេ, likelihood និងព័ត៌មាន (មេរៀនទី 12--18), gradient method និង curvature (មេរៀនទី 19--21), និង evaluation metric (មេរៀនទី 24); algebra បឋម, លោការីត និង Python/NumPy គ្រប់គ្រាន់ដើម្បីកែសំណេរស្គ្រីប។\\[0.1em]
+\textbf{គោលបំណង។} បំប្លែងសន្លឹកមុនៗទៅជាកម្មវិធីប្រាំបីសប្តាហ៍ដែលមានកាលបរិច្ឆេទ ប្រហែលដប់ម៉ោងក្នុងមួយសប្តាហ៍, ជាមួយ diagnostic ដំបូង, build ប្រចាំសប្តាហ៍ជា checkpoint, spaced retrieval, time budget ច្បាស់លាស់ និងច្បាប់សម្រាប់កែផែនការដោយមិនបាត់ឆ្អឹងខ្នងរបស់វា។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ពន្យល់លំដាប់ pillar បួនរបស់ផែនការ ហើយដាក់ឈ្មោះ prerequisite ដែល build នីមួយៗប្រើឡើងវិញ។
+  \item បញ្ចប់ diagnostic ដប់ធាតុជាមួយការពន្យល់, ដាក់ពិន្ទុតាម pillar, ហើយកំណត់ route សប្តាហ៍ដំបូង។
+  \item បង្កើត budget $80$ ម៉ោង, ចែងភាគរយរបស់វា, ហើយការពារច្បាប់ build-first។
+  \item រចនា episode នៃ spaced retrieval និង deliverable ប្រចាំសប្តាហ៍ទាំងប្រាំ។
+  \item កែ schedule ទៅតាមការរអាក់រអួល និងពេលដែលសល់, ហើយធ្វើរោគវិនិច្ឆ័យការបរាជ័យទូទៅប្រាំមួយនៃផែនការសិក្សា។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+ផែនការប្រាំបីសប្តាហ៍គឺជាប្រតិទិនមាន checkpoint, មិនមែន syllabus សម្រាប់សរសើរទេ។ រូបភាព~\ref{fig:lesson26-roadmap} គូរផែនការដែលមេរៀននេះពន្យល់នៅសល់។ ជួរឈរដែលមានពណ៌បួនគឺ pillar បួននៃរយៈពេលពីរសប្តាហ៍។ ក្នុងជួរឈរនីមួយៗ, ប្រអប់ខាងលើជាសប្តាហ៍ទីមួយ ដែលបង្ហាញវត្ថុ ឬវិធីសាស្ត្រមួយ, ហើយប្រអប់ខាងក្រោមជាសប្តាហ៍ទីពីរ ដែលអនុវត្តវាក្នុង build។ ខ្សែខាងលើជា diagnostic ដែលកំណត់ route អ្នកសិក្សាមុនសប្តាហ៍~1; diamond ពណ៌លឿងទុំសម្គាល់ checkpoint នៅចុងសប្តាហ៍~2, 4, 6 និង~8។ អានរូបភាពពីឆ្វេងទៅស្តាំ៖ shape និង linear map ផ្តល់វត្ថុ; ដេរីវេ និង backpropagation ពណ៌នាការឆ្លើយតបទៅការផ្លាស់ប្តូរវត្ថុទាំងនោះ; ប្រូបាប៊ីលីតេ និងព័ត៌មានបំប្លែងទិន្នន័យទៅជា scalar objective; gradient method ចុះក្រោមវា; regularisation, metric និង fine-tuning បន្តិចបិទរង្វង់។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson26-roadmap.tex}
+  \caption{Roadmap ប្រាំបីសប្តាហ៍៖ pillar ពីរសប្តាហ៍ចំនួនបួន ពីវត្ថុដល់ optimisation និង evaluation, មួយប្រធានបទ និងមួយ build ក្នុងមួយសប្តាហ៍, និង checkpoint នៅចុងសប្តាហ៍~2, 4, 6 និង~8។ ខ្សែ build, មិនមែនខ្សែអាន, ជា checkpoint។}
+  \label{fig:lesson26-roadmap}
+\end{figure}
+
+លក្ខណៈបីគឺដោយចេតនា។ ខ្សែ build មិនដែលរលាយ៖ រាល់សប្តាហ៍បញ្ចប់ដោយ artefact ដែលរត់បាន ឬអាចពិនិត្យបាន, ហើយសប្តាហ៍ build ធ្ងន់ (4 និង~8) ត្រូវបានទូទាត់ដោយកាត់ការអាន។ Build ប្រើ pillar មុនៗឡើងវិញ៖ PCA ត្រូវការ eigenvalue និង matrix product; NumPy MLP ត្រូវការ shape, ដេរីវេ និង matrix algebra; cross-entropy ត្រូវការលោការីត, ប្រូបាប៊ីលីតេ និង softmax gradient; Adam ត្រូវការ gradient និង exponential។ ផែនការមានកំណត់៖ $10$ ម៉ោង/សប្តាហ៍ សម្រាប់ប្រាំបីសប្តាហ៍គឺ $80$ ម៉ោង---$36$ ម៉ោង ($45\%$) build, $20$ ម៉ោង ($25\%$) អាន, $15.5$ ម៉ោង ($19.4\%$) ឧទាហរណ៍ដែលបានដោះស្រាយ, $4$ ម៉ោង ($5\%$) recall, $4.5$ ម៉ោង ($5.6\%$) សរសេរ។
+
+\section{គំនិត និងការទាញយក}
+
+ផែនការឈរលើសម្មតិកម្មបួន៖ លំដាប់អាស្រ័យ, ខ្សែផលិតកម្មដែលបានការពារ (build មួយរាល់សប្តាហ៍), time budget, និងច្បាប់វាយតម្លៃ (អ្វីដែលរាប់ថាចេះ)។ ប្រើផែនការឥឡូវ ហើយម្តងទៀតនៅចុងសប្តាហ៍~4 (Checkpoint~2)៖ វាជាប្រតិទិនត្រូវកែដោយភស្តុតាង, មិនមែនឯកសារសម្រាប់សរសើរទេ។
+
+\subsection{ហេតុអ្វីលំដាប់នេះ៖ ពីវត្ថុទៅ descent}
+
+Model គឺជា composition៖ input ត្រូវបាន embed និងបំប្លែងជា linear, loss ប្រៀបធៀប output នឹងទិន្នន័យ, ហើយ gradient ប្រាប់ optimiser របៀបផ្លាស់ទី; គណិតវិទ្យាដើរតាមផ្លូវដដែល។ Linear algebra ផ្តល់វត្ថុ, shape rule (មេរៀនទី 1--3) និង decomposition (មេរៀនទី 4--5); calculus ផ្តល់ការឆ្លើយតបទៅការផ្លាស់ប្តូរ (មេរៀនទី 7--8), ជាមួយ chain rule បំប្លែង composition នៃ layer ទៅជា backpropagation (មេរៀនទី 9--11); probability ផ្តល់ data model, ជាមួយ likelihood, cross-entropy និង KL បំប្លែងវាទៅជា objective (មេរៀនទី 12--18); ហើយ optimisation ចុះក្រោម objective នោះ (មេរៀនទី 19--21), ខណៈ stability, regularisation និង metric រក្សាការគណនាឱ្យមានកំណត់ និងការអះអាងឱ្យស្មោះត្រង់ (មេរៀនទី 22--25)។ សរុប៖ \emph{linear algebra ផ្តល់វត្ថុ, calculus ផ្តល់ការឆ្លើយតបទៅការផ្លាស់ប្តូរ, probability ផ្តល់ objective, ហើយ optimisation ចំណាយពេលបន្ថយវា; information theory និង numerical stability ដើរទន្ទឹមគ្នា ហើយរៀនពេល code។}
+
+លំដាប់សំខាន់ជាងជម្រៅ៖ backpropagation មុន chain rule បំប្លែង gradient ទៅជានិមិត្តសញ្ញាដែលទន្ទេញ; Adam មុន gradient ធ្វើឱ្យ update បំពាន; evaluation មុនប្រូបាប៊ីលីតេអញ្ជើញលាយ ranking ជាមួយប្រូបាប៊ីលីតេ។ គំនិតនីមួយៗដាក់ឈ្មោះ prerequisite ដូច្នេះចន្លោះមានទីតាំងច្បាស់លាស់ (តារាង~\ref{tab:lesson26-plan})។ «one topic per two weeks and one build per week» ដើម គឺជាក់លាក់ \emph{one pillar per two weeks and one build per week}៖ សប្តាហ៍ទីពីរប្រើវត្ថុរបស់សប្តាហ៍ទីមួយឡើងវិញក្នុង build ប្រើប្រាស់---spaced, interleaved review, មិនមែនការបំពេញចន្លោះទេ។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}c >{\raggedright\arraybackslash}p{0.23\linewidth} >{\raggedright\arraybackslash}p{0.25\linewidth} >{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+    \toprule
+    \textbf{សប្តាហ៍} & \textbf{ប្រធានបទ (មេរៀន)} & \textbf{ការអាន} & \textbf{Build និង checkpoint} \\
+    \midrule
+    1 & Shape និង linear map (មេរៀនទី 1--3) & 3B1B linear algebra; MML ជំពូក~2--3 & គុណ matrix ដោយដៃ; ពិនិត្យ shape ឆ្លងកាត់ input 3-D។ \\
+    2 & Eigenvalue, SVD និង PCA (មេរៀនទី 4--5) & MML ជំពូក~4 (eigen, SVD) និងជំពូក~10 (PCA); 3B1B eigenvector & PCA លើទិន្នន័យដែលមាន: standardise, reconstruct, ពិនិត្យ variance ratio។ \textbf{Checkpoint 1។}\\
+    3 & ដេរីវេ និង chain rule (មេរៀនទី 7--8) & 3B1B calculus; MML ជំពូក~5.1--5.4 & ដេរីវេនៃ network ពីរស្រទាប់លើក្រដាស; finite-difference check មួយ។ \\
+    4 & Backpropagation (មេរៀនទី 9--11) & MML \S5.6; ធ្វើឧទាហរណ៍មេរៀនទី 9--11 ឡើងវិញ & NumPy MLP លើ MNIST ដោយគ្មាន framework; gradient-check weight មួយ។ \textbf{Checkpoint 2 (mid-course)។}\\
+    5 & អថេរចៃដន្យ និង conditioning (មេរៀនទី 12--16) & Stat 110 ជំពូក~1--4; ជំពូក~7 សម្រាប់ joint distribution & យកគំរូ និង fit ការចែកចាយ; ប្រៀបធៀប moment ជាក់ស្តែងនឹងទ្រឹស្តី។ \\
+    6 & Likelihood និងព័ត៌មាន (មេរៀនទី 17--18; retrieve 14--16) & Stat 110 ជំពូក~5--8; MML \S6.3--6.5 តាមត្រូវការ & Cross-entropy ពី scratch; ផ្គូផ្គង PyTorch reference ដល់ $10^{-6}$។ \textbf{Checkpoint 3។}\\
+    7 & Gradient method (មេរៀនទី 19--21, 23) & Boyd ជំពូក~1--5 (convexity background); មេរៀនទី 19--20 សម្រាប់ algorithm & SGD, momentum និង Adam លើបញ្ហាមួយ; ការរត់ផ្ទុះដោយចេតនាមួយ។ \\
+    8 & Regularisation, metric និង integration (មេរៀនទី 22, 24--25) & សន្លឹក regularisation និង metric; ងាកមើលចន្លោះ Checkpoint~2 & Fine-tune model បើកតូច; រាយការណ៍ metric ជាមួយ calibration និង interval។ \textbf{Checkpoint 4។}\\
+    \bottomrule
+  \end{tabular}
+  \caption{ផែនការប្រាំបីសប្តាហ៍ជាមួយការកែ reading reference។ សប្តាហ៍នីមួយៗផ្គូផ្គងប្រធានបទមួយនឹង build មួយ; checkpoint ជា cumulative។ Reading ប្រាប់កន្លែងដែលត្រូវស្វែងជ្រៅបន្ទាប់ពីសន្លឹក។}
+  \label{tab:lesson26-plan}
+\end{table}
+
+ការកែ reading បីត្រូវបានកត់ត្រា។ សប្តាហ៍~2 ដើមស្រង់ «MML ជំពូក~4--6» សម្រាប់ eigen/SVD; MML ជំពូក~6 ជាប្រូបាប៊ីលីតេ, ដូច្នេះសម្ភារៈពាក់ព័ន្ធគឺជំពូក~4 (eigen, SVD) និងជំពូក~10 (PCA)។ Joint distribution របស់ Stat 110 ជាជំពូក~7, ដូច្នេះមេរៀនទី 14--15 អានជាមួយជំពូក~7 ក្នុងសប្តាហ៍~5 ឬក្រោយវាក្នុងសប្តាហ៍~6។ Boyd ជំពូក~1--5 បង្កើត convexity និង duality, ជា background របស់សប្តាហ៍~7 មិនមែនការទាញយក Adam ទេ, ដែល algorithm របស់វានៅក្នុងមេរៀនទី 19--20។ ប្រធានបទ និង build មិនប្រែប្រួល។ អានសន្លឹកជាមុន បន្ទាប់មកជំពូក៖ សន្លឹកផ្តល់សំណួរ។
+
+\subsection{Weekly loop, deliverable និង spaced recall}
+
+រូបភាព~\ref{fig:lesson26-procedure} តម្រៀបសប្តាហ៍មួយជាដំណាក់កាលប្រាំមួយ បូកស្មើ $600$ នាទី៖ \emph{អាន និង annotate} (150 នាទី; preview 15 នាទី, ជំពូក ឬវីដេអូ, ផែនទីមួយទំព័រ និងសំណួរបើកបី); \emph{ឧទាហរណ៍ដែលបានដោះស្រាយ} (120 នាទី; អានសន្លឹក, បិទដំណោះស្រាយ, ធ្វើដោយដៃឡើងវិញ, កត់ត្រាជំហានខុសដំបូង); \emph{build និង numeric check} (270 នាទី; បញ្ចប់តែពេល independent check ស៊ីគ្នា); \emph{active recall} ($3\times10$ នាទី); \emph{write-up និង plan} (30 នាទី); និង \emph{weekly gate}។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson26-procedure.tex}
+  \caption{Weekly loop៖ ការបែងចែកពេល, deliverable និងការហូរពី preview ដល់ gate ដែលបានចុះហត្ថលេខា។ ការប៉ះ recall នៅ $+1$, $+3$ និង $+7$ ថ្ងៃ ជាផ្នែក spaced; gate ត្រូវការការផលិត មិនមែនការស្គាល់។}
+  \label{fig:lesson26-procedure}
+\end{figure}
+
+នៅចុងសប្តាហ៍នីមួយៗ, ដាក់ deliverable ប្រាំ៖ ផែនទីមួយទំព័រ; ការទាញយកដោយដៃជាមួយ first-error log; build ដែលកំពុងរត់ជាមួយ README និង numeric-check output; recall log; និង weekly log ជាមួយផែនការសប្តាហ៍បន្ទាប់។ \textbf{Spaced practice និង active recall។} $30$ នាទីគឺ episode closed-book បីដង 10 នាទីនៅ $+1$, $+3$ និង $+7$ ថ្ងៃ៖ នីមួយៗសុំរូបមន្តគន្លឹះ, ការទាញយកមួយពីការចងចាំ និងការគណនាតូចមួយ, បន្ទាប់មកពិនិត្យ និងដាក់ពិន្ទុ; episode បន្ទាប់ចាប់ផ្តើមដោយ miss មុនៗ។ Retrieval practice បង្កើនការចងចាំរយៈពេលវែងជាងការសិក្សាម្តងហើយម្តងទៀត (Roediger និង Karpicke, 2006); spacing យកឈ្នះ massing (Cepeda et al., 2006); interleaving ត្រូវបានបង្កប់ក្នុង build (Rohrer និង Taylor, 2007; Dunlosky et al., 2013)។ ភស្តុតាងគាំទ្រយន្តការ, មិនមែន dosage ពិតប្រាកដទេ៖ $30$ នាទីសមនឹងសប្តាហ៍ដប់ម៉ោង។ សន្លឹកទាំង 25 គឺជាគំនិតមួយជាមួយឧទាហរណ៍មួយ និងបញ្ជីត្រួតពិនិត្យមួយ; ផែនការកំណត់កាលវិភាគ retrieval, ការអនុវត្ត និង audit របស់ពួកវា ដោយមិនបន្ថែមសម្ភារៈ។
+
+\subsection{Time budgeting៖ $80$ ម៉ោងទៅណា}
+
+តារាង~\ref{tab:lesson26-budget} រាយ budget line ប្រាំ; តម្លៃប្រចាំសប្តាហ៍ប្រែប្រួល ដើម្បីឱ្យសប្តាហ៍ build ធ្ងន់ត្រូវបានទូទាត់ដោយការអានស្រាលជាង, តែរាល់សប្តាហ៍បូកស្មើ $10$ ម៉ោង ហើយផែនការបូកស្មើ $80$ ម៉ោង។ រូបភាព~\ref{fig:lesson26-time} បង្ហាញការបែងចែក និងភាគរយ build។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.235\linewidth} >{\raggedright\arraybackslash}p{0.165\linewidth} c c >{\raggedright\arraybackslash}p{0.345\linewidth}@{}}
+    \toprule
+    \textbf{សកម្មភាព} & \textbf{ក្នុងមួយសប្តាហ៍} & \textbf{សរុប} & \textbf{ភាគរយ} & \textbf{ភស្តុតាងបញ្ចប់} \\
+    \midrule
+    ការអានខាងក្រៅ និងវីដេអូ & 1.5--3.0 h (មធ្យម 2.5) & 20.0 h & 25.0\% & ផែនទីមួយទំព័រ និងសំណួរបើកបី \\
+    ឧទាហរណ៍សន្លឹក & 1.5--2.0 h (មធ្យម 1.94) & 15.5 h & 19.4\% & ការទាញយកដោយដៃ និង first-error log \\
+    Build និង numeric check & 4.0--5.5 h (មធ្យម 4.5) & 36.0 h & 45.0\% & artefact ដែលរត់បាន និង independent check \\
+    Spaced active recall & $3\times10$ min ($0.5$) & 4.0 h & 5.0\% & កំណត់ត្រា log closed-book បានដាក់ពិន្ទុបី \\
+    Write-up និង planning & 0.5--1.0 h & 4.5 h & 5.6\% & log 20 នាទី និងផែនការសប្តាហ៍បន្ទាប់ \\
+    \midrule
+    \textbf{សរុប} & \textbf{10 h} & \textbf{80.0 h} & \textbf{100\%} & deliverable ប្រាំ និង build check \\
+    \bottomrule
+  \end{tabular}
+  \caption{Budget $80$ ម៉ោង។ ការអានខាងក្រៅមានន័យជាជំពូក និងវីដេអូក្នុងតារាង~\ref{tab:lesson26-plan}; សន្លឹកត្រូវបានអានក្នុងបន្ទាត់ឧទាហរណ៍, ដូច្នេះការកាត់ការអានមិនលុប index ទេ។}
+  \label{tab:lesson26-budget}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson26-time.tex}
+  \caption{ការបែងចែកពេល។ (a)~រាល់សប្តាហ៍ត្រូវបាន cap នៅ 10 h; សប្តាហ៍ប្រាំបីសរុប 80 h, ដោយការអានស្រូបភាពប្រែប្រួល។ (b)~ម៉ោង build មធ្យម 4.5 h ក្នុងមួយសប្តាហ៍ (45\% នៃ 80 h) ហើយឡើងដល់ 5.0 h ក្នុងសប្តាហ៍~4 និង 5.5 h ក្នុងសប្តាហ៍~8។}
+  \label{fig:lesson26-time}
+\end{figure}
+
+ដប់ម៉ោងជា ceiling និង floor៖ តូចគ្រប់គ្រាន់ដើម្បីរក្សាប្រាំបីសប្តាហ៍, ធំគ្រប់គ្រាន់សម្រាប់ build មួយរាល់សប្តាហ៍។ បើ build លើសពេល, ការអានស្រូបការលើសនោះ; បើសប្តាហ៍មួយបាត់, ច្បាប់ដដែលអនុវត្តលើផែនការ (ផ្នែក~4)។ ការអានច្រើនជាង និង building តិចជាង មានអារម្មណ៍ស្រួល តែលុបភស្តុតាងថារូបមន្តអាចប្រើបាន; budget ជាជម្រើសរចនា មិនមែនជា empirical optimum ទេ។
+
+\subsection{Assessment design និង completion criteria}
+
+វគ្គសិក្សាមានស្រទាប់វាយតម្លៃបី។ Diagnostic ដប់ធាតុមុនសប្តាហ៍~1 ជាច្បាប់ route, មិនមែនការប្រឡងចូលទេ៖ មួយពិន្ទុក្នុងមួយធាតុក្នុងដប់នាទី, closed book។ $7/10$ ឬច្រើនជាងចាប់ផ្តើម build សប្តាហ៍~1; $5$--$6$ ចាប់ផ្តើម build ហើយចំណាយពេលយ៉ាងច្រើនមួយម៉ោងក្នុងសប្តាហ៍~1 លើមេរៀនដែលបានខកខាន; $0$--$4$ យក bridge មួយសប្តាហ៍លើមេរៀនទី 1--4, 7--8 និង 12--13 មុននាឡិកាចាប់ផ្តើម។ ច្បាប់ដើម «បើអ្នកធ្វើបានប្រាំពីរ អ្នករួចរាល់ក្នុងការ build» ត្រូវបានរក្សា; route តាមធាតុត្រូវបានបន្ថែម ព្រោះ total ស្មើគ្នាអាចលាក់ចន្លោះខុសគ្នា (ផ្នែក~3)។ Build ប្រចាំសប្តាហ៍ និង three-part test ជា formative ហើយផលិត revision list។ Checkpoint បួនជា cumulative នៅចុងសប្តាហ៍~2, 4, 6 និង~8 ធ្វើតេស្តសម្ភារៈមុនៗឡើងវិញក្រោមលក្ខខណ្ឌ closed-book; Checkpoint~2 ជា mid-course re-test ហើយ Checkpoint~4 ជា completion review ជាមួយ model card។
+
+\textbf{Checkpoint ទាំងបួន។} \emph{Checkpoint 1 (សប្តាហ៍~2)៖} ពីការចងចាំ, diagonalise matrix symmetric $2\times2$ ហើយសរសេរ rank-one approximation ល្អបំផុតរបស់វា; build PCA reconstruct held-out data ជាមួយ explained-variance ratio បូកស្មើមួយ។ \emph{Checkpoint 2 (សប្តាហ៍~4, mid-course)៖} ធ្វើ diagnostic ធាតុ 1--5 ឡើងវិញ; ទាញយក backpropagation ពីរស្រទាប់ ហើយ finite-difference-check weight មួយ (relative error ក្រោម $10^{-5}$); NumPy MLP ហ្វឹកហ្វឺនលើ MNIST subset តូច; បើបរាជ័យ, ធ្វើ build ម្តងទៀតក្នុងសប្តាហ៍~5 ខណៈកាត់การอ่านថ្មី---កុំចាប់ផ្តើមប្រូបាប៊ីលីតេជាមួយ backpropagation ខូច។ \emph{Checkpoint 3 (សប្តាហ៍~6)៖} cross-entropy ពី scratch ផ្គូផ្គង PyTorch log-softmax reference ដល់ $10^{-6}$; ទាញយក Bernoulli MLE, $p-y$ និងទិស KL ទាំងពីរជាមួយលេខឡើងវិញ។ \emph{Checkpoint 4 (សប្តាហ៍~8)៖} model card រាយការណ៍ task metric ជាមួយ interval, calibration, data split និង limitation មួយ; បង្កើត numeric check មួយក្នុងមួយ pillar ឡើងវិញ; ជាជម្រើសបន្ថែម mini-project ផ្នែក~4។
+
+\textbf{Completion criteria។} សប្តាហ៍មួយបញ្ចប់ ពេលដោយគ្មានកត់ត្រា អ្នកសិក្សាអាច (a)~សរសេររូបមន្តពាក់ព័ន្ធ, (b)~គណនាឧទាហរណ៍តូចមួយដោយដៃ, និង (c)~បញ្ជាក់អ្វីដែលខូចពេលបរិមាណខុស---ហើយ build រត់, ឆ្លងកាត់ numeric check របស់វា ហើយដាក់ deliverable ប្រាំ។ បើមួយណាបរាជ័យ, ការអានជា passive៖ ធ្វើ retrieval និង build ម្តងទៀត, មិនមែនការអានទេ។ វគ្គសិក្សាបញ្ចប់ ពេល Checkpoint ទាំងបួនឆ្លងកាត់ ហើយ model card រាយការណ៍ metric ដែលអ្នកផ្សេងអាចបង្កើតឡើងវិញបាន។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} សប្តាហ៍មួយបញ្ចប់ ពេលដោយគ្មានកត់ត្រា អ្នកអាចសរសេររូបមន្ត, គណនាឧទាហរណ៍តូចមួយដោយដៃ និងបញ្ជាក់អ្វីដែលខូចពេលបរិមាណខុស---ហើយ build របស់អ្នករត់ និងឆ្លងកាត់ numeric check។ រៀបចំផែនការដប់ម៉ោងក្នុងមួយសប្តាហ៍ ជាមួយ 36 ម៉ោង building; បើសប្តាហ៍រអាក់រអួល, កាត់ការអាន, កុំដែលកាត់ build។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា (diagnostic)។} សំណួរដប់ខាងក្រោមជា diagnostic ដើមនៃមេរៀនទី 26។ ឆ្លើយក្នុងដប់នាទីដោយគ្មានកត់ត្រា មុនអានតារាង~\ref{tab:lesson26-diagnostic}; មួយពិន្ទុក្នុងមួយសំណួរ, ហើយ $7/10$ ជា threshold សម្រាប់ building។ បន្ទាប់មកដាក់ពិន្ទុ worked profile និង route បីក្នុងរូបភាព~\ref{fig:lesson26-diagnostic}។
+
+\begin{enumerate}[label=\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item Output shape នៃ layer $(768,3072)$ អនុវត្តលើ $(8,128,768)$?
+  \item Parameter ក្នុង layer នោះ ជាមួយ bias?
+  \item Eigenvalue នៃ $\begin{pmatrix}3&0\\0&-1\end{pmatrix}$; origin ជា saddle ឬទេ?
+  \item $\partial/\partial w$ នៃ $\tfrac12(wx-y)^2$ នៅ $x=2$, $w=3$, $y=7$?
+  \item Gradient នៃ softmax cross-entropy ទៅនឹង logit?
+  \item MLE នៃ $p$ ក្រោយ $7$ success ក្នុង $10$ Bernoulli trial?
+  \item KL divergence រវាង $(0.5,0.5)$ និង $(0.9,0.1)$?
+  \item Learning rate ស្ថិរភាពធំបំផុតសម្រាប់ $f(w)=(w-3)^2$?
+  \item ហេតុអ្វី Adam ត្រូវការ bias correction?
+  \item AUC $0.95$ និង calibration error $0.2$៖ model ល្អសម្រាប់អ្វី?
+\end{enumerate}
+
+\subsection*{ជំហានទី 1៖ ចម្លើយដែលបានដោះស្រាយ និងការពន្យល់កណ្តាល}
+
+តារាង~\ref{tab:lesson26-diagnostic} ផ្តល់ចម្លើយពេញលេញ។ ធាតុនីមួយៗជាចំណែកតូចនៃ pillar មួយ; ចម្លើយខុសបញ្ជាក់ទាំងសន្លឹកត្រូវងាកមើលឡើងវិញ និងរូបមន្តត្រូវ retrieve។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{@{}c >{\raggedright\arraybackslash}p{0.78\linewidth} >{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+    \toprule
+    \textbf{Q} & \textbf{ចម្លើយដែលបានដោះស្រាយ និងការពន្យល់កណ្តាល} & \textbf{មេរៀន} \\
+    \midrule
+    1 & Weight ធ្វើសកម្មភាពលើអ័ក្សចុងក្រោយ៖ $768\to3072$; អ័ក្សខាងដើម $(8,128)$ ជា batch axis។ Output $(8,128,3072)$; $8\cdot128=1024$ token, នីមួយៗ map ទៅ $3072$-vector។ & 1 \\
+    2 & រាល់ output unit $3072$ មាន weight $768$ និង bias មួយ៖ $768\cdot3072+3072=2{,}359{,}296+3{,}072=2{,}362{,}368$។ ដោយគ្មាន bias៖ $2{,}359{,}296$។ & 1, 25 \\
+    3 & អាន diagonal ផ្តល់ $\lambda_1=3$ និង $\lambda_2=-1$។ Origin ជា stationary; $f(t,0)=3t^2>0$ និង $f(0,t)=-t^2<0$, ដូច្នេះសញ្ញាលាយធ្វើឱ្យវាជា saddle, មិនមែន minimum ឬ maximum ទេ។ & 4, 21 \\
+    4 & ជាមួយ $r=wx-y$, នៅ $(x,w,y)=(2,3,7)$ យើងបាន $r=6-7=-1$។ នោះ $\frac{\partial}{\partial w}\tfrac12r^2=rx=(-1)\cdot2=-2$។ Checking៖ $f(w)=\tfrac12(2w-7)^2$, ដូច្នេះ $f'(w)=2(2w-7)=-2$ នៅ $w=3$។ & 8, 9 \\
+    5 & ជាមួយ $p=\operatorname{softmax}(z)$ និង $\sum_k y_k=1$៖ $\frac{\partial L}{\partial z_j}=\sum_k\bigl(-\frac{y_k}{p_k}\bigr)p_k(\delta_{kj}-p_j)=-y_j+p_j\sum_k y_k=p_j-y_j$។ ទម្រង់វ៉ិចទ័រ $p-y$; សម្រាប់មធ្យមលើ $n$ ឧទាហរណ៍, $(P-Y)/n$។ & 11, 17 \\
+    6 & $\ell(p)=7\ln p+3\ln(1-p)$; $\ell'(p)=7/p-3/(1-p)=0\Rightarrow7(1-p)=3p\Rightarrow\hat p=7/10=0.7$។ ដោយសារ $\ell''(p)=-7/p^2-3/(1-p)^2<0$, នេះជាអតិបរមា។ & 17 \\
+    7 & ជាមួយ $\mathrm{KL}(p\Vert q)=\sum_i p_i\ln(p_i/q_i)$៖ $0.5\ln(5/9)+0.5\ln5=0.5\ln(25/9)=\ln(5/3)=0.510826$ nats $=0.73697$ bits។ ការបញ្ច្រាស argument ផ្តល់ $\mathrm{KL}(q\Vert p)=0.368064$ nats, មិនមែន $0.511$ ទេ។ & 18 \\
+    8 & ជាមួយ $e_{k+1}=(1-\eta L)e_k$ និង $L=f''=2$៖ $|1-2\eta|<1\Leftrightarrow0<\eta<1$។ Supremum គឺ $1$; $\eta=1$ ជា marginal, ព្រោះកំហុសប្តូរសញ្ញាដោយទំហំថេរ។ ជំហានល្អបំផុតសម្រាប់ការេនេះគឺ $\eta^*=1/L=0.5$។ & 19, 21 \\
+    9 & ជាមួយ $m_0=v_0=0$ និង gradient ថេរ $g$៖ $m_t=(1-\beta_1^t)g$ និង $v_t=(1-\beta_2^t)g^2$។ សមាមាត្រដើមត្រូវបានបំប៉ោងដោយ $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$៖ $3.162$ នៅ $t=1$ និង $6.528$ នៅ $t=10$ សម្រាប់ $\beta_1=0.9$, $\beta_2=0.999$។ ការកែចែក $m_t$ ដោយ $1-\beta_1^t$ និង $v_t$ ដោយ $1-\beta_2^t$, ផ្តល់ជំហានដំបូងទំហំប្រហែល $\eta$ ជំនួស $3.162\eta$។ & 20 \\
+    10 & AUC $0.95$៖ positive ចៃដន្យយកឈ្នះ negative ចៃដន្យដោយប្រូបាប៊ីលីតេ $0.95$, ដូច្នេះ ranking ខ្លាំង, គ្មាន threshold និងមាន invariance ចំពោះ monotone score map។ Calibration error $0.2$៖ ប្រូបាប៊ីលីតេជាមធ្យមឆ្ងាយ $0.2$ ពីប្រេកង់សង្កេត, ដូច្នេះមិនសុវត្ថិភាពសម្រាប់ការសម្រេច expected-cost; recalibrate លើ held-out data ឬប្រើ ranking ជាមួយ threshold ដែលជ្រើសលើ validation។ & 24 \\
+    \bottomrule
+  \end{tabular}
+  \caption{ចម្លើយ diagnostic ដែលបានដោះស្រាយពេញលេញ។ ជួរឈរចុងក្រោយដាក់ឈ្មោះសន្លឹកត្រូវងាកមើលឡើងវិញ; មួយពិន្ទុក្នុងមួយធាតុ, បង្ហាញការពន្យល់ពេញលេញ។}
+  \label{tab:lesson26-diagnostic}
+\end{table}
+
+\subsection*{ជំហានទី 2៖ ដាក់ពិន្ទុតាម pillar និង route សប្តាហ៍ដំបូង}
+
+ឧបមាអ្នកសិក្សាឆ្លើយ Q1, Q2, Q4, Q5, Q6, Q8 និង Q10 ត្រូវ ហើយខកខាន Q3, Q7 និង Q9។ Total $7/10$ route ទៅ build សប្តាហ៍~1; លំនាំធាតុក្នុងរូបភាព~\ref{fig:lesson26-diagnostic}(a) មានប្រយោជន៍ជាង៖ objects $2/3$, slopes $2/2$, distributions $1/2$, descent $1/2$, evaluation $1/1$។ Miss កំណត់មេរៀនទី 4 និង 21 (eigenvalue សញ្ញាលាយមានន័យថា saddle), មេរៀនទី 18 (ទិស KL) និងមេរៀនទី 20 (bias correction របស់ Adam); នីមួយៗត្រូវបានជួសជុលដោយ 20 នាទី closed-book prompt ក្នុងសប្តាហ៍~1 ដោយមិនបង្អាក់ build។ រូបភាព~\ref{fig:lesson26-diagnostic}(b) ប្រៀបធៀប route៖ $6/10$ បង្កឱ្យមានការជួសជុលផ្តោតក្នុងសប្តាហ៍~1 (ជំនួសមួយម៉ោងនៃការអានខាងក្រៅដោយមេរៀនដែលខកខាន); $4/10$ បង្កឱ្យ bridge មួយសប្តាហ៍លើមេរៀនទី 1--4, 7--8 និង 12--13 ($10$ ម៉ោងមុននាឡិកាចាប់ផ្តើម)។ ដប់ធាតុ binary ជាច្បាប់ route, មិនមែន measurement model ទេ៖ លំនាំ miss ផ្ទុកសញ្ញា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson26-diagnostic.tex}
+  \caption{Diagnostic ជា router។ (a)~Worked profile 7/10 ខកខាន Q3, Q7 និង Q9; pillar breakdown កំណត់ការជួសជុល 20 នាទីចំនួនបីក្នុងសប្តាហ៍~1។ (b)~ពិន្ទុ 4/10, 6/10 និង 7/10 route ទៅ bridge week, ការជួសជុលផ្តោត, ឬ build។}
+  \label{fig:lesson26-diagnostic}
+\end{figure}
+
+\subsection*{ជំហានទី 3៖ ការត្រួតពិនិត្យឯករាជ្យ}
+
+ពិនិត្យតារាងដោយផ្លូវទីពីរ៖ $768\cdot3072=2{,}359{,}296$, ហើយបន្ថែម $3072$ ផ្តល់ $2{,}362{,}368$; $e^{-0.510826}=0.6000=3/5$ ស៊ីគ្នានឹង $\ln(5/3)$; $7(1-0.7)=2.1=3(0.7)$ ផ្ទៀងផ្ទាត់ MLE, ហើយ $\ell(0.7)=-6.1086<\ell(0.5)=-6.9315$; នៅ $\eta=0.5$ កំហុស $e_{k+1}=(1-2\eta)e_k$ រលាយក្នុងជំហានមួយ, ខណៈ $\eta=1$ ផ្តល់ $e_{k+1}=-e_k$; ចំពោះ Q9, $0.1/\sqrt{0.001}=3.162$។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+ផែនការ nominal ចំណាយ $80$ ម៉ោង៖ $20$ អាន, $15.5$ ឧទាហរណ៍ដែលបានដោះស្រាយ, $36$ building, $4$ recall និង $4.5$ សរសេរ។ ឥឡូវយើងសាកល្បងវាជាមួយការផ្លាស់ប្តូរបី និងដែនកំណត់ពីរ, ប្រើលេខក្នុងរូបភាព~\ref{fig:lesson26-adaptation}។
+
+\subsection{សប្តាហ៍មួយរអាក់រអួល៖ បាត់ដប់ម៉ោង}
+
+ឧបមាសប្តាហ៍ប្រតិទិនមួយបាត់ (ឈឺ ឬធ្វើដំណើរ), ទុក $10$ ម៉ោងខាងក្រោយ និងបួនសប្តាហ៍ប្រតិទិនសម្រាប់សប្តាហ៍ nominal 4--8។ សប្តាហ៍ទាំងប្រាំនោះ budget $50$ ម៉ោង (អាន $11.5$, worked $9.5$, build $23.5$, recall $2.5$, សរសេរ $3.0$); នៅសល់តែ $40$ ម៉ោង។ កាត់ការអាន, កុំដែលកាត់ build៖ ការអានក្នុងបួនសប្តាហ៍ធ្លាក់ពី $11.5$ ម៉ោងទៅ $1.5$ ម៉ោង (ប្រហែល $22$ នាទីក្នុងមួយសប្តាហ៍), ខណៈបន្ទាត់ដែលបានការពារសរុប $38.5$ ម៉ោង។ ដោយសារ $38.5+1.5=40$, សប្តាហ៍ recovery នីមួយៗសរុប $10$ ម៉ោង ជាមួយ build មធ្យមប្រហែល $5.9$ ម៉ោង។ Total វគ្គក្លាយជា $10$ អាន, $15.5$ worked, $36$ build, $4$ recall, $4.5$ សរសេរ $=70$ ម៉ោង; ភាគរយ build ឡើងពី $45\%$ ទៅ $51.43\%$, ការអានធ្លាក់ពី $25\%$ ទៅ $14.29\%$, ហើយគ្មានម៉ោង build ណាបាត់។ ជំពូកដែលពន្យារស្ថិតក្នុងបញ្ជី «ក្រោយមក», មិនមែនបំណុលស្ទះ build បន្ទាប់ទេ; Checkpoint~2 តាមក្រោយ build MLP ដែលបានបញ្ចប់ក្នុងសប្តាហ៍ recovery ដំបូង។ ក្នុងមួយសប្តាហ៍ recovery៖ $0.375$ h អាន, $2.375$ h worked, $5.875$ h build, $0.625$ h recall, $0.75$ h សរសេរ។
+
+\subsection{សង្កត់ទៅប្រាំបីម៉ោងក្នុងមួយសប្តាហ៍៖ បាត់ដប់ប្រាំមួយម៉ោង}
+
+នៅ $8$ h/សប្តាហ៍ សម្រាប់ប្រាំបីសប្តាហ៍ ($64$ ម៉ោង), ខ្សែ build នៅ $36$ ម៉ោង។ ការអានធ្លាក់ពី $20$ ម៉ោងទៅ $4$ ម៉ោង ($0.5$ h/សប្តាហ៍), ស្រូបការកាត់ $16$ ម៉ោង; ឧទាហរណ៍ដែលបានដោះស្រាយ ($15.5$ h), recall ($4$ h) និងការសរសេរ ($4.5$ h) មិនប្រែប្រួល; ពិនិត្យ៖ $4+15.5+36+4+4.5=64$ h។ ភាគរយ build ក្លាយជា $36/64=56.25\%$ និងការអាន $4/64=6.25\%$។ សន្លឹកនៅតែត្រូវបានអានក្នុង block ឧទាហរណ៍ដែលបានដោះស្រាយ ហើយ build ទាំងប្រាំបីនៅតែកើតឡើង; មានតែការអានជំពូក និងវីដេអូខាងក្រៅដែលបាត់, ដែលនឹងស្តារឡើងវិញក្រោយមក។
+
+\subsection{Ahead៖ ប្រាំមួយម៉ោងសម្រាប់ reinvest}
+
+ជាមួយប្រាំមួយម៉ោងបន្ថែម---build ពីរក្រោម budget, ឬចំណេះដឹងមុន---reinvest ជាជាងបន្ថែមទ្រឹស្តីថ្មី។ Mini-project controlled-quality ជាជម្រើសប្រើពេលទាំងនេះ៖ កម្រិតគុណភាពដែលគេស្គាល់ពីរនៃសង្ខេបបច្ចេកទេសខ្លី, scorer ស្វ័យប្រវត្តិ និង panel ខ្វាក់។ Budget ក្លាយជា $80+6=86$ h, បន្ទាត់ core មិនប្រែប្រួល, ជាមួយ extension $6$ h (រូបភាព~\ref{fig:lesson26-adaptation}(a))។ ការរក្សាទុកម៉ោងក៏សមហេតុផលដែរ; ការចំណាយវាលើប្រធានបទថ្មីមុន Checkpoint ទាំងបួនមិនសមហេតុផលទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson26-adaptation.tex}
+  \caption{ការកែ budget។ (a)~តាមផែនការ (80 h), slip មួយសប្តាហ៍ (70 h), squeeze 8 h/សប្តាហ៍ (64 h) និង ahead ជាមួយ extension 6 h (86 h)៖ variant នីមួយៗរក្សា 36 ម៉ោង build ទាំងអស់។ (b)~គ្រប់ការកាត់ធ្លាក់លើការអាន; variant ahead បន្ថែម extension 6 h។}
+  \label{fig:lesson26-adaptation}
+\end{figure}
+
+\textbf{កិច្ចសន្យា check។} Check ដើមនៃមេរៀនទី 26 កំណត់កម្រិតគុណភាពដែលគេស្គាល់ពីរ, scorer ស្វ័យប្រវត្តិ និង panel ខ្វាក់, ជាមួយច្បាប់ឆ្លងកាត់ Spearman $\rho\ge0.7$ រវាង scorer និងការវាយតម្លៃមនុស្ស និងការឯកភាព panel លើយ៉ាងតិច $70\%$ នៃគូ។ Toy instance របស់វា $s(L,f)=0.3\min(L/200,1)+0.7f$ ផ្តល់ good score $0.900$, $0.895$, $0.899$ និង degraded score $0.550$, $0.545$, $0.570$៖ គ្រប់ good លើសគ្រប់ degraded, rank correlation ដែលបាន tie-break គឺ $0.771\ge0.7$, ហើយ panel ខ្វាក់ដែលឯកភាពយ៉ាងតិច $14$ ក្នុង $20$ គូ សម $70\%$។ Check ជា placeholder---វាមិនសាកល្បង scorer ពិត, panel ពិត ឬ held-out set ទេ។ Mini-project ពិតត្រូវការ held-out item, កម្រិតដែលផ្គូផ្គងប្រវែង និងប្រធានបទ, និង panel ខ្វាក់។ រត់ check ដើមពី \code{build/} ជា \code{python3 run\_all.py 26}។
+
+\subsection{ករណីដែនកំណត់៖ បួនសប្តាហ៍ ឬគ្មាន build ទាល់តែសោះ}
+
+\textbf{ដែនកំណត់បួនសប្តាហ៍។} បួនសប្តាហ៍នៅ $10$ h ផ្តល់ $40$ h, ដូច្នេះ $36$ ម៉ោង build មិនអាចរួមជាមួយបន្ទាត់ទាំងប្រាំបានទេ។ ចម្លើយដែលអាចការពារបាន (លំហាត់~5) រក្សា linear algebra និង calculus, បង្រួមប្រូបាប៊ីលីតេទៅមេរៀនទី 13 និង 17, ហើយពន្យារព័ត៌មានលម្អិត optimisation ទៅមេរៀនទី 19 បូក update របស់មេរៀនទី 20៖ W1 shape និង matrix product (1--3); W2 chain rule, backpropagation និង NumPy MLP (7--11); W3 distribution, MLE និង cross-entropy ពី scratch (13, 17); W4 SGD/Adam ជាមួយការរត់ផ្ទុះមួយ និង evaluation report (19--20, 24)។ ពន្យារ eigen/SVD និង PCA (4--6), ព័ត៌មានលម្អិត joint និង conditional (14--16), convexity, regularisation និង stability (21--23), និង fine-tuning។ រក្សាភាគរយ build ជិត $40\%$៖ build ពីដើមដល់ចប់ពីរ, មិនមែនចំនួនជំពូក, ទទួលបន្ទុក pillar។
+
+\textbf{ដែនកំណត់ zero-build និង zero-reading។} ការលុប $36$ ម៉ោង build ទាំងអស់ធ្វើឱ្យ three-part test មិនអាចផ្ទៀងផ្ទាត់បាន៖ អ្នកសិក្សាអាចស្គាល់រូបមន្ត តែមិនអាចបង្ហាញថាគណនាបាន ឬបញ្ជាក់អ្វីដែលខូច; build ជាការវាយតម្លៃ។ ដែនកំណត់ zero-reading គ្មានគ្រោះថ្នាក់៖ ឧទាហរណ៍ដែលបានដោះស្រាយ, build, recall និងការសរសេរសរុប $15.5+36+4+4.5=60$ h ($7.5$ h/សប្តាហ៍), ហើយ build ទាំងអស់រស់រាន ព្រោះសន្លឹកត្រូវបានអានក្នុង block ឧទាហរណ៍ដែលបានដោះស្រាយ។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«ការអានជាវឌ្ឍនភាព; បញ្ចប់ការអានគឺបញ្ចប់សប្តាហ៍។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទំព័រអាចរាប់បាន ហើយមានអារម្មណ៍ថាមានប្រសិទ្ធភាព។ \textcolor{misred}{\textbf{ការកែ៖}} ការបញ្ចប់គឺ retrieval និងការផលិត---សរសេររូបមន្ត, គណនាឧទាហរណ៍តូច, បញ្ជាក់អ្វីដែលខូច, ឆ្លងកាត់ build check; ការអានតែម្នាក់ឯងបង្កើត illusion of progress ដែលរលាយពេលបើក repository។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} បើ three-part test បរាជ័យដោយគ្មានកត់ត្រា ឬ build មិនរត់, សប្តាហ៍មិនទាន់បញ្ចប់ទេ។
+  \item \textbf{«ពេលសប្តាហ៍រអាក់រអួល កាត់ build ដើម្បីតាមទាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} build ជាធាតុចំណាយពេលច្រើនបំផុត, ហើយការអានមើលទៅងាយប្រញាប់។ \textcolor{misred}{\textbf{ការកែ៖}} build ជា checkpoint; កាត់ការអាន, កុំដែលកាត់ build។ សប្តាហ៍មួយបាត់លុប $10$ h; recovery កាត់ការអានក្នុងបួនសប្តាហ៍ដែលនៅសល់ពី $11.5$ h ទៅ $1.5$ h ខណៈរក្សា $38.5$ h នៃបន្ទាត់ដែលបានការពារ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} បើម៉ោង build ក្នុងសប្តាហ៍~4--8 ធ្លាក់ក្រោម $23.5$ h, ឬ build MLP ឬ PCA ត្រូវពន្យារ, វាមិនមែនជាផែនការនេះទេ។
+  \item \textbf{«Spaced practice មានន័យថាអានឡើងវិញ ឬ highlight បីដង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការអានឡើងវិញមានអារម្មណ៍រលូន ហើយងាយកំណត់ពេល។ \textcolor{misred}{\textbf{ការកែ៖}} episode នីមួយៗត្រូវជា closed-book retrieval ជាមួយការផលិត---រូបមន្ត, ការទាញយក, ការគណនាតូច---បន្ទាប់មក feedback និងការកែ miss ឡើងវិញ; ការអានឡើងវិញបង្កើតការស្គាល់, recall បង្កើត retrievability។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} recall log ដែលគ្មានចម្លើយខុស ឬមានតែពេលអាន មិនមែន retrieval ទេ។
+  \item \textbf{«Diagnostic ជាក់លាក់៖ 6/10 មានន័យថាអានឡើងវិញទាំងអស់; 7/10 មានន័យថាគ្មានចន្លោះ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} លេខមួយមើលទៅ objective ហើយ threshold អញ្ជើញសកម្មភាព all-or-nothing។ \textcolor{misred}{\textbf{ការកែ៖}} ធាតុ binary ដប់ជា router coarse; worked profile ទទួលបាន $7/10$ តែខកខាន Q3, Q7 និង Q9។ Route តាមលំនាំធាតុ៖ $5$--$6$ ជួសជុលផ្តោត, $0$--$4$ bridge, $7$--$10$ build បូកការជួសជុល miss។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ដាក់ឈ្មោះធាតុ និងមេរៀនដែលខកខាន, មិនដែលតែ total ទេ។
+  \item \textbf{«ម៉ោងអាចជំនួសគ្នាបាន ហើយការអានច្រើនមានន័យថារៀនច្រើន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} total $80$ h ថេរ។ \textcolor{misred}{\textbf{ការកែ៖}} ការបែងចែកបង្កប់អាទិភាព---$36$ h ($45\%$) build ធៀបនឹង $20$ h អាន, ដោយការអានត្រូវបានកាត់ក្នុងសប្តាហ៍ធ្ងន់ (ទៅ $2.0$ h ក្នុងសប្តាហ៍~4 និង $1.5$ h ក្នុងសប្តាហ៍~8); នៅ $8$ h/សប្តាហ៍ ភាគរយ build ឡើងដល់ $56.25\%$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនាភាគរយ build ហើយពិនិត្យ independent check រាល់សប្តាហ៍; តិចជាង $36$ ម៉ោង build ឬគ្មាន check មានន័យថាភស្តុតាងត្រូវបានលុប។
+  \item \textbf{«Bias correction របស់ Adam ជួសជុល initial under-step។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} moment ទាំងពីរចាប់ផ្តើមសូន្យជាមួយកត្តា $1-\beta$, ដូច្នេះមធ្យមដើមតូចពេក។ \textcolor{misred}{\textbf{ការកែ៖}} $m$ មាន bias ទាបដោយ $1-\beta_1^t$ និង $v$ ដោយ $1-\beta_2^t$, ដោយ $v$ មាន bias ខ្លាំងជាង ព្រោះ $\beta_2=0.999>\beta_1=0.9$; update មិន corrected ធំពេកដោយ $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$---$3.162$ នៅ $t=1$, $6.528$ នៅ $t=10$, មានទំនោរទៅ $1$។ ការកែចែក moment នីមួយៗដោយកត្តារបស់វា។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រត់ Adam លើ gradient ថេរជាមួយ $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=0$; ជំហានដើមមិន corrected ត្រូវបានបំប៉ោង មិនមែនបង្រួមទេ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{តើសន្លឹកពីរណាដែលអ្នកនឹងអានឡើងវិញមុនអនុវត្ត attention layer, ហើយហេតុអ្វី? ដាក់ឈ្មោះ shape ឬរូបមន្តមួយពីសន្លឹកនីមួយៗដែលអ្នកនឹងសរសេរពីការចងចាំជាមុន។}{easy}
+  \exercise{អ្នកសិក្សាម្នាក់មាន $8$ h/សប្តាហ៍ សម្រាប់ប្រាំបីសប្តាហ៍ ($64$ h សរុប) ហើយចង់រក្សារាល់ម៉ោង build នៃផែនការ $10$ h/សប្តាហ៍ ($36$ h)។ (a)~តើភាគរយប៉ុន្មាននៃ $64$ h ជា build? (b)~បើការអានធ្លាក់ពី $20$ h ទៅ $8$ h ហើយ recall និងការសរសេរនៅ $4$ h និង $4.5$ h, តើនៅសល់ប៉ុន្មានម៉ោងសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ? (c)~តើការបែងចែកនេះការពារខ្សែ build ឬទេ?}{easy}
+  \exercise{Diagnostic របស់អ្នកសិក្សាម្នាក់ខកខាន Q3, Q5 និង Q9។ ដាក់ឈ្មោះមេរៀនត្រូវងាកមើលឡើងវិញ, រចនាវគ្គជួសជុល 30 នាទីមុន build សប្តាហ៍~4, ហើយសរសេរ closed-book prompt បីជាមួយចម្លើយដែលអ្នកនឹងពិនិត្យ។}{medium}
+  \exercise{ហេតុអ្វី «អានសៀវភៅ បន្ទាប់មក build» ជាលំដាប់អាក្រក់ជាង «build បន្ទាប់មកអានអ្វីដែលស្ទះអ្នក»? យោងយ៉ាងតិចយន្តការរៀនពីរ និង budget ប្រចាំសប្តាហ៍។}{medium}
+  \exercise{អ្នកមានបួនសប្តាហ៍, មិនមែនប្រាំបី។ តើ pillar ណាដែលអ្នករក្សា, ហើយអ្វីដែលអ្នកពន្យារ? ផ្តល់ budget $40$ h ជាមួយ build យ៉ាងតិចបួនម៉ោងក្នុងមួយសប្តាហ៍ ហើយ map គ្រប់ជម្រើសទៅមេរៀន។}{medium}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យផែនការ recovery ខាងក្រោម។ ក្រោយបាត់សប្តាហ៍~4, អ្នកសិក្សាដែលមិនអាចលើស $10$ h/សប្តាហ៍ ស្នើ៖ (i)~កាត់ build NumPy MLP ទៅ $2$ h ហើយរំលង gradient check; (ii)~រក្សាការអានទាំងអស់; (iii)~ជំនួស episode recall 10 នាទីបីដោយ reread 30 នាទីមួយនៅថ្ងៃអាទិត្យ; (iv)~កក់ $12$ h ក្នុងសប្តាហ៍~8 ដើម្បីតាមទាន់។ សម្គាល់កំហុសនីមួយៗ ដោយប្រើលេខ budget $80$ h, ហើយផ្តល់កាលវិភាគបួនសប្តាហ៍ដែលបានកែជាម៉ោងក្នុងមួយសប្តាហ៍។}{hard}
+  \exercise{រចនា diagnostic project មួយសប្តាហ៍ដែលនឹងបង្ហាញចន្លោះក្នុង pillar ទាំងបួន។ ចែង artefact, numeric check យ៉ាងតិចបួនជាមួយ pass criterion, និងរបៀបបង្រួម project ទៅបីថ្ងៃ។ បន្ទាប់មកបញ្ជាក់ភស្តុតាងណាដែលនឹងបញ្ចុះបញ្ចូលអ្នកថាអ្នកបានរៀន chain rule ពិត មិនមែនទន្ទេញវា។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \textbf{Shape មុន attention។} មេរៀនទី~1 (Tensor និង Shape) និងមេរៀនទី~6 (Embedding និង Scaled Dot-Product Attention)។ Shape សម្រេចថា layer រត់ឬទេ៖ weight $(768,3072)$ map អ័ក្សចុងក្រោយ $768\to3072$, ដូច្នេះ $(8,128,768)$ ក្លាយជា $(8,128,3072)$, ជាមួយ $768\cdot3072+3072=2{,}362{,}368$ parameter។ Scaled dot product សម្រេចអ្វីដែលវាគណនា៖ score $QK^\top/\sqrt{d_k}$ មាន shape $(T,T)$ មុន row-wise softmax; mask អនុវត្តលើ score មុន softmax, មិនមែនលើ weight ក្រោយមកទេ។
+
+  \item \textbf{សប្តាហ៍ប្រាំបីម៉ោង។} (a)~$36/64=0.5625=56.25\%$។ (b)~ម៉ោង non-build គឺ $64-36=28$; recall $4$ បូកការសរសេរ $4.5$ គឺ $8.5$; ការអាន $8$; ដូច្នេះឧទាហរណ៍ដែលបានដោះស្រាយទទួល $28-8.5-8=11.5$ h, ធ្លាក់ពី $15.5$ h។ (c)~បាទ៖ $36$ ម៉ោង build ទាំងអស់ត្រូវបានរក្សា ហើយ $8+11.5+36+4+4.5=64$ h។ ការអានបាត់ $12$ h និងឧទាហរណ៍ដែលបានដោះស្រាយបាត់ $4$ h; ភាគរយ build ឡើងពី $45\%$ ទៅ $56.25\%$។ ការប្រុងប្រយ័ត្ន៖ $11.5$ h លើប្រាំបីសប្តាហ៍គឺ $1.44$ h/សប្តាហ៍, ដូច្នេះ block នោះត្រូវមានប្រសិទ្ធភាព។
+
+  \item \textbf{ការជួសជុលបីក្នុងសាមសិបនាទី។} Q3 បង្ហាញទៅមេរៀនទី 4 និង 21; Q5 ទៅមេរៀនទី 11 និង 17; Q9 ទៅមេរៀនទី 20។ វគ្គ 30 នាទី៖ closed-book prompt បីដង 8 នាទី បូកការពិនិត្យ 6 នាទី។ Prompt 1៖ «ចំពោះ $A=\operatorname{diag}(2,-1)$, ផ្តល់ eigenvalue និង eigenvector, ចាត់ថ្នាក់ origin, ហើយវាយតម្លៃ $f$ តាម eigen-direction នីមួយៗ។» ចម្លើយ៖ $\lambda=2,-1$; $e_1=(1,0)$, $e_2=(0,1)$; stationary saddle, ព្រោះ $f(t,0)=2t^2>0$ និង $f(0,t)=-t^2<0$។ Prompt 2៖ «ទាញយក $\partial L/\partial z$ សម្រាប់ softmax បូក cross-entropy នៅ $z=(\ln2,0)$, $y=(1,0)$។» ចម្លើយ៖ $p=(2/3,1/3)$, $\partial L/\partial z=p-y=(-1/3,1/3)$។ Prompt 3៖ «ជាមួយ $\beta_1=0.9$, $\beta_2=0.999$ និង gradient ថេរ $g$, គណនា $\mathbb E[m_t]$, $\mathbb E[v_t]$ និង step multiplier មិន corrected នៅ $t=1$ និង $t=10$។» ចម្លើយ៖ $(1-\beta_1^t)g$ និង $(1-\beta_2^t)g^2$; multiplier $3.162$ និង $6.528$; ចែក $m_t$ ដោយ $1-\beta_1^t$ និង $v_t$ ដោយ $1-\beta_2^t$។ ដាក់ពិន្ទុ prompt នីមួយៗ; កែ miss ឡើងវិញនៅ $+1$, $+3$ និង $+7$ ថ្ងៃ។
+
+  \item \textbf{ហេតុអ្វី build មុន។} «Read, then build» ជា recognition-first៖ អត្ថបទត្រូវបានអានមុនសំណួរសកម្ម, ដូច្នេះអ្នកសិក្សាដើរតាមដំណោះស្រាយ ហើយមានអារម្មណ៍ fluency, ដែលងាយភាន់ថាជាចំណេះដឹង។ការ build មុនបង្កើតបញ្ហារង់ចាំ---shape mismatch, ខ្វះ $1/n$, កំហុសសញ្ញា---ដែលការអានបិទបន្ទាប់មក។ នោះជា generation និង retrieval ជាមួយ retrieval cue; testing effect (Roediger និង Karpicke, 2006) គាំទ្រការសាកល្បង retrieve និងផលិតលើ passive review។ Budget ធ្វើឱ្យអាទិភាពច្បាស់លាស់៖ $36$ h build ធៀបនឹង $20$ h អាន, ជាមួយ build ជា checkpoint ដែលការអានត្រូវបានកំណត់កាលវិភាគជុំវិញវា។
+
+  \item \textbf{ការបង្រួមបួនសប្តាហ៍។} ផែនការ $40$ h ដែលអាចការពារបាន៖ សប្តាហ៍~1, shape និង matrix product (មេរៀនទី 1--3); សប្តាហ៍~2, chain rule, backpropagation និង NumPy MLP (មេរៀនទី 7--11); សប្តាហ៍~3, distribution, MLE និង cross-entropy ពី scratch (មេរៀនទី 13 និង 17); សប្តាហ៍~4, gradient method និង evaluation (មេរៀនទី 19--20 និង 24), ជាមួយ SGD/Adam និងការរត់ផ្ទុះមួយ។ សប្តាហ៍នីមួយៗប្រើ អាន $2.5$ h, worked $2.0$ h, build $4.5$ h, recall $0.5$ h និងសរសេរ $0.5$ h, សរុប $10$ h; លើបួនសប្តាហ៍នោះគឺ $40$ h ជាមួយ $18$ h build ($45\%$)។ ពន្យារ eigen/SVD និង PCA (មេរៀនទី 4--6), ព័ត៌មានលម្អិត joint និង conditional (14--16), convexity, regularisation និង stability (21--23), និង fine-tuning។ រក្សា linear algebra និង calculus ព្រោះវាស្ទះអ្វីៗទាំងអស់; បង្រួមប្រូបាប៊ីលីតេទៅមេរៀនទី 13 និង 17; ពន្យារព័ត៌មានលម្អិត optimisation ទៅមេរៀនទី 19 បូកច្បាប់ update របស់មេរៀនទី 20។ កត់ត្រាប្រធានបទដែលពន្យារជា reading list សម្រាប់វគ្គក្រោយ។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យផែនការ recovery អាក្រក់។} (i)~ការកាត់ build MLP ពី $5$ h ទៅ $2$ h និងរំលង gradient check លុប artefact តែមួយដែលសាកល្បង chain rule ពីដើមដល់ចប់, រំលោះ «cut reading, never the build»; check ជាខែលថោកបំផុតប្រឆាំង Jacobian បញ្ច្រាស ឬ mask ខ្វះ។ (ii)~ការរក្សាការអានទាំងអស់ ខណៈត្រូវកាត់ $10$ h ទុក $38.5$ h protected បូក $11.5$ h reading $=50$ h ក្នុង envelope $40$ h, បង្ខំឱ្យលើស $10$ h/សប្តាហ៍ ឬ build មិនចប់។ ការអានត្រូវធ្លាក់ពី $11.5$ h ទៅ $1.5$ h ($0.375$ h/សប្តាហ៍), ជាការកាត់ $10$ h ទាំងស្រុង។ (iii)~Reread ថ្ងៃអាទិត្យមួយគឺ massed rereading, មិនមែន retrieval; ប្រើ episode closed-book 10 នាទីបីនៅ $+1$, $+3$ និង $+7$ ថ្ងៃ ហើយកែ miss ឡើងវិញ។ (iv)~សប្តាហ៍ចុងក្រោយ $12$ h បំពាន cap ហើយពន្យារ recovery ហួស Checkpoint 2 និង 3; បែងចែក deficit លើសប្តាហ៍ដែលនៅសល់។ ម៉ោងក្នុងមួយសប្តាហ៍ដែលបានកែ៖ អាន $0.375$, worked $2.375$, build $5.875$, recall $0.625$, សរសេរ $0.75$---សប្តាហ៍នីមួយៗ $10$ h, បួនសប្តាហ៍ $40$ h។ សប្តាហ៍ recovery ដំបូងបញ្ចប់ build MLP ហើយចាប់ផ្តើម sampling, បន្ទាប់មក cover cross-entropy, optimiser, និង regularisation/metric/fine-tuning; Checkpoint~2 ធ្លាក់នៅចុងសប្តាហ៍ recovery ដំបូង ហើយ recall មិនប្រែប្រួល។
+
+  \item \textbf{Diagnostic project មួយសប្តាហ៍។} NumPy MLP ពីរស្រទាប់លើ image subset តូច---និយាយថា $2{,}000$ MNIST training និង $500$ test image---ពី input ដើមដល់ metric ដែលបានរាយការណ៍, គ្មាន framework។ Deliverable៖ report ជាមួយ (1)~shape audit នៃរាល់ tensor, (2)~backpropagation ពីរស្រទាប់ដែលទាញយកដោយដៃ, (3)~training និង validation loss curve, (4)~test metric ជាមួយ interval និង confusion matrix, និង (5)~reflection លើកំហុសដំបូង។ Numeric check ជាមួយ pass criterion៖ (a)~\emph{shape}---គ្រប់ output shape ស៊ីគ្នានឹងក្បួនវិភាគ ហើយគ្រប់ $\mathrm dW$ មាន shape ដូច $W$ របស់វា; (b)~\emph{gradient}---relative error រវាង analytic និង central finite-difference gradient សម្រាប់ weight ចៃដន្យដប់គឺក្រោម $10^{-5}$; (c)~\emph{loss}---មធ្យម softmax cross-entropy ស៊ីគ្នានឹង stable log-sum-exp reference ដល់ $10^{-9}$; (d)~\emph{optimisation}---មួយជំហាន full-batch បន្ថយ loss, ហើយលើ quadratic toy ជំហានលើស $2/\lambda_{\max}$ ផ្ទុះដូចទស្សន៍ទាយ។ ការបង្រួមបីថ្ងៃ៖ ថ្ងៃ~1, shape, forward pass និង finite-difference check មួយ; ថ្ងៃ~2, backpropagation និង full-batch training; ថ្ងៃ~3, metric, confusion matrix និង write-up; ឈប់ fine-tuning។ ចំពោះ chain rule, ការចងចាំមិនមែនភស្តុតាងទេ៖ ទាញយក three-layer backward pass ពី scratch, ពិនិត្យធាតុមួយជាលេខ, ហើយទស្សន៍ទាយរបៀប gradient scale ពេល slope របស់ layer មួយគឺ $0.1$---layer បែបនេះនីមួយៗគុណ upstream sensitivity ដោយ $0.1$, ដូច្នេះ depth-three stack scale ដោយ $0.1^3=10^{-3}$ មុនតួផ្សេងៗ---ដោយគ្មាន formula sheet។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+Build ដែលបរាជ័យចង្អុលទៅ pillar ដែលផ្តល់ prerequisite របស់វា; diagnostic item ដែលខកខានចង្អុលទៅសន្លឹកមេរៀនរបស់វា។
+
+\begin{center}
+\begin{tikzpicture}[
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=1.08cm, text width=2.12cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=4pt, text=navy},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[core] (d)  at (0.0,0)   {\textbf{សប្តាហ៍ 0}\\Diagnostic: 10 ធាតុ\\route: bridge, repair, build};
+  \node[core] (p1) at (2.55,0)  {\textbf{សប្តាហ៍ 1--2}\\Objects (L1--5)\\build: matrix product, PCA};
+  \node[core] (p2) at (5.10,0)  {\textbf{សប្តាហ៍ 3--4}\\Response (L7--11)\\build: net ពីរស្រទាប់, NumPy MLP};
+  \node[core] (p3) at (7.65,0)  {\textbf{សប្តាហ៍ 5--6}\\Objective (L12--18)\\build: sampling, cross-entropy};
+  \node[core] (p4) at (10.20,0) {\textbf{សប្តាហ៍ 7--8}\\Descent និង audit (L19--25)\\build: SGD/Adam, fine-tune};
+  \node[core] (p5) at (12.75,0) {\textbf{ក្រោយមក: L27--31}\\Attention, training, generation, evaluation};
+
+  \draw[ar] (d) -- (p1);
+  \draw[ar] (p1) -- (p2);
+  \draw[ar] (p2) -- (p3);
+  \draw[ar] (p3) -- (p4);
+  \draw[ar] (p4) -- (p5);
+
+  \node[future, text width=13.4cm] (engine) at (6.375,-1.62)
+    {\textbf{Engine ប្រចាំសប្តាហ៍៖} អាន $2.5$ h $\to$ worked examples $2$ h $\to$ build និង check $4.5$ h $\to$ $3\times10$ min closed-book recall $\to$ សរសេរ $0.5$ h។ \textbf{Gate៖} formula~\checkmark, example~\checkmark, failure~\checkmark, build~\checkmark, five deliverables~\checkmark។ \textbf{បើសប្តាហ៍រអាក់រអួល៖ កាត់ការអាន, កុំដែលកាត់ build។}};
+  \foreach \n in {d,p1,p2,p3,p4,p5}{\draw[ar] (\n.south) -- (\n.south |- engine.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{ការត្រួតពិនិត្យមេរៀន (វិសាលភាពដើម)។} Check \code{s26.py} ដើមសាកល្បងកិច្ចសន្យាផ្នែក~4 តាមរយៈតម្លៃ toy ប្រាំមួយដែលបានស្រង់នៅទីនោះ៖ គ្រប់ good value លើសគ្រប់ degraded value, ហើយ tie-broken Spearman rank correlation គឺ $0.771\ge0.7$។ វាមិនសាកល្បង scorer ពិត, panel ឬ schedule ទេ, ហើយជា placeholder សម្រាប់ measurement design។ រត់វាពី \code{build/} ជា \code{python3 run\_all.py 26}។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson26-roadmap} និងលំដាប់ pillar បួន ជាមួយ prerequisite ដែល build នីមួយៗប្រើឡើងវិញ។
+  \item បញ្ចប់ diagnostic ដប់ធាតុជាមួយការពន្យល់, ដាក់ពិន្ទុតាម pillar, ហើយកំណត់ route។
+  \item បង្កើត budget $80$ h និងភាគរយ build, ហើយទាញយក recovery ឬ squeeze budget មួយ។
+  \item រចនា deliverable ប្រចាំសប្តាហ៍ទាំងប្រាំ និង episode recall closed-book បីដែល spaced។
+  \item ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំទាំងប្រាំមួយ, ឆ្លងកាត់ check contract, ហើយកែតាម constraint ថ្មី។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

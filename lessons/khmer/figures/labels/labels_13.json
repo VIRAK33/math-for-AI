@@ -1,0 +1,101 @@
+{
+  "translations": {
+    "(a) Bernoulli: target $y\\in\\{0,1\\}$": "(a) Bernoulli៖ target $y\\in\\{0,1\\}$",
+    "predicted probability $p=P(y=1\\mid x)$": "ប្រូបាប៊ីលីតេទស្សន៍ទាយ $p=P(y=1\\mid x)$",
+    "NLL (nats)": "NLL (nats)",
+    "(b) Categorical: target $y\\in\\{1,\\dots,K\\}$": "(b) Categorical៖ target $y\\in\\{1,\\dots,K\\}$",
+    "class $k$ ($K=5$)": "ថ្នាក់ $k$ ($K=5$)",
+    "predicted $p_k$": "$p_k$ ទស្សន៍ទាយ",
+    "true class $y=2$\nonly $p_2$ enters": "ថ្នាក់ពិត $y=2$\\\\មានតែ $p_2$ ចូលរួម",
+    "(c) Gaussian: target $y\\in\\mathbb{R}$, fixed $\\sigma$": "(c) Gaussian៖ target $y\\in\\mathbb{R}$, $\\sigma$ ថេរ",
+    "residual $r=y-\\hat y$": "residual $r=y-\\hat y$",
+    "per-example NLL (nats)": "NLL ក្នុងមួយឧទាហរណ៍ (nats)",
+    "(d) Uniform$[0,\\theta]$: target $y\\in[0,\\theta]$": "(d) Uniform$[0,\\theta]$៖ target $y\\in[0,\\theta]$",
+    "upper bound $\\theta$": "ព្រំដែនខាងលើ $\\theta$",
+    "NLL per example (nats)": "NLL ក្នុងមួយឧទាហរណ៍ (nats)",
+    "NLL per example $=\\ln\\theta$": "NLL ក្នុងមួយឧទាហរណ៍ $=\\ln\\theta$",
+    "infeasible\n$\\theta<\\max_i x_i$": "មិនអាចទទួលយកបាន\\\\$\\theta<\\max_i x_i$",
+    "(a) Likelihood peaks at the observed frequency": "(a) Likelihood ឈានកំពូលនៅប្រេកង់សង្កេត",
+    "success probability $p$": "ប្រូបាប៊ីលីតេជោគជ័យ $p$",
+    "(b) Mean NLL is minimised at $\\hat p=0.6$": "(b) NLL មធ្យមមានអប្បបរមានៅ $\\hat p=0.6$",
+    "mean NLL $=-\\ell(p)/5$ (nats)": "NLL មធ្យម $=-\\ell(p)/5$ (nats)",
+    "$\\Delta=0.02014$ per trial": "$\\Delta=0.02014$ ក្នុងមួយសាកល្បង",
+    "($0.10068$ nats over 5 trials)": "($0.10068$ nats លើ 5 សាកល្បង)",
+    "Data": "ទិន្នន័យ",
+    "five trials": "សាកល្បងប្រាំ",
+    "Likelihood": "Likelihood",
+    "Log-likelihood": "Log-likelihood",
+    "Score equation": "សមីការ score",
+    "Mean NLL": "NLL មធ្យម",
+    "$=0.673012$ nats": "$=0.673012$ nats",
+    "(a) Gaussian densities centred at $\\bar y=4$": "(a) ដង់ស៊ីតេ Gaussian ចំណុចកណ្តាល $\\bar y=4$",
+    "observed value $y$": "តម្លៃសង្កេត $y$",
+    "density": "ដង់ស៊ីតេ",
+    "data: $2,4,4,6$; $\\bar y=4$": "ទិន្នន័យ៖ $2,4,4,6$; $\\bar y=4$",
+    "(b) Profile NLL with $\\mu=4$ and $s^2_{\\rm MLE}=2$": "(b) Profile NLL ជាមួយ $\\mu=4$ និង $s^2_{\\rm MLE}=2$",
+    "noise variance $\\sigma^2$": "variance នៃ noise $\\sigma^2$",
+    "inflating past $\\hat\\sigma^2=2$\nraises NLL as $\\ln\\sigma^2$ grows": "ការបង្កើនលើស $\\hat\\sigma^2=2$\\\\ធ្វើឱ្យ NLL កើនតាម $\\ln\\sigma^2$",
+    "(a) Reliability diagram (decile bins)": "(a) Reliability diagram (ក្រុម decile)",
+    "predicted probability $\\hat p$": "ប្រូបាប៊ីលីតេទស្សន៍ទាយ $\\hat p$",
+    "observed frequency in bin": "ប្រេកង់សង្កេតក្នុង bin",
+    "NLL / Brier\ncal: 0.4669 / 0.1508\nover: 0.5550 / 0.1623\nunder: 0.5117 / 0.1655": "NLL / Brier\\\\ត្រូវ៖ 0.4669 / 0.1508\\\\លើស៖ 0.5550 / 0.1623\\\\ក្រោម៖ 0.5117 / 0.1655",
+    "calibrated ($\\gamma=1$)": "calibrated ($\\gamma=1$)",
+    "overconfident ($\\gamma=2$)": "ទំនុកចិត្តលើស ($\\gamma=2$)",
+    "underconfident ($\\gamma=0.5$)": "ទំនុកចិត្តខ្វះ ($\\gamma=0.5$)",
+    "(b) Class imbalance and the entropy floor": "(b) ភាពមិនស្មើគ្នានៃថ្នាក់ និងជាន់ក្រោម entropy",
+    "positive-class prevalence $\\pi$": "prevalence ថ្នាក់វិជ្ជមាន $\\pi$",
+    "entropy / NLL (nats per example)": "entropy / NLL (nats ក្នុងមួយឧទាហរណ៍)",
+    "best constant: $H(\\pi)$": "constant ល្អបំផុត៖ $H(\\pi)$",
+    "feature-aware: $\\mathbb{E}[H(p_{\\rm true})]$": "ដឹង feature៖ $\\mathbb{E}[H(p_{\\rm true})]$"
+  },
+  "figures": {
+    "lesson13-concept": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.78,
+      "nodes": {
+        "true class $y=2$\nonly $p_2$ enters": {
+          "font_scale": 0.72,
+          "dx": -0.18
+        },
+        "infeasible\n$\\theta<\\max_i x_i$": {
+          "font_scale": 0.72
+        }
+      }
+    },
+    "lesson13-procedure": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.78,
+      "nodes": {
+        "$\\Delta=0.02014$ per trial": {
+          "font_scale": 0.72,
+          "dx": -0.18
+        },
+        "($0.10068$ nats over 5 trials)": {
+          "font_scale": 0.72,
+          "dx": -0.18
+        }
+      }
+    },
+    "lesson13-gaussian": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.78,
+      "nodes": {
+        "inflating past $\\hat\\sigma^2=2$\nraises NLL as $\\ln\\sigma^2$ grows": {
+          "font_scale": 0.68,
+          "dx": -1.25
+        }
+      }
+    },
+    "lesson13-calibration": {
+      "target_width_cm": 14.9,
+      "font_scale": 0.78,
+      "nodes": {
+        "NLL / Brier\ncal: 0.4669 / 0.1508\nover: 0.5550 / 0.1623\nunder: 0.5117 / 0.1655": {
+          "font_scale": 0.66,
+          "fill": "white",
+          "inner_sep": "2.2pt"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,446 @@
+% lesson-30-khmer.tex -- Khmer edition of Lesson 30, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson30-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{30}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 30 \textperiodcentered\ Generation and Inference}
+\DeclareMathOperator{\softmax}{softmax}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\EOS}{\mathrm{EOS}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.06em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.04}\selectfont
+\setlength{\parskip}{0.07em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{30}{Generation និង Inference}{Autoregressive decoding, sampling និង key-value caching}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 06 (scaled dot-product attention); មេរៀនទី 17 (softmax និង probability chain rule); មេរៀនទី 23 (softmax ស្ថិរភាព); មេរៀនទី 27--28 (token, next-token target, causal transformer block និង tensor shape របស់វា)។\\[0.1em]
+\textbf{គោលបំណង។} បំប្លែង model next-token ដែលបានហ្វឹកហ្វឺនទៅជា text ដែលបង្កើត៖ ទាញយក autoregressive factorisation, temperature និង truncation, វិភាគ sampling និង boundary convention របស់វា, ហើយបញ្ជាក់ថា incremental key--value (KV) cached decoding ស៊ីគ្នានឹង full causal forward pass។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយក autoregressive factorisation និង temperature scaling, រួមទាំងដែនកំណត់, tie និង masked logit។
+  \item កំណត់ top-$k$, top-$p$ (nucleus) និង inverse-CDF sampling, ដោយបែងចែក boundary convention។
+  \item បញ្ជាក់ថា cached incremental decoding ពិតប្រាកដ, ហើយធ្វើរោគវិនិច្ឆ័យ position, mask និង padding error។
+  \item គណនា ledger នៃ decoding, sampling និង cached-logit, ហើយវាស់ cache memory និង context budget។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+Language model ដែលបានហ្វឹកហ្វឺន map prefix $x_{1:t}$ ទៅ next-token distribution។ Generation loop៖ score, reshape distribution, ជ្រើស id, append ហើយធ្វើម្តងទៀត។ រូបភាព~\ref{fig:lesson30-concept}(a) បង្ហាញ loop; ព្រួញ forward ជា model, feedback ធ្វើឱ្យវា autoregressive, ហើយ stop rule ជារបស់ decoder។ Panel (b) បើក forward pass មួយ។ ជាមួយ KV cache មានតែ query, key និង value របស់ token ថ្មីត្រូវគណនា; key និង value ថ្មីត្រូវ append ហើយ query ថ្មីតែមួយ attend លើគ្រប់ cached position។ ដោយគ្មាន cache keys និង values ដដែលត្រូវគណនាឡើងវិញរាល់ step។ Cache ជា bookkeeping optimisation ពិតប្រាកដ, មិនមែន model ផ្សេងទេ, លុះត្រា position index, mask និង cached length ស៊ីគ្នានឹង full forward pass។
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  box/.style={draw=boxblue!70, fill=softblue, rounded corners=2.5pt, align=center,
+              minimum height=0.86cm, inner sep=3pt, line width=0.6pt, text=navy},
+  tok/.style={box, fill=cellblue, draw=boxblue!55},
+  dec/.style={box, fill=cellpurple, draw=purple!55},
+  cache/.style={box, fill=cellteal, draw=teal!60},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.65pt},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+]
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.7,4.35) {(a) Loop autoregressive decoding};
+\node[tok, minimum width=1.5cm] (prefix) at (-6.55,3.35) {prefix\\$x_{1:t}$};
+\node[box, minimum width=1.9cm] (model) at (-4.25,3.35) {model $f_\theta$\\full ឬ cached};
+\node[box, minimum width=1.6cm] (logits) at (-1.85,3.35) {logit $z_t$\\$\in\R^{V}$};
+\node[dec, minimum width=2.4cm] (probs) at (0.95,3.35) {temperature, softmax\\top-$k$ / top-$p$};
+\node[dec, minimum width=1.5cm] (sample) at (3.42,3.35) {ជ្រើស\\$x_{t+1}$};
+\node[tok, minimum width=1.7cm] (append) at (5.72,3.35) {append;\\$t\leftarrow t+1$};
+\draw[arr] (prefix) -- (model);
+\draw[arr] (model) -- (logits);
+\draw[arr] (logits) -- (probs);
+\draw[arr] (probs) -- (sample);
+\draw[arr] (sample) -- (append);
+\draw[arr, rounded corners=4pt] (append.south) -- ++(0,-1.08) -| (model.south);
+\node[lbl] at (-0.9,1.98) {ឈប់នៅ $x_{t+1}=\EOS$, new-token budget ឬ context limit};
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.7,1.03) {(b) Cached forward pass មួយ (layer មួយ, head មួយ)};
+\node[tok, minimum width=1.9cm] (new) at (-6.45,-0.22) {ថ្មី $x_{t+1}$\\ទីតាំង $t$};
+\node[box, minimum width=2.3cm] (proj) at (-3.95,-0.22) {$q_{t+1},k_{t+1},v_{t+1}$\\ពី $x_{t+1}$};
+\node[cache, minimum width=2.5cm] (cache) at (-1.15,-0.22) {append $k_{t+1},v_{t+1}$\\ទៅ $K_{1:t+1},V_{1:t+1}$};
+\node[box, minimum width=3.2cm] (score) at (1.78,-0.22) {$s=q_{t+1}K^{\top}/\sqrt{d_h}$\\$a=\softmax(s)$};
+\node[box, minimum width=2.65cm] (out) at (5.35,-0.22) {$y_{t+1}=aV_{1:t+1}$\\$\to$ logit};
+\draw[arr] (new) -- (proj);
+\draw[arr] (proj) -- (cache);
+\draw[arr] (cache) -- (score);
+\draw[arr] (score) -- (out);
+\node[lbl, align=center, text width=15.1cm] at (0,-1.55)
+  {Prefill រក្សា $K_{1:T_p},V_{1:T_p}$ សម្រាប់គ្រប់ layer និង head ក្នុង parallel pass មួយ; decoding បន្ថែម key និង value មួយក្នុងមួយ step។
+   នៅទីនេះ $K=K_{1:t+1}$, $V=V_{1:t+1}$; cache មិនរក្សា query ហើយកាន់លេខ $2BHTd_h$ ក្នុងមួយ layer ($2BTd$ ពេល $Hd_h=d$)។};
+\end{tikzpicture}}
+\caption{Generation ជា loop ជុំវិញ next-token distribution; KV cache ជា shortcut ពិតប្រាកដក្នុង
+forward pass។ (a)~Score, reshape, ជ្រើស, append និងឈប់។ (b)~Cached step គណនាតែ
+$q_{t+1},k_{t+1},v_{t+1}$, append key និង value ថ្មី ហើយអនុញ្ញាតឱ្យ query មួយអានគ្រប់ cached
+position។}
+\label{fig:lesson30-concept}
+\end{figure}
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Autoregressive factorisation, softmax និង temperature}
+
+ឱ្យ vocabulary ជា $\{1,\ldots,V\}$ ហើយឱ្យ $\theta$ ជា parameter ដែលបានហ្វឹកហ្វឺនថេរ។ ចំពោះ prefix $x_{1:t}$ model ផ្តល់ logit $z_t\in\R^V$ និងប្រូបាប៊ីលីតេ
+\begin{equation}\label{eq:lesson30-softmax}
+  p_\theta(x_{t+1}=i\mid x_{1:t})=\softmax(z_t)_i
+  =\frac{e^{z_{t,i}}}{\sum_{j=1}^{V}e^{z_{t,j}}}.
+\end{equation}
+Probability chain rule ផ្តល់, ចំពោះ sequence $x_{1:L}$,
+\begin{equation}\label{eq:lesson30-ar}
+  p_\theta(x_{1:L})=\prod_{t=1}^{L}p_\theta(x_t\mid x_{<t}),\qquad
+  \ln p_\theta(x_{1:L})=\sum_{t=1}^{L}\ln p_\theta(x_t\mid x_{<t}),
+\end{equation}
+ជាមួយ $x_{<1}$ ជា start symbol ថេរ ហើយ prompt ណាមួយចាត់ទុកជា fixed unscored prefix។ គ្មានការសន្មត token independence ទេ៖ តួនីមួយៗ condition លើ prefix ពិតប្រាកដ។ Training score គ្រប់ ground-truth position ជា parallel; generation condition លើ output ខ្លួនឯង, ដូច្នេះជម្រើសមិនទំនងមួយប្តូរគ្រប់ conditional ក្រោយមក។ សមីការ \eqref{eq:lesson30-ar} នៅតែពិតប្រាកដសម្រាប់ sequence ដែលបង្កើត, តែជម្រើស greedy មូលដ្ឋានមិនចាំបាច់ maximize product ទេ។ Position មានកំណត់ ($0,\ldots,T_{\max}-1$, \code{block\_size} របស់ reference), ដូច្នេះ factor យឺតប្រើ $p_\theta(x_t\mid x_{\max(1,t-T_{\max}+1):t-1})$៖ windowed conditional, មិនមែន full history ទេ។
+
+Softmax shift-invariant, $\softmax(z+c\mathbf 1)=\softmax(z)$, ដូច្នេះមានតែ logit difference សំខាន់, ហើយវាត្រូវបានវាយតម្លៃស្ថិរភាពជា $p_i=e^{z_i-m}/\sum_je^{z_j-m}$ ជាមួយ $m=\max_jz_j$ (មេរៀនទី 23)។ Mask ត្រូវកំណត់ logit ដែលមិនអនុញ្ញាតទៅ $-\infty$ មុន softmax (មេរៀនទី 28); ចំនួនអវិជ្ជមានធំមានកំណត់មិនពិតប្រាកដទេ។ Temperature $T>0$ ចែក logit៖
+\begin{equation}\label{eq:lesson30-temp}
+  p_i^{(T)}=\softmax\!\left(\frac{z}{T}\right)_i
+  =\frac{e^{z_i/T}}{\sum_je^{z_j/T}}
+  =\frac{p_i^{1/T}}{\sum_jp_j^{1/T}}.
+\end{equation}
+សមភាពចុងក្រោយពិត ព្រោះ $p_i=e^{z_i}/Z$ ហើយកត្តារួម $Z^{-1/T}$ រលាយ; វាពិតចំពោះគ្រប់ $T>0$ តែគ្មាននិយមន័យនៅ $T=0$។ ការចែក $p_i$ ដោយ $T$ ហើយ renormalise បំបាត់ $T$ និង\emph{មិនមែន} temperature scaling ទេ (មេរៀនទី 16)។ ចំពោះ $T<1$ distribution មុតជាង, ចំពោះ $T>1$ វាសំប៉ែតជាង, ហើយចំពោះគ្រប់ $T>0$ មានកំណត់ ការរៀបលំដាប់ និង support នៃ logit មានកំណត់មិនប្រែប្រួល។ ជាមួយ $M=\max_iz_i$ និង $A=\{i:z_i=M\}$,
+\begin{equation}\label{eq:lesson30-limit}
+  T\to0^+:\quad p_i^{(T)}\to \mathbf 1\{i\in A\}/|A|;\qquad
+  T\to\infty:\quad p_i^{(T)}\to1/V\ \text{ចំពោះ logit មានកំណត់}.
+\end{equation}
+ដូច្នេះ $T\to0^+$ ចូលជិត greedy តែពេល maximum តែមួយ; ជាមួយ tie វា uniform លើ tied maxima។ នៅ $T=0$ ពិតប្រាកដ expression គ្មាននិយមន័យ៖ reference special-case វា ហើយត្រឡប់ \code{argmax} ជាមួយ index tie-break របស់វា, ដូច្នេះ exact $T=0$ និង $T\to0^+$ អាចខុសគ្នាលើ tie។ Temperature អវិជ្ជមានត្រូវបានបដិសេធ។ បើ logit ខ្លះជា $-\infty$, large-$T$ limit គឺ uniform លើ allowed support, មិនមែនគ្រប់ vocabulary ទេ។
+
+\subsection{Truncation, tie និង sampling}\label{sec:lesson30-truncation}
+
+ដើម្បីកំណត់ sampling ទៅ $R\subseteq\{1,\ldots,V\}$ ហើយ renormalise,
+\begin{equation}\label{eq:lesson30-trunc}
+  q_i=\frac{p_i\,\mathbf 1\{i\in R\}}{\sum_{j\in R}p_j}.
+\end{equation}
+Denominator ចាំបាច់៖ $q$ ជា $p$ conditioned លើ $i\in R$។ \emph{Top-$k$} តម្រៀប $p_{(1)}\ge\cdots\ge p_{(V)}$ ហើយរក្សា id ធំបំផុត $k$។ បើ $p_{(k)}=p_{(k+1)}$, ជម្រើស stable-sort នៃ exactly $k$ គឺបំពាន; reference គណនា score ធំបំផុតទី $k$ ហើយរក្សាគ្រប់ id ដែលដាក់ពិន្ទុយ៉ាងតិចតម្លៃនោះ, ដូច្នេះវាអាចរក្សាច្រើនជាង $k$។ លើ $p=(0.5,0.25,0.125,0.125)$ ជាមួយ $k=3$, id $3$ និង $4$ tie នៅ $0.125$៖ naive stable top-$3$ រក្សា $\{1,2,3\}$ ហើយផ្តល់ $(4/7,2/7,1/7,0)$, ខណៈ threshold mask រក្សាទាំងបួន ហើយត្រឡប់ $p$។ Top-$k=1$ ស្មើ greedy តែពេល maximum តែមួយ; tied maxima ទាំងអស់រស់រាន threshold mask ហើយត្រូវ sample ជា uniform។
+
+\emph{Top-$p$ (nucleus)} ប្រើ sorted cumulative sum $S_k=\sum_{\ell=1}^kp_{(\ell)}$, $S_0=0$។ Threshold convention រក្សា prefix ខ្លីបំផុតដែល $S_k\ge q$; shift convention ដែល reference ប្រើ រក្សាគ្រប់ token ដែល mass មុនៗរបស់វាគោរព $S_{\ell-1}\le q$៖
+\begin{equation}\label{eq:lesson30-topp}
+  k_\ge=\min\{k:S_k\ge q\}\quad\text{ធៀបនឹង}\quad k_{\rm shift}=\max\{k:S_{k-1}\le q\}.
+\end{equation}
+ទាំងពីរស៊ីគ្នា លុះត្រា cumulative mass ត្រូវ $q$ ពិតប្រាកដ។ ចំពោះ $p=(0.5,0.25,0.125,0.125)$ ទាំងពីររក្សា id $1,2$ នៅ $q=0.6,0.7$; នៅ $q=0.5$ threshold រក្សាតែ id $1$ ខណៈ shift rule រក្សា $\{1,2\}$; នៅ $q=0.875$ threshold រក្សា $\{1,2,3\}$ ខណៈ shift rule រក្សាទាំងបួន។ ដូច្នេះចម្លើយដើម $q=0.6$ ឯករាជ្យ convention, តែចម្លើយនៅ $q=0.5,0.875$ មិនមែនទេ។ Reference ទាមទារ $0<q\le1$, $k\ge1$, ហើយអនុវត្ត temperature, បន្ទាប់មក top-$k$, បន្ទាប់មក top-$p$; លំដាប់ផ្សេងអាចប្តូរលទ្ធផល។ Truncation ណាមួយអាចកំណត់ប្រូបាប៊ីលីតេ EOS ទៅសូន្យ, ធ្វើឱ្យ EOS stopping មិនអាចធ្វើបាននៅ step នោះ។
+
+\emph{Greedy decoding} យក $x_{t+1}=\arg\max_ip_i$ (ជាមួយ deterministic tie-break), ជាអនុគមន៍ deterministic នៃ prefix ក្នុង evaluation mode។ វាមិនចាំបាច់ maximize complete-sequence probability ទេ៖ នៅ step មួយឱ្យ $P(A)=0.6>P(B)=0.4$, តែក្រោយ $A$ continuation ល្អបំផុតមានប្រូបាប៊ីលីតេ $0.1$ ខណៈក្រោយ $B$ វាគឺ $0.8$។ Greedy យក $A$ ហើយទទួលបាន $0.6\cdot0.1=0.06$; ចាប់ផ្តើមដោយ $B$ ផ្តល់ $0.4\cdot0.8=0.32$ (រូបភាព~\ref{fig:lesson30-greedy-cache}(a))។ Exact search ឬ beam search សំដៅ sequence product; sampling ស្វែងរក path ជាមួយ variance។
+
+\emph{Inverse-CDF sampling} ទាញ $u\sim\mathrm{Uniform}(0,1)$ ហើយជ្រើស $i$ តែមួយគត់ដែល $F_{i-1}<u\le F_i$, ដែល $F_i=\sum_{j\le i}q_j$ សម្រាប់ ordering ថេរណាមួយ; id ប្រូបាប៊ីលីតេសូន្យមាន interval ទំនេរ។ PRNG មានកំណត់អាចប៉ះ boundary, ដូច្នេះ half-open convention សំខាន់។ ផលគុណនៃ factor ដែលបានជ្រើស $\prod_tq_t(x_{t+1}\mid x_{1:t})$ ជាប្រូបាប៊ីលីតេ path ក្រោម \emph{decoding rule}, មិនមែន model likelihood ទេ, លុះត្រា $T=1$ ហើយគ្មាន truncation ប្តូរ support។ Seed កំណត់ PRNG stream តែជាមួយ code path, generator state, dtype និង decoding configuration ពេញលេញ; reset generator ដើម្បី replay ការរត់។ ក្នុង reference, \code{temperature=0} ត្រឡប់មុន draw, ដូច្នេះ greedy មិនប្រើ randomness, ខណៈ sampling ប្រើ។ Cached និង uncached forward ជាមួយ logit ស្មើគ្នាបង្ក distribution ដដែល, តែ floating-point kernel អាចប្តូរ draw ជិត CDF boundary៖ token-for-token equality ជាកិច្ចសន្យាខ្លាំងតែសម្រាប់ greedy; sampled equality ជា empirical check។
+
+\subsection{Key--value caching និង incremental decoding}
+
+ជួសជុល layer និង head ទទឹង $d_h$ ជាមួយជួរ $x_1,\ldots,x_t\in\R^d$ និង projection $q_t=x_tW_Q$, $k_t=x_tW_K$, $v_t=x_tW_V\in\R^{d_h}$; causality ធ្វើឱ្យ $k_j,v_j$ អាស្រ័យតែលើ $x_1,\ldots,x_j$។ \emph{Prefill} រត់ causal pass លើ prompt $x_{1:T_p}$ ជា parallel ហើយរក្សា $K_{1:T_p}=[k_1;\ldots;k_{T_p}]$ និង $V_{1:T_p}=[v_1;\ldots;v_{T_p}]$ សម្រាប់គ្រប់ layer និង head។ ចំពោះ cached step មួយដែលមាន token $t$ រក្សាទុក, token ថ្មី $x_{t+1}$ មាន global position $t$ (0-indexed); គណនាតែ $q_{t+1},k_{t+1},v_{t+1}$, append key និង value ថ្មីដើម្បីបង្កើត $K_{1:t+1},V_{1:t+1}$, ហើយវាយតម្លៃ
+\begin{equation}\label{eq:lesson30-cache}
+  s=q_{t+1}K_{1:t+1}^{\top}/\sqrt{d_h},\qquad
+  a=\softmax(s),\qquad y_{t+1}=aV_{1:t+1}.
+\end{equation}
+Output បន្ទាប់មកឆ្លងកាត់ output projection, residual និង MLP; layer ជ្រៅ cache key និង value របស់ខ្លួន, ហើយមានតែ logit ទីតាំងចុងក្រោយប៉ុណ្ណោះដែលត្រូវការ។
+
+\emph{Exactness។} ក្នុង full causal pass លើ $x_{1:t+1}$, causal invariance (មេរៀនទី 28) ទុក hidden state $1,\ldots,t$ មិនប្រែប្រួល, ដូច្នេះ pass គណនា $K_{1:t},V_{1:t}$ ដដែល និង $k_{t+1},v_{t+1}$ ដដែល, ហើយជួរ $t+1$ គណនា \eqref{eq:lesson30-cache}។ Induction លើ layer ផ្តល់ agreement ពិតប្រាកដ; floating point ខុសគ្នាតែតាម summation order។ Cache មិនមែនការប៉ាន់ស្មានទេ, key មុនៗមិន stale ទេ, ហើយគ្មាន query ត្រូវបានរក្សា។
+
+\emph{Position និង mask alignment។} Reference ប្រើ \code{positions = arange(past\_len, past\_len + seq\_len)} សម្រាប់កំណត់ position៖ token ថ្មីក្រោយ cached $t$ មាន position $t$, មិនមែន $0$ ឬ chunk-local index ទេ, ហើយ chunk $m$ ក្រោយ $p$ ប្រើ $p,\ldots,p+m-1$។ Rotary key ត្រូវបាន cache រួចហើយ rotate នៅ position របស់វា; relative bias ប្រើ key--query distance។ Cached query មួយនៅ global position $t$ អាចអានគ្រប់ key $0,\ldots,t$; ជាមួយ chunked prefill $m$ ក្រោយ $p$, mask មាន shape $m\times(p+m)$ ហើយអនុញ្ញាត key $j\le p+i$។ Chunk-local mask $j\le i$ លាក់ prefix។ Padding mask ត្រូវនៅ aligned ជាមួយ cached key និង position។ Position ឬ mask bug ជាធម្មតាផ្តល់ token ដើមត្រឹមត្រូវ បន្ទាប់មក drift។
+
+\emph{Cost និង memory។} ដោយគ្មាន cache, token មួយនៅប្រវែង $t$ ចំណាយ attention $O(t^2d_h)$ ក្នុងមួយ head និង $O(td^2)$ សម្រាប់ token-wise map ក្នុងមួយ layer; ជាមួយ cache query តែមួយចំណាយ $O(td_h)$ បូក $O(d^2)$ ក្នុងមួយ layer។ លើ $N$ token attention work ធ្លាក់ពី $O(\sum_tt^2d_h)$ ទៅ $O(\sum_tt\,d_h)$; prefill នៅតែ parallel ហើយ small-batch decoding ជាញឹកញាប់ memory-bandwidth-bound។ ក្នុងមួយ layer cache រក្សា $K,V\in\R^{B\times H\times T\times d_h}$៖
+\begin{equation}\label{eq:lesson30-memory}
+  2BTLHd_h\ \text{លេខ},\qquad 2BTLHd_h\,b\ \text{bytes},
+\end{equation}
+ជាមួយ $b=4$ (float32) ឬ $2$ (float16/bfloat16)។ ចំពោះ \code{TinyGPT} $Hd_h=d$, ផ្តល់ $2BTLd$ លេខ; cache ឯករាជ្យពី $d_{\mathrm{ff}}$ និង $V$ ហើយមិនរាប់ក្នុង parameter count។ ជាមួយ grouped-query ឬ multi-query attention $H$ រាប់ key/value head; allocator overhead និង temporary logit បន្ថែម។
+
+\subsection{Termination, EOS និង context limit}
+
+Generation ឈប់ពេល samplid id ស្មើ designated end-of-sequence token $\EOS$ (ជាធម្មតាវាត្រូវ append, បន្ទាប់មក loop ឈប់), ពេលឈាន \code{max\_new\_tokens}, ពេលប្រវែងសរុបឈាន $T_{\max}$, ឬពេល user-level stop string ឬ grammar បញ្ឆេះក្រោយ detokenisation។ Conditional probability នៃ EOS step ជារបស់ path probability, ហើយ greedy ឬ nucleus ដែលដក EOS ចេញមិនអាចឈប់នៅ EOS បានទេ។ Reference \code{tiny\_transformer.generate} ឈប់តែនៅ \code{max\_new\_tokens} និង context limit; វាគ្មាន EOS check, ត្រឡប់ copy នៃ prompt ពេល \code{max\_new\_tokens=0}, បង្ក error បើប្រវែង prompt បូក \code{max\_new\_tokens} លើស \code{block\_size} ជាមួយ \code{use\_cache=True}, ហើយជាមួយ \code{use\_cache=False} កាត់ context នីមួយៗទៅ \code{block\_size} token ចុងក្រោយ---sliding-window conditional ជាមួយ position ចាប់ផ្តើមឡើងវិញនៅ $0$។ ប្រៀបធៀប cached និង uncached generation តែក្នុង budget ទេ; check \code{s30} ប្រើ $5+6=11\le12$។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} Generation ធ្វើម្តងទៀត $p_\theta(x_{t+1}\mid x_{1:t})=\softmax(z_t)$; ចំពោះ $T>0$, $p_i^{(T)}=(p_i)^{1/T}/\sum_j(p_j)^{1/T}$, ហើយ truncation renormalise prefix ដែលបានរក្សា; seeded sampler map uniform variate តាម CDF លទ្ធផល។ ដោយ causality, cached key និង value ស្មើនឹងអ្វីដែល full forward pass គណនាឡើងវិញ, ដូច្នេះជាមួយ global position និង mask ត្រឹមត្រូវ, incremental logit ស៊ីគ្នានឹង full-forward logit ដល់ floating-point tolerance។ Cache memory គឺ $2BTLHd_h$ លេខក្នុងមួយ layer។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Vocabulary បួន token មាន id $1,2,3,4$, ជាមួយ id $4$ ជា EOS។ នៅ decoding step មួយ logit គឺ $z=(\ln4,\ln2,0,0)=(1.386294,0.693147,0,0)$។ គណនា softmax, greedy id, distribution នៅ $T=0.5$ និង $T=2$; truncation top-$k$ និង top-$p$; trajectory sampled ដោយ seed $50$ និង uniform ដដែលក្រោម rule ផ្សេង; និង toy cached forward pass។ ពិនិត្យ cache memory នៃលំហាត់ដើម។
+
+\subsection*{ជំហានទី 1៖ Logit ទៅប្រូបាប៊ីលីតេ}
+
+ជាមួយ $e^z=(4,2,1,1)$ និង sum $8$, $p=\softmax(z)=(0.5000,0.2500,0.1250,0.1250)$, ហើយ greedy id $1$ ជា maximum តែមួយ។
+
+\subsection*{ជំហានទី 2៖ Temperature ledger}
+
+តារាង~\ref{tab:lesson30-temp} ចែក $z$ ដោយ $T$ មុន exponentiate។ នៅ $T=0.5$ weight $16:4:1:1$ ផ្តល់ប្រូបាប៊ីលីតេ id-$1$ មុតជាង $0.7273$; នៅ $T=2$ weight $2:\sqrt2:1:1$ ផ្តល់តម្លៃសំប៉ែតជាង $0.3694$។ $T\to0^+$ limit ដាក់ mass ទាំងអស់លើ maximum តែមួយ, $T\to\infty$ limit ជា uniform, ហើយ exact $T=0$ special-case ជា argmax id។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+$T$ & $z/T$ & $e^{z/T}$ & $p^{(T)}$\\
+\midrule
+$0.5$ & $(2.7726,1.3863,0,0)$ & $(16,4,1,1)$ & $(0.7273,0.1818,0.0455,0.0455)$\\
+$1$   & $(1.3863,0.6931,0,0)$ & $(4,2,1,1)$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+$2$   & $(0.6931,0.3466,0,0)$ & $(2,1.4142,1,1)$ & $(0.3694,0.2612,0.1847,0.1847)$\\
+$0^+$ & $z_i/T\to-\infty,\ i\ne1$ & --- & $(1,0,0,0)$\\
+$\infty$ & $z_i/T\to0$ & $(1,1,1,1)$ & $(0.2500,0.2500,0.2500,0.2500)$\\
+\bottomrule
+\end{tabular}
+\caption{Temperature ledger សម្រាប់ $z=(\ln4,\ln2,0,0)$។ ជួរនីមួយៗជា softmax ដាច់ដោយឡែក;
+ordering មិនដែលប្រែប្រួល។ Limit គឺ $T\to0^+$ និង $T\to\infty$; exact $T=0$ special-case ជា argmax។}
+\label{tab:lesson30-temp}
+\end{table}
+
+\subsection*{ជំហានទី 3៖ Truncation ledger និង tie}
+
+Sorted cumulative mass គឺ $S=(0.5000,0.7500,0.8750,1)$។ តារាង~\ref{tab:lesson30-trunc} ប្រមូល rule។ ចំពោះ $k=2$, និងសម្រាប់ top-$p$ នៅ $q=0.6$ ឬ $0.7$, id $1,2$ (mass $0.75$) រស់រាន ហើយ renormalise ទៅ $(2/3,1/3,0,0)$---ចម្លើយដើម។ នៅ $k=3$ tie រវាង id $3,4$ ធ្វើឱ្យ stable sort រក្សា $\{1,2,3\}$ ហើយផ្តល់ $(4/7,2/7,1/7,0)$, ខណៈ reference threshold mask រក្សាទាំងបួន ហើយត្រឡប់ $p$។ ជួរ $q=0.5$ និង $0.875$ បង្ហាញភាពខុសគ្នា threshold/shift។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}l c c l@{}}
+\toprule
+Rule & id ដែលរក្សា & mass & $q$ ក្រោយ renormalisation\\
+\midrule
+top-$k=2$ & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$k=3$, stable tie-break & $1,2,3$ & $0.875$ & $(0.5714,0.2857,0.1429,0)$\\
+top-$k=3$, threshold mask & $1,2,3,4$ & $1.000$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+top-$p=0.6$ ឬ $0.7$ (rule ណាមួយ) & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$p=0.5$, threshold $S_k\ge q$ & $1$ & $0.500$ & $(1,0,0,0)$\\
+top-$p=0.5$, shift $S_{k-1}\le q$ & $1,2$ & $0.750$ & $(0.6667,0.3333,0,0)$\\
+top-$p=0.875$, threshold $S_k\ge q$ & $1,2,3$ & $0.875$ & $(0.5714,0.2857,0.1429,0)$\\
+top-$p=0.875$, shift $S_{k-1}\le q$ & $1,2,3,4$ & $1.000$ & $(0.5000,0.2500,0.1250,0.1250)$\\
+\bottomrule
+\end{tabular}
+\caption{Truncation ledger សម្រាប់ $p=(0.5,0.25,0.125,0.125)$។ Threshold និង shift ស៊ីគ្នាក្រៅ exact
+cumulative boundary ហើយខុសគ្នានៅ $q=0.5,0.875$។ Reference ប្រើ shift rule និង threshold
+tie-aware top-$k$។}
+\label{tab:lesson30-trunc}
+\end{table}
+
+\subsection*{ជំហានទី 4៖ Sampling ledger និង same-uniform contrast}
+
+ឧបមាថា logit $z$ ដដែលត្រូវបានបញ្ចេញរាល់ step (context-independent model), ដើម្បីញែក decoder arithmetic។ ចំពោះ NumPy \code{default\_rng(50)} (PCG64) uniform បួនដំបូងគឺ $u=(0.787423,$ $0.833669,$ $0.547904,$ $0.973449)$; interval នៃ $p$ សម្រាប់ id $1,2,3,4$ គឺ $[0,0.5],$ $(0.5,0.75],$ $(0.75,0.875],$ $(0.875,1]$។ តារាង~\ref{tab:lesson30-sampling} ផ្តល់ token $3,3,2,4$; ទីបួនជា EOS, ដូច្នេះ generation ឈប់ក្រោយ token បួន។ Path probability គឺ $P(3,3,2,4)=\tfrac18\cdot\tfrac18\cdot\tfrac14\cdot\tfrac18=\tfrac1{2048}\approx0.000488$, ដែលនៅទីនេះស្មើ model probability ព្រោះ $T=1$ ជាមួយគ្មាន truncation។ Greedy នឹងបញ្ចេញ $1,1,1,1$ ហើយឈាន budget ដោយគ្មាន EOS; prefix នោះមានប្រូបាប៊ីលីតេ $0.5^4=0.0625$។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}c c c c c@{}}
+\toprule
+step $t$ & prefix ដែលបង្កើត & $u_t$ & interval & id ដែល sample\\
+\midrule
+1 & (prompt ប៉ុណ្ណោះ) & $0.7874$ & $(0.7500,0.8750]$ & $3$\\
+2 & $3$ & $0.8337$ & $(0.7500,0.8750]$ & $3$\\
+3 & $3,3$ & $0.5479$ & $(0.5000,0.7500]$ & $2$\\
+4 & $3,3,2$ & $0.9734$ & $(0.8750,1.0000]$ & $4=\EOS$; ឈប់\\
+\bottomrule
+\end{tabular}
+\caption{Sampling ledger សម្រាប់ seed $50$ នៅ $T=1$, គ្មាន truncation, EOS id $4$។ $u_t$ នីមួយៗ
+ធ្លាក់ក្នុង segment CDF $(F_{i-1},F_i]$ នៃ $p=(0.5,0.25,0.125,0.125)$។}
+\label{tab:lesson30-sampling}
+\end{table}
+
+ការរក្សា uniform ថេរជាមួយគ្នា ញែក rule៖ នៅ $T=2$ ជាមួយ top-$p=0.7$, distribution គឺ $(0.3694,0.2612,0.1847,0.1847)$; nucleus រក្សា id $1,2,3$ (mass $0.8153$) ហើយ renormalise ទៅ $(0.4531,0.3204,0.2265,0)$ ជាមួយ cumulative sum $(0.4531,0.7735,1)$។ Uniform ដដែលឥឡូវជ្រើស $3,3,2,3$; truncated-rule path probability គឺ $0.2265^2\cdot0.3204\cdot0.2265\approx0.00372$, គ្មាន EOS ក្នុង budget ព្រោះ EOS ត្រូវបាន truncate ទៅប្រូបាប៊ីលីតេសូន្យ។ នៅ $T=0.5$ uniform ដដែលជ្រើស $2,2,1,4$, ឈប់នៅ EOS, ជាមួយ path probability $0.1818^2\cdot0.7273\cdot0.0455\approx0.00109$។ Seed កំណត់ uniform; rule សម្រេច path និងការឈប់របស់វា។
+
+\subsection*{ជំហានទី 5៖ Cached-logit ledger សម្រាប់ head ច្បាស់លាស់មួយ}
+
+យក toy layer មួយ, head មួយ ជាមួយ $d_h=2$, scale $\sqrt2$, និង position $1,2,3$ ដែលបាន cache រួច៖
+\[
+  K_{1:3}=\begin{pmatrix}1&0\\0&1\\1&1\end{pmatrix},\qquad
+  V_{1:3}=\begin{pmatrix}1&2\\0&1\\2&0\end{pmatrix}.
+\]
+Token ថ្មីនៅទីតាំង $4$ មាន $q_4=(1,0)$, $k_4=(0,2)$, $v_4=(1,-1)$។ ការ append ផ្តល់ $K_{1:4},V_{1:4}$, និង
+\[
+  s=q_4K_{1:4}^{\top}/\sqrt2=(0.7071,0,0.7071,0),\qquad
+  a=(0.3349,0.1651,0.3349,0.1651),
+\]
+\[
+  y_4=aV_{1:4}=(1.1698,0.6698).
+\]
+ជាមួយ bias-free readout $W=\begin{pmatrix}1&0\\0&1\\1&-1\\0&0\end{pmatrix}$ logit គឺ $z_4=Wy_4=(1.1698,0.6698,0.5000,0)$, ផ្តល់ $\softmax(z_4)=(0.4117,0.2497,0.2107,0.1278)$។ Full forward pass លើ token ទាំងបួនទុកជួរ $1$--$3$ មិនប្រែប្រួលដោយ causality ហើយគណនាជួរទីបួនដដែល។ តារាង~\ref{tab:lesson30-cache} រាយផ្លូវទាំងពីរ; ពួកវាស៊ីគ្នាក្នុង exact arithmetic។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+បរិមាណនៅ step $4$ & cached incremental & full forward លើ $x_{1:4}$\\
+\midrule
+$s=q_4K_{1:4}^{\top}/\sqrt2$ & $(0.7071,0,0.7071,0)$ & $(0.7071,0,0.7071,0)$\\
+$a=\softmax(s)$ & $(0.3349,0.1651,0.3349,0.1651)$ & $(0.3349,0.1651,0.3349,0.1651)$\\
+$y_4=aV_{1:4}$ & $(1.1698,0.6698)$ & $(1.1698,0.6698)$\\
+$z_4=Wy_4$ & $(1.1698,0.6698,0.5000,0)$ & $(1.1698,0.6698,0.5000,0)$\\
+$\max|\Delta z|$ & \multicolumn{2}{c}{$0$ ពិតប្រាកដ; $\lesssim10^{-15}$ ក្នុង float64}\\
+\bottomrule
+\end{tabular}
+\caption{Cached-logit ledger សម្រាប់ toy head $d_h=2$។ ជួរ cached អាន $K_{1:3},V_{1:3}$ ពី
+memory ហើយ append $k_4,v_4$; ជួរ full គណនាជួរទាំងអស់ឡើងវិញ។ ជួរទាំងពីរស៊ីគ្នា។}
+\label{tab:lesson30-cache}
+\end{table}
+
+\subsection*{ជំហានទី 6៖ ការត្រួតពិនិត្យឯករាជ្យ}
+
+(a)~គ្រប់ renormalised row និង probability vector បូកស្មើ $1$ ដល់ rounding។ (b)~$u_t$ នីមួយៗស្ថិតក្នុង interval ដែលបានចែង, ដូច្នេះ path probability ជាផលគុណនៃ factor បួន។ (c)~ការប្តូរ $v_4$ ទុកជួរ $1$--$3$ នៃ causal pass មិនប្រែប្រួល។ (d)~លំហាត់ memory ដើម ($B=1$, $H=4$, $T=64$, $d_h=16$, float32) ផ្តល់ $2\cdot1\cdot4\cdot64\cdot16=8192$ លេខក្នុងមួយ layer, គឺ $32{,}768$ B $=32$ KiB, និង $64$ KiB សម្រាប់ layer ពីរ។ រូបភាព~\ref{fig:lesson30-procedure} សង្ខេប step ហើយគូរ CDF ruler របស់ seed $50$។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson30-procedure.tex}
+\caption{Decoding procedure ដែលបានដោះស្រាយ។ (a)~Step មួយ map logit ទៅ distribution, អនុវត្ត
+temperature និង truncation, ទាញ uniform variate តាម CDF ហើយ append id។ (b)~CDF នៃ $p$ ត្រូវបាន
+កាត់ជា interval ប្រវែង $0.5,0.25,0.125,0.125$; uniform បួនរបស់ seed $50$ ធ្លាក់ក្នុង interval
+id-3, id-3, id-2 និង id-4។ id ចុងក្រោយជា EOS, ដូច្នេះ generation ឈប់ក្រោយ token បួន។}
+\label{fig:lesson30-procedure}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Greedy decoding, temperature និង truncation}
+
+រូបភាព~\ref{fig:lesson30-greedy-cache}(a) គូរឧទាហរណ៍ពីរជំហានដើម៖ greedy ជ្រើស $A$ ($0.6$) និង continuation ល្អបំផុតរបស់វា ($0.1$), ទទួលបាន $0.06$; ចាប់ផ្តើមដោយ locally less likely $B$ ($0.4$) បន្ទាប់មក $0.8$ ផ្តល់ $0.32$, កត្តា $16/3\approx5.33$ ធំជាង។ Greedy លឿន និង deterministic តែ locally myopic; exact search សំដៅ product ហើយ sampling ស្វែងរកដោយចំណាយ variance។ ប្រៀបធៀប decoder ដោយ path probability ឬ task metric, មិនមែន first-step argmax ទេ។
+
+រូបភាព~\ref{fig:lesson30-sampling}(a) គូរ $p_i^{(T)}$ លើអ័ក្ស temperature log៖ ខ្សែកោងទាំងបួនមានទំនោរទៅ $1/4$ ពេល $T$ កើន, បង្រួមឆ្ពោះ id $1$ ពេល $T\to0^+$, ហើយ tied id $3,4$ នៅស្មើគ្នាចំពោះគ្រប់ $T$។ Entropy $H(T)=-\sum_ip_i^{(T)}\ln p_i^{(T)}$ ឡើងពី $0.270$ nats នៅ $T=0.25$ (perplexity $1.31$) ឆ្លងកាត់ $1.213$ នៅ $T=1$ ដល់ $1.342$ នៅ $T=2$, ចូលជិត $\ln4=1.386$។ Temperature ដោះដូរ diversity យក focus ស្អាត តែមិនដែលប្តូរ logit ranking ទេ។ រូបភាព~\ref{fig:lesson30-sampling}(b) បង្ហាញ top-$p$ geometry៖ convention ទាំងពីររក្សា id ពីរសម្រាប់ $q\in(0.5,0.75]$, ខណៈនៅ $q=0.875$ threshold rule រក្សាបី ហើយ shift rule រក្សាបួន។ ពេល $q\to0^+$ ទាំងពីររក្សា top token; នៅ $q=1$ ទាំងពីររក្សា full support។ Top-$k$ កំណត់ចំនួន candidate, ខណៈ top-$p$ កំណត់ mass ហើយ adapt ចំនួនទៅ peakedness នៃ distribution; ក្រោម threshold tie-aware mask, cutoff tie បង្កើនចំនួន។
+
+\subsection{Cached logit, memory និង context limit}
+
+Figure script សាកល្បង exactness លើ seeded model layer មួយ head មួយ ជាមួយ $V=8$, $d=4$, learned absolute position embedding និងគ្មាន LayerNorm។ Prompt ប្រាំ token ត្រូវ prefill ហើយ position ប្រាំមួយត្រូវ decode ជា incremental។ ក្នុងរូបភាព~\ref{fig:lesson30-greedy-cache}(b) កំហុស absolute logit អតិបរមានៃផ្លូវត្រឹមត្រូវគឺយ៉ាងច្រើន $1.1\times10^{-16}$; position-$0$ bug ផ្តល់ $0.040$--$0.310$ ហើយ chunk-local mask bug ផ្តល់ $0.211$--$0.483$។ Token ដើមអាចមើលទៅសមហេតុផល ព្រោះ prefill ត្រឹមត្រូវ; បន្ទាប់មកទើប drift។
+
+Project \code{build/checks/s30.py} ប្រើ \code{TinyGPT} ជាមួយ $V=32$, \code{block\_size}=12, $L=2$, $H=2$, $d=16$ និង dropout $0$។ វាប្រៀបធៀប full និង cached prefill នៃ $[1,2,3,4,5]$ នៅ \code{atol} $10^{-6}$, append token មួយ ហើយប្រៀបធៀប cached last logit នឹង full forward លើ token ប្រាំមួយនៅ \code{atol} $10^{-5}$, ពិនិត្យ greedy cached/uncached equality សម្រាប់ token ថ្មីប្រាំមួយ និង shape $(1,11)$, ពិនិត្យ \code{sample\_next} ត្រឡប់ argmax សម្រាប់ temperature $0$, top-$k=1$ និង top-$p=0.01$ លើ $[0.1,2.0,0.5,-1.0]$, ហើយពិនិត្យថា seeded sampled run ពីរ (seed $5$, temperature $1.2$, top-$k=8$, គ្មាន cache) ស៊ីគ្នា។ Prompt បូក token ថ្មីគឺ $11\le12$។
+
+រូបភាព~\ref{fig:lesson30-memory}(a) គូរ \eqref{eq:lesson30-memory} សម្រាប់ \code{TinyGPT} ($B=1$, $L=2$, $H=4$, $d_h=16$, float32) និង illustrative 7B-class shape ($L=32$, $H=32$, $d_h=128$, float16) នៅ batch $1$ និង $8$; ខ្សែចុចសម្គាល់ $T_{\max}=64,4096$។ Memory លីនេអ៊ែរក្នុង $T$ លើអ័ក្ស log--log ហើយ batch គុណវា។ តារាង~\ref{tab:lesson30-memory}៖ \code{TinyGPT} ប្រើ $1$ KiB ក្នុងមួយ token នៅ batch $1$ ($64$ KiB នៅ $T=64$; លំហាត់ដើមក្នុងមួយ layer ផ្តល់ $32$ KiB), ខណៈ 7B-class shape ប្រើ $0.5$ MiB ក្នុងមួយ token, គឺ $2$ GiB នៅ $T=4096$ និង $16$ GiB នៅ batch $8$។ Weight, activation និង allocator overhead បន្ថែម; long-context cache អាចប្រកួតប្រជែង model ក្នុង memory, ជាហេតុនាំឱ្យមាន grouped-query attention និង quantised cache។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Configuration & $(B,L,H,d_h)$ & dtype & $T$ & KV cache bytes\\
+\midrule
+\code{TinyGPT} default & $(1,2,4,16)$ & float32 & $64$ & $65{,}536$ B $=64$ KiB\\
+\code{TinyGPT} batched & $(4,2,4,16)$ & float32 & $64$ & $262{,}144$ B $=256$ KiB\\
+7B-class illustrative & $(1,32,32,128)$ & float16 & $4096$ & $2{,}147{,}483{,}648$ B $=2$ GiB\\
+7B-class batched & $(8,32,32,128)$ & float16 & $4096$ & $17{,}179{,}869{,}184$ B $=16$ GiB\\
+\code{s30} check & $(1,2,2,8)$ & float32 & $11$ & $2{,}816$ B\\
+\bottomrule
+\end{tabular}
+\caption{KV-cache arithmetic ពី $2BTLHd_h\,b$ bytes ($b=4$ សម្រាប់ float32, $b=2$ សម្រាប់ float16)។
+ជួរ 7B-class ជា illustrative shape។ សម្រាប់ \code{s30}, តម្លៃគឺ $2\cdot2\cdot2\cdot8\cdot4=256$ B
+ក្នុងមួយ token នៅ $T=11$។}
+\label{tab:lesson30-memory}
+\end{table}
+
+Context budget ជា constraint ទីពីរ។ ចំពោះ prompt ប្រវែង $T_p$ និងសំណើ token ថ្មី $N$, cached generation ត្រូវការ $T_p+N\le T_{\max}$ ហើយបើមិនដូច្នេះបង្ក error; clamp $N$ ទៅ $T_{\max}-T_p$ ឬបង្ខំ prompt។ Uncached path ជំនួសវិញយក token ចុងក្រោយ $T_{\max}$ រាល់ step, ប្តូរ conditional និង reset position; វាមិនមែនជាវិធីផ្សេងដើម្បីគណនា cached output ដដែលទេ។ រូបភាព~\ref{fig:lesson30-memory}(b) បង្ហាញ $T_{\max}=64$ ជាមួយសំណើប្រាំបី៖ prompt $16,32,48,56$ សមទាំងប្រាំបី, prompt $60$ ទុកបួន ហើយ prompt $64$ ទុកគ្មាន។ ក្នុងឧទាហរណ៍ដែលបានដោះស្រាយ trajectory seed-$50$ ឈប់នៅ EOS ក្រោយ token បួននៅ $T=1$ និង $0.5$, ឈាន budget ក្រោម $T=2$ ជាមួយ top-$p=0.7$ (ដែលបានដក EOS), ហើយក្រោម greedy នឹងមិនដែលបញ្ចេញ EOS។ Termination អាស្រ័យលើទាំង model និង decoding rule។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson30-sampling.tex}
+\caption{Sampling និង truncation លើ $p=(0.5,0.25,0.125,0.125)$។ (a)~Temperature rescale logit ដោយ
+$1/T$៖ $T<1$ មុត, $T>1$ សំប៉ែត ហើយខ្សែកោងទាំងអស់ចូលជិត $1/4$; tied id $3,4$ នៅស្មើគ្នា។
+(b)~Top-$p$ រក្សា prefix តូចបំផុតដែល $S_k\ge q$; នៅ exact boundary $q=0.875$ វារក្សាបី id ខណៈ
+reference shift rule រក្សាបួន។}
+\label{fig:lesson30-sampling}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson30-greedy-cache.tex}
+\caption{Greedy ជា local; cached decoding ពិតប្រាកដ។ (a)~ក្នុងឧទាហរណ៍ពីរជំហានដើម greedy
+ទទួលបាន $0.06$ ខណៈចាប់ផ្តើមដោយ less likely $B$ ផ្តល់ $0.32$។ (b)~Seeded experiment layer មួយ៖
+cache ត្រឹមត្រូវស៊ីគ្នានឹង full forward pass ដល់ $1.1\times10^{-16}$; position-$0$ និង
+chunk-local-mask bug បង្កកំហុសលំដាប់ $10^{-2}$--$10^{-1}$។}
+\label{fig:lesson30-greedy-cache}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson30-memory.tex}
+\caption{KV-cache memory និង context budget។ (a)~Cache bytes $2BTLHd_hb$ ធៀបនឹង context length $T$
+សម្រាប់ \code{TinyGPT} និង illustrative 7B-class shape; ខ្សែចុចសម្គាល់ $T_{\max}=64,4096$។
+(b)~ជាមួយ $T_{\max}=64$ និងសំណើ token ថ្មីប្រាំបី, prompt លើស $56$ ទុកតិចជាងប្រាំបី; prompt
+$64$ ទុកគ្មាន។}
+\label{fig:lesson30-memory}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Temperature ចែកប្រូបាប៊ីលីតេដោយ $T$, ហើយ $T=0$ ជ្រើស argmax ពីរូបមន្ត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទម្រង់ $p^{1/T}$ និងឈ្មោះ «greedy»។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} temperature ចែក \emph{logit} មុន softmax; ការចែកប្រូបាប៊ីលីតេដោយ $T$ ហើយ renormalise បំបាត់ $T$។ នៅ $T=0$ រូបមន្តគ្មាននិយមន័យ, implementation special-case argmax, ហើយ $T\to0^+$ limit ជា uniform លើ tied maxima។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប $\softmax(z/T)$ នឹង $p^{1/T}/\sum_jp_j^{1/T}$; សាក tied logit នៅ $T=0$ និង $T=10^{-6}$។
+  \item \textbf{«Top-$k$ រក្សា id $k$ ពិតប្រាកដ ហើយ top-$p$ រក្សា prefix ខ្លីបំផុតដែល mass យ៉ាងតិច $q$; boundary មិនសំខាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងនេះជានិយមន័យស្តង់ដារ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} stable sort បំពានពេល $p_{(k)}=p_{(k+1)}$, ខណៈ reference threshold mask រក្សាគ្រប់ tied id (top-$k=3$ រក្សាទាំងបួនលើ $(0.5,0.25,0.125,0.125)$)។ Reference top-$p$ ប្រើ $S_{k-1}\le q$៖ ពីរ id នៅ $q=0.5$ និងបួននៅ $0.875$, ខណៈ $S_k\ge q$ រក្សាមួយ និងបី។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} print id និង mass ដែលរក្សា; សាក tie និង exact cumulative threshold។ Top-$k=1$ ស្មើ greedy តែពេល maximum តែមួយក្រោម threshold mask។
+  \item \textbf{«KV cache រក្សា query ឬប្តូរ model; cached logit ខុសគ្នាព្រោះ key និង value ចាស់ stale។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} incremental method ជាញឹកញាប់ approximate។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} causality ធ្វើឱ្យ key និង value មុនៗឯករាជ្យពី token ក្រោយ, ដូច្នេះ full forward គណនាត្រូវ tensor ដែលបានរក្សាពិតប្រាកដ; cache រក្សាតែ $K,V$, មិនដែល $Q$, ហើយគណនាជួរដដែល \eqref{eq:lesson30-cache}។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប prefill និង one-step cached logit នឹង full forward នៅ \code{s30} tolerance $10^{-6}$ និង $10^{-5}$; កំហុស $10^{-2}$ ឬច្រើនជាងគឺ bug, មិនមែន benign staleness ទេ។
+  \item \textbf{«Position $0$ ឬ chunk index ល្អសម្រាប់ token ថ្មី, ហើយ chunk-local causal mask ដំណើរការជាមួយ cache។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} token ថ្មីជាជួរតែមួយនៃ chunk របស់វា។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} learned position, RoPE និង relative bias ត្រូវការ global position $t$ (ឬ $p+i$), ហើយ cached query មួយនៅ global position $t$ អាចអានគ្រប់ key $0,\ldots,t$; chunk-local mask លាក់ prefix។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} seeded experiment ផ្តល់ correct error $\le1.1\times10^{-16}$ និង bug error $0.04$--$0.48$; រោគសញ្ញាបុរាណគឺដើមត្រឹមត្រូវ បន្ទាប់មក drift។
+  \item \textbf{«Seed ធានា reproducibility ដោយមិនអាស្រ័យ setting; cached និង uncached sampling ស៊ីគ្នាជានិច្ច; \code{generate} ឈប់នៅ EOS ហើយ context limit គ្រាន់តែ truncate។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} recipe ស្តង់ដារ និង chat API លាក់ policy ទាំងនេះ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} seed កំណត់ PRNG stream តែជាមួយ code path, generator state, dtype និង configuration; ការប្តូរ temperature ឬ truncation ប្តូរ CDF map និងអាចប្តូរ variate ដែលប្រើ, ហើយ draw ជិត CDF boundary អាច flip ឆ្លងកាត់ kernel។ Reference \code{generate} ឈប់តែនៅ \code{max\_new\_tokens} និង \code{block\_size}, គ្មាន EOS check, បង្ក error លើ cached path ពេល prompt បូក token ដែលស្នើលើស block size, ហើយ slide window ដោយគ្មាន cache។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} reset និង replay; ទាមទារ greedy cached/uncached equality; ពិនិត្យ loop សម្រាប់ EOS handling; សាក prompt $60$ ជាមួយសំណើ $8$ លើ model $T_{\max}=64$។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចែងដែនកំណត់នៃ temperature ពេល $T\to0^+$ និង $T\to\infty$, រួមទាំង tie និង masked logit។ ហេតុអ្វី $T=0$ មិនមាននិយមន័យដោយរូបមន្ត?}{easy}
+  \exercise{ចំពោះ $z=(\ln4,\ln2,0,0)$, គណនា softmax, greedy id និង distribution នៅ $T=0.5$ និង $T=2$។ ផ្ទៀងផ្ទាត់ថានីមួយៗបូកស្មើ $1$។}{easy}
+  \exercise{ចំពោះ $p=(0.5,0.25,0.125,0.125)$, អនុវត្ត top-$k=2$ និង top-$p=0.6$។ ផ្តល់ distribution សម្រាប់ top-$k=3$ (stable sort និង reference threshold) និង top-$p=0.5,0.875$ ក្រោម convention ទាំងពីរ។}{medium}
+  \exercise{ប្រើ $p=(0.5,0.25,0.125,0.125)$, map uniform $(0.62,$ $0.20,$ $0.90,$ $0.50)$ ទៅ token តាម interval $(F_{i-1},F_i]$, ក្រោម $p$ និងក្រោម $T=2$ ជាមួយ top-$p=0.7$។ ផ្តល់ប្រូបាប៊ីលីតេដែលបានជ្រើសនីមួយៗ ហើយពន្យល់ភាពខុសគ្នា។}{medium}
+  \exercise{ចំពោះ $B=1$, $H=4$, $T=64$, $d_h=16$ ក្នុង float32, តើ $K,V$ កាន់ប៉ុន្មាន byte ក្នុងមួយ layer? សម្រាប់ $L=2$? ទូទៅទៅ $B$, $T$, $L$, $H$, $d_h$ និង byte width $b$ ណាមួយ; វាយតម្លៃ \code{TinyGPT} default។}{medium}
+  \exercise{សិស្សម្នាក់ប្រើ \code{position\_ids = arange(seq\_len)} ក្នុង single-token call និង chunk-local causal mask; token ដំបូងត្រឹមត្រូវ តែបន្ទាប់មក drift។ គេក៏អះអាងថា top-$k=1$ ជា greedy ជានិច្ច ហើយ $S_k\ge q$ ស៊ីគ្នានឹង reference top-$p$។ សម្គាល់កំហុស, ទស្សន៍ទាយរោគសញ្ញា ហើយកែវា។}{hard}
+  \exercise{បង្កើត token ថ្មីយ៉ាងច្រើនប្រាំបីពី prompt $60$ token ជាមួយ \code{TinyGPT} default ($T_{\max}=64$, $L=2$, $H=4$, $d_h=16$, float32), EOS id $4$, temperature $0.8$, top-$p=0.9$ និង seed $7$។ ចែងបញ្ហា budget និងដំណោះស្រាយ, គណនា KV-cache bytes អតិបរមានៅ $B=2$, ហើយផ្តល់ five-part verification protocol ជាមួយលទ្ធផលរំពឹងទុក។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item ជាមួយ $M=\max_iz_i$ និង $A=\{i:z_i=M\}$, $p_i^{(T)}\to1/|A|$ សម្រាប់ $i\in A$ និង $0$ ផ្សេងទៀត ពេល $T\to0^+$៖ point mass តែបើ maximum តែមួយ, បើមិនដូច្នេះ uniform លើ tied maximiser។ ចំពោះ $T\to\infty$ logit មានកំណត់ផ្តល់ $1/V$ នីមួយៗ, តែ logit $-\infty$ masked នៅសូន្យចំពោះគ្រប់ $T>0$, ដូច្នេះ limit ជា uniform លើ allowed logit ប៉ុណ្ណោះ។ នៅ $T=0$, $z_i/T$ គ្មាននិយមន័យ; reference special-case argmax ជាមួយ index tie-break របស់វា, ដូច្នេះ exact $T=0$ អាចខុសពី $T\to0^+$ លើ tie។ Temperature អវិជ្ជមានត្រូវបានបដិសេធ។
+  \item $e^z=(4,2,1,1)$, sum $8$, ដូច្នេះ $p=(0.5,0.25,0.125,0.125)$ និង greedy id $1$។ នៅ $T=0.5$៖ $z/T=(2.7726,1.3863,0,0)$, $e^{z/T}=(16,4,1,1)$, sum $22$, ដូច្នេះ $(16/22,4/22,1/22,1/22)=(0.7273,0.1818,0.0455,0.0455)$។ នៅ $T=2$៖ $e^{z/T}=(2,1.4142,1,1)$, sum $5.4142$, ដូច្នេះ $(0.3694,0.2612,0.1847,0.1847)$។ ទាំងពីរបូកស្មើ $1$; $T=0.5$ មុតជាង (entry ធំបំផុត $0.7273$) ហើយ $T=2$ សំប៉ែតជាង (ធំបំផុត $0.3694$)។
+  \item Top-$k=2$ រក្សា $\{1,2\}$ (mass $0.75$) ហើយផ្តល់ $(2/3,1/3,0,0)$; top-$p=0.6$ មាន $S_1=0.5<0.6\le S_2=0.75$, ដូច្នេះផ្តល់ដដែល។ Stable top-$3$ រក្សា $\{1,2,3\}$ ហើយផ្តល់ $(4/7,2/7,1/7,0)$; threshold mask ឃើញ score ធំបំផុតទីបី $0$, ក៏រក្សា id $4$, ហើយត្រឡប់ $p$។ Top-$p=0.5$៖ threshold រក្សា $\{1\}$ ហើយផ្តល់ $(1,0,0,0)$; shift រួមបញ្ចូល crossing id $2$ ហើយផ្តល់ $(2/3,1/3,0,0)$។ Top-$p=0.875$៖ threshold ផ្តល់ $(4/7,2/7,1/7,0)$; shift ផ្តល់ $p$។
+  \item ក្រោម $p$, $F=(0.5,0.75,0.875,1)$៖ $0.20\mapsto1$ ($0.5$), $0.50\mapsto2$ ($0.25$; boundary ជារបស់ interval ស្តាំ), $0.62\mapsto2$ ($0.25$), $0.90\mapsto4$ ($0.125$)។ ក្រោម $T=2$, top-$p=0.7$៖ $p^{(2)}=(0.3694,0.2612,0.1847,0.1847)$; រក្សា id $1,2,3$ (mass $0.8153$) ហើយ renormalise ផ្តល់ $(0.4531,0.3204,0.2265,0)$ ជាមួយ $F=(0.4531,0.7735,1)$។ ឥឡូវ $0.20\mapsto1$ ($0.4531$), $0.50\mapsto2$ ($0.3204$), $0.62\mapsto2$ ($0.3204$), $0.90\mapsto3$ ($0.2265$)៖ changed CDF breakpoint ជ្រើស id ខុសគ្នាសម្រាប់ uniform ដដែល។
+  \item ក្នុងមួយ layer៖ $2\cdot1\cdot4\cdot64\cdot16=8192$ លេខ, គឺ $32{,}768$ B $=32$ KiB; សម្រាប់ $L=2$, $64$ KiB។ ជាទូទៅមាន $2BTLHd_h$ លេខ និង $2BTLHd_hb$ bytes។ សម្រាប់ \code{TinyGPT} default ($Hd_h=d=64$, $B=1$, $L=2$, $T=64$, $b=4$): $65{,}536$ B $=64$ KiB, ឬ $1$ KiB ក្នុងមួយ token។
+  \item ទីមួយ, position របស់ token ថ្មីគឺ $t$, ចំនួន cached token, មិនមែន $0$ ទេ៖ ប្រើ \code{arange(past\_len, past\_len+1)}។ Learned embedding, RoPE និង ALiBi ត្រូវការវា; seeded experiment ផ្តល់កំហុស $0.040$--$0.310$ ជាមួយ token ដើមត្រឹមត្រូវ។ ទីពីរ, cached query នៅ global position $t$ អាចអានគ្រប់ key $0,\ldots,t$, ដូច្នេះ chunk-local mask ដែលអនុញ្ញាតតែ key $0$ ខុស; chunked prefill ត្រូវការ global mask $m\times(p+m)$ (bug error $0.211$--$0.483$)។ ទីបី, top-$k=1$ ស្មើ greedy តែពេល maximum តែមួយ៖ threshold mask រក្សាគ្រប់ tied maximum ហើយ sample uniform, ខណៈ \code{argmax} ជ្រើសទីមួយ។ ទីបួន, $S_k\ge q$ ជា threshold convention; reference ប្រើ $S_{k-1}\le q$, ខុសគ្នានៅ $q=0.5,0.875$ លើ $p$ នេះ។
+  \item មានតែ $64-60=4$ token ថ្មីសម។ សំណើប្រាំបីជាមួយ cached path បង្ក error; clamp \code{max\_new\_tokens} ទៅ $4$ (រក្សា prompt និង cache semantics), បង្ខំ prompt ទៅយ៉ាងច្រើន $56$, ឬទទួលយក uncached sliding-window conditional, ជា model context ផ្សេង។ ដំណោះស្រាយ cached ស្អាតបំផុតគឺ clamp ទៅបួន ហើយចែងវា។ នៅ $B=2$, cache អតិបរមា $=2\cdot2\cdot64\cdot2\cdot4\cdot16\cdot4=131{,}072$ B $=128$ KiB។ Verification៖ (i)~prefill \code{model(prompt)} ធៀបនឹង cached prefill នៅ \code{atol} $10^{-6}$; (ii)~append token មួយ ហើយប្រៀបធៀប cached last logit នឹង full forward នៅ \code{atol} $10^{-5}$; (iii)~greedy cached និង uncached generation ស៊ីគ្នា token ដល់ token សម្រាប់ $k\le4$, shape $(1,60+k)$; (iv)~reset generator ហើយ replay seeded sampled decode ពីរដង, assert token ដដែល និងឈប់នៅ EOS id $4$; (v)~assert ប្រវែង prompt បូក $k\le64$ និង cache bytes $\le128$ KiB។ ត្រឹមត្រូវដើមបន្ទាប់មក drift បង្ហាញ position/mask bug; exception ឬប្រវែងលើស $64$ បង្ហាញ budget។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{គំនិតនេះស្ថិតនៅឯណា។} Generation ជាគូ infererence នៃ training (មេរៀនទី 17, 29, 31)៖ model គឺ causal transformer នៃមេរៀនទី 28, distribution គឺ softmax នៃមេរៀនទី 17 និង 23, ហើយ cache ប្រើ attention shape នៃមេរៀនទី 06 និង 28 ឡើងវិញ។ Cache accounting បន្ត \eqref{eq:lesson30-memory}; reference គឺ \code{build/tiny\_transformer/generate.py}, ត្រួតពិនិត្យដោយ \code{build/checks/s30.py}។
+
+\begin{keybox}
+\textbf{Checklist មុន generation។}
+\begin{enumerate}[label=\arabic*., leftmargin=1.6em, itemsep=0.0em]
+  \item \code{model.eval()}; prompt មិនទំនេរ; prompt $+$ ស្នើ $\le T_{\max}$; EOS rule ច្បាស់លាស់។
+  \item Global position និង global key/query mask; មិនដែល position $0$ ឬ chunk-local mask ទេ។
+  \item Prefill និង after-append logit ធៀបនឹង full forward ($10^{-6}$, $10^{-5}$); greedy equality។
+  \item កត់ត្រា seed, generator reset, temperature, top-$k$, top-$p$ និង boundary convention។
+  Replay ការរត់, ពិនិត្យថា EOS មិនត្រូវបាន truncate ចោល, ហើយ decode byte ជាមួយ \code{errors="replace"}។
+\end{enumerate}
+
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson30-concept} និងសេចក្តីថ្លែងគន្លឹះដោយគ្មានកត់ត្រា។
+  \item ទាញយក factorisation, temperature, truncation និង cache exactness ជាមួយសម្មតិកម្ម។
+  \item បង្កើត ledger បួន និងតម្លៃ memory, ជាមួយការត្រួតពិនិត្យឯករាជ្យ។
+  \item កែការភាន់ច្រឡំទាំងប្រាំ, ជាពិសេស boundary, position, mask និង seed error។
+  \item ឆ្លងកាត់ \code{python3 run\_all.py 30} ហើយដោះស្រាយលំហាត់ (budget; cache $128$ KiB)។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

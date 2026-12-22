@@ -1,0 +1,420 @@
+% lesson-23-khmer.tex -- Khmer edition of Lesson 23, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson23-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{23}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 23 \textperiodcentered\ Numerical Stability}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.55em}{0.10em}
+\titlespacing*{\subsection}{0pt}{0.32em}{0.03em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.10}\selectfont
+\setlength{\parskip}{0.14em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{23}{Numerical Stability}{បច្ចេកទេសសម្រាប់ការគណនាមានកំណត់ និងគណនាបានជឿជាក់}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 06 (softmax និង shift invariance), មេរៀនទី 08--11 (chain rule, backpropagation, softmax និង normalisation layer), មេរៀនទី 17--20 (cross-entropy, likelihood, gradient descent និង Adam)។\\[0.1em]
+\textbf{គោលបំណង។} លេខនព្វន្តពិតគឺពិតប្រាកដលើជួរគ្មានកំណត់; លេខនព្វន្តរបស់ម៉ាស៊ីនមិនមែនទេ។ មេរៀននេះបែងចែករូបមន្តពីការអនុវត្តរបស់វា ហើយបង្កើតការសរសេរឡើងវិញ, ព្រំដែន និង diagnostic ដែលរក្សា intermediate ឱ្យមានកំណត់ និងត្រឹមត្រូវ។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ចែង model floating-point (significand, exponent, unit roundoff $u$), threshold ជួរ និង condition number នៃ cancellation។
+  \item ទាញយក softmax, log-sum-exp, log-softmax, sigmoid, softplus និង binary cross-entropy ដែលស្ថិរភាព, រួមទាំងសម្មតិកម្មរបស់វា។
+  \item បង្កើតឧទាហរណ៍ដែលបានដោះស្រាយនៅ $z=(1000,1001,999)$, check ពីរ logit របស់ S23, តម្លៃក្នុង log domain និង gradient check។
+  \item វិភាគ variance cancellation, gradient clipping, ជំហាន finite-difference, ការដាក់ epsilon និងដែនកំណត់ mixed precision។
+  \item ធ្វើរោគវិនិច្ឆ័យការគណនាមិនមានកំណត់ ឬមិនត្រឹមត្រូវដោយស្ងាត់ដោយ probe ដែលដឹង dtype ហើយរចនា pre-flight check។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+លេខ floating-point កាន់កាប់បង្អូចមានកំណត់នៃទំហំ ជាមួយគម្លាតមិនស្មើគ្នា៖ ជិត $1$ គឺក្រាស់, ឆ្ងាយពីវាគឺស្តើង។ រូបភាព~\ref{fig:lesson23-concept}(a) គូរបង្អូចនេះសម្រាប់ float64 និង float32 លើអ័ក្ស logarithmic៖ ខៀវជាជួរ normal, លឿងទុំជា subnormal, ហើយ diamond ជាតម្លៃមានកំណត់ធំបំផុត $\Omega$។ តម្លៃ $e^{1000}\approx1.97\times10^{434}$ ស្ថិតនៅហួស diamond ទាំងពីរ, ដូច្នេះផ្លូវ softmax naive ចាកចេញពីជួរ មុនពេលភាគបែងមាន៖ ក្នុងទម្រង់ទាំងពីរ $\exp(1000)=+\infty$, ផលបូកគឺ $+\infty$, ហើយគ្រប់ weight គឺ $\infty/\infty=\mathrm{NaN}$។
+
+វ៉ិចទ័រដដែលអាចគណនាតាមផ្លូវទីពីរ។ ដក $m=\max_i z_i=1001$ ផ្តល់ $z-m=(-1,0,-2)$; រូបភាព~\ref{fig:lesson23-concept}(b) បង្ហាញថា exponential និងផលបូករបស់វាបន្ទាប់មកស្ថិតក្នុង $[0.135,1.503]$។ Shift គឺពិតប្រាកដ៖ $\operatorname{softmax}(z)=\operatorname{softmax}(z-c\mathbf{1})$ ចំពោះ $c$ ពិតណាមួយ, ព្រោះ $e^{-c}$ រលាយ។ វារំកិលការគណនាពីគែមបង្អូច exponent ទៅតំបន់ក្រាស់ជិត $1$, ដែល relative precision ល្អបំផុត។ Underflow ជារូបភាពកញ្ចក់៖ $\exp(-1000)$ បង្គត់ទៅ $0$ ក្នុង float64, តែ log-probability $-1000$ របស់វាអាចតំណាងបាន។ Stability ជ្រើសពីរូបមន្តសមមូល មួយដែល intermediate របស់វាសមក្នុងជួរ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson23-concept.tex}
+  \caption{បង្អូចមានកំណត់ និង shift ដែលនៅខាងក្នុងវា។ (a)~លេខ normal (ខៀវ), subnormal (លឿងទុំ) និងតម្លៃមានកំណត់ធំបំផុត (diamond) សម្រាប់ float64 និង float32; $e^{1000}\approx10^{434}$ ស្ថិតក្នុងតំបន់ overflow នៃទាំងពីរ។ (b)~ក្រោយដក $m=1001$, exponential ដែលបាន shift និងផលបូក $S$ របស់វាស្ថិតក្នុង $[0.135,1.503]$។}
+  \label{fig:lesson23-concept}
+\end{figure}
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Floating point, ជួរ និង cancellation}
+
+សរសេរ float វិជ្ជមាន normal ជា $x=m\,2^{e}$ ជាមួយ $1\le m<2$ និង significand $p$ bit (រួមបញ្ចូល implicit bit)។ គម្លាតនៅ $1$ គឺ $\epsilon=2^{1-p}=2u$, ដែល unit roundoff គឺ
+\begin{equation}
+  u=2^{-p},\qquad \mathrm{fl}(x)=x(1+\delta),\quad |\delta|\le u,
+  \label{eq:23-float}
+\end{equation}
+ហើយ $\mathrm{fl}(x\mathbin{\mathrm{op}}y)=(x\mathbin{\mathrm{op}}y)(1+\delta)$ ជាមួយ $|\delta|\le u$ រាល់ពេលលទ្ធផលពិតជា normal។ Relative error មានព្រំដែនឯករាជ្យពីទំហំ; absolute error កើនតាមវា។ តារាង~\ref{tab:lesson23-formats} រាយទម្រង់ដែលប្រើក្នុង deep learning។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \setlength{\tabcolsep}{4.0pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    \textbf{ទម្រង់} & $p$ & $u=2^{-p}$ & $\epsilon=2u$ & $\Omega$ (max) & min normal & min subnormal\\
+    \midrule
+    float16  & 11 & $4.88\times10^{-4}$ & $9.77\times10^{-4}$ & $6.55\times10^{4}$  & $6.10\times10^{-5}$ & $5.96\times10^{-8}$\\
+    bfloat16 & 8  & $3.91\times10^{-3}$ & $7.81\times10^{-3}$ & $3.39\times10^{38}$ & $1.18\times10^{-38}$ & $9.18\times10^{-41}$\\
+    float32  & 24 & $5.96\times10^{-8}$ & $1.19\times10^{-7}$ & $3.40\times10^{38}$ & $1.18\times10^{-38}$ & $1.40\times10^{-45}$\\
+    float64  & 53 & $1.11\times10^{-16}$ & $2.22\times10^{-16}$ & $1.80\times10^{308}$ & $2.23\times10^{-308}$ & $4.94\times10^{-324}$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Precision និងជួរ។ $p$ រាប់ implicit leading bit; $u=2^{-p}$ ជា unit roundoff; $\epsilon=2u$ ជាគម្លាតនៅ $1$ (\code{eps} របស់ NumPy); $\Omega$ ជាតម្លៃមានកំណត់ធំបំផុត។}
+  \label{tab:lesson23-formats}
+\end{table}
+
+លើស $\Omega$ តម្លៃ overflow ទៅ $\pm\infty$; ក្រោមពាក់កណ្តាលនៃ smallest subnormal ពួកវាបង្គត់ទៅ $0$។ ដូច្នេះ $\exp(x)$ overflow ចំពោះ $x>\ln\Omega$ ($11.09$, $88.72$, $709.78$ ក្នុង float16, bfloat16/float32, float64) ហើយបង្គត់ទៅសូន្យចំពោះ $x<\ln(\text{half min subnormal})$ ($-17.33$, $-92.88$, $-103.28$, $-744.44$)។ ជួររបស់ float64 មិនមែនជាអនុញ្ញាតភាពគ្មានការប្រុងប្រយ័ត្នទេ៖ logit លំដាប់ $10^{3}$ កើតឡើងក្នុង attention ដែល scale ខុស, ហើយ product underflow លឿនជាងច្រើន។
+
+\textbf{Cancellation។} បើ $\hat x,\hat y$ មាន relative error យ៉ាងច្រើន $u$, នោះ
+\begin{equation}
+  \frac{|\mathrm{fl}(\hat x-\hat y)-(\hat x-\hat y)|}{|\hat x-\hat y|}
+  \le u\,\frac{|x|+|y|}{|x-y|}
+  =:u\,\kappa_{\mathrm{sub}},\qquad \kappa_{\mathrm{sub}}=\frac{|x|+|y|}{|x-y|}.
+  \label{eq:23-cancel}
+\end{equation}
+ចំពោះ $x\approx y$, $\kappa_{\mathrm{sub}}$ គ្មានព្រំដែន ទោះការដកជាពិតប្រាកដក្រោមលក្ខខណ្ឌ Sterbenz ($y/2\le x\le2y$ សម្រាប់ $x,y$ វិជ្ជមាន)៖ ការបាត់បង់គឺការពង្រីកនៃ rounding ដែលមានក្នុង $x$ និង $y$ រួចហើយ។ លំនាំដូចគ្នាកើតឡើងក្នុង $E[X^{2}]-\mu^{2}$, finite difference និង $\operatorname{LSE}(z)-z_y$ ជាមួយ common offset ធំ។ ចំពោះផលបូក, $\bigl|\mathrm{fl}(\sum_i a_i)-\sum_i a_i\bigr|\le\gamma_n\sum_i|a_i|$ ជាមួយ $\gamma_n=nu/(1-nu)$; reduction វែងក្នុង precision ទាបគួរប្រមូលក្នុងទម្រង់ធំជាង ឬ pairwise។
+
+\subsection{Softmax ស្ថិរភាព, log-sum-exp និង log domain}
+
+ចំពោះ $z\in\mathbb{R}^{K}$ ឱ្យ $m=\max_j z_j$, $d_i=z_i-m$, $e_i=e^{d_i}$ និង $S=\sum_j e_j$។ គុណភាគយក និងភាគបែងនឹង $e^{-c}$ ផ្តល់
+\begin{equation}
+  \operatorname{softmax}(z)_i=\frac{e^{z_i}}{\sum_j e^{z_j}}
+  =\frac{e^{z_i-c}}{\sum_j e^{z_j-c}}
+  =\operatorname{softmax}(z-c\mathbf{1})_i,\qquad c\in\mathbb{R}.
+  \label{eq:23-softmax}
+\end{equation}
+ជាមួយ $c=m$ យើងមាន $d_i\le0$, $0\le e_i\le1$, $1\le S\le K$ និង $p_i=e_i/S\in[0,1]$ ជាមួយ $\sum_i p_i=1$; គ្មាន intermediate ណាអាច overflow ចំពោះ $z$ មានកំណត់។ បើ $z$ មាន $\pm\infty$ ឬ NaN, shift មិនអាចជួសជុលបានទេ ($\infty-\infty=\mathrm{NaN}$)៖ validate ឬ mask ជាមុន។ Underflow មិនបង្កគ្រោះថ្នាក់ចំពោះប្រូបាប៊ីលីតេ ($e_i=0$ មានចំណែកពិតយ៉ាងច្រើនពាក់កណ្តាល min subnormal, មិនគួរឱ្យកត់សម្គាល់ធៀបនឹង $S\ge1$) តែមិនបង្កគ្រោះថ្នាក់ចំពោះ log-probability ទេ។ Log-sum-exp និង log-softmax គោរព
+\begin{equation}
+  \operatorname{LSE}(z):=\ln\sum_{j=1}^{K}e^{z_j}
+  =m+\ln S,\qquad m\le\operatorname{LSE}(z)\le m+\ln K,
+  \label{eq:23-lse}
+\end{equation}
+\begin{equation}
+  \log p_i=(z_i-m)-\ln S=z_i-\operatorname{LSE}(z),
+  \label{eq:23-logsoftmax}
+\end{equation}
+ហើយ \eqref{eq:23-logsoftmax} មានកំណត់ចំពោះគ្រប់ $z$ មានកំណត់, សូម្បីពេល $p_i$ underflow៖ ចំពោះ $z=(0,-1000)$ ក្នុង float64, $p=(1,0)$ តែ $\log p=(0,-1000)$។ គណនាវាជា $(z_i-m)-\ln S$, មិនមែនយក $\ln$ នៃ $p_i$ ទេ ហើយក៏មិនមែនដក $z_i$ ពី $\operatorname{LSE}$ ធំដែលបានបង្គត់នោះទេ; ការអាស្រ័យលើ $m$ រលាយ, ដូច្នេះ $m$ អាចចាត់ទុកជាចំនួនថេរ។ ក្នុង log domain, product ក្លាយជាផលបូក ហើយ $\log(e^{a}+e^{b})=\max(a,b)+\log1p(e^{-|a-b|})$; ឧទាហរណ៍ $0.5^{2000}$ underflow ក្នុង float64 ខណៈ $\sum_{i=1}^{2000}\ln0.5=-1386.294$ មានកំណត់។
+
+\subsection{Sigmoid, softplus និង binary cross-entropy ស្ថិរភាព}
+
+ជាមួយ $\operatorname{softplus}(x)=\ln(1+e^{x})$ និង $\sigma(x)=1/(1+e^{-x})$,
+\begin{equation}
+  \operatorname{softplus}(x)
+  =\max(x,0)+\ln\!\bigl(1+e^{-|x|}\bigr)
+  =\max(x,0)+\log1p\!\bigl(e^{-|x|}\bigr),
+  \label{eq:23-softplus}
+\end{equation}
+ព្រោះ $\ln(1+e^{x})=x+\ln(1+e^{-x})$ ចំពោះ $x\ge0$ ហើយជា $\ln(1+e^{x})$ រួចហើយចំពោះ $x<0$។ ចំពោះ sigmoid, គុណ $1/(1+e^{-x})$ នឹង $e^{x}/e^{x}$ ចំពោះ $x<0$៖
+\begin{equation}
+  \sigma(x)=
+  \begin{cases}
+    \dfrac{1}{1+e^{-x}}, & x\ge0,\\[1.0ex]
+    \dfrac{e^{x}}{1+e^{x}}, & x<0,
+  \end{cases}
+  \qquad\text{សមមូល}\qquad
+  \sigma(x)=e^{-\operatorname{softplus}(-x)}.
+  \label{eq:23-sigmoid}
+\end{equation}
+Branch នីមួយៗមាន argument exponent មិនវិជ្ជមាន, ដូច្នេះគ្មាន overflow អាចកើតឡើងបានទេ។ Complement ដដែល $1-\sigma(-x)=1-1/(1+e^{x})$ បាត់បង់ភាពត្រឹមត្រូវដោយការដក ពេល $\sigma(x)$ តូច៖ ក្នុង float32 នៅ $x=-20$ វាត្រឡប់ $0$ ជំនួស $2.06\times10^{-9}$។ ដូចគ្នា $\log(1+t)$ ត្រឡប់ $0$ ពេល $t<u/2$, ខណៈ $\log1p(t)$ រក្សា relative accuracy៖ នៅ $t=e^{-20}$ ក្នុង float32, $0$ ធៀបនឹង $2.061\times10^{-9}$ (រូបភាព~\ref{fig:lesson23-activations})។
+
+\textbf{Binary cross-entropy ជាមួយ logit។} ប្រើ $\ln\sigma(z)=-\operatorname{softplus}(-z)$ និង $\ln(1-\sigma(z))=-\operatorname{softplus}(z)$,
+\begin{equation}
+  \mathrm{BCE}(y,z)
+  =-y\ln\sigma(z)-(1-y)\ln(1-\sigma(z))
+  =\operatorname{softplus}(z)-yz
+  =\max(z,0)-yz+\log1p\!\bigl(e^{-|z|}\bigr),
+  \label{eq:23-bce}
+\end{equation}
+ជាមួយ $\partial\,\mathrm{BCE}/\partial z=\sigma(z)-y$។ ចំពោះ $y=1,z=-1000$ វាផ្តល់ loss $1000$, gradient $\approx-1$, ខណៈ $p=\sigma(-1000)=0$ ហើយបន្ទាប់មក $-\ln p$ ផ្តល់ $+\infty$។ ចំពោះ $K$ ថ្នាក់, $-\log p_y=\operatorname{LSE}(z)-z_y=(m-z_y)+\ln S$ ជាមួយ $m-z_y\ge0$ និង $\ln S\in[0,\ln K]$, ហើយ gradient $p-e_y$ (មេរៀនទី 17)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson23-activations.tex}
+  \caption{កន្លែងដែលរូបមន្ត naive បាត់បង់ភាពត្រឹមត្រូវ។ (a)~ក្នុង float32 complement $1-1/(1+e^{x})$ រលាយ ហើយត្រឡប់ $0$ ពី $x\approx-17.3$; ទម្រង់ផ្ទាល់ និង branched ស្ថិតនៅ floor rounding $u$ រហូតដល់ exponential ខ្លួនឯង overflow។ (b)~Softplus correction $\log(1+e^{-t})$៖ naive $\log(1+t)$ ត្រឡប់ $0$ សម្រាប់ float32 ពេល $t>17.3$ និង float64 ពេល $t>36.7$; $\log1p$ រក្សា relative error ជិត $u$។}
+  \label{fig:lesson23-activations}
+\end{figure}
+
+\subsection{Variance, normalisation និងការដាក់ epsilon}
+
+Identity $\operatorname{Var}(X)=E[X^{2}]-\mu^{2}$ ពិតប្រាកដ តែគ្រោះថ្នាក់ខាងលេខ។ សរសេរ $x_i=M+d_i$ ជាមួយ $\operatorname{Var}(d)=\sigma^{2}$ និង $M$ ធំ, តួទាំងពីរគឺ $M^{2}+2M\bar d+\overline{d^{2}}$ និង $(M+\bar d)^{2}$, ដែលផលដករបស់វាគឺ $\sigma^{2}$; relative error នៃរូបមន្ត naive គឺប្រហែល
+\begin{equation}
+  u\,\frac{E[X^{2}]+\mu^{2}}{\sigma^{2}}\approx u\,\frac{2M^{2}}{\sigma^{2}},
+  \label{eq:23-variance}
+\end{equation}
+ដែលលើស $1$ ពេល $M\gtrsim\sigma/\sqrt{2u}$, ហើយលទ្ធផលអាចអវិជ្ជមានថែមទៀត។ Centred two-pass estimator
+\begin{equation}
+  \hat\mu=\frac1n\sum_{i=1}^{n}x_i,\qquad
+  \hat v=\frac1n\sum_{i=1}^{n}(x_i-\hat\mu)^{2}\ \ge0
+  \label{eq:23-twopass}
+\end{equation}
+មិនដែលដកការេធំៗទេ។ Welford one-pass recursion $\mu_k=\mu_{k-1}+(x_k-\mu_{k-1})/k$, $S_k=S_{k-1}+(x_k-\mu_{k-1})(x_k-\mu_k)$ រក្សា centred sum ដដែល ដោយ update ក្នុងមាត្រដ្ឋាននៃការសាយភាយ។ រូបភាព~\ref{fig:lesson23-variance} ប្រៀបធៀបផ្លូវទាំងនេះ៖ នៅ $M=10^4$ ក្នុង float32 រូបមន្ត naive ត្រឡប់ $-8.0$ សម្រាប់ variance ពិត $1.25$ ខណៈ two-pass ត្រឡប់ $1.25$; ក្នុង float64, $M=10^{8}$ ផ្តល់ $2.0$ ធៀបនឹង $1.25$; ក្នុង float16 នៅ $M=130$ ផលបូកការេ naive overflow ($65504$) ខណៈ two-pass នៅតែ $1.25$។
+
+Normalisation layer ទទួលមរតកការវិភាគនេះ៖ layer normalisation បង្កើត $(x-\mu)/\sqrt{\sigma^{2}+\varepsilon}$ ហើយ RMS normalisation $x/\sqrt{\operatorname{mean}(x^{2})+\varepsilon}$។ នៅទីនេះ $\varepsilon$ ជា variance floor, មិនមែនជាដំណោះស្រាយទូទៅទេ។ សូមពេញចិត្ត identity (shift, $\log1p$, centred variance) ពេលមាន; ពេល floor ជៀសមិនរួច, ដាក់វាក្នុងឫសការេ, scale វាទៅ dtype និង variance ធម្មតា, ហើយធ្វើ reduction ក្នុង float32 សម្រាប់ input float16៖ $\varepsilon=10^{-8}$ បង្គត់ទៅ $0$ ក្នុង float16, ខណៈ $\ln(p+\varepsilon)$ បង្ក bias លើ loss និងលាក់ underflow, ខុសពី log-softmax។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson23-variance.tex}
+  \caption{Catastrophic cancellation ក្នុង $E[X^{2}]-\mu^{2}$ សម្រាប់ $x_i=M+(1,2,3,4)$, variance ពិត $1.25$។ (a)~Relative error naive តាម envelope $uM^{2}/\mathrm{Var}$ (ដាច់); two-pass ស្ថិតនៅឬក្រោម rounding floor $u_{32}$ និង $u_{64}$ (ចុច)។ (b)~ក្នុង float16 ការប៉ាន់ស្មាន naive គឺ $0$ សម្រាប់ $M=50,\ldots,120$ និង $+\infty$ ពី $M=130$ ពេលផលបូកការេលើស $65504$; two-pass នៅតែ $1.25$។}
+  \label{fig:lesson23-variance}
+\end{figure}
+
+\subsection{Clipping, finite difference និង mixed precision}
+
+\textbf{Gradient clipping។} តាម global norm,
+\begin{equation}
+  \operatorname{clip}_c(g)=g\,\min\!\left(1,\frac{c}{\|g\|_2}\right),
+  \qquad \|g\|_2=\sqrt{\sum_i g_i^{2}}.
+  \label{eq:23-clip}
+\end{equation}
+បើ $\|g\|_2\le c$ គ្មានអ្វីប្តូរ; បើមិនដូច្នេះ លទ្ធផលមាន norm $c$ និងទិសដូច $g$។ វាជា Euclidean projection លើបាល់បិទកាំ $c$; per-coordinate clipping ខ្វះការរក្សាទិស (clipping $(30,40)$ តាម coordinate នៅ $c=5$ ផ្តល់ $(5,5)$, global clipping ផ្តល់ $(3,4)$)។ ការគណនាការេ overflow float32 ចំពោះ $|g_i|>1.84\times10^{19}$ និង float16 ចំពោះ $|g_i|>255.9$។ ជាមួយ $a=\max_i|g_i|$,
+\begin{equation}
+  \|g\|_2=a\sqrt{\sum_i\left(\frac{g_i}{a}\right)^{2}},
+  \qquad a\le\|g\|_2\le a\sqrt{n}\quad(a>0);
+  \label{eq:23-norm}
+\end{equation}
+ផលបូក scaled ស្ថិតក្នុង $[1,n]$ ហើយមិនអាច overflow បានទេ, ដូច្នេះ product overflow តែបើ norm ពិត overflow (ផ្នែក~\ref{sec:23-second} ធ្វើឧទាហរណ៍ $g=(3\times10^{20},4\times10^{20},0)$)។ Clip មុន optimiser step ហើយ, ក្រោម loss scaling, ក្រោយ unscale; log norm មិន clipped និង clip fraction។ Fraction ជិតមួយមានន័យថា clipping លាក់បញ្ហាខាងដើម (rate, outlier batch, initialisation, loss scale), មិនមែនធ្វើឱ្យស្ថិរភាពទេ។
+
+\textbf{Finite difference។} ចំពោះជំហាន $h$,
+\begin{equation}
+  D(h)=\frac{f(w+h)-f(w-h)}{2h}=f'(w)+\frac{h^{2}}{6}f'''(w)+O(h^{4}),
+  \label{eq:23-fdcentral}
+\end{equation}
+ខណៈ forward difference $D_+(h)=[f(w+h)-f(w)]/h$ មានតួ $h f''(w)/2$។ តម្លៃនីមួយៗមាន rounding error លំដាប់ $\varepsilon_f\approx u|f(w)|$, ដូច្នេះ central error ប្រហែល $h^{2}|f'''|/6+\varepsilon_f/h$ ហើយ forward error ប្រហែល $h|f''|/2+2\varepsilon_f/h$។ ការធ្វើឱ្យសមតុល្យផ្តល់
+\begin{equation}
+  h^{*}_{\mathrm{central}}\approx\left(\frac{6\varepsilon_f}{|f'''(w)|}\right)^{1/3},
+  \qquad
+  h^{*}_{\mathrm{forward}}\approx2\sqrt{\frac{\varepsilon_f}{|f''(w)|}},
+  \label{eq:23-fdopt}
+\end{equation}
+ជាមួយកំហុសល្អបំផុត $O(u^{2/3})$ និង $O(\sqrt u)$៖ ច្បាប់ $h\approx\sqrt u$ ដែលធ្លាប់ស្គាល់ គឺជាច្បាប់ \emph{forward}-difference។ ផ្នែក~\ref{sec:23-second} ផ្ទៀងផ្ទាត់ scaling ទាំងពីរលើ $f(w)=w^{3}$ នៅ $w=2$; central step float32 $10^{-9}$ ត្រឡប់ $0$ ពិតប្រាកដ ព្រោះ $2\pm h$ បង្គត់ទៅ float ដដែល។ Gradient check ប្រើ float64, $h$ ច្រើនដើម្បីបង្ហាញរាង V, ហើយជៀសចំណុចមិន differentiable; វាមិនដែលរត់ក្នុង float16 ឬ bfloat16 ទេ។
+
+\textbf{Mixed precision។} (a)~រក្សា copies float32 នៃ weight និង optimiser state; cast activation សម្រាប់ matrix product ហើយប្រមូលក្នុង float32។ (b)~ធ្វើ reduction loss, softmax denominator, log-sum-exp, variance និង norm ក្នុង float32៖ ក្នុង float16 ផលបូកការេបួននៅ $x\approx130$ overflow $65504$ ទោះ variance គឺ $1.25$។ (c)~រក្សា logit ក្នុង float32 ឆ្លងកាត់ shift៖ ក្នុង float16 គម្លាតនៅ $10000$ គឺ $8$, ដូច្នេះ $(10000,10001,9999)$ រលាយទៅតម្លៃតែមួយ ហើយ softmax ក្លាយជា uniform; float16 ក៏ overflow $\exp(x)$ នៅ $x>11.09$ ដែរ។ (d)~Scale loss float16 ដោយអំណាចពីរដូច $S=2^{15}$ ដើម្បីឱ្យ gradient លំដាប់ $10^{-7}$ ក្លាយជា normal, unscale មុន clipping, ពិនិត្យ finiteness ហើយរំលងជំហានមិនមានកំណត់។ bfloat16 រក្សាជួរ float32 តែ $u=3.91\times10^{-3}$ ហើយនៅតែត្រូវការ reduction float32។ (e)~ផ្ទៀងផ្ទាត់ក្នុង float32 ឬ float64; TF32 matmul កាត់ input ទៅ mantissa 10 bit ហើយមិនមែនជា reference ទេ។
+
+\subsection{Numerical stability diagnostics}
+
+ចម្លើយខុសដែលមានកំណត់ គ្រោះថ្នាក់ជាង NaN ព្រោះវាស្ងាត់។ Probe តាមលំដាប់នេះ។ (i)~NaN នៅជំហាន~1៖ print intermediate មិនមានកំណត់ដំបូង ហើយប្រៀបធៀប $\max|z|$ នឹង $\ln\Omega$; shift ដោយ $m$ ហើយផ្លាស់ BCE/log-softmax ទៅ log domain។ (ii)~Gradient norm គ្មានកំណត់៖ ប្រៀបធៀប $|g|_{\max}$ នឹង $\sqrt{\Omega}$ ($1.84\times10^{19}$ ក្នុង float32, $255.9$ ក្នុង float16) ហើយប្រើ \eqref{eq:23-norm}។ (iii)~តម្លៃមានកំណត់តែខុស, variance អវិជ្ជមាន ឬ gradient check បរាជ័យ៖ ប្រៀបធៀប naive នឹង two-pass, float32 នឹង float64, ហើយ central difference ឆ្លងកាត់ $h$។ (iv)~ប្រូបាប៊ីលីតេសូន្យ ឬ $\log p=-\infty$៖ រក្សា log probability ហើយមិនដែលបង្កើត $p$ បន្ទាប់មក $\ln p$ ទេ។ (v)~Loss ជាប់គាំង៖ ពិនិត្យជួរ activation, saturation, gradient norm និង logit span មុនប្តូរ optimiser។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} លេខនព្វន្តម៉ាស៊ីនមានជួរកំណត់ និង relative precision ថេរ $u$។ ការគណនាស្ថិរភាពវាយតម្លៃអនុគមន៍ដដែល ខណៈរក្សា intermediate ទាំងអស់ក្នុងជួរ ហើយធ្វើឱ្យ cancellation គ្មានគ្រោះថ្នាក់៖ shift logit ដោយអតិបរមារបស់វា, ធ្វើការជាមួយ log-probability, ប្រើ $\log1p$ និង branched sigmoid/softplus, centre variance មុនលើកការេ, scale gradient norm ដោយធាតុធំបំផុតរបស់វា, ផ្គូផ្គងជំហាន finite-difference ទៅរូបមន្ត និង $u$, ហើយរក្សា logit, reduction និង master weight ក្នុង dtype ធំគ្រប់គ្រាន់។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Softmax បីថ្នាក់ទទួល $z=(1000,1001,999)$។ (a)~បង្ហាញការបរាជ័យនៃ $e^{z_i}/\sum_j e^{z_j}$។ (b)~គណនា weight តាម shift អតិបរមា។ (c)~គណនា $\operatorname{LSE}(z)$, log-softmax និង cross-entropy សម្រាប់ label one-hot លើថ្នាក់~3។ (d)~ផ្ទៀងផ្ទាត់ករណីពីរ logit $z=(1000,1001)$ ដែល check S23 ប្រើ។ (e)~ពិនិត្យ gradient នៃ cross-entropy ដោយ finite difference។
+
+\subsection*{ជំហានទី 1--2៖ វត្ថុ និងផ្លូវ naive}
+
+នៅទីនេះ $K=3$, $m=\max_i z_i=1001$, $d_i=z_i-m$, $e_i=e^{d_i}$, $S=\sum_ie_i$, $p_i=e_i/S$ និង $\ell_i=\log p_i=(z_i-m)-\ln S$។ Naive, $\exp(1000)=+\infty$ ក្នុង float32 \emph{និង} float64 ព្រោះ $1000>709.78=\ln\Omega_{64}$។ គ្រប់ភាគយក និងភាគបែងគឺ $+\infty$, ដូច្នេះ $p_i=\infty/\infty=\mathrm{NaN}$។ គ្មានបញ្ហាជាមួយកន្សោមតម្លៃពិតទេ; intermediate របស់វាចាកចេញពីជួរមានកំណត់។
+
+\subsection*{ជំហានទី 3៖ Shift, exponentiate, normalise}
+
+ជាមួយ $m=1001$,
+\[
+d=z-m=(-1,\,0,\,-2),\qquad
+e^{d}=(0.367879,\,1.000000,\,0.135335),
+\]
+\[
+S=0.367879+1.000000+0.135335=1.5032147244,
+\]
+\[
+p=\frac{e^{d}}{S}=(0.244728,\,0.665241,\,0.090031).
+\]
+Weight បូកស្មើ $1$ ដល់ machine precision, $S\le K=3$, ហើយ exponent នីមួយៗមាន argument យ៉ាងច្រើន $0$។ តារាង~\ref{tab:lesson23-worked} កត់ត្រា ledger ហើយរូបភាព~\ref{fig:lesson23-procedure} បង្ហាញផ្លូវទាំងបី។
+
+\subsection*{ជំហានទី 4៖ Log domain}
+
+$\ln S=\ln(1.5032147244)=0.4076059644$, ដូច្នេះ $\operatorname{LSE}(z)=m+\ln S=1001.4076059644$។ សម្រាប់ថ្នាក់~3 ($z_3=999$),
+\[
+L=\operatorname{LSE}(z)-z_3=(1001-999)+\ln S=2.4076059644\ \text{nats}.
+\]
+Log-softmax គឺ $\ell=d-\ln S=(-1.407606,-0.407606,-2.407606)$, ដែល exponential របស់វាគឺ $p$។ ជាមួយ common offset $10^{6}$ ក្នុង float32, $\operatorname{LSE}$ ដែលបានបង្គត់ផ្តល់ $(-1.4375,-0.4375,-2.4375)$ ជំនួស $(-1.407606,-0.407606,-2.407606)$; $(z_i-m)-\ln S$ ជៀសវាងនេះ។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    \textbf{ថ្នាក់} & $z_i$ & $d_i=z_i-m$ & $e^{d_i}$ & $p_i=e^{d_i}/S$ & $\ell_i=(z_i-m)-\ln S$\\
+    \midrule
+    1 & $1000$ & $-1$ & $0.367879$ & $0.244728$ & $-1.407606$\\
+    2 & $1001$ & $0$  & $1.000000$ & $0.665241$ & $-0.407606$\\
+    3 & $999$  & $-2$ & $0.135335$ & $0.090031$ & $-2.407606$\\
+    \midrule
+    \textbf{ផលបូក} & --- & --- & $S=1.503215$ & $1.000000$ & ---\\
+    \bottomrule
+  \end{tabular}
+  \caption{Stable softmax ledger សម្រាប់ $z=(1000,1001,999)$។ Naive $\exp(z)=(\infty,\infty,\infty)$, $S=\infty$ និង $p=(\mathrm{NaN},\mathrm{NaN},\mathrm{NaN})$។ នៅទីនេះ $\operatorname{LSE}(z)=1001.407606$ ហើយ cross-entropy ថ្នាក់ 3 គឺ $2.407606$ nats។}
+  \label{tab:lesson23-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    bx/.style={draw=steel!70, rounded corners=2.5pt, fill=white, align=center, inner sep=3pt, minimum height=8mm},
+    naive/.style={draw=misred!65, rounded corners=2.5pt, fill=misfill, align=center, inner sep=3pt, minimum height=8mm},
+    logd/.style={draw=amberrule!70, rounded corners=2.5pt, fill=amberfill, align=center, inner sep=3pt, minimum height=8mm},
+    ar/.style={-{Stealth[length=1.5mm]}, draw=linegray, line width=0.7pt},
+    hd/.style={anchor=west, font=\small\bfseries, inner sep=1pt}
+  ]
+    \node[hd, text=misred] at (-7.75,1.05) {1\quad Naive};
+    \node[naive] (n1) at (-4.05,0.90) {$\exp(z)=(\infty,\infty,\infty)$};
+    \node[naive, right=5mm of n1] (n2) {$S=\infty$};
+    \node[naive, right=5mm of n2] (n3) {$p=\infty/\infty=\mathrm{NaN}$};
+    \draw[ar] (n1) -- (n2); \draw[ar] (n2) -- (n3);
+
+    \node[hd, text=steel] at (-7.75,-0.25) {2\quad Stable};
+    \node[bx] (s1) at (-5.85,-0.40) {$m=\max z=1001$};
+    \node[bx, right=2.2mm of s1] (s2) {$d=z-m$\\$=(-1,0,-2)$};
+    \node[bx, right=2.2mm of s2] (s3) {$e^{d}=$\\$(0.3679,1,0.1353)$};
+    \node[bx, right=2.2mm of s3] (s4) {$S=1.5032$};
+    \node[bx, right=2.2mm of s4] (s5) {$p=e^{d}/S$\\$(0.2447,0.6652,0.0900)$};
+    \draw[ar] (s1) -- (s2); \draw[ar] (s2) -- (s3);
+    \draw[ar] (s3) -- (s4); \draw[ar] (s4) -- (s5);
+
+    \node[hd, text=amberrule] at (-7.75,-1.45) {3\quad Log domain};
+    \node[logd] (l1) at (-5.2,-1.60) {$\ln S=0.4076$};
+    \node[logd, right=4mm of l1] (l2) {$\operatorname{LSE}=m+\ln S=1001.4076$};
+    \node[logd, right=4mm of l2] (l3) {$\ell=z-\operatorname{LSE}$\\$(-1.4076,-0.4076,-2.4076)$};
+    \node[logd, right=4mm of l3] (l4) {$L(y=3)$\\$=2.4076$};
+    \draw[ar] (l1) -- (l2); \draw[ar] (l2) -- (l3); \draw[ar] (l3) -- (l4);
+  \end{tikzpicture}
+  \caption{ផ្លូវបីសម្រាប់ logit ដដែល៖ ផ្លូវ naive overflow មុនពេលចែក; ផ្លូវ shifted រក្សា intermediate ទាំងអស់ក្នុង $[0.135,3]$; ផ្លូវ log-domain ត្រឡប់ log-probability មានកំណត់។}
+  \label{fig:lesson23-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ ការត្រួតពិនិត្យឯករាជ្យ}
+
+\textbf{(a) Identity។} $\sum_ip_i=1$; $e^{\ell_i}=p_i$; $\operatorname{LSE}(z)-m=\ln S=0.407606$។ \textbf{(b) ករណី S23។} ចំពោះ $z=(1000,1001)$ ផ្លូវ naive ផ្តល់ $\exp(z)=(\infty,\infty)$ និង $(\mathrm{NaN},\mathrm{NaN})$ ក្នុង float64។ ជាមួយ $m=1001$, $d=(-1,0)$, $e^d=(0.367879,1)$, $S=1.367879$ និង $p=(0.268941,0.731059)$, ដែលបង្គត់ទៅ $(0.269,0.731)$ តាមតម្រូវការ។ \textbf{(c) Gradient។} ចំពោះ $L=\operatorname{LSE}(z)-z_3$, $\partial L/\partial z=p-e_3=(0.244728,0.665241,-0.909969)$, បូកស្មើសូន្យ; central difference ជាមួយ $h=10^{-5}$ ក្នុង float64 ផ្តល់ $(0.2447284704,0.6652409541,-0.9099694245)$, ខុសគ្នាយ៉ាងច្រើន $2.3\times10^{-9}$។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:23-second}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយស្ថិតក្នុង softmax តែមួយ។ ឥឡូវយើងសាកល្បង failure mode បីទៀតនៃ training step float32៖ ការផ្ទៀងផ្ទាត់ finite-difference, gradient clipping ជាមួយ norm ដែល overflow មុន clipping, និង mixed precision។ គណិតវិទ្យាពិតប្រាកដមិនប្រែប្រួលក្នុងករណីនីមួយៗទេ; ការអនុវត្តវិញខុសគ្នា។
+
+\subsection{Finite-difference check នៃ $f(w)=w^3$ នៅ $w=2$}
+
+វិភាគ $f'(2)=12$។ ជាមួយ $h=10^{-5}$ ក្នុង float64,
+\[
+\frac{(2+h)^{3}-(2-h)^{3}}{2h}
+=\frac{8.000120000600001-7.999879999400001}{0.00002}
+=12.0000000002,
+\]
+កំហុស $2.1\times10^{-10}$, រួមបញ្ចូលតួ truncation $h^{2}$។ រូបភាព~\ref{fig:lesson23-numerics}(a) បង្ហាញកំហុសឆ្លងកាត់ $h$។ កំហុស float32 តូចបំផុតជិត $h\approx10^{-2}$, មិនមែន $10^{-4}$ ឬ $10^{-8}$ ទេ, ស៊ីគ្នានឹង $h^{*}\approx7.8\times10^{-3}$ ពី \eqref{eq:23-fdopt}; ក្នុង float64 វាកើនម្តងទៀតក្រោម $10^{-5}$ ($1.17\times10^{-7}$ នៅ $10^{-8}$ និង $9.93\times10^{-7}$ នៅ $10^{-9}$)។ ក្នុង float32 នៅ $h=10^{-8}$ ឬ $10^{-9}$ argument $2\pm h$ បង្គត់ទៅ $2.0$ ព្រោះគម្លាតនៅ $2$ គឺ $2.38\times10^{-7}$, ដូច្នេះភាគយកគឺ $0$ ពិតប្រាកដ ហើយការប៉ាន់ស្មានគឺ $0$, មិនមែន noise ទេ។
+
+\subsection{Gradient clipping ជាមួយ norm ដែល overflow}
+
+ចំពោះ $g=(30,40)$ និង $c=5$, $\|g\|_2=50>5$, ដូច្នេះ scale គឺ $5/50=0.1$ ហើយ gradient clipped គឺ $(3,4)$, norm $5$។ ចំពោះ $c=1$ scale គឺ $1/50=0.02$ ហើយលទ្ធផលគឺ $(0.6,0.8)$, norm $1$; នេះជាករណី v1 ជាមួយ norm $50$ និង clip value $1$។ ឥឡូវយក $g=(3\times10^{20},4\times10^{20},0)$ ក្នុង float32 ហើយ clip នៅ $c=1$។ ការលើកការេផ្ទាល់ផ្តល់ $9\times10^{40}$ និង $1.6\times10^{41}$, លើស $3.40\times10^{38}$, ដូច្នេះ norm គឺ $+\infty$ ហើយ scale $c/\infty$ គឺ $0$ (ឬ NaN បើបង្កើត $\infty/\infty$): update រលាយ ឬក្លាយជាមិនមានកំណត់។ Norm scaled \eqref{eq:23-norm} ប្រើ $a=4\times10^{20}$, $(g/a)=(0.75,1,0)$ ហើយត្រឡប់ $5\times10^{20}$; គុណនឹង $c/\|g\|_2=2\times10^{-21}$ ផ្តល់ $(0.6,0.8,0)$។ រូបភាព~\ref{fig:lesson23-numerics}(b) បង្ហាញ norm clipped សំប៉ែត ជាមួយទិសថេរ។
+
+\subsection{Variance cancellation និងដែនកំណត់ mixed-precision}
+
+នៅ $M=10^4$ ក្នុង float32, $E[X^{2}]$ បង្គត់ទៅ $100050000$ និង $\hat\mu^{2}$ ទៅ $100050008$, ដូច្នេះ variance naive គឺ $-8.0$ (two-pass $1.25$)។ ក្នុង float64 failure ផ្លាស់ទីទៅ $M=10^8$ (naive $2.0$ ជំនួស $1.25$): ទម្រង់ធំជាងពន្យារ cancellation, វាមិនលុបវាចោលទេ។ ក្នុង float16 នៅ $M=100$ លទ្ធផល naive គឺ $0$, ហើយនៅ $M=130$ ផលបូកការេ float16 overflow ($65504$) ខណៈ two-pass នៅតែ $1.25$ ព្រោះវាលើកការេតែ residual តូចៗ (រូបភាព~\ref{fig:lesson23-variance})។
+
+Mixed precision បន្ថែមអន្ទាក់ពីរ។ ទីមួយ, cast តែក្រោយ stability transform៖ ក្នុង float16 គម្លាតនៅ $10000$ គឺ $8$, ដូច្នេះ $(10000,10001,9999)$ រលាយទៅតម្លៃតែមួយមុន softmax; រក្សា logit ក្នុង float32 ឆ្លងកាត់ shift។ ទីពីរ, gradient float16 តូច underflow៖ min normal គឺ $6.10\times10^{-5}$, ដូច្នេះ $10^{-7}$ ជា subnormal ហើយបាត់បង់ bit ភាគច្រើន; loss scaling ដោយ $S=2^{15}=32768$ ផ្តល់ $3.28\times10^{-3}$, តម្លៃ normal។ Optimiser unscale មុន clipping និង stepping, ពិនិត្យ finiteness ហើយរំលងជំហានមិនមានកំណត់។
+
+\textbf{ករណីដែនកំណត់។} ពេល logit span កើន, ប្រូបាប៊ីលីតេ underflow ពីអតិបរមាចេញខាងក្រៅ ខណៈ log-softmax នៅតែមានកំណត់; ពេល $\sigma^{2}\to0$, $\varepsilon$ កំណត់មាត្រដ្ឋាន normalised និង gradient; ពេល $c\to0$ clipping សម្លាប់ update ហើយពេល $c\to\infty$ វាមិនធ្វើអ្វី; ពេល $h\to0$ central difference បញ្ចប់ដោយត្រឡប់ $0$, ខណៈ $h$ ធំ truncation ជាអ្នកគ្រប់គ្រង; ហើយពេល $u$ កើន ទាំងជួរ exponent និងបង្អូចភាពត្រឹមត្រូវបង្រួម, ដូច្នេះ threshold ត្រូវគណនាឡើងវិញតាម dtype។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson23-numerics.tex}
+  \caption{លេខក្រោមភាពតានតឹង។ (a)~កំហុស central-difference សម្រាប់ $f(w)=w^{3}$ នៅ $w=2$ ក្នុង float32 និង float64, ជាមួយ forward difference ក្នុង float64 សម្រាប់ប្រៀបធៀប៖ ខ្សែកោង central នីមួយៗមានរាង V ជាមួយ truncation $\propto h^{2}$ និង rounding $\propto u/h$, អប្បបរមាជិត $h^{*}_{64}\approx9.6\times10^{-6}$ និង $h^{*}_{32}\approx7.8\times10^{-3}$។ (b)~Global norm clipping សម្រាប់ $c=1$ និង $c=5$៖ norm clipped គឺ $\min(\|g\|_2,c)$, ដូច្នេះ norm $50$ ផ្គូផ្គងទៅ $1$ ឬ $5$ ដោយរក្សាទិស។}
+  \label{fig:lesson23-numerics}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«ការដកអតិបរមាប្តូរ softmax, ហើយ autodiff ត្រូវ differentiate ឆ្លងកាត់វា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $m$ លេចឡើងក្នុងរូបមន្ត ហើយអាស្រ័យ $z$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} \eqref{eq:23-softmax} បង្ហាញ $\operatorname{softmax}(z-m\mathbf{1})=\operatorname{softmax}(z)$ ពិតប្រាកដ; Jacobian បំបាត់ទិស shift, ដូច្នេះ stop-gradient លើ $m$ ផ្តល់ gradient ដដែល។ ប្រៀបធៀប output ស្ថិរភាព និងមិន shift ហើយពិនិត្យថាជួរ Jacobian finite-difference បូកស្មើសូន្យ។ Shift ជួសជុលតែ overflow មានកំណត់៖ mask ឬ validate $\pm\infty$/NaN ជាមុន។
+  \item \textbf{«បើគ្មាន NaN ឬ Inf លេចឡើង លទ្ធផលត្រឹមត្រូវ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} output មានកំណត់ ហើយ loss មើលទៅរលូន។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} cancellation, underflow និងជំហានខុសផ្តល់តម្លៃមានកំណត់គួរឱ្យជឿ៖ variance naive $-8.0$ នៅ $M=10^{4}$, complement sigmoid $0$ នៅ $x=-20$, ហើយ central difference float32 នៅ $h=10^{-9}$ ផ្តល់ $0$។ ប្រៀបធៀប naive នឹង two-pass, float32 នឹង float64, និង identity residual; sweep $h$ ឬ $M$ ហើយមើលរក scaling ឬ plateau។
+  \item \textbf{«Gradient clipping ព្យាបាល exploding gradient។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} loss ឈប់លោតពេលបើក clipping។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} clipping ដាក់ព្រំដែន norm update សកល ហើយរក្សាទិស, តែបើស្ទើរគ្រប់ជំហាន clip វាគ្រាន់តែបន្ថយល្បឿន ហើយលាក់មូលហេតុ (learning rate, outlier batch, initialisation, loss scale)។ Per-coordinate clipping ប្តូរទិស៖ $g=(30,40)$ នៅ $c=5$ ក្លាយជា $(5,5)$, global clipping ផ្តល់ $(3,4)$។ Log norm មិន clipped និង clip fraction; ស៊ើបអង្កេត fraction ជិតមួយ។
+  \item \textbf{«ការ cast ទៅ float16 ឬ bfloat16 គ្រាន់តែជា float32 តែលឿនជាង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} កូដរត់ ហើយជំហានភាគច្រើនមើលទៅដូចគ្នា។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} float16 មានអតិបរមា $65504$, min normal $6.10\times10^{-5}$ និង $\exp$ overflow នៅ $x>11.09$; bfloat16 រក្សាជួរ float32 តែមាន significand ប្រាំបី bit ($u=3.91\times10^{-3}$)។ Logit $(10000,10001,9999)$ រលាយទៅតម្លៃ float16 តែមួយមុន softmax, ហើយ reduction float16 overflow នៅ $x\approx130$ ខណៈ variance គឺ $1.25$។ រក្សា master និង reduction ជា float32, រក្សា logit ជា float32 ឆ្លងកាត់ shift, scale loss float16, unscale មុន clipping, ហើយផ្ទៀងផ្ទាត់ជាមួយ oracle ទម្រង់ធំជាង។
+  \item \textbf{«ចំពោះ central difference, ប្រើ $h\approx\sqrt{\epsilon_{\mathrm{mach}}}$ ឬតូចជាង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ច្បាប់ $\sqrt\epsilon$ ត្រូវបានដកស្រង់ច្រើនសម្រាប់ gradient check។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} វាជាច្បាប់ forward-difference (error $h|f''|/2+\varepsilon_f/h$); central error គឺ $h^{2}|f'''|/6+\varepsilon_f/h$, ល្អបំផុតនៅ $h\approx(6\varepsilon_f/|f'''|)^{1/3}$។ ចំពោះ $f=w^{3}$ នៅ $2$ ក្នុង float64, $h=10^{-5}$ ផ្តល់កំហុស $2.1\times10^{-10}$ ខណៈ $10^{-8}$ ផ្តល់ $1.2\times10^{-7}$; ក្នុង float32, $10^{-9}$ ត្រឡប់ $0$។ Sweep $h$ លើមាត្រដ្ឋាន log ដើម្បីមើលរាង V។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{Shift invariance និង check S23។ (a)~គណនា $\operatorname{softmax}(2,2,2)$ និង $\operatorname{softmax}(0,0,0)$; ហេតុអ្វីស្មើគ្នា? (b)~ចំពោះ $z=(1000,1001)$ ក្នុង float64, ចែង intermediate មិនមានកំណត់ដំបូង និង output ចុងក្រោយនៃផ្លូវ naive, គណនា weight shifted, ហើយបញ្ជាក់តម្លៃ S23 $(0.2689,0.7311)$។}{easy}
+
+  \exercise{Log-sum-exp និង log-softmax។ (a)~គណនា $\operatorname{LSE}(0,0)$ ផ្ទាល់ និងជាមួយ maximum shift។ (b)~គណនា $\operatorname{LSE}(1000,1001,999)$ និង log-softmax។ (c)~ហេតុអ្វី log-softmax នៃ $(0,-1000)$ មានកំណត់ក្នុង float64 ខណៈ softmax មានធាតុសូន្យ?}{easy}
+
+  \exercise{Gradient clipping និង scale របស់វា។ (a)~ចំពោះ $g=(30,40)$ និង $c=5$, គណនា $\|g\|_2$, scale, វ៉ិចទ័រ clipped និង norm របស់វា។ (b)~ធ្វើម្តងទៀតសម្រាប់ $\|g\|_2=50$ និង $c=1$។ (c)~ចំពោះ $((30,0),(0,40))$, ប្រៀបធៀប global clipping នៅ $c=5$ ជាមួយការ clip tensor នីមួយៗទៅ norm $5$; តើមួយណារក្សាទិស? (d)~ហេតុអ្វី log norm មិន clipped និង clip fraction?}{medium}
+
+  \exercise{ជំហាន finite-difference ក្នុង float32។ ចំពោះ $f(w)=w^{3}$ នៅ $w=2$ (វិភាគ $12$), សិស្សម្នាក់ប្រើ central difference ក្នុង float32 ជាមួយ $h=10^{-12}$ បន្ទាប់មក $h=10^{-9}$។ (a)~មួយៗត្រឡប់អ្វី, ហេតុអ្វី? (b)~សរសេរតួកំហុសទាំងពីរ ហើយប្រើគម្លាតនៅ $2$។ (c)~ប៉ាន់ស្មានជំហានល្អបំផុតក្នុង float32 ហើយប្រៀបធៀបនឹងល្អបំផុតដែលវាស់បានជិត $10^{-2}$; ហេតុអ្វីច្បាប់ square-root មិនសមស្រប?}{medium}
+
+  \exercise{Variance នៅ offset ធំ។ រក្សាទុក $x=(10001,10002,10003,10004)$ ក្នុង float32, ហើយលេខ centred ដដែល offset ដោយ $M=100$ ឬ $130$ ក្នុង float16។ (a)~ផ្តល់មធ្យម និង variance ពិតប្រាកដ។ (b)~វាយតម្លៃ $E[X^{2}]-\mu^{2}$ និង two-pass variance ក្នុង float32។ (c)~ធ្វើម្តងទៀតក្នុង float16 សម្រាប់ $M=100$ និង $130$។ (d)~ប្រើ \eqref{eq:23-variance} ដើម្បីប៉ាន់ស្មានកន្លែងដែលរូបមន្ត naive float32 បរាជ័យ។}{medium}
+
+  \exercise{ធ្វើរោគវិនិច្ឆ័យ snippet។ ចំពោះនីមួយៗ, ផ្តល់ input, output ខុស, failure ដំបូង និងការជួសជុល។ (a)~ដកអតិបរមា \emph{ក្រោយ}គណនា $\exp(z)/\sum_j\exp(z_j)$ សម្រាប់ $z=(1000,1001,999)$។ (b)~ក្នុង float32 វាយតម្លៃ $\ln(1+e^{-20})$ ជា \code{log(1+exp(-20))}។ (c)~ក្នុង float32 គណនា $E[X^{2}]-\mu^{2}$ សម្រាប់ $x=10^{4}+(1,2,3,4)$។ (d)~ក្នុង float32 គណនា $\sqrt{\sum_i g_i^{2}}$ សម្រាប់ $g=(3\times10^{20},4\times10^{20},0)$ ហើយ clip នៅ $c=1$។ (e)~Cast logit $(10000,10001,9999)$ ទៅ float16 មុន softmax។ (f)~Loss ជា NaN ពីជំហានដំបូង៖ រាយ probe បួន តាមលំដាប់, ដែលរកកន្លែង failure ដំបូង។}{hard}
+
+  \exercise{រចនា protocol ហ្វឹកហ្វឺន finite-precision។ (a)~ទាញយក $\|g\|_2=a\sqrt{\sum_i(g_i/a)^{2}}$ សម្រាប់ $a=\max_i|g_i|>0$, ជាមួយ $a\le\|g\|_2\le a\sqrt n$, ហើយចាត់ចែង $a=0$។ (b)~ចំពោះ $g=(3\times10^{20},4\times10^{20},0)$ ក្នុង float32, គណនា norm naive, norm scaled និង gradient clipped នៅ $c=1$; ប្រៀបធៀបជាមួយ per-coordinate clipping។ (c)~ធាតុ gradient float16 មួយគឺ $10^{-7}$ ហើយ loss scale គឺ $S=2^{15}$៖ បង្ហាញថា scaling ធ្វើឱ្យវា normal, ហើយចែងពេល unscale ធៀបនឹង clipping និងជំហាន។ (d)~ផ្តល់ five-point pre-flight diagnostic សម្រាប់ការរត់ mixed-precision។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \textbf{Shift invariance និង check S23។} (a)~ទាំងពីរផ្តល់ $(1/3,1/3,1/3)$៖ common shift គុណភាគយក និងភាគបែងនឹង $e^{c}$ ដដែល។ (b)~$e^{1000}=e^{1001}=+\infty$ ក្នុង float64 (threshold $709.78$), ដូច្នេះ $S=\infty$ និង $p=(\mathrm{NaN},\mathrm{NaN})$។ ជាមួយ $m=1001$, $d=(-1,0)$, $e^{d}=(0.367879,1)$, $S=1.367879$ និង $p=(0.268941,0.731059)$, ដែលបូកស្មើ $1$ ហើយបង្គត់ទៅគោលដៅ S23។
+  \item \textbf{Log-sum-exp និង log-softmax។} (a)~$\ln(1+1)=\ln2=0.693147$; រូបមន្ត shifted ជាមួយ $m=0$ ផ្តល់ដដែល។ (b)~$m=1001$, $d=(-1,0,-2)$, $S=1.5032147244$, $\ln S=0.4076059644$; ដូច្នេះ $\operatorname{LSE}=1001.407606$ និង log-softmax $d-\ln S=(-1.407606,-0.407606,-2.407606)$, ដែល exponential គឺ $p$។ (c)~ចំពោះ $(0,-1000)$, $e^{-1000}\approx5.08\times10^{-435}$ underflow ទៅ $0$ (min subnormal $4.94\times10^{-324}$), ដូច្នេះ $p=(1,0)$; $\ln S=0$ ទុក log-softmax $(0,-1000)$ មានកំណត់។
+  \item \textbf{Gradient clipping និង scale របស់វា។} (a)~$\|g\|_2=50>5$, scale $0.1$, វ៉ិចទ័រ clipped $(3,4)$ norm $5$។ (b)~$c=1$៖ scale $0.02$, វ៉ិចទ័រ $(0.6,0.8)$, norm $1$; ទិសមិនប្រែប្រួល។ (c)~Global clipping scale tensor ទាំងពីរដោយ $0.1$, ផ្តល់ $(3,0)$, $(0,4)$, norm $5$, ទិស $(0.6,0.8)$; per-tensor clipping ផ្តល់ $(5,0)$, $(0,5)$, norm $\sqrt{50}\approx7.07$, ទិស $(1/\sqrt2,1/\sqrt2)$។ មានតែ global clipping រក្សាទិស។ (d)~Norm មិន clipped បែងចែក outlier ពី norm ធំជាប់លាប់; clip fraction ជិតមួយលាក់មូលហេតុ (rate, data outlier, initialisation, loss scale)។
+  \item \textbf{ជំហាន finite-difference ក្នុង float32។} (a)~ទាំងពីរត្រឡប់ $0$៖ គម្លាតនៅ $2$ គឺ $2.38\times10^{-7}$ (ពាក់កណ្តាល $1.19\times10^{-7}$), ដូច្នេះ $2\pm h$ បង្គត់ទៅ $2.0$ ហើយភាគយកគឺ $0$។ (b)~Truncation គឺ $h^{2}$; rounding យ៉ាងច្រើន $\varepsilon_f/h$ ជាមួយ $\varepsilon_f\approx8u\approx4.8\times10^{-7}$, ផ្តល់ $h^{2}+4.8\times10^{-7}/h$។ នៅ $h=10^{-2}$ នេះគឺ $1.6\times10^{-4}$, ស៊ីគ្នានឹង $8.4\times10^{-5}$ ដែលវាស់បាន។ (c)~អប្បបរមាផ្តល់ $h^{*}=(8u)^{1/3}\approx7.8\times10^{-3}$, ស៊ីគ្នានឹងល្អបំផុតដែលវាស់បានជិត $10^{-2}$។ ច្បាប់ $\sqrt u$ ធ្វើឱ្យ forward error $h|f''|/2+2\varepsilon_f/h$ សមតុល្យ, មិនមែន central ទេ។
+  \item \textbf{Variance នៅ offset ធំ។} (a)~មធ្យម $10002.5$, $\sum(x_i-\hat\mu)^{2}=5$, variance $1.25$ នៅគ្រប់ offset។ (b)~Float32៖ $E[X^{2}]=100050000$, $\hat\mu^{2}=100050008$, naive $-8.0$, two-pass $1.25$។ (c)~Float16 នៅ $M=100$៖ តួទាំងពីរ $10504$, naive $0.0$; នៅ $M=130$ ផលបូកការេលើស $65504$ ហើយ naive ផ្តល់ $\infty$; two-pass ត្រឡប់ $1.25$ ក្នុងករណីទាំងពីរ។ (d)~$u(2M^{2}/\sigma^{2})=1$ ផ្តល់ $M\approx\sqrt{\sigma^{2}/(2u)}\approx3.2\times10^{3}$, ដូច្នេះ float32 មិនគួរទុកចិត្តនៅ $10^{4}$; float64 ផ្លាស់ threshold ទៅប្រហែល $7.5\times10^{7}$, ស៊ីគ្នានឹង failure នៅ $10^{8}$។
+  \item \textbf{ធ្វើរោគវិនិច្ឆ័យ snippet។} (a)~$e^{1000}=+\infty$, ដូច្នេះការចែក naive ផ្តល់ $(\mathrm{NaN},\mathrm{NaN},\mathrm{NaN})$; shift ជាមុន៖ $p=e^{z-m}/S=(0.244728,0.665241,0.090031)$។ (b)~$1+e^{-20}$ បង្គត់ទៅ $1$ ក្នុង float32, ដូច្នេះ log គឺ $0$; $\log1p(e^{-20})=2.061\times10^{-9}$។ (c)~$100050000-100050008=-8.0$ ជំនួស $1.25$; ប្រើ two-pass ឬ Welford។ (d)~ការេ $9\times10^{40}$ និង $1.6\times10^{41}$ លើស $3.4\times10^{38}$; norm scaled គឺ $5\times10^{20}$ ហើយ clipping នៅ $c=1$ ផ្តល់ $(0.6,0.8,0)$។ (e)~គម្លាត float16 នៅ $10000$ គឺ $8$, ដូច្នេះ logit ទាំងអស់បង្គត់ទៅ $10000$ ហើយ softmax គឺ $(1/3,1/3,1/3)$; រក្សា logit និង shift ក្នុង float32។ (f)~តាមលំដាប់៖ loss input ($\max|z|$ ធៀបនឹង $\ln\Omega$, $\ln0$, $0/0$, $\inf-\inf$); data/normalisation (variance ឬ norm សូន្យ, batch ទំនេរ); dtype/reduction (overflow, loss scaling, gradient unscaled); hyperparameter (rate, weight scale, loss scale); hook រក module មិនមានកំណត់ដំបូង។
+  \item \textbf{រចនា protocol ហ្វឹកហ្វឺន finite-precision។} (a)~ជាមួយ $a=\max_i|g_i|>0$, $g/a$ មានធាតុក្នុង $[-1,1]$ ហើយមួយមានទំហំ $1$, ដូច្នេះ $1\le\sum(g_i/a)^{2}\le n$ និង $a\le\|g\|_2\le a\sqrt n$; បើ $a=0$, $\|g\|_2=0$។ ផលបូក scaled មិនអាច overflow បានទេ។ (b)~ការលើកការេ naive overflow ($9\times10^{40}$, $1.6\times10^{41}>3.40\times10^{38}$); norm scaled គឺ $5\times10^{20}$, scale $2\times10^{-21}$, ហើយ gradient clipped $(0.6,0.8,0)$។ Per-coordinate clipping ផ្តល់ $(1,1,0)$ norm $\sqrt2$, ប្តូរទិស; global clipping ជា radial projection។ (c)~$10^{-7}$ ជា subnormal (min normal $6.10\times10^{-5}$); ជាមួយ $S=32768$ វាក្លាយជា $3.28\times10^{-3}$, normal។ Unscale មុន clipping ដើម្បីឱ្យ $c$ អនុវត្តលើ gradient ពិត, បន្ទាប់មក clip, ពិនិត្យ finiteness ហើយ update; រំលងជំហានមិនមានកំណត់។ (d)~(1)~assert finiteness នៃ loss, parameter និង gradient; (2)~ពិនិត្យជួរ dtype ($\max|z|$ ធៀបនឹង $\ln\Omega$, ផលបូកការេ ធៀបនឹង $\Omega$); (3)~ប្រើ norm ស្ថិរភាព ហើយ log norm មិន clipped, norm clipped និង clip fraction; (4)~ប្រៀបធៀបមួយជំហាន float32/float64 ហើយរត់ float64 central-difference check; (5)~ពិនិត្យ two-pass variance $\ge0$, log-softmax មានកំណត់, $\sum_ip_i=1$, ហើយតាមដានប្រូបាប៊ីលីតេសូន្យ និង update/parameter ratio។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+តម្រូវការជាមុន៖ softmax និង shift (06), ដេរីវេ (08--11), cross-entropy (17--18), optimiser (19--20)។ ការប្រើបន្ត៖ attention logit និង masking (06, 28), normalisation (11), step-size និង gradient check (09, 19, 21), mixed precision (25), ការវាយតម្លៃ held-out log-probability (24, 29--31)។
+
+\begin{center}
+\begin{tikzpicture}[
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.85cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[core] (fp)  at (1.55,0) {\textbf{Floating point}\\ជួរ, $u$, cancellation};
+  \node[core] (rew) at (5.15,0) {\textbf{ការសរសេរស្ថិរភាព}\\shift, $\log1p$, LSE, two-pass};
+  \node[core] (eps) at (8.75,0) {\textbf{Control}\\$\varepsilon$ floor, norm clip, FD step};
+  \node[core] (dia) at (12.55,0) {\textbf{Diagnostics}\\oracle, residual, clip fraction};
+  \draw[ar] (fp) -- (rew); \draw[ar] (rew) -- (eps); \draw[ar] (eps) -- (dia);
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=3pt,bottom=3pt]
+\textbf{Implementation check (S23)។} \code{softmax} លើ $z=(1000,1001)$ ផ្តល់ \code{nan} បើគ្មាន shift និង $[0.269,0.731]$ បើមាន។ \textbf{Checklist៖} \textbf{1.} ពន្យល់រូបភាព~\ref{fig:lesson23-concept} និង \ref{fig:lesson23-procedure} និងសេចក្តីថ្លែងគន្លឹះ; \textbf{2.} បង្កើត \eqref{eq:23-softmax}--\eqref{eq:23-norm} ជាមួយសម្មតិកម្ម និងដែនកំណត់; \textbf{3.} គណនាឧទាហរណ៍ដែលបានដោះស្រាយ, check S23 និង finite-difference check; \textbf{4.} ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំទាំងប្រាំ; \textbf{5.} ឆ្លងកាត់ S23 ហើយដោះស្រាយលំហាត់~7 សម្រាប់ gradient និង dtype ថ្មី។
+\end{keybox}
+
+\emph{Reproducibility៖} script \code{make\_lesson23.py} បង្កើតរូបភាព~\ref{fig:lesson23-concept}, \ref{fig:lesson23-activations}, \ref{fig:lesson23-variance} និង \ref{fig:lesson23-numerics} ជាមួយ assertion បង្កប់; រូបភាព~\ref{fig:lesson23-procedure} ជា TikZ។
+
+\end{document}

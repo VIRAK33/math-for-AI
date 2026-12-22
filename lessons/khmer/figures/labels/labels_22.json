@@ -1,0 +1,124 @@
+{
+  "translations": {
+    "(a) Classical U-shape (schematic)": "(a) U-shape បុរាណ (schematic)",
+    "model capacity / complexity": "capacity / complexity របស់ model",
+    "error": "កំហុស",
+    "underfit": "underfit",
+    "overfit": "overfit",
+    "generalisation gap": "generalisation gap",
+    "optimum": "optimum",
+    "training error": "training error",
+    "validation error": "validation error",
+    "(b) Bias--variance (squared loss)": "(b) Bias--variance (squared loss)",
+    "noise $\\sigma^2$": "noise $\\sigma^2$",
+    "bias$^2$": "bias$^2$",
+    "variance": "variance",
+    "expected test error": "expected test error",
+    "(c) Double descent (seeded least squares)": "(c) Double descent (seeded least squares)",
+    "features $d$  ($n=40$ examples)": "feature $d$  ($n=40$ ឧទាហរណ៍)",
+    "MSE (log scale)": "MSE (មាត្រដ្ឋាន log)",
+    "peak 224.1\nat $d=n=40$": "កំពូល 224.1\nនៅ $d=n=40$",
+    "second descent": "ការធ្លាក់ទីពីរ",
+    "test MSE": "test MSE",
+    "train MSE (floor $10^{-4}$)": "train MSE (floor $10^{-4}$)",
+    "DATA": "DATA",
+    "RIDGE": "RIDGE",
+    "SELECT": "SELECT",
+    "CHECK": "CHECK",
+    "Training summaries ($n=12$)\n$X^\\top X=\\mathrm{diag}(9,4,1)$\n$X^\\top y=(9,8,1)$,  $y^\\top y=26$\nOLS: $w=(1,2,1)$,  train RSS $=0$": "សង្ខេប training ($n=12$)\n$X^\\top X=\\mathrm{diag}(9,4,1)$\n$X^\\top y=(9,8,1)$,  $y^\\top y=26$\nOLS: $w=(1,2,1)$,  train RSS $=0$",
+    "Validation summaries ($m=12$)\n$X_v^\\top X_v=\\mathrm{diag}(9,4,1)$\n$X_v^\\top y_v=(8.1,6,0.75)$\n$y_v^\\top y_v=18.3525$": "សង្ខេប validation ($m=12$)\n$X_v^\\top X_v=\\mathrm{diag}(9,4,1)$\n$X_v^\\top y_v=(8.1,6,0.75)$\n$y_v^\\top y_v=18.3525$",
+    "Ridge path:  $w(\\lambda)=\\left(\\dfrac{9}{9+\\lambda},\\dfrac{8}{4+\\lambda},\\dfrac{1}{1+\\lambda}\\right)$\nshrinkage on direction $i$:  $s_i/(s_i+\\lambda)$,  $s=(9,4,1)$\nat $\\lambda=1$:  shrink $(0.9,0.8,0.5)$": "Ridge path:  $w(\\lambda)=\\left(\\dfrac{9}{9+\\lambda},\\dfrac{8}{4+\\lambda},\\dfrac{1}{1+\\lambda}\\right)$\nshrinkage លើទិស $i$៖  $s_i/(s_i+\\lambda)$,  $s=(9,4,1)$\nនៅ $\\lambda=1$៖  shrink $(0.9,0.8,0.5)$",
+    "At $\\lambda=1$:  $w=(0.9,1.6,0.5)$\n$\\|w\\|^2=0.81+2.56+0.25=3.62$\npenalty $=\\lambda\\|w\\|^2=3.62$\ntrain MSE $=0.98/12=0.0817$": "នៅ $\\lambda=1$៖  $w=(0.9,1.6,0.5)$\n$\\|w\\|^2=0.81+2.56+0.25=3.62$\npenalty $=\\lambda\\|w\\|^2=3.62$\ntrain MSE $=0.98/12=0.0817$",
+    "Validation MSE at $\\lambda=1$\n$\\|X_vw-y_v\\|^2=18.3525-2(17.265)+17.78$\n$=1.6025$\n$\\mathrm{MSE}_v=1.6025/12=0.13354$": "Validation MSE នៅ $\\lambda=1$\n$\\|X_vw-y_v\\|^2=18.3525-2(17.265)+17.78$\n$=1.6025$\n$\\mathrm{MSE}_v=1.6025/12=0.13354$",
+    "Grid $\\lambda\\in\\{0,\\,0.5,\\,1,\\,2,\\,3,\\,9\\}$\n$\\mathrm{MSE}_v$:  $0.2210,\\ 0.1530,\\ \\mathbf{0.1335},\\ 0.1537,\\ 0.2052,\\ 0.5411$\nselected $\\lambda=1$;  fine minimum $\\lambda\\approx1.13$\nat $0.13284$ (gain $0.0007$: flat bottom)": "Grid $\\lambda\\in\\{0,\\,0.5,\\,1,\\,2,\\,3,\\,9\\}$\n$\\mathrm{MSE}_v$:  $0.2210,\\ 0.1530,\\ \\mathbf{0.1335},\\ 0.1537,\\ 0.2052,\\ 0.5411$\nបានជ្រើស $\\lambda=1$;  fine minimum $\\lambda\\approx1.13$\nនៅ $0.13284$ (gain $0.0007$: flat bottom)",
+    "Checks:  $(S+I)w=b$ gives $(10\\cdot0.9,\\;5\\cdot1.6,\\;2\\cdot0.5)=(9,8,1)$;  $J=26-b^\\top w=26-21.4=4.6$;  $\\mathrm{df}(1)=0.9+0.8+0.5=2.2$ of $3$": "Checks:  $(S+I)w=b$ ផ្តល់ $(10\\cdot0.9,\\;5\\cdot1.6,\\;2\\cdot0.5)=(9,8,1)$;  $J=26-b^\\top w=26-21.4=4.6$;  $\\mathrm{df}(1)=0.9+0.8+0.5=2.2$ ក្នុង $3$",
+    "(a) Training error rises while validation error turns up": "(a) Training error កើន ខណៈ validation error បត់ឡើង",
+    "ridge strength $\\lambda$": "ridge strength $\\lambda$",
+    "mean squared error": "mean squared error",
+    "selected $\\lambda=1$\nval MSE $=0.13354$": "បានជ្រើស $\\lambda=1$\nval MSE $=0.13354$",
+    "interpolation\n$\\lambda=0$: val MSE $=0.22104$": "interpolation\n$\\lambda=0$: val MSE $=0.22104$",
+    "training MSE": "training MSE",
+    "validation MSE": "validation MSE",
+    "(b) Weak directions are shrunk hardest": "(b) ទិសខ្សោយត្រូវបាន shrink ខ្លាំងបំផុត",
+    "ridge strength $\\lambda$ (log scale)": "ridge strength $\\lambda$ (មាត្រដ្ឋាន log)",
+    "shrinkage factor $s_i/(s_i+\\lambda)$": "shrinkage factor $s_i/(s_i+\\lambda)$",
+    "$s_1=9$ (strong direction)": "$s_1=9$ (ទិសរឹង)",
+    "$s_3=1$ (weak direction)": "$s_3=1$ (ទិសខ្សោយ)",
+    "(a) Decay inside vs outside the adaptive step": "(a) Decay ខាងក្នុង ធៀបនឹងខាងក្រៅ adaptive step",
+    "step": "ជំហាន",
+    "weight $w$": "weight $w$",
+    "optimum $-0.909$": "optimum $-0.909$",
+    "$w_0=1$, data gradient $2$, $\\lambda=0.1$, $\\eta=0.05$": "$w_0=1$, data gradient $2$, $\\lambda=0.1$, $\\eta=0.05$",
+    "SGD, coupled $=$ decoupled": "SGD, coupled $=$ decoupled",
+    "Adam with $\\lambda w$ in gradient": "Adam ជាមួយ $\\lambda w$ ក្នុង gradient",
+    "AdamW, decoupled decay": "AdamW, decoupled decay",
+    "(b) Dropout expectation: train vs inference": "(b) Dropout expectation៖ train ធៀបនឹង inference",
+    "drop probability $p$": "drop probability $p$",
+    "expected activation $/\\,a$": "expected activation $/\\,a$",
+    "inference without scaling\nis $(1-p)^{-1}$ too large": "inference គ្មាន scaling\nធំពេក $(1-p)^{-1}$",
+    "plain train / scaled inference: $1-p$": "plain train / scaled inference: $1-p$",
+    "unscaled inference / inverted train: $1$": "unscaled inference / inverted train: $1$",
+    "(c) Scaled inference is not the exact mask average": "(c) Scaled inference មិនមែនជាមធ្យម mask ពិតប្រាកដទេ",
+    "toy 8-unit tanh network, $x=1$\n$f_{\\mathrm{full}}=0.9292$": "toy network tanh 8 unit, $x=1$\n$f_{\\mathrm{full}}=0.9292$",
+    "(d) Bias--variance decomposition (noise $\\sigma^2=1.5$)": "(d) Bias--variance decomposition (noise $\\sigma^2=1.5$)",
+    "expected test MSE": "expected test MSE",
+    "noise $\\sigma^2=1.5$": "noise $\\sigma^2=1.5$",
+    "(a) L2: circle constraint, smooth shrinkage": "(a) L2៖ constraint រង្វង់, shrinkage រលូន",
+    "OLS $\\hat w$": "OLS $\\hat w$",
+    "ridge $w_\\lambda$\n$(0.9,0.24)$": "ridge $w_\\lambda$\n$(0.9,0.24)$",
+    "(b) L1: diamond constraint, axis vertex": "(b) L1៖ constraint diamond, កំពូលអ័ក្ស",
+    "L1 $w_\\lambda$\n$(0.931,0)$": "L1 $w_\\lambda$\n$(0.931,0)$",
+    "L2 point\n(not on diamond)": "ចំណុច L2\n(មិននៅលើ diamond)",
+    "(c) Soft-thresholding vs ridge shrinkage": "(c) Soft-thresholding ធៀបនឹង ridge shrinkage",
+    "$b=X^\\top y$ (orthonormal design)": "$b=X^\\top y$ (orthonormal design)",
+    "coefficient estimate": "ការប៉ាន់ស្មាន coefficient",
+    "dead zone $|b|\\leq\\lambda/2=0.4$": "dead zone $|b|\\leq\\lambda/2=0.4$",
+    "L1: $\\mathrm{sign}(b)\\max(|b|-\\lambda/2,0)$": "L1: $\\mathrm{sign}(b)\\max(|b|-\\lambda/2,0)$",
+    "L2: $b/(1+\\lambda)$": "L2: $b/(1+\\lambda)$"
+  },
+  "figures": {
+    "lesson22-concept": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson22-procedure": {
+      "target_width_cm": 14.0,
+      "font_scale": 0.66,
+      "nodes": {
+        "Training summaries ($n=12$)\n$X^\\top X=\\mathrm{diag}(9,4,1)$\n$X^\\top y=(9,8,1)$,  $y^\\top y=26$\nOLS: $w=(1,2,1)$,  train RSS $=0$": {
+          "text_width": "6.3cm"
+        },
+        "Validation summaries ($m=12$)\n$X_v^\\top X_v=\\mathrm{diag}(9,4,1)$\n$X_v^\\top y_v=(8.1,6,0.75)$\n$y_v^\\top y_v=18.3525$": {
+          "text_width": "6.3cm"
+        },
+        "Ridge path:  $w(\\lambda)=\\left(\\dfrac{9}{9+\\lambda},\\dfrac{8}{4+\\lambda},\\dfrac{1}{1+\\lambda}\\right)$\nshrinkage on direction $i$:  $s_i/(s_i+\\lambda)$,  $s=(9,4,1)$\nat $\\lambda=1$:  shrink $(0.9,0.8,0.5)$": {
+          "text_width": "6.3cm"
+        },
+        "At $\\lambda=1$:  $w=(0.9,1.6,0.5)$\n$\\|w\\|^2=0.81+2.56+0.25=3.62$\npenalty $=\\lambda\\|w\\|^2=3.62$\ntrain MSE $=0.98/12=0.0817$": {
+          "text_width": "6.3cm"
+        },
+        "Validation MSE at $\\lambda=1$\n$\\|X_vw-y_v\\|^2=18.3525-2(17.265)+17.78$\n$=1.6025$\n$\\mathrm{MSE}_v=1.6025/12=0.13354$": {
+          "text_width": "6.3cm"
+        },
+        "Grid $\\lambda\\in\\{0,\\,0.5,\\,1,\\,2,\\,3,\\,9\\}$\n$\\mathrm{MSE}_v$:  $0.2210,\\ 0.1530,\\ \\mathbf{0.1335},\\ 0.1537,\\ 0.2052,\\ 0.5411$\nselected $\\lambda=1$;  fine minimum $\\lambda\\approx1.13$\nat $0.13284$ (gain $0.0007$: flat bottom)": {
+          "text_width": "6.3cm"
+        },
+        "Checks:  $(S+I)w=b$ gives $(10\\cdot0.9,\\;5\\cdot1.6,\\;2\\cdot0.5)=(9,8,1)$;  $J=26-b^\\top w=26-21.4=4.6$;  $\\mathrm{df}(1)=0.9+0.8+0.5=2.2$ of $3$": {
+          "text_width": "13.4cm"
+        }
+      }
+    },
+    "lesson22-ridge": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson22-regularisers": {
+      "target_width_cm": 13.2,
+      "font_scale": 0.7
+    },
+    "lesson22-geometry": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

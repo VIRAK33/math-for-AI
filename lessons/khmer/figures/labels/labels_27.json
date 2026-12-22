@@ -1,0 +1,55 @@
+{
+  "translations": {
+    "(a) All valid $T=3$ windows of the 6-token stream": "(a) គ្រប់ window $T=3$ ដែលត្រឹមត្រូវនៃ stream 6-token",
+    "stream position $k$": "stream position $k$",
+    "$s=0$: input $x$": "$s=0$៖ input $x$",
+    "$s=0$: target $y$": "$s=0$៖ target $y$",
+    "$s=1$: input $x$": "$s=1$៖ input $x$",
+    "$s=1$: target $y$": "$s=1$៖ target $y$",
+    "$s=2$: input $x$": "$s=2$៖ input $x$",
+    "$s=2$: target $y$": "$s=2$៖ target $y$",
+    "stream": "stream",
+    "(b) Boundary positions play one role only": "(b) ទីតាំងព្រំដែនលេចតួនាទីតែមួយ",
+    "windows covering $k$": "window គ្របដណ្តប់ $k$",
+    "as input $x$": "ជា input $x$",
+    "as target $y$": "ជា target $y$",
+    "(a) 10 code points encode to 14 byte ids": "(a) 10 code point encode ទៅ 14 byte id",
+    "byte-token position $t$": "byte-token position $t$",
+    "byte id (0--255)": "byte id (0–255)",
+    "ASCII: 8 bytes": "ASCII: 8 bytes",
+    "U+00E9: 2 bytes (195, 169)": "U+00E9: 2 bytes (195, 169)",
+    "U+1F600: 4 bytes": "U+1F600: 4 bytes",
+    "1-byte codepoint": "code point 1-byte",
+    "2-byte codepoint": "code point 2-byte",
+    "4-byte codepoint": "code point 4-byte",
+    "(b) 256-id vocabulary: 11 used, 245 unused": "(b) vocabulary 256-id: 11 ប្រើ, 245 មិនប្រើ",
+    "low nibble (column)": "nibble ទាប (ជួរឈរ)",
+    "high nibble (row)": "nibble ខ្ពស់ (ជួរ)",
+    "(a) Tokens covered by training and validation windows": "(a) Token ដែល window training និង validation គ្របដណ្តប់",
+    "token position $k$": "token position $k$",
+    "split tokens first\n(train 0--29, val 30--39)": "បែងចែក token មុន\n(train 0–29, val 30–39)",
+    "cut windows first\n(train 0--33, val 30--39)": "កាត់ window មុន\n(train 0–33, val 30–39)",
+    "shared validation tokens 30--33": "validation token រួម 30–33",
+    "train only": "train ប៉ុណ្ណោះ",
+    "validation only": "validation ប៉ុណ្ណោះ",
+    "both (leak)": "ទាំងពីរ (leak)",
+    "(b) Leakage across the cut": "(b) Leakage ឆ្លងកាត់ cut",
+    "validation positions seen in training": "ទីតាំង validation ដែលឃើញក្នុង training",
+    "split tokens\nfirst": "បែងចែក token\nមុន",
+    "cut windows\nfirst": "កាត់ window\nមុន"
+  },
+  "figures": {
+    "lesson27-window-alignment": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson27-utf8-coverage": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson27-split-leakage": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    }
+  }
+}

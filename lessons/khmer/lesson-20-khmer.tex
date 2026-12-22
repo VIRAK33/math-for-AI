@@ -1,0 +1,429 @@
+% lesson-20-khmer.tex -- Khmer edition of Lesson 20, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson20-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{20}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 20 \textperiodcentered\ Gradient Methods: SGD, Momentum, Adam, AdamW}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.50em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.04}\selectfont
+\setlength{\parskip}{0.06em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{20}{វិធីសាស្ត្រ Gradient៖ SGD, Momentum, Adam, AdamW}{ក្បួនដោះស្រាយ optimisation និងច្បាប់ update របស់វា}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 09 (gradient ជា backward pass), មេរៀនទី 19 (gradient descent, ព្រំដែន step size $\eta<2/L$ និង stochastic noise floor), និងតម្លៃរំពឹងទុក និង variance។\\[0.1em]
+\textbf{គោលបំណង។} Optimiser នៅទីនេះទាំងអស់មាន outer loop ដូចគ្នា $w_{t+1}=w_t-\eta_t d_t$ ហើយខុសគ្នាតែរបៀបបង្កើតទិស $d_t$ ប៉ុណ្ណោះ។ ការទាញយកទិសទាំងនេះធ្វើឱ្យ memory cost, learning rate ធម្មតា និង failure mode អាចទស្សន៍ទាយបាន មិនមែនជារឿងព្រេងនិទានទេ។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយក update របស់ SGD, momentum, Nesterov, Adam និង AdamW ហើយចែងសម្មតិកម្មរបស់វា។
+  \item ពន្យល់ bias-corrected moment ទាំងពីរ ដាក់ព្រំដែន update របស់ Adam ហើយបែងចែក decoupled ពី $L^2$ decay។
+  \item បង្កើតឧទាហរណ៍ពីរជំហាន ឡើងវិញ, bias transient និង ledger memory 7B។
+  \item ទស្សន៍ទាយឥទ្ធិពល batch noise, step size និង schedule, ធ្វើរោគវិនិច្ឆ័យកំហុសទូទៅ ហើយជ្រើស hyperparameter។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+រូបភាព~\ref{fig:lesson20-concept} បង្ហាញប្រាំ iteration លើ quadratic ill-conditioned ដូចគ្នា
+\[
+f(w_1,w_2)=\tfrac12\bigl[(w_1-0.8)^2+100\,(w_2+0.6)^2\bigr],
+\qquad w^\star=(0.8,-0.6),\qquad \kappa=100,
+\]
+ចាប់ផ្តើមពី $(-1.4,1.2)$។ ជ្រលងចង្អៀតរត់ស្ទើរតែស្របនឹង $w_1$, ដូច្នេះ coordinate ទាំងពីរមាន curvature ខុសគ្នាខ្លាំង។ វិធីនីមួយៗប្រើ step size ដែលសមនឹងច្បាប់របស់វា (រាយក្នុង caption)៖ រូបភាពនេះជាការប្រៀបធៀប \emph{ធរណីមាត្រ} ដែលគ្រប់គ្រង មិនមែន benchmark ទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson20-concept.tex}
+  \caption{ច្បាប់ update ប្រាំលើជ្រលង $\kappa=100$ តែមួយ, 120 ជំហាន។ ឆ្វេង៖ SGD ($\eta=0.015$) លោតញ័រឆ្លងទិស $w_2$ ដ៏ចោត ហើយវារតាម $w_1$; momentum ($\eta=0.02$, $\beta=0.9$) បង្កើត velocity តាមជ្រលង តែហួសឆ្លងវា; Nesterov ($\eta=0.01$) វាយតម្លៃ gradient ខាងមុខ ហើយបន្ថយការហួសនោះ; Adam ($\eta=0.05$) ធ្វើ rescale coordinate នីមួយៗ ហើយផ្លាស់ទីស្ទើរតែ isotropically; AdamW ($\eta=0.05$, $\lambda=0.1$) បន្ថែមការទាញទៅ origin, ដូច្នេះចំណុចចុងរបស់វា ($0.741$) មាន bias ឆ្ងាយពី $w^\star$។ ស្តាំ៖ ចម្ងាយតាម flat coordinate លើមាត្រដ្ឋាន log។ Momentum និង Nesterov convergence លឿនបំផុតនៅទីនេះ តែខ្សែកោងរបស់វាលោតញ័រ ព្រោះ iteration លីនេអ៊ែររបស់វាមាន eigenvalue ស្មុគស្មាញ; ជំហានមានសញ្ញារបស់ Adam មិនបង្រួមតាម gradient ទេ។}
+  \label{fig:lesson20-concept}
+\end{figure}
+
+SGD ដើរតាម gradient បច្ចុប្បន្ន ដែលចង្អុលចុះតាមជញ្ជាំងចោត; វាឆ្លងជ្រលង ហើយធ្វើម្តងទៀត។ Momentum យកមធ្យម gradient កន្លងមកទៅជា velocity ដែលនាំ iterate តាមបាតជ្រលង តែហួសក្នុង $w_2$; Nesterov វាយតម្លៃ gradient នៅកន្លែងដែល momentum នឹងនាំ iterate ទៅ ហើយបត់លឿនជាង។ Adam ចែក smoothed gradient របស់ coordinate នីមួយៗ ដោយឫសការេនៃ smoothed square របស់វា ដូច្នេះ coordinate ផ្លាស់ទីក្នុងល្បឿនស្រដៀងគ្នា, ខណៈ AdamW បន្ថែម $-\eta\lambda w_t$ ដោយផ្ទាល់ទៅ weight ហើយទាញចំណុចចុងឆ្ពោះ origin។ សំណួរពីរបន្ទាប់មក៖ \emph{ទិស} (state អ្វីត្រូវរក្សាទុក និងវាយកមធ្យមអ្វី) និង \emph{ទំហំ} ($\eta$ មានន័យខុសគ្នាចំពោះច្បាប់ខុសគ្នា៖ ជំហាន SGD សមាមាត្រនឹង $|g|$, momentum នឹង $|u|$, Adam ប្រហែល $\eta$ ក្នុងមួយ coordinate)។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{ការកំណត់ notation និងសម្មតិកម្ម}
+
+សូមឱ្យ $f:\R^d\to\R$ ជា training objective, $w_t$ parameter ក្រោយ $t-1$ update និង $B_t$ minibatch។ កំណត់
+\begin{equation}
+g_t=\frac{1}{|B_t|}\sum_{i\in B_t}\nabla \ell(w_t;x_i),
+\qquad
+\nabla f(w_t)=\E_{x\sim\mathcal D}\bigl[\nabla\ell(w_t;x)\bigr].
+\label{eq:gradient}
+\end{equation}
+ប្រតិបត្តិការវ៉ិចទ័រទាំងអស់ជា \emph{elementwise}។ យើងប្រើ $u_t$ សម្រាប់ momentum velocity និង $m_t,v_t$ សម្រាប់ moment របស់ Adam; $v$ មិនដែលជា velocity ទេ។ យើងសន្មត៖ (A1) $\E[g_t\mid w_t]=\nabla f(w_t)$, ដែលពិតចំពោះ i.i.d.\ sampling តែមិនមែនដោយស្វ័យប្រវត្តិចំពោះ dropout ឬ stream មិននឹង; (A2) $\operatorname{Cov}(g_t\mid w_t)\preceq(\sigma^2/B_t)I$ ក្នុងការវិភាគ scalar; (A3) $\ell$ ជា continuously differentiable ហើយសេចក្តីស្ថិរភាពការេប្រើ curvature $\lambda>0$; (A4) $\eta_t>0$, $\beta,\beta_1,\beta_2\in[0,1)$, $\lambda\ge0$ និង $\varepsilon>0$។ យើងកំណត់ $\varepsilon=0$ តែនៅកន្លែងដែលត្រូវការតម្លៃគណនាដោយដៃពិតប្រាកដ។
+
+\subsection{Stochastic gradient descent និង batch noise}
+
+SGD ប្រើ gradient minibatch បច្ចុប្បន្ន ហើយគ្មានអ្វីផ្សេងទេ៖
+\begin{equation}
+w_{t+1}=w_t-\eta_t\,g_t.
+\label{eq:sgd}
+\end{equation}
+វា unbiased ដោយ (A1), ដូច្នេះ $\E[w_{t+1}\mid w_t]=w_t-\eta_t\nabla f(w_t)$៖ ជាមធ្យមវាជា gradient descent ពិតប្រាកដ។ ចំពោះការេ scalar $f(w)=\tfrac12\lambda(w-w^\star)^2$ និង gradient មាន noise $g_t=\lambda e_t+\xi_t$ ជាមួយ $e_t=w_t-w^\star$, $\E[\xi_t]=0$ និង $\operatorname{Var}(\xi_t)=\sigma^2/B$, យើងមាន $e_{t+1}=(1-\eta\lambda)e_t-\eta\xi_t$។ Iterate $V_{t+1}=(1-\eta\lambda)^2V_t+\eta^2\sigma^2/B$ ផ្តល់
+\begin{equation}
+V_\infty=\frac{\eta\sigma^2}{\lambda B\,(2-\eta\lambda)},\qquad
+\rho_{\rm noise}=\sqrt{\frac{\eta\sigma^2}{\lambda B(2-\eta\lambda)}}.
+\label{eq:noisefloor}
+\end{equation}
+ចំពោះ $0<\eta\lambda<2$ iterate ស្ថិតនៅក្នុង \emph{noise ball} កាំ $\rho_{\rm noise}$៖ step size ថេរមិន convergence ទៅ $w^\star$ ទេ តែទៅសង្កាត់ដែលកាំបង្រួមតាម $\eta$ និង $B$។ Step size រលាយជាមួយ $\sum_t\eta_t=\infty$ និង $\sum_t\eta_t^2<\infty$ ផ្តល់ convergence ពិតប្រាកដ; cosine schedule ជាជំនួស finite-horizon។
+
+សមីការ~\eqref{eq:noisefloor} ពន្យល់ batch-size scaling។ នៅ $\eta$ ថេរ ហើយ $B$ គុណនឹង $k$, កាំ noise ធ្លាក់ដោយ $\sqrt k$ តែ drift ក្នុងមួយជំហានមិនប្រែប្រួល, ដូច្នេះវឌ្ឍនភាពក្នុងមួយជំហានមិនប្រែប្រួល ខណៈជំហាននីមួយៗចំណាយឧទាហរណ៍ច្រើន $k$ ដង។ បើ $\eta$ ក៏គុណនឹង $k$, leading small-$\eta$ variance $\eta\sigma^2/(2\lambda B)$ មិនប្រែប្រួល ហើយ drift ក្នុងមួយជំហានកើន $k$ ដង៖ នេះជា \emph{linear scaling rule}។ វាជាការប៉ាន់ស្មាន small-$\eta$, ហើយភាគបែង $2-\eta\lambda$ បង្ហាញថា noise floor ឡើងខ្ពស់នៅពេល $k\eta$ ចូលជិតដែនកំណត់ស្ថិរភាព $2/\lambda$។ ដូច្នេះ warmup និងការសាកល្បងខ្លីៗ ជាផ្នែកនៃច្បាប់នេះ។ ច្បាប់នេះមិនផ្ទេរដដែលទៅ Adam ទេ ព្រោះទំហំ update របស់វាត្រូវបាន normalise។
+
+\subsection{Momentum និង Nesterov acceleration}
+
+Momentum ជំនួស gradient ដោយ velocity ថ្លឹងទម្ងន់បែប exponential៖
+\begin{equation}
+u_t=\beta u_{t-1}+g_t,\qquad u_0=0,\qquad w_{t+1}=w_t-\eta u_t.
+\label{eq:momentum}
+\end{equation}
+convention exponential-moving-average សមមូលគឺគុណ gradient នឹង $1-\beta$ ក្នុង velocity update ហើយជាវិធីដូចគ្នាជាមួយ $\eta$ ធ្វើ rescale ដោយ $1-\beta$។ PyTorch SGD ជាមួយ momentum ស៊ីគ្នានឹង \eqref{eq:momentum}៖ buffer របស់វាចាប់ផ្តើមនៅ $g_1$, ដែលក៏ជា $u_1=g_1$ នៅទីនេះដែរ។ ការលុប $u$ ផ្តល់ទម្រង់ heavy-ball
+\begin{equation}
+w_{t+1}=w_t+\beta\,(w_t-w_{t-1})-\eta\,g_t,
+\qquad
+u_t=\sum_{k=1}^{t}\beta^{t-k}g_k .
+\label{eq:heavyball}
+\end{equation}
+ចំពោះ gradient ថេរ $u_t=g(1-\beta^t)/(1-\beta)\to g/(1-\beta)$៖ velocity មាន memory ប្រហែល $1/(1-\beta)$ ជំហាន ហើយជំហានចុងក្រោយគឺ $\eta/(1-\beta)$ ដងនៃជំហាន SGD។ ជាមួយ $\beta=0.9$ កត្តានោះគឺ $10$, ដូច្នេះ $\eta$ ធម្មតារបស់ momentum តូចជាងប្រហែលកត្តាដដែល បើរក្សា effective step។ លើបញ្ហាមាន noise velocity យកមធ្យម noise ជាមួយ $\sum_{k\ge0}\beta^{2k}=1/(1-\beta^2)$៖ memory វែងបន្ថយ variance នៃទិស តែធ្វើឱ្យការឆ្លើយតបទៅ gradient ដែលប្តូរយឺត។
+
+ចំពោះការេ curvature $\lambda$, $e_t=w_t-w^\star$ គោរព
+\begin{equation}
+e_{t+1}-(1+\beta-\eta\lambda)e_t+\beta e_{t-1}=0,
+\qquad
+r^2-(1+\beta-\eta\lambda)r+\beta=0.
+\label{eq:momentumchar}
+\end{equation}
+លក្ខខណ្ឌ Jury សម្រាប់ស្ថិរភាពសមូលដល់ $0<\eta\lambda<2(1+\beta)$។ ជ្រើស $\beta=(\sqrt\kappa-1)^2/(\sqrt\kappa+1)^2$ និង $\eta=4/(\sqrt{\lambda_{\max}}+\sqrt{\lambda_{\min}})^2$ ផ្តល់
+\begin{equation}
+\rho_{\rm HB}=\frac{\sqrt\kappa-1}{\sqrt\kappa+1},
+\qquad \kappa=\frac{\lambda_{\max}}{\lambda_{\min}},
+\label{eq:hbrate}
+\end{equation}
+ធៀបនឹង $\rho_{\rm GD}=(\kappa-1)/(\kappa+1)$ សម្រាប់ gradient descent (មេរៀនទី 21); ចំពោះ $\kappa=100$, $\rho_{\rm GD}\approx0.980$ តែ $\rho_{\rm HB}=9/11\approx0.818$។
+
+\textbf{Nesterov accelerated gradient (NAG)} រក្សា velocity តែវាយតម្លៃ gradient នៅចំណុច lookahead៖
+\begin{equation}
+y_t=w_t-\eta\beta u_{t-1},\qquad
+u_t=\beta u_{t-1}+\nabla f(y_t),\qquad
+w_{t+1}=w_t-\eta u_t.
+\label{eq:nesterov}
+\end{equation}
+សមមូលនឹង $y_t=w_t+\beta(w_t-w_{t-1})$៖ iterate មើលខាងមុខដោយការផ្លាស់ទីរបស់ momentum ហើយ gradient កែ \emph{lookahead}។ ពេល gradient ថេរ, $y_t$ មិនប្តូរវា ហើយ NAG ត្រូវគ្នាពិតប្រាកដនឹង momentum; ភាពខុសគ្នាកើតឡើងតាម curvature ប៉ុណ្ណោះ។ ចំពោះការេ,
+\begin{equation}
+r^2-(1+\beta)(1-\eta\lambda)r+\beta(1-\eta\lambda)=0,
+\label{eq:nesterovchar}
+\end{equation}
+ជាមួយចន្លោះស្ថិរភាព $0<\eta\lambda<1+1/(1+2\beta)$។ ចំពោះ $\beta=0.9$ ព្រំដែនលើគឺប្រហែល $1.357$, ធៀបនឹង $3.8$ សម្រាប់ heavy-ball៖ lookahead របស់ NAG ត្រូវការជំហានតូចជាងលើការេដែលមាន curvature ដូចគ្នា។ ចំពោះ smooth convex objective, Nesterov schedule សមស្របមាន objective gap $O(1/t^2)$, លឿនជាងអត្រាករណីអាក្រក់បំផុត $O(1/t)$ នៃ gradient descent ធម្មតា។
+
+\subsection{Adam៖ bias-corrected moment និងព្រំដែន update}
+
+Adam រក្សា moment ទីមួយ $m_t$ និង moment ទីពីរ $v_t$, កែទាំងពីរសម្រាប់ការចាប់ផ្តើមសូន្យរបស់វា ហើយចែកមួយដោយឫសការេនៃមួយទៀត៖
+\begin{align}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t, & m_0&=0, \label{eq:adamm}\\
+v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2, & v_0&=0, \label{eq:adamv}\\
+\hat m_t&=\frac{m_t}{1-\beta_1^t},\qquad
+\hat v_t=\frac{v_t}{1-\beta_2^t}, &
+w_{t+1}&=w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}. \label{eq:adamupdate}
+\end{align}
+ការសរសេរជាបន្តផ្តល់ $m_t=(1-\beta_1)\sum_{k=1}^{t}\beta_1^{t-k}g_k$ និង $v_t=(1-\beta_2)\sum_{k=1}^{t}\beta_2^{t-k}g_k^2$។ បើ gradient ជា stationary ក្នុងការចែកចាយ, $\E[m_t]=(1-\beta_1^t)\E[g]$ និង $\E[v_t]=(1-\beta_2^t)\E[g^2]$, ដូច្នេះ $\hat m_t$ និង $\hat v_t$ ជា unbiased ចំពោះ moment ទាំងនោះនៅគ្រប់ $t$។ ចំពោះ gradient ថេរ $g$ សមាមាត្រកែហើយគឺ
+\begin{equation}
+\frac{\hat m_t}{\sqrt{\hat v_t}}
+=\frac{g(1-\beta_1^t)/(1-\beta_1^t)}{\sqrt{g^2(1-\beta_2^t)/(1-\beta_2^t)}}
+=\sign(g)
+\quad(\varepsilon=0),
+\label{eq:adamconst}
+\end{equation}
+ដូច្នេះចំពោះ $g=2$ និង $\eta=0.1$ Adam យកជំហានពិតប្រាកដ $0.1$ រាល់ជំហាន ដូចឧទាហរណ៍ដែលបានដោះស្រាយបង្ហាញ។ ជាមួយ $\varepsilon>0$ ជំហានដំបូងគឺ $\eta g/(|g|+\varepsilon)$, តូចជាង $\eta$ បន្តិច។ សមាមាត្រនេះគ្មានវិមាត្រ ហើយ $\eta$ តែម្នាក់ឯងកំណត់មាត្រដ្ឋាន។
+
+\textbf{Scale invariance។} គុណ gradient របស់ coordinate $i$ នឹងចំនួនថេរវិជ្ជមាន $c_i$ គុណ $m_{t,i}$ នឹង $c_i$ និង $v_{t,i}$ នឹង $c_i^2$, ដូច្នេះសមាមាត្រមិនប្រែប្រួល (ចំពោះ $\varepsilon=0$)។ Adam មាន invariance ចំពោះឯកតា coordinate នីមួយៗ និងទំហំ gradient សរុប រហូតដល់សញ្ញា។
+
+\textbf{ព្រំដែន update។} សេចក្តីសន្និដ្ឋានថាជំហាន Adam តិចជាងឬស្មើ $\eta$ ជានិច្ច ពិតពេល $\beta_1=\beta_2$, តែមិនពិតចំពោះ default $\beta_1=0.9$, $\beta_2=0.999$ ទេ។ កំណត់
+\[
+p_k=\frac{(1-\beta_1)\beta_1^{t-k}}{1-\beta_1^t},\qquad
+q_k=\frac{(1-\beta_2)\beta_2^{t-k}}{1-\beta_2^t},\qquad
+\sum_{k=1}^t p_k=\sum_{k=1}^t q_k=1 .
+\]
+នោះ $\hat m_t=\sum_k p_kg_k$ និង $\hat v_t=\sum_k q_kg_k^2$, ហើយ Cauchy--Schwarz ផ្តល់
+\begin{equation}
+|\hat m_t|
+=\Bigl|\sum_k\frac{p_k}{\sqrt{q_k}}\,\sqrt{q_k}\,g_k\Bigr|
+\le\sqrt{\sum_{k=1}^t\frac{p_k^2}{q_k}}\;\sqrt{\hat v_t},
+\qquad
+B_t^2:=\sum_{k=1}^t\frac{p_k^2}{q_k}.
+\label{eq:adambound}
+\end{equation}
+ដូច្នេះ $|\Delta w_{t,i}|\le\eta B_t$ (តឹងជាងនេះបន្តិចជាមួយ $\varepsilon>0$)។ បើ $\beta_1=\beta_2=\beta$ នោះ $p_k=q_k$ ហើយ $B_t=1$។ ចំពោះ $\beta_1\ne\beta_2$,
+\begin{equation}
+B_t^2=\frac{(1-\beta_1)^2(1-\beta_2^t)}{(1-\beta_2)(1-\beta_1^t)^2}\cdot
+\frac{1-r^t}{1-r},\qquad r=\frac{\beta_1^2}{\beta_2}.
+\label{eq:boundclosed}
+\end{equation}
+ចំពោះតម្លៃ default $B_1=1$, $B_{1000}\approx5.781$ និង $B_t\to7.270$។ ព្រំដែននេះតឹងសម្រាប់ $t$ ថេរនីមួយៗ (សម្រេចដោយប្រវត្តិ gradient ធ្លាក់ថយយ៉ាងធរណីមាត្រ $g_k\propto(\beta_1/\beta_2)^{t-k}$), តែ gradient ថេរផ្តល់សមាមាត្រ $1$។ ជំហានធំជាង $\eta$ ច្រើនដងអាចកើតឡើងបាន ដែលជាហេតុមួយដែលធ្វើឱ្យ Adam មិនស្ថិរភាពនៅ learning rate ធំ ហើយជាហេតុដែលគេពេលខ្លះបន្ថយ $\beta_2$ ដល់ $0.95$--$0.98$ សម្រាប់ batch ធំ។
+
+\subsection{AdamW៖ decoupled weight decay}
+
+Weight decay បន្ថែម $\tfrac12\lambda\|w\|^2$ ទៅ objective។ វិធីបុរាណក្នុងការផ្សំវាជាមួយ Adam បន្ថែម gradient របស់វា $\lambda w_t$ មុន moment update៖
+\begin{equation}
+g_t^{\rm L2}=g_t+\lambda w_t,\qquad
+m_t=\beta_1m_{t-1}+(1-\beta_1)g_t^{\rm L2},\qquad
+v_t=\beta_2v_{t-1}+(1-\beta_2)(g_t^{\rm L2})^2,
+\label{eq:l2adam}
+\end{equation}
+បន្ទាប់មក \eqref{eq:adamupdate}។ ការរួមចំណែក decay បន្ទាប់មកប្រហែល $-\eta\lambda w_{t,i}/\sqrt{\hat v_{t,i}}$៖ វាត្រូវបានចែកដោយមាត្រដ្ឋានអាស្រ័យ coordinate ដូច gradient, ដូច្នេះ coordinate ដែលមាន second moment តូចត្រូវបាន decay ខ្លាំងជាងច្រើន។ Decay ក៏ផ្លាស់ប្តូរ $m_t$ និង $v_t$ ដែរ។ នេះជា weight decay \emph{coupled}, argument \code{weight\_decay} របស់ Adam ក្នុង PyTorch។ AdamW បែងចែកប្រតិបត្តិការឱ្យដាច់ពីគ្នា៖
+\begin{equation}
+w_{t+1}=w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}-\eta\lambda w_t
+=(1-\eta\lambda)w_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}.
+\label{eq:adamw}
+\end{equation}
+Decay គឺជា multiplicative shrinkage ស្មើគ្នា, ឯករាជ្យពីមាត្រដ្ឋាន gradient និងការប៉ាន់ស្មាន second moment។ ជាមួយ gradient សូន្យ $w_T=(1-\eta\lambda)^Tw_0$, ដូច្នេះ half-life គឺ
+\begin{equation}
+T_{1/2}=\frac{\ln2}{-\ln(1-\eta\lambda)}\approx\frac{\ln2}{\eta\lambda}.
+\label{eq:halflife}
+\end{equation}
+ចំពោះ $\eta=0.1$, $\lambda=0.01$ នេះផ្តល់ $\eta\lambda=0.001$, $T_{1/2}\approx692.8$ ជំហាន និង $0.999^{10^5}\approx3.54\times10^{-44}$ ក្រោយ $10^5$ ជំហាន។ AdamW មិនបន្ថែម state tensor ទេ៖ $\lambda$ ជា scalar។ Moment coupled មាន $w_t$, ដូច្នេះ update ទាំងពីរខុសគ្នាច្រើនជាងតួ decay តែម្នាក់ឯង; វាត្រូវគ្នាតែពេល $\sqrt{\hat v_{t,i}}$ ជាចំនួនថេរដដែលចំពោះគ្រប់ coordinate។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} វិធីទាំងបួនមានទម្រង់ $w_{t+1}=w_t-\eta d_t$។ SGD ប្រើ $d_t=g_t$។ Momentum ប្រើ $d_t=u_t$ ជាមួយ $u_t=\beta u_{t-1}+g_t$, ផ្តល់ effective step $\eta/(1-\beta)$ ចំពោះ gradient ថេរ; Nesterov វាយតម្លៃ gradient នៅ $w_t-\eta\beta u_{t-1}$ ជំនួស $w_t$។ Adam ប្រើ $d_t=\hat m_t/(\sqrt{\hat v_t}+\varepsilon)$ ជាមួយ moment និងការកែខាងលើ; ជំហានរបស់វាតិចជាងឬស្មើ $\eta$ ពេល $\beta_1=\beta_2$, ហើយមានព្រំដែន $\eta B_t$ ជាទូទៅ ($B_t\to7.270$ សម្រាប់ default)។ AdamW បន្ថែម decay decoupled $-\eta\lambda w_t$ ទៅ weight មិនមែន gradient៖ shrinkage ស្មើគ្នា $(1-\eta\lambda)$ ក្នុងមួយជំហាន និងគ្មាន tensor បន្ថែម។
+\end{keybox}
+
+\subsection{Step-size scaling, schedule និងជម្រើស hyperparameter}
+
+លេខក្នុងតារាង~\ref{tab:lesson20-rules} ជាចំណុចចាប់ផ្តើមសម្រាប់ transformer មិនមែនជាចំនួនថេរសកលទេ។ ចំពោះ gradient ថេរទំហំ $|g|$ displacement ក្នុងមួយជំហានគឺ $\eta|g|$ សម្រាប់ SGD, $\eta|g|/(1-\beta)$ សម្រាប់ momentum និងប្រហែល $\eta$ ក្នុងមួយ coordinate សម្រាប់ Adam; ដូច្នេះ $\eta=0.1$ សម្រាប់ SGD, $\eta=0.01$ សម្រាប់ momentum ជាមួយ $\beta=0.9$ និង $\eta=10^{-3}$ សម្រាប់ Adam មិនមែនជាចំនួនអាចប្រៀបធៀបគ្នាទេ។ ពេលប្តូរ optimiser, ប្រៀបធៀប update norm ដែលសង្កេតឃើញ $\|\Delta w\|$ និង update-to-weight ratio មិនមែន $\eta$ តែម្នាក់ឯងទេ។
+
+ចំពោះ batch size, ផ្នែក~2.2 បានបង្ហាញថាគុណ $B$ នឹង $k$ និង $\eta$ នឹង $k$ ផ្គូផ្គង drift នៃ $k$ ជំហាន SGD តូចទៅជាជំហានធំមួយ ហើយរក្សា leading-order noise variance, តែ floor កើនតាម $k\eta\lambda$ ហើយផ្ទុះនៅដែនកំណត់ស្ថិរភាព។ Linear scaling ជាច្បាប់ចាប់ផ្តើមដែលមានប្រយោជន៍សម្រាប់ SGD ជាមួយ momentum ក្នុង small-$\eta$ regime; ចំពោះ Adam វាមិនមានន័យតាមច្បាប់នេះទេ, ដូច្នេះ learning-rate sweep ខ្លីៗ នៅ batch size គោលដៅ គឺជាការសាកល្បងដែលគួរទុកចិត្ត។
+
+Linear warmup លើ $T_w$ ជំហាន បន្ទាប់មក cosine decay ជា default ទូទៅ៖
+\begin{equation}
+\eta_t=
+\begin{cases}
+\eta_{\rm peak}\,t/T_w, & t\le T_w,\\[1pt]
+\eta_{\min}+\tfrac12(\eta_{\rm peak}-\eta_{\min})
+\Bigl[1+\cos\Bigl(\pi\,\dfrac{t-T_w}{T-T_w}\Bigr)\Bigr], & T_w<t\le T,
+\end{cases}
+\label{eq:cosine}
+\end{equation}
+ដែល $T$ ជាចំនួនជំហានសរុប។ Warmup សំខាន់ ព្រោះនៅ $t$ តូច moment កែហើយរបស់ Adam ជាសមាមាត្រនៃការប៉ាន់ស្មានមាន noise, ហើយ gradient ដើមក្នុង batch ធំអាចស៊ីគ្នាខ្លាំង។ តម្លៃ transformer ធម្មតាគឺ peak learning rate លំដាប់ $10^{-4}$--$10^{-3}$ សម្រាប់ AdamW, warmup $1$--$5\%$ នៃជំហាន, cosine decay ដល់ប្រហែល $10\%$ នៃ peak, gradient-norm clipping នៅ $1.0$, និង $\lambda$ លំដាប់ $0.01$--$0.1$។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}L{0.13\linewidth} L{0.35\linewidth} L{0.44\linewidth}@{}}
+\toprule
+\textbf{វិធី} & \textbf{ទិស $d_t$ និង state} & \textbf{តម្លៃ transformer ធម្មតា និង caveat}\\
+\midrule
+SGD & $g_t$; គ្មាន state & $\eta=0.1$--$1$ ជាមួយ momentum $0.9$; $\eta$ ភ្ជាប់នឹង curvature និង batch size\\
+Momentum / Nesterov & $u_t$; state មួយ; Nesterov ប្រើ lookahead ក្នុង \eqref{eq:nesterov} & $\eta=0.01$--$0.1$, $\beta=0.9$; effective step $\times1/(1-\beta)$; Nesterov ត្រូវការ $\eta$ តូចជាងលើការេរឹង\\
+Adam & $\hat m_t/(\sqrt{\hat v_t}+\varepsilon)$; state ពីរ $m,v$ & $\eta=10^{-4}$--$10^{-3}$, $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=10^{-8}$; ជំហានមិនមានព្រំដែន $\eta$ បើ $\beta_1\ne\beta_2$\\
+AdamW & ទិស Adam $+\,\lambda w_t$ (decoupled); state ពីរ $m,v$ & $\eta$ ដូច Adam, $\lambda=0.01$--$0.1$; decay ស្មើគ្នាក្នុង $w$, មិន preconditioned\\
+\bottomrule
+\end{tabular}
+\caption{ច្បាប់ update និងជួរ transformer ធម្មតា។ ជួរ state រាប់ tensor ទំហំប៉ុន parameter បន្ថែមពី gradient; AdamW មិនបន្ថែម tensor សម្រាប់ decay ទេ។ Learning rate មិនអាចប្រៀបធៀបឆ្លងកាត់ជួរបានទេ ព្រោះ update map ខុសគ្នា។}
+\label{tab:lesson20-rules}
+\end{table}
+
+\subsection{ថ្លៃដើមគណនា និង memory}
+
+សូមឱ្យ $P$ ជាចំនួន parameter។ Parameter និង gradient មានចំពោះគ្រប់វិធី; optimiser មិនបន្ថែម state សម្រាប់ SGD, buffer velocity មួយសម្រាប់ momentum, និង buffer ពីរ ($m$ និង $v$) សម្រាប់ Adam និង AdamW, ខណៈ $\lambda$ ជា scalar។ នព្វន្ធបន្ថែមជា elementwise ហើយចំណាយ $O(P)$ ក្នុងមួយជំហាន (ប្រហែល $2$, $4$, $10$ និង $12$ ប្រតិបត្តិការក្នុងមួយ parameter សម្រាប់ SGD, momentum, Adam និង AdamW), ខណៈ forward និង backward matrix multiplication ចំណាយ $O(PN)$ សម្រាប់ batch $N$ token; ដូច្នេះ optimiser ជាចំណែកតូចសម្រាប់ batch language-model ធម្មតា, តែ Adam និង AdamW ជា memory-bandwidth-bound ព្រោះវាអាន និងសរសេរ state tensor ពីរក្នុងមួយ parameter ក្នុងមួយជំហាន។ Activation អាស្រ័យលើ batch size, sequence length, depth និង width ហើយត្រូវបានបន្ថយដោយ gradient checkpointing ក្នុងតម្លៃ recomputation។ ផ្នែក~4.4 វាស់ ledger 7B។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Weight តែមួយស្ថិតនៅ $w_0=1$, ទទួល gradient $g=2$ ពីរជំហានជាប់គ្នា, ហើយ learning rate គឺ $\eta=0.1$។ តាមដានពីរជំហាននៃ SGD, momentum, Nesterov, Adam និង AdamW ជាមួយ $\beta=0.9$, $\beta_1=0.9$, $\beta_2=0.999$ និង $\lambda=0.01$។ ប្រើ $\varepsilon=0$ ក្នុងនព្វន្ធដោយដៃ; $\varepsilon=10^{-8}$ របស់ check ប្តូរតែលេខចុងក្រោយប៉ុណ្ណោះ។
+
+\textbf{ជំហានទី 1៖ វត្ថុ និង convention។} Gradient ថេរ, $g_1=g_2=2$, ដូច្នេះ $g(y_t)=2$ នៅគ្រប់ចំណុច lookahead; Nesterov នឹងបង្កើត momentum ឡើងវិញ។ Velocity ចាប់ផ្តើមនៅ $u_0=0$ និង moment របស់ Adam នៅ $m_0=v_0=0$។ Update របស់ AdamW គឺ $w_{t+1}=w_t-\eta\hat m_t/\sqrt{\hat v_t}-\eta\lambda w_t$, ដោយ decay វាយតម្លៃនៅ weight ចាស់ $w_t$។ ជាមួយ $\varepsilon=10^{-8}$ និង $g=2$, សមាមាត្រ Adam គឺ $2/(2+10^{-8})=1-5\times10^{-9}$, ដូច្នេះតម្លៃបង្ហាញប្តូរតែខ្ទង់ទសភាគទីប្រាំបួន។
+
+\textbf{ជំហានទី 2៖ Ledger។} តារាង~\ref{tab:lesson20-nonadam} និង~\ref{tab:lesson20-adam} រាយតម្លៃកណ្តាលទាំងអស់; រូបភាព~\ref{fig:lesson20-procedure} រៀបចំការគណនាដដែលជា flow។ ក្នុងតារាង~\ref{tab:lesson20-adam} សមាមាត្រគឺ $2/\sqrt4=1$ នៅជំហានទាំងពីរ, ដូច្នេះ $w_1=1-0.1=0.9$ និង $w_2=0.9-0.1=0.8$។ AdamW ប្រើ moment ដដែល៖ នៅ $t=1$ decay គឺ $0.1\cdot0.01\cdot1=0.001$, ផ្តល់ $w_1=1-0.1-0.001=0.899$; នៅ $t=2$ វាគឺ $0.1\cdot0.01\cdot0.899=0.000899$, ផ្តល់ $w_2=0.899-0.1-0.000899=0.798101$។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l L{0.36\linewidth} L{0.45\linewidth}@{}}
+\toprule
+\textbf{វិធី} & \textbf{ជំហាន 1 ($t=1$)} & \textbf{ជំហាន 2 ($t=2$)}\\
+\midrule
+SGD & $g_1=2$; $w_1=1-0.1(2)=0.8$ & $g_2=2$; $w_2=0.8-0.1(2)=0.6$\\
+Momentum & $u_1=0.9(0)+2=2$; $w_1=1-0.1(2)=0.8$ & $u_2=0.9(2)+2=3.8$; $w_2=0.8-0.1(3.8)=0.42$\\
+Nesterov & $y_1=1$, $g(y_1)=2$; $u_1=2$; $w_1=0.8$ & $y_2=0.62$, $g(y_2)=2$; $u_2=3.8$; $w_2=0.42$\\
+\bottomrule
+\end{tabular}
+\caption{Legacy non-Adam នៃ ledger ពីរជំហាន។ Nesterov ត្រូវគ្នានឹង momentum ព្រោះ gradient ថេរ; lookahead ជំហានទីពីរ $y_2=0.62$ នៅតែវាយតម្លៃ $g=2$ ដដែល។}
+\label{tab:lesson20-nonadam}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}c c c c c c c c@{}}
+\toprule
+$t$ & $m_t$ & $v_t$ & $\hat m_t$ & $\hat v_t$ & $\hat m_t/\sqrt{\hat v_t}$ & $w_t$ (Adam) & $w_t$ (AdamW)\\
+\midrule
+1 & $0.2$ & $0.004$ & $2$ & $4$ & $1$ & $0.9$ & $0.899$\\
+2 & $0.38$ & $0.007996$ & $2$ & $4$ & $1$ & $0.8$ & $0.798101$\\
+\bottomrule
+\end{tabular}
+\caption{Ledger Adam និង AdamW។ Moment ដូចគ្នាក្នុងវិធីទាំងពីរ; AdamW ប្តូរតែ weight update តាមរយៈតួ decay $0.001$ និង $0.000899$។ សមាមាត្រ bias-corrected គឺ $1$ នៅជំហានទាំងពីរ ព្រោះ gradient ថេរ។}
+\label{tab:lesson20-adam}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  lane/.style={draw=steel!55, rounded corners=4pt, fill=white, align=left, inner sep=4pt, text width=0.43\linewidth},
+  arr/.style={->, draw=steel, line width=0.85pt}
+]
+\node[lane, fill=cellblue, draw=navy!50] (a) at (-3.55,1.15) {\textbf{SGD}\\ $w_1=1-0.1\cdot2=0.8$\\ $w_2=0.8-0.1\cdot2=0.6$};
+\node[lane, fill=cellred, draw=misred!50] (b) at (3.55,1.05) {\textbf{Momentum / Nesterov}\\ $u_1=0.9\cdot0+2=2$, $w_1=0.8$\\ $u_2=0.9\cdot2+2=3.8$, $w_2=0.42$};
+\node[lane, fill=cellgold, draw=amberrule!55] (c) at (-3.55,-1.55) {\textbf{Adam}\\ $m_1=0.2$, $v_1=0.004$; $\hat m_1=2$, $\hat v_1=4$\\ $w_1=1-0.1\cdot2/\sqrt4=0.9$\\ $m_2=0.38$, $v_2=0.007996$; $\hat m_2=2$, $\hat v_2=4$\\ $w_2=0.9-0.1=0.8$};
+\node[lane, fill=cellpurple, draw=purple!55] (d) at (3.55,-1.55) {\textbf{AdamW}\\ $w_1=1-0.1-0.1\cdot0.01\cdot1=0.899$\\ $w_2=0.899-0.1-0.1\cdot0.01\cdot0.899$\\ $\phantom{w_2}=0.798101$};
+\draw[arr] (a.south) -- (c.north);
+\draw[arr] (b.south) -- (d.north);
+\end{tikzpicture}
+\caption{ឧទាហរណ៍ពីរជំហានជា flow ជាមួយទិន្នន័យរួម $w_0=1$, $g_1=g_2=2$, $\eta=0.1$, $\beta=0.9$, $\beta_1=0.9$, $\beta_2=0.999$, $\lambda=0.01$ និង $\varepsilon=0$ ក្នុងនព្វន្ធដោយដៃ។ Lane ទាំងអស់ចាប់ផ្តើមពី $w_0$ និង gradient ដដែល; state ដែលរក្សាទុករវាងជំហាន គឺជាភាពខុសគ្នាតែមួយគត់។ ជួរខាងលើជាជំហាន~1 ហើយជួរខាងក្រោមជាជំហាន~2។ Adam និង AdamW ចែក moment ដដែល, ខណៈ decay របស់ AdamW ត្រូវបានអនុវត្តលើ weight។}
+\label{fig:lesson20-procedure}
+\end{figure}
+
+\textbf{ជំហានទី 3៖ បកស្រាយ និងផ្ទៀងផ្ទាត់។} លំដាប់គឺ SGD $0.6$, momentum/Nesterov $0.42$, Adam $0.8$, AdamW $0.798101$។ Momentum ឆ្ងាយបំផុត ព្រោះ gradient ស្មើគ្នាកកកុញ៖ velocity របស់វាឡើងពី $2$ ដល់ $3.8$ ហើយ displacement ទីពីរគឺ $0.38$។ សមាមាត្រកែហើយរបស់ Adam នៅតែ $1$, ដូច្នេះ displacement ទាំងពីរគឺ $0.1$ ពិតប្រាកដ; ការកែនេះកំពុងធ្វើការពិតប្រាកដ សូម្បីនៅ $t=2$ ព្រោះ moment ដើមនៅតែត្រូវបានប៉ាន់ស្មានថយចុះ។ AdamW យឺតជាង Adam បន្តិច ព្រោះ decay រួមចំណែក $0.001$ បន្ទាប់មក $0.000899$។ ការជំនួសផ្ទាល់បញ្ជាក់ $m_2=0.38$, $v_2=0.007996$ និង $0.007996/0.001999=4$; identity \eqref{eq:adamconst} ទស្សន៍ទាយសមាមាត្រ $1$; ហើយ implementation NumPy ជាមួយ $\varepsilon=10^{-8}$ ស៊ីគ្នានឹង \code{torch.optim.Adam} លើលំដាប់ $g=(1,0.5,2)$ ជាមួយ $\eta=0.01$ ដល់ $10^{-6}$ (\code{s20.py} ដើមមិនប្តូរ)។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Bias correction៖ transient មិនមែនគ្រាន់តែការកែជំហានដំបូង}
+
+ការគណនាជំហានដំបូងនៅ $t=1$ គឺត្រឹមត្រូវ៖ ជាមួយ $m_1=0.1g$ និង $v_1=0.001g^2$ សមាមាត្រមិន corrected គឺ $0.1/\sqrt{0.001}=3.162$ ដងនៃ $\sign(g)$, ឯករាជ្យពី $\eta$ និង $|g|$។ អ្វីដែលជំហានដំបូងមិនបង្ហាញ គឺថាសមាមាត្រមិន corrected បន្តកើនឡើង។ ចំពោះ gradient ថេរ $g$,
+\[
+m_t=g\,(1-\beta_1^t),\qquad v_t=g^2\,(1-\beta_2^t),\qquad
+\frac{m_t}{\sqrt{v_t}}=\sign(g)\,\frac{1-\beta_1^t}{\sqrt{1-\beta_2^t}} .
+\]
+ដោយសារ $\beta_1=0.9$ តាមទាន់លឿនជាង $\sqrt{v_t}$ (គ្រប់គ្រងដោយ $\beta_2=0.999$) ច្រើនណាស់, សមាមាត្រមិន corrected គឺ $3.162$ នៅ $t=1$, $4.250$ នៅ $t=2$, $6.528$ នៅ $t=10$, ឈានដល់អតិបរមា $6.569$ នៅ $t=12$, ហើយបន្ទាប់មកទើបរលាយទៅ $1$។ សមាមាត្រកែហើយគឺ $1$ ពិតប្រាកដរាល់ជំហាន។ ដូច្នេះ bias correction មិនមែនការពារជំហានដើមពីការតូចពេកទេ; បើគ្មានវា ពួកវាធំពេក ដោយបរិមាណដែលឈានដល់កំពូលនៅជំហានដប់ពីរសម្រាប់ gradient នេះ។ រូបភាព~\ref{fig:lesson20-bias}(a) បង្ហាញ transient នេះ។ Diagnostic implementation ដែលបន្ទោសជំហានដំបូង $0.1\eta$ ទៅលើ bias correction ដែលខ្វះ គឺខុសដោយហេតុផលផ្សេង៖ ការបំបោះការកែទាំងពីរផ្តល់ $3.162\eta$, ហើយ $0.1\eta$ កើតមានតែពីការកែ $v$ ខណៈទុក $m$ មិនកែប៉ុណ្ណោះ។ ចំពោះ gradient ដែលរសាត់ ការកែគ្រាន់តែជា normalisation មិនមែន debiasing ពិតប្រាកដទេ ដែលជាហេតុដែល warmup និង $\beta_2$ មធ្យមសំខាន់។
+
+ទម្ងន់ដដែលកំណត់ព្រំដែន update។ រូបភាព~\ref{fig:lesson20-bias}(b) បង្ហាញ $B_t$ ពី \eqref{eq:boundclosed}៖ វាគឺ $1$ នៅ $t=1$, នៅជិត $1$ ប៉ុន្មានសិបជំហាន, បន្ទាប់មកឡើងឆ្ពោះទៅ $7.270$ ព្រោះមធ្យម second-moment ចងចាំ gradient ចាស់ដែលធំជាង។ ព្រំដែនត្រូវបានសម្រេចដោយលំដាប់ gradient ជាមួយ $g_k\propto(\beta_1/\beta_2)^{t-k}$, ដូច្នេះវាមិន loose ទេ; ចំពោះ gradient ថេរ សមាមាត្រពិតគឺ $1$។ Diagnostic ដែលមានប្រយោជន៍ ពេលការរត់ផ្ទុះនៅ learning rate តូចមើលទៅ គឺការចែកចាយនៃ $|\hat m_{t,i}|/\sqrt{\hat v_{t,i}}$៖ បើវាលើស $1$ សម្រាប់ coordinate ជាច្រើន, Adam កំពុងយកជំហានធំជាង $\eta$។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson20-bias.tex}
+\caption{Bias correction និងព្រំដែន update។ (a)~ចំពោះ gradient ថេរ $g=1$ ជាមួយ $\beta_1=0.9$, $\beta_2=0.999$, សមាមាត្រមិន corrected $m_t/\sqrt{v_t}$ គឺ $3.162$ នៅ $t=1$ ហើយឈានកំពូល $6.569$ នៅ $t=12$ មុនត្រឡប់មក $1$; សមាមាត្រ bias-corrected $\hat m_t/\sqrt{\hat v_t}$ គឺ $1$ ពិតប្រាកដរាល់ជំហាន។ (b)~ព្រំដែនករណីអាក្រក់បំផុតតឹង $B_t$ លើ $|\hat m_t|/\sqrt{\hat v_t}$៖ វាគឺ $1$ នៅ $t=1$, $5.781$ នៅ $t=1000$ ហើយមានទំនោរទៅ $7.270$។ ពេល $\beta_1=\beta_2$ ព្រំដែនគឺ $1$ ដដែល; ព្រំដែនធំជាងគឺជាផលវិបាកនៃ averaging window ពីរខុសគ្នា មិនមែនកំហុសលេខទេ។}
+\label{fig:lesson20-bias}
+\end{figure}
+
+\subsection{Decay decoupled ធៀបនឹង $L^2$ coupled៖ ការប្រៀបធៀបលេខ}
+
+យក $w=2$, $\eta=0.01$, $\lambda=0.1$ ហើយសន្មតសមាមាត្រ adaptive គឺ $\hat m/\sqrt{\hat v}=0.5$ សម្រាប់ coordinate បីដែលមានមាត្រដ្ឋាន second-moment $\sqrt{\hat v}$ គឺ $0.01$, $1$ និង $10$។ AdamW អនុវត្ត decay ដដែល $\eta\lambda w=0.01\cdot0.1\cdot2=0.002$ លើទាំងបី; ជាមួយតួ adaptive $\eta\cdot0.5=0.005$ weight ថ្មីរបស់វាគឺ $2-0.005-0.002=1.993$ ក្នុងគ្រប់ coordinate។ តាមលំដាប់ទីមួយ, coupled $L^2$ Adam អនុវត្តការរួមចំណែក decay $\eta\lambda w/\sqrt{\hat v}=0.002/\sqrt{\hat v}$, ដែលជា $0.2$, $0.002$ និង $0.0002$ រៀងគ្នា; រក្សាតួ adaptive ថេរនៅ $0.005$ សម្រាប់ការប្រៀបធៀបមួយជំហាន ផ្តល់ weight $1.795$, $1.993$ និង $1.9948$។ Decay coupled ខ្លាំងជាង $100$ ដងលើ coordinate មាត្រដ្ឋានតូច ហើយស្រាលជាង $10$ ដងលើ coordinate មាត្រដ្ឋានធំ, សម្រាប់ $\lambda$ nominal ដូចគ្នា; decay decoupled គឺស្មើគ្នា។ នេះជាយន្តការដែលនៅខាងក្រោយអនុសាសនាឱ្យប្រើ AdamW សម្រាប់ model pretrained៖ បរិមាណ shrinkage មិនគួរអាស្រ័យលើមាត្រដ្ឋាន gradient បច្ចុប្បន្នទេ។ ក្នុង AdamW decay តែម្នាក់ឯងមាន half-life \eqref{eq:halflife}; ចំពោះ $\eta=0.1$, $\lambda=0.01$ ($\eta\lambda=0.001$) half-life គឺ $692.8$ ជំហាន ហើយ weight ដែលមាន gradient សូន្យត្រូវគុណនឹង $0.999^{10^5}\approx3.54\times10^{-44}$ ក្រោយ $10^5$ ជំហាន។ ជាមួយ gradient មានព្រំដែន និង $\eta\lambda\in(0,2)$ decay រក្សា $\|w\|$ មានព្រំដែនលើ timescale $1/(\eta\lambda)$, ដូច្នេះ norm នៅតែមានព្រំដែន។
+
+\subsection{Batch noise, step-size scaling និងការឆ្លើយតប step size មាន noise}
+
+រូបភាព~\ref{fig:lesson20-stepsize}(a) ប្រើ \eqref{eq:noisefloor} ជាមួយ $\lambda=\sigma^2=1$ និង baseline $\eta_0=0.01$។ នៅ $\eta=0.01$ ថេរ standard deviation កំហុស stationary ធ្លាក់ដូច $B^{-1/2}$៖ វាគឺ $0.0709$ នៅ $B=1$, $0.0224$ នៅ $B=10$, $0.00709$ នៅ $B=100$ និង $0.00224$ នៅ $B=1000$។ ក្រោម linear scaling $\eta=\eta_0B$ (cap នៅ $\eta=1.9$ សម្រាប់ស្ថិរភាព) floor ជាប្រហែលថេរដំបូង បន្ទាប់មកឡើងខ្ពស់៖ វាគឺ $0.0709$, $0.0725$, $0.1000$ និង $0.1378$ នៅ batch size ទាំងនោះ។ ការទស្សន៍ទាយ leading small-$\eta$ មិនប្រែប្រួល, តែភាគបែងពិត $2-\eta\lambda$ ចូលជិតសូន្យ។ Square-root scaling $\eta=\eta_0\sqrt B$ ផ្តល់ការធ្លាក់យឺតជាង, $B^{-1/4}$ ក្នុង small-$\eta$ regime។ Batch ច្រើនជាងនៅ $\eta$ ថេរ ទិញបាន noise ball តូចជាង តែមិនបានវឌ្ឍនភាពក្នុងមួយជំហានលឿនជាង, ខណៈ linear scaling ទិញវឌ្ឍនភាពលឿនជាង ក្នុងតម្លៃ terminal ball ធំជាង ពេល $\eta$ គួរឱ្យកត់សម្គាល់។ Panel (b) បង្ហាញចំណុចដដែលដោយពិសោធន៍ សម្រាប់ quadratic scalar មាន noise $f(w)=\tfrac12(w-0.8)^2$ ជាមួយ gradient noise $\mathcal N(0,1)$ និង minibatch ទំហំមួយ។ សម្រាប់ step size នីមួយៗ វាយកមធ្យម loss លើ 20 ជំហានចុងក្រោយក្នុង 100 ជំហាន និងលើ 12 seed ថេរ។ Step size ល្អបំផុតរបស់ SGD គឺប្រហែល $0.037$, របស់ Adam ប្រហែល $0.047$, តែរបស់ momentum ប្រហែល $0.0029$៖ momentum យកមធ្យម noise ដោយ memory វែង ដូច្នេះត្រូវការជំហានតូចជាងច្រើន ដើម្បីឈានដល់ terminal loss ដូចគ្នា។ Normalisation របស់ Adam ធ្វើឱ្យខ្សែកោងរបស់វាធំទូលាយ និងអត់ធ្មត់លើជួរ $\eta$, ក្នុងតម្លៃ terminal loss ដែលឡើងយឺតៗតាម $\eta$ ព្រោះជំហានមានសញ្ញារបស់វាមិនបង្រួមតាម gradient។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson20-stepsize.tex}
+\caption{Batch noise និងការឆ្លើយតប step size។ (a)~Standard deviation កំហុស stationary ពី \eqref{eq:noisefloor} សម្រាប់ $\lambda=\sigma^2=1$ និង $\eta_0=0.01$។ $\eta$ ថេរបង្រួម floor ដូច $B^{-1/2}$; linear scaling $\eta=0.01B$ រក្សា leading-order floor នៅ baseline $0.0709$ ខណៈ $\eta$ តូច តែ floor ពិតឡើងឆ្ពោះដែនកំណត់ស្ថិរភាព (ខ្សែកោង cap នៅ $\eta=1.9$); square-root scaling ធ្លាក់ដូច $B^{-1/4}$។ (b)~Quadratic scalar មាន noise $f=\tfrac12(w-0.8)^2$, 100 ជំហាន, មធ្យម 20 ជំហានចុងក្រោយ និង 12 seed ថេរ។ Step size ដែលប្រើបានត្រូវបានកំណត់ដោយច្បាប់ update៖ $\eta$ ល្អបំផុតរបស់ momentum គឺប្រហែល $0.0029$, តូចជាង $0.037$ របស់ SGD និង $0.047$ របស់ Adam មួយលំដាប់, ព្រោះ velocity របស់វាកកកុញ gradient noise។}
+\label{fig:lesson20-stepsize}
+\end{figure}
+
+\subsection{ថ្លៃដើមគណនា និង memory នៅមាត្រដ្ឋាន 7B}
+
+សម្រាប់ model 7B parameter ក្នុង bf16 ($b=2$), tensor មួយគឺ $7\times10^9\times2$ bytes $=14$ GB (decimal, $1$ GB $=10^9$ bytes)។ Adam និង AdamW រក្សា $m$ និង $v$, ដូច្នេះ optimiser state របស់វាគឺ $28$ GB; រាប់ parameter និង gradient ផ្តល់ $56$ GB។ ចំនួន $42$ GB ដែលគេឧស្សាហ៍លើកឡើង គឺ gradient បូក $m$ បូក $v$ (សមមូល parameter បូក $m$ បូក $v$), មិនមែន state តែម្នាក់ឯងទេ, ហើយ «បីដងនៃ memory parameter» រាប់ tensor ដែលមិនមែន state។ ក្រោម mixed-precision convention ធម្មតាលើ accelerator សម័យថ្មី (master weight fp32, moment fp32), bookkeeping ដដែលផ្តល់ $112$ GB មុន activation, ដែលមិនសមនឹង device 80 GB; ledger bf16-only សម ដោយនៅសល់ $24$ GB សម្រាប់ activation និង workspace។ រូបភាព~\ref{fig:lesson20-cost} បង្ហាញ convention ទាំងពីរ។ ដំណោះស្រាយរួមមាន sharding state និង gradient ឆ្លង device (ZeRO/FSDP), moment ភាពជាក់លាក់ទាប ឬ 8-bit, gradient checkpointing (បន្ថយ activation តែមិនបន្ថយ state), និង batch តូចជាង, ដោយនីមួយៗដូរយក communication, ភាពត្រឹមត្រូវ ឬការគណនាទៅជា memory។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson20-cost.tex}
+\caption{Optimiser state សម្រាប់ model 7B parameter។ (a)~Parameter, gradient និង state ជា bf16៖ $28$, $42$, $56$ និង $56$ GB សម្រាប់ SGD, momentum, Adam និង AdamW។ Adam និង AdamW រក្សា moment ពីរទំហំប៉ុន parameter; AdamW មិនបន្ថែម tensor សម្រាប់ decay ទេ។ (b)~ជាមួយ master copy fp32 និង moment fp32 សរុបគឺ $56$, $84$, $112$ និង $112$ GB មុន activation។ បន្ទាត់ដាច់សម្គាល់ device 80 GB៖ ledger bf16-only សម, ledger mixed-precision Adam/AdamW មិនសមទេ។}
+\label{fig:lesson20-cost}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Bias correction គ្រាន់តែកែជំហានដំបូងតូច; បើគ្មានវា ជំហានដំបូងគឺ $0.1\eta$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} moment ដើមចាប់ផ្តើមតូច ($m_1=0.1g$, $v_1=0.001g^2$) ហើយការកែចែកដោយចំនួនតូច។ \textcolor{misred}{\textbf{ការកែ៖}} ការបំបោះការកែទាំងពីរធ្វើឱ្យជំហានដំបូង $3.162\eta$, ធំជាងដែលគ្រោងទុក, ហើយចំពោះ gradient ថេរ សមាមាត្រមិន corrected ឈានកំពូល $6.569$ នៅ $t=12$។ ជំហានដំបូង $0.1\eta$ កើតមានតែពីការកែ $v$ តែមិនកែ $m$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} វាយតម្លៃ $(1-\beta_1^t)/\sqrt{1-\beta_2^t}$ នៅ $t=1$ និង $t=12$; ប្រៀបធៀបជំហានដំបូងជាមួយ $\eta\sign(g)$។
+  \item \textbf{«Update របស់ Adam តែងតែមានព្រំដែន $\eta$, ព្រោះ $|\hat m|/\sqrt{\hat v}\le1$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} សមាមាត្រនៃ moment ទីមួយទៅឫស moment ទីពីរ មើលទៅដូចជាមធ្យម normalised, ហើយវាមានព្រំដែនមួយពេលទម្ងន់ស៊ីគ្នា។ \textcolor{misred}{\textbf{ការកែ៖}} ជាមួយ $\beta_1=0.9$, $\beta_2=0.999$ ទម្ងន់ខុសគ្នា; ព្រំដែនតឹងគឺ $B_t=\sqrt{\sum_kp_k^2/q_k}$, ឡើងពី $1$ ដល់ $7.270$។ ជំហានអាចធំជាង $\eta$ ច្រើនដង លើប្រវត្តិ gradient សមស្រប (ជាមួយ $\varepsilon>0$ វាតូចជាង)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $B_{1000}\approx5.781$ ឬពិនិត្យ $|\hat m_i|/\sqrt{\hat v_i}$ លើ batch ពិត។
+  \item \textbf{«AdamW គ្រាន់តែជា Adam ជាមួយ $L^2$ weight decay។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរបន្ថែមតួសមាមាត្រនឹង $\lambda w$ ទៅ optimiser។ \textcolor{misred}{\textbf{ការកែ៖}} decay coupled ចូល $g_t$, ដូច្នេះ $m_t$ និង $v_t$, ហើយកម្លាំងប្រសិទ្ធភាពរបស់វាគឺ $\eta\lambda w_i/\sqrt{\hat v_i}$, ដែលអាស្រ័យ coordinate; AdamW អនុវត្ត $-\eta\lambda w_i$ ដោយផ្ទាល់, shrinkage ស្មើគ្នា $(1-\eta\lambda)$ ក្នុងមួយជំហាន។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបតួ decay សម្រាប់ $\sqrt{\hat v}=0.01$ និង $10$៖ coupled ផ្តល់ $0.2$ ធៀបនឹង $0.0002$ ក្នុងឧទាហរណ៍ខាងលើ, AdamW ផ្តល់ $0.002$ ទាំងពីរ; ពិនិត្យថាកូដហៅ implementation \code{weight\_decay} ណា។
+  \item \textbf{«$\beta$ របស់ momentum ជា learning rate, ហើយ $\beta$ ធំជាងផ្តល់ការហ្វឹកហ្វឺនលឿនជាងជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំពោះ gradient ថេរ ជំហានថេរគឺ $\eta/(1-\beta)$, ដែលកើនតាម $\beta$។ \textcolor{misred}{\textbf{ការកែ៖}} $\beta$ កំណត់ memory horizon, មិនមែនមាត្រដ្ឋានជំហានទេ; ការបង្កើន $\beta$ ដោយមិនបន្ថយ $\eta$ គុណជំហានប្រសិទ្ធភាព ហើយអាចរំលោះ $0<\eta\lambda<2(1+\beta)$។ លើបញ្ហាមាន noise velocity ក៏កកកុញ noise ដែរ, ដូច្នេះ $\eta$ ល្អបំផុតធ្លាក់ចុះ (រូបភាព~\ref{fig:lesson20-stepsize}(b))។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប $\eta/(1-\beta)$ មុន និងក្រោយប្តូរ $\beta$; ធ្វើ step-size sweep តូច ហើយមើលការលោតញ័រ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ជាមួយ $g=1$ និង $\eta=0.1$, តើជំហាន SGD គឺអ្វី? ចាប់ផ្តើមពី $w=2$, weight ទៅដល់កន្លែងណា?}{easy}
+  \exercise{ជាមួយ $\beta=0.9$ និង gradient ថេរ $g=1$, តើ momentum ឈានដល់ velocity ប៉ុន្មានក្រោយជំហានជាច្រើន, ហើយជំហានរបស់វាប្រៀបធៀបជាមួយ SGD ដូចម្តេច? តើ $\eta$ ណាផ្តល់ជំហានថេរដូច SGD ជាមួយ $\eta=0.1$?}{easy}
+  \exercise{(a)~ពន្យល់ថាហេតុអ្វីជំហានដំបូងរបស់ Adam មានទំហំប្រហែល $\eta$ ដោយមិនអាស្រ័យ $g$។ (b)~ចំពោះ $g=1$, $\beta_1=0.9$ និង $\beta_2=0.999$, គណនា $m_t$, $v_t$, $\hat m_t$, $\hat v_t$ និងសមាមាត្រ normalised នៅ $t=1$ និង $t=2$, ទាំងជាមួយ និងគ្មាន bias correction។ (c)~តើមួយណាធំជាង៖ ជំហានដំបូងមិន corrected ឬ corrected?}{medium}
+  \exercise{Model ដែលហ្វឹកហ្វឺនដោយ Adam មាន generalisation ខ្សោយជាងបន្តិច ជាង model ដដែលហ្វឹកហ្វឺនដោយ SGD បូក momentum។ ផ្តល់ហេតុផលពីរដែលស៊ីគ្នានឹងច្បាប់ update, ហើយចែងអន្តរាគមន៍មួយដែលសាកល្បងហេតុផលនីមួយៗ។}{medium}
+  \exercise{(a)~គណនា update របស់ AdamW សម្រាប់ $w=2$, $\eta=0.01$, $\hat m/\sqrt{\hat v}=0.5$ និង $\lambda=0.1$។ (b)~រក្សាតួ adaptive ថេរនៅ $0.005$, ប្រៀបធៀប decay របស់ AdamW ជាមួយ decay របស់ coupled-$L^2$ Adam នៅ $w=2$ សម្រាប់ coordinate ដែលមាន $\sqrt{\hat v}=0.01$, $1$ និង $10$។ តើភាពខុសគ្នានេះមានន័យអ្វីសម្រាប់ model pretrained?}{medium}
+  \exercise{ការទាញយក Adam របស់សិស្សម្នាក់សម្រាប់ $w_0=1$, $g_1=g_2=2$, $\eta=0.1$, $\beta_1=0.9$, $\beta_2=0.999$ អានថា៖
+  \[
+  m_1=0.9\cdot0+2=2,\quad v_1=0.999\cdot0+4=4,\quad
+  \hat m_1=\frac{2}{1-0.9}=20,\quad \hat v_1=\frac{4}{1-0.999}=4000,
+  \]
+  \[
+  w_1=1-0.1\cdot\frac{20}{\sqrt{4000}}=0.9684.
+  \]
+  គេបន្ថែម៖ «បើគ្មាន bias correction ជំហានដំបូងនឹងជា $0.1\cdot2/2=0.1$, ដែលតូចពេក, ដូច្នេះ bias correction ជាការចាំបាច់។» សម្គាល់កំហុសទាំងអស់, ផ្តល់តម្លៃ Adam ពីរជំហានដែលត្រឹមត្រូវ, ហើយវាយតម្លៃការសន្និដ្ឋាន។}{hard}
+  \exercise{(a)~Model 7B parameter ត្រូវហ្វឹកហ្វឺនក្នុង bf16 ជាមួយ AdamW។ គណនា memory សម្រាប់ parameter, gradient, $m$ និង $v$។ (b)~ធ្វើម្តងទៀតជាមួយ master copy fp32 និង moment fp32។ (c)~តើទាំងនេះសមនឹង accelerator 80 GB មុន activation ឬទេ? (d)~ការរត់ bf16-only លើ device នោះមាន training loss នៅថេរ $2.1$, gradient norm $0.03$, update-to-weight ratio $10^{-5}$ និង peak learning rate $10^{-5}$។ បញ្ជាក់មូលហេតុដែលទំនងបំផុត និងការវាស់វែង ឬអន្តរាគមន៍ពីរ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item ច្បាប់ SGD គឺ $w\leftarrow w-\eta g$។ ជាមួយ $g=1$ និង $\eta=0.1$ ជំហានគឺ $-0.1$; ពី $w=2$ weight ក្លាយជា $2-0.1\cdot1=1.9$។ Gradient វិជ្ជមាន, ដូច្នេះ descent ផ្លាស់ទីទៅឆ្វេង។
+  \item ការសរសេរ $u_t=\beta u_{t-1}+g$ ជាមួយ $u_0=0$ ផ្តល់ $u_t=g(1-\beta^t)/(1-\beta)$។ ចំពោះ $g=1$ និង $\beta=0.9$, $u_t=10(1-0.9^t)\to10$, ដូច្នេះជំហាន momentum គឺ $\eta u_t\to10\eta$, ដប់ដងនៃ SGD។ ដើម្បីផ្គូផ្គងជំហានថេររបស់ SGD ជាមួយ $\eta_{\rm SGD}=0.1$, ដោះស្រាយ $10\eta_{\rm mom}=0.1$, ផ្តល់ $\eta_{\rm mom}=0.01$; នេះជាហេតុដែល learning rate ធម្មតារបស់ momentum តូចជាងប្រហែលដប់ដង។
+  \item (a)~ជាមួយ $\varepsilon=0$ និង gradient ថេរ ឬជំហានដំបូង, $\hat m_1=g$ និង $\hat v_1=g^2$, ដូច្នេះ $\hat m_1/\sqrt{\hat v_1}=\sign(g)$ ហើយ displacement គឺ $\eta$; ជាមួយ $\varepsilon>0$ វាគឺ $\eta|g|/(|g|+\varepsilon)$។ (b)~ចំពោះ $g=1$៖ $m_1=0.1$, $v_1=0.001$, $\hat m_1=\hat v_1=1$, សមាមាត្រកែហើយ $1$, មិន corrected $0.1/\sqrt{0.001}=3.162$។ នៅ $t=2$៖ $m_2=0.9\cdot0.1+0.1=0.19$, $v_2=0.999\cdot0.001+0.001=0.001999$, $\hat m_2=\hat v_2=1$, សមាមាត្រកែហើយ $1$, មិន corrected $0.19/\sqrt{0.001999}=4.250$។ (c)~ជំហានដំបូងមិន corrected ធំជាង; សមាមាត្រមិន corrected កើនដល់ $6.569$ នៅ $t=12$ ចំពោះ gradient ថេរ។
+  \item យន្តការពីរកើតចេញពីច្បាប់ update។ (i)~Adam ចែក coordinate នីមួយៗដោយមាត្រដ្ឋាន second-moment របស់វា, ដូច្នេះ coordinate ដែលកម្រសកម្ម មាន $\sqrt{\hat v_i}$ តូច ទទួលជំហានពេញទំហំ $\sim\eta$ រាល់ពេលវាបញ្ឆេះ; នេះអាច fit noise ក្នុង feature កម្រ ហើយធ្វើឱ្យ regularisation បង្កប់នៃ update មាត្រដ្ឋាន-gradient របស់ SGD ខ្សោយចុះ។ (ii)~Decay coupled $L^2$ ត្រូវ preconditioned ដោយ $\sqrt{\hat v_i}$ ហើយផ្លាស់ប្តូរ $m$ និង $v$, ខណៈ decay របស់ AdamW ជា contraction ស្មើគ្នា; ទាំងពីរជ្រើស weight ខុសគ្នា។ សាកល្បង (i) ដោយប្រៀបធៀប validation loss ជាមួយ regulariser ច្បាស់លាស់ ឬ batch ធំជាង; សាកល្បង (ii) ដោយរត់ AdamW ឡើងវិញជាមួយ $\eta,\lambda$ ដដែល ហើយប្រៀបធៀប weight norm និង train--validation gap។ ត្រូវការ ablation ដែលគ្រប់គ្រង ព្រោះយន្តការទាំងពីរមិន exclusive។
+  \item (a)~$w'=2-0.01\cdot0.5-0.01\cdot0.1\cdot2=2-0.005-0.002=1.993$។ (b)~Decay របស់ AdamW គឺ $\eta\lambda w=0.002$ សម្រាប់គ្រប់ coordinate, ដូច្នេះជាមួយតួ adaptive ថេរនៅ $0.005$ weight របស់វាគឺ $1.993$ គ្រប់ទីកន្លែង។ Decay coupled គឺ $0.002/\sqrt{\hat v}=0.2,0.002,0.0002$ សម្រាប់ $\sqrt{\hat v}=0.01,1,10$, ផ្តល់ weight មួយជំហាន $1.795,1.993,1.9948$។ $\lambda$ nominal ដូចគ្នា, តែ decay coupled ខ្លាំងជាង $100$ ដងលើ coordinate មាន second-moment តូច ហើយស្រាលជាងដប់ដងលើមួយធំ; shrinkage ស្មើគ្នារបស់ AdamW ជាហេតុដែលវាជាជម្រើសស្តង់ដារសម្រាប់ model pretrained។
+  \item កំហុសទីមួយគឺកត្តា $(1-\beta_1)$ និង $(1-\beta_2)$ ដែលខ្វះ៖ ត្រឹមត្រូវ $m_1=0.9\cdot0+0.1\cdot2=0.2$ និង $v_1=0.999\cdot0+0.001\cdot4=0.004$។ $m_1=2$, $v_1=4$ របស់សិស្សធ្វើឱ្យ moment កែហើយធំពេក ដោយកត្តា $10$ និង $1000$; ត្រឹមត្រូវ $\hat m_1=0.2/0.1=2$ និង $\hat v_1=0.004/0.001=4$, ដូច្នេះសមាមាត្រគឺ $1$ ហើយ $w_1=0.9$, មិនមែន $0.9684$ ទេ។ កំហុសទីពីរគឺការប្រៀបធៀប៖ ជាមួយ moment ត្រឹមត្រូវ សមាមាត្រមិន corrected គឺ $0.2/\sqrt{0.004}=3.162$, ដូច្នេះជំហានមិន corrected ធំជាង, មិនមែនតូចជាងទេ; $0.1\cdot2/2=0.1$ របស់សិស្សប្រើ moment ខុសរបស់គេ។ នៅ $t=2$, $m_2=0.9\cdot0.2+0.1\cdot2=0.38$, $v_2=0.999\cdot0.004+0.001\cdot4=0.007996$, $\hat m_2=0.38/0.19=2$, $\hat v_2=0.007996/0.001999=4$, ដូច្នេះ $w_2=0.8$។ ការសន្និដ្ឋានពិត តែដោយហេតុផលផ្ទុយ៖ bias correction កាត់បន្ថយជំហានដើមដ៏ធំពេក។
+  \item (a)~Tensor bf16 មួយគឺ $7\times10^9\times2=14$ GB, ដូច្នេះ parameter, gradient, $m$ និង $v$ សរុប $56$ GB; optimiser state តែម្នាក់ឯងគឺ $28$ GB។ (b)~ជាមួយ master copy fp32 ($28$ GB) និង moment fp32 ($28$ GB នីមួយៗ) សរុបគឺ $14+14+28+28+28=112$ GB។ (c)~រូបមន្ត bf16-only សមនឹង device 80 GB ដោយនៅសល់ $24$ GB; រូបមន្ត mixed-precision មិនសមទេ។ (d)~Gradient norm ល្អ, ដូច្នេះនេះមិនមែន vanishing gradient ទេ។ Peak $\eta=10^{-5}$ គឺទាបជាងជួរ AdamW ធម្មតាពីរលំដាប់, ហើយ update-to-weight ratio $10^{-5}$ ស៊ីគ្នានឹង $\eta$ តូចពេក។ បង្កើន $\eta$ (ឧទាហរណ៍ដប់ដង) ជាមួយ warmup ដដែល ហើយតាមដាន update norm, update-to-weight ratio និង validation loss; ជាជម្រើស រត់ learning-rate sweep ខ្លីៗ ឬពិនិត្យស្ថិតិ second-moment ដើម្បីបញ្ជាក់ថា loss ថេរ មិនមែនបញ្ហា plateau ឬទិន្នន័យ។ បើ loss លោតឡើងវិញ បន្ថយ $\eta$ ហើយពិនិត្យ clipping និងភាពមិនប្រក្រតីនៃ batch។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{ផែនទីគំនិត។} មេរៀនទី 09 (gradient ជា backward pass) និងមេរៀនទី 19 (gradient descent, ស្ថិរភាព step size និង noise floor) ផ្តល់គ្រឿងផ្សំ; មេរៀននេះបន្ថែម state ដែលបំប្លែង gradient ទៅជាទិស និងការធ្វើ scale ដែលបំប្លែងវាទៅជាជំហាន។ វានាំទៅមេរៀនទី 21 (curvature និងជំហាន Newton-type), មេរៀនទី 22 (regularisation), មេរៀនទី 25 (compute និង memory), និងមេរៀនទី 29 (ការហ្វឹកហ្វឺនជាមួយជំហាន AdamW ដែល clipped និង schedule)។
+
+\noindent\textbf{ការត្រួតពិនិត្យមេរៀន។} Check ដើម \code{build/checks/s20.py} មិនប្តូរ ហើយឆ្លងកាត់៖ NumPy Adam ជាមួយ $\beta_1=0.9$, $\beta_2=0.999$, $\varepsilon=10^{-8}$ ស៊ីគ្នានឹង \code{torch.optim.Adam} លើ $g=(1,0.5,2)$ ជាមួយ $\eta=0.01$ ដល់ $10^{-6}$, ហើយមួយជំហានពីសូន្យជាមួយ $g=1$, $\eta=1$ ផ្តល់ $w=-0.99999999$ (ក្នុងចន្លោះ $10^{-3}$ នៃ $-1$ របស់ check)។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson20-concept} ហើយចែងច្បាប់ update ទាំងបួន។
+  \item ទាញយកសមាមាត្រ bias-corrected, ព្រំដែន $B_t$ និងភាពខុសគ្នា Adam/AdamW។
+  \item បង្កើតឧទាហរណ៍ដែលបានដោះស្រាយ, bias transient និង ledger memory 7B ឡើងវិញ។
+  \item ធ្វើរោគវិនិច្ឆ័យ implementation Adam ខុស ហើយកែវា។
+  \item ជ្រើស step size, បង្ហាញ batch scaling, ហើយឆ្លងកាត់ check។
+\end{enumerate}
+\end{keybox}
+
+\emph{Reproducibility។} Figure script \code{make\_lesson20.py} assert រាល់តម្លៃដែលបានស្រង់។
+
+\end{document}

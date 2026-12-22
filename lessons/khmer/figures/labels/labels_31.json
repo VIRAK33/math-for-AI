@@ -1,0 +1,89 @@
+{
+  "translations": {
+    "Held-out text": "Held-out text",
+    "documents never used for\ntraining or model selection\nsplit before tokenising": "document ដែលមិនដែលប្រើសម្រាប់\nការហ្វឹកហ្វឺន ឬការជ្រើស model\nបែងចែកមុន tokenise",
+    "Tokenise and score": "Tokenise និង score",
+    "one tokeniser, same normalisation\n$\\ell_t=-\\ln p_\\theta(y_t\\mid x_{<t})$\nvalid, unmasked targets only": "tokeniser មួយ, normalisation ដូចគ្នា\n$\\ell_t=-\\ln p_\\theta(y_t\\mid x_{<t})$\nតែ target មានសុពលភាព មិន masked",
+    "Aggregate once": "Aggregate ម្តង",
+    "$\\mathrm{NLL}=\\frac{1}{N}\\sum_t\\ell_t$ nats/token\n$\\mathrm{PPL}=e^{\\mathrm{NLL}}$\nbits/byte = NLL / ($\\ln 2$ × bytes)": "$\\mathrm{NLL}=\\frac{1}{N}\\sum_t\\ell_t$ nats/token\n$\\mathrm{PPL}=e^{\\mathrm{NLL}}$\nbits/byte = NLL / ($\\ln 2$ × bytes)",
+    "Report with uncertainty": "រាយការណ៍ជាមួយភាពមិនច្បាស់",
+    "baseline, interval, slices,\nexamples and task metric\nstate T and decoding rule": "baseline, interval, slice,\nexample និង task metric\nចែង T និង decoding rule",
+    "Each stage is a choice, not a detail: changing it changes the reported number.": "រាល់ stage ជាជម្រើស, មិនមែនព័ត៌មានលម្អិត៖ ការប្តូរវាប្តូរលេខដែលរាយការណ៍។",
+    "Baselines": "Baseline",
+    "uniform: $\\ln V$ nats\nunigram, n-gram, untrained\nsame text and tokeniser": "uniform: $\\ln V$ nats\nunigram, n-gram, មិនបានហ្វឹកហ្វឺន\ntext និង tokeniser ដដែល",
+    "Uncertainty": "ភាពមិនច្បាស់",
+    "effective sample size\nblock or document bootstrap\npaired differences on same units": "effective sample size\nblock ឬ document bootstrap\npaired difference លើ unit ដដែល",
+    "Validity": "សុពលភាព",
+    "no leakage or contamination\nlength and tokeniser controlled\nT = 1 at scoring; decoding reported": "គ្មាន leakage ឬ contamination\nlength និង tokeniser ត្រូវបានគ្រប់គ្រង\nT = 1 ពេល scoring; រាយការណ៍ decoding",
+    "(a) Per-target penalty  $-\\ln p_t$": "(a) Penalty ក្នុងមួយ target $-\\ln p_t$",
+    "negative log probability (nats)": "negative log probability (nats)",
+    "t = 1\np = 0.50": "t = 1\np = 0.50",
+    "t = 2\np = 0.25": "t = 2\np = 0.25",
+    "t = 3\np = 0.80": "t = 3\np = 0.80",
+    "t = 4\np = 0.40": "t = 4\np = 0.40",
+    "mean = 0.8047": "មធ្យម = 0.8047",
+    "(b) Ledger: two routes, then the baseline": "(b) Ledger៖ ផ្លូវពីរ, បន្ទាប់មក baseline",
+    "Route 1  sum, divide, exponentiate": "ផ្លូវ 1  sum, ចែក, លើកអំណាច",
+    "Route 2  multiply, take the fourth root, invert": "ផ្លូវ 2  គុណ, យកឫសទីបួន, បញ្ច្រាស",
+    "Baseline  uniform over 256 byte tokens": "Baseline  uniform លើ byte token 256",
+    "nats per token throughout; report the denominator $N=4$ and the shared byte vocabulary": "nats ក្នុងមួយ token ពេញលេញ; រាយការណ៍ denominator $N=4$ និង byte vocabulary រួម",
+    "(a) Perplexity is one monotone curve": "(a) Perplexity ជាខ្សែកោង monotone មួយ",
+    "mean NLL (nats/token)": "mean NLL (nats/token)",
+    "perplexity  $e^{\\mathrm{NLL}}$": "perplexity  $e^{\\mathrm{NLL}}$",
+    "common slice: 0.50 $\\to$ 1.65": "slice ធម្មតា៖ 0.50 $\\to$ 1.65",
+    "worked: 0.805 $\\to$ 2.236": "worked៖ 0.805 $\\to$ 2.236",
+    "4-way uniform: 1.386 $\\to$ 4": "uniform 4-way៖ 1.386 $\\to$ 4",
+    "rare slice: 3.50 $\\to$ 33.1": "slice កម្រ៖ 3.50 $\\to$ 33.1",
+    "uniform 256: $\\ln 256 = 5.545 \\to 256$\n(off the top of this scale)": "uniform 256៖ $\\ln 256 = 5.545 \\to 256$\n(ក្រៅ scale នេះ)",
+    "(b) Toy held-out sequence: baseline ladder": "(b) Toy held-out sequence៖ baseline ladder",
+    "uniform\n$V=7$": "uniform\n$V=7$",
+    "unigram\nadd-1": "unigram\nadd-1",
+    "bigram\nadd-1": "bigram\nadd-1",
+    "1.9459\nPPL 7.00": "1.9459\nPPL 7.00",
+    "1.9206\nPPL 6.82": "1.9206\nPPL 6.82",
+    "1.3436\nPPL 3.83": "1.3436\nPPL 3.83",
+    "(a) Per-token PPL ranks B first": "(a) Per-token PPL ដាក់ B មុន",
+    "perplexity per token": "perplexity ក្នុងមួយ token",
+    "A: BPE\n8 bytes/token": "A: BPE\n8 bytes/token",
+    "B: byte\n1 byte/token": "B: byte\n1 byte/token",
+    "bits per byte:  A = 0.162  |  B = 1.010\nso the per-byte ordering is A $\\ll$ B": "bits per byte:  A = 0.162  |  B = 1.010\nដូច្នេះ ordering ក្នុងមួយ byte គឺ A $\\ll$ B",
+    "(b) Length weighting changes the aggregate": "(b) ការថ្លឹងទម្ងន់ length ប្តូរ aggregate",
+    "perplexity": "perplexity",
+    "token-weighted\nexp(NLL) = 1.822": "token-weighted\nexp(NLL) = 1.822",
+    "sequence-averaged\nNLL = 0.750 $\\to$ 2.117": "sequence-averaged\nNLL = 0.750 $\\to$ 2.117",
+    "arithmetic mean\nof PPLs = 2.184": "មធ្យមនព្វន្ត\nនៃ PPL = 2.184",
+    "(a) Percentile bootstrap for one sample (n = 40)": "(a) Percentile bootstrap សម្រាប់ sample មួយ (n = 40)",
+    "bootstrap mean NLL (nats/token)": "bootstrap mean NLL (nats/token)",
+    "density": "density",
+    "true mean 0.800": "មធ្យមពិត 0.800",
+    "sample mean 0.754": "មធ្យម sample 0.754",
+    "95% CI [0.607, 0.907]": "95\\% CI [0.607, 0.907]",
+    "(b) Coverage is a repeated-sampling property": "(b) Coverage ជាលក្ខណៈ repeated-sampling",
+    "tokens per sample $n$ (log scale)": "token ក្នុងមួយ sample $n$ (មាត្រដ្ឋាន log)",
+    "coverage of nominal 95% interval": "coverage នៃ interval 95\\% nominal",
+    "nominal 0.95": "nominal 0.95",
+    "Gamma(2, 0.4) NLLs; R = 2000, B = 500": "Gamma(2, 0.4) NLL; R = 2000, B = 500"
+  },
+  "figures": {
+    "lesson31-concept": {
+      "target_width_cm": 11.6,
+      "font_scale": 0.68
+    },
+    "lesson31-worked": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78
+    },
+    "lesson31-baselines": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78
+    },
+    "lesson31-tokenizer": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78
+    },
+    "lesson31-uncertainty": {
+      "target_width_cm": 14.2,
+      "font_scale": 0.78
+    }
+  }
+}

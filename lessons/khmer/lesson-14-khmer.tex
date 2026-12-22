@@ -1,0 +1,538 @@
+% lesson-14-khmer.tex -- Khmer edition of Lesson 14, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Figures 1 and 2 are native TikZ diagrams.
+% Figures 3--6 are overlaid with native XeTeX Google Sans via figures/lesson14-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{14}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 14 \textperiodcentered\ Joint Distributions on a Discrete Grid}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Corr}{\operatorname{Corr}}
+\newcommand{\indep}{\perp\!\!\!\perp}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.60em}{0.12em}
+\titlespacing*{\subsection}{0pt}{0.36em}{0.03em}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.14}\selectfont
+\setlength{\parskip}{0.16em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{14}{ការចែកចាយរួមលើក្រឡាចត្រង្គដាច់ដោយឡែក}{តារាងប្រូបាប៊ីលីតេដាច់ដោយឡែក ការរាប់ព្រឹត្តិការណ៍ និងភាពអាស្រ័យ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--13 (PMF ព្រឹត្តិការណ៍ តម្លៃរំពឹងទុក និង variance) និងការបូកបឋម។\\[0.15em]
+\textbf{គោលបំណង។} ចាត់ទុក joint PMF ជាតារាងមានកំណត់៖ ទាញយក marginal conditional slice និងប្រូបាប៊ីលីតេព្រឹត្តិការណ៍ សាកល្បងភាពឯករាជ្យ ហើយវាស់បរិមាណភាពអាស្រ័យដោយ covariance និង correlation ដោយផ្ទៀងផ្ទាត់លទ្ធផលពិតតាមការរាប់ និងការយកគំរូដែលកំណត់ seed។\\[0.15em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item ផ្ទៀងផ្ទាត់ និងធ្វើ normalisation លើតារាង joint ដោយទម្ងន់សរុបរបស់វា ហើយរាប់អង្កត់ទ្រូងផលបូកស្មើគ្នាដោយ $n(s)=k+1-|s-k|$។
+  \item គណនា marginal conditional និងប្រូបាប៊ីលីតេព្រឹត្តិការណ៍; សាកល្បងភាពឯករាជ្យដោយ $p(x,y)=p_X(x)p_Y(y)$ និង structural zero។
+  \item គណនាតម្លៃរំពឹងទុក variance covariance និង correlation ចំពោះ $S=X+Y$ និង $P=XY$ ហើយពន្យល់ពី correlation អវិជ្ជមាននៅទីនេះ។
+  \item ផ្ទៀងផ្ទាត់លទ្ធផលពិតដោយ Monte Carlo ដែលកំណត់ seed ហើយធ្វើរោគវិនិច្ឆ័យកំហុស normalisation ការរាប់ conditioning និង variance។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+joint probability mass function (PMF) លើក្រឡាចត្រង្គមានកំណត់មួយ គឺជាតារាងមួយ។ ផ្តល់ឱ្យក្រឡា $(x,y)$ នីមួយៗនូវទម្ងន់មិនអវិជ្ជមាន $w(x,y)$; ប្រូបាប៊ីលីតេរបស់វាគឺចំណែករបស់វាក្នុងទម្ងន់សរុប $p(x,y)=w(x,y)/W$ ដោយ $W=\sum_{x,y}w(x,y)$។ នៅទីនេះ
+\[
+  w(x,y)=x+y,\qquad x,y\in\{0,1,2,3\},\qquad p(x,y)=c\,(x+y),
+\]
+ហើយ $w=0$ នៅខាងក្រៅក្រឡាចត្រង្គ $4\times4$។ រូបភាព~\ref{fig:lesson14-concept} បង្ហាញទម្ងន់ ផលបូកជួរដេក និងជួរឈរ និងផលបូកសរុប $W=48$ មុនពេលធ្វើ normalisation។ លេខក្នុងក្រឡានីមួយៗក៏ជា $s=x+y$ ដែរ ដូច្នេះពណ៌ដាក់ជាក្រុមតាមទម្ងន់ស្មើគ្នា។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.08cm,y=1.08cm,font=\scriptsize,>=Stealth]
+  % 4 x 4 weight grid, rows y=0 at bottom to y=3 at top
+  \foreach \y in {0,1,2,3}{
+    \foreach \x in {0,1,2,3}{
+      \pgfmathtruncatemacro{\s}{\x+\y}
+      \ifcase\s
+        \def\col{cellpink}\or\def\col{cellorange}\or\def\col{cellgold}\or
+        \def\col{celllime}\or\def\col{cellgreen}\or\def\col{cellteal}\or
+        \def\col{cellblue}
+      \fi
+      \fill[\col,draw=white,line width=0.8pt] (0.92*\x,0.78*\y) rectangle ++(0.92,0.78);
+      \node[text=navy,font=\small\bfseries] at (0.92*\x+0.46,0.78*\y+0.39) {$\s$};
+    }
+    \pgfmathtruncatemacro{\rs}{6+4*\y}
+    \node[text=steel,font=\scriptsize\bfseries] at (4.08,0.78*\y+0.39) {$\rs$};
+    \node[text=notegray,anchor=east] at (-0.10,0.78*\y+0.39) {$y=\y$};
+  }
+  \foreach \x in {0,1,2,3}{
+    \pgfmathtruncatemacro{\cs}{4*\x+6}
+    \node[text=steel,font=\scriptsize\bfseries] at (0.92*\x+0.46,-0.42) {$\cs$};
+    \node[text=notegray] at (0.92*\x+0.46,-0.82) {$x=\x$};
+  }
+  \node[text=notegray,anchor=west] at (-0.55,3.52) {ទម្ងន់ $w=x+y$};
+  \node[text=notegray,anchor=west] at (3.30,3.52) {ផលបូកជួរដេក};
+  \node[text=notegray,anchor=west] at (3.62,-0.42) {$\sum w=48$};
+  \draw[linegray,line width=0.5pt] (-0.52,3.30)--(5.10,3.30);
+\end{tikzpicture}
+\caption{តារាងទម្ងន់ joint មុនពេលធ្វើ normalisation។ ក្រឡានីមួយៗមាន $w=x+y$; ពណ៌សម្គាល់តម្លៃស្មើគ្នានៃ $s=x+y$។ ផលបូកជួរឈរ (ខាងក្រោម) គឺ $6,10,14,18=48p_X(x)$ ហើយផលបូកជួរដេក (ខាងស្តាំ) គឺ $6,10,14,18=48p_Y(y)$; ផលបូកសរុបគឺ $W=48$។ ក្រឡាដែលមាន $s$ ស្មើគ្នាបង្កើតជាអង្កត់ទ្រូងបញ្ច្រាសដែលរត់ពីខាងឆ្វេងខាងលើទៅខាងស្តាំខាងក្រោម មិនមែនពីខាងឆ្វេងខាងក្រោមទៅខាងស្តាំខាងលើទេ។}
+\label{fig:lesson14-concept}
+\end{figure}
+
+ការសង្កេតបួនធ្វើឱ្យរូបភាពនេះក្លាយជាមេរៀន។ ទីមួយ ក្រឡានីមួយៗនឹងទទួលប្រូបាប៊ីលីតេ $w(x,y)/48$ ដូច្នេះតារាងបូកស្មើមួយ។ ទីពីរ ការបូកតាមជួរឈរផ្តល់ទម្ងន់ marginal នៃ $X=x$ ហើយការបូកតាមជួរដេកផ្តល់ទម្ងន់ marginal នៃ $Y=y$; ការយក marginal លុបបំបាត់អថេរមួយដោយការបូក ហើយភាពស៊ីមេទ្រីធ្វើឱ្យ $p_X=p_Y$។ ទីបី ព្រឹត្តិការណ៍គឺជាសំណុំក្រឡា ដូច្នេះប្រូបាប៊ីលីតេរបស់វាគឺជាផលបូកម៉ាសរបស់ក្រឡាទាំងនោះ៖ $S=3$ គឺជាអង្កត់ទ្រូងបញ្ច្រាសពណ៌ coral ឆ្លងកាត់ $(0,3),(1,2),(2,1),(3,0)$ ហើយ $S\le2$ គឺជាជ្រុងត្រីកោណនៅខាងក្រោមវា។ ទីបួន $w(0,0)=0$ ខណៈ marginal ទាំងពីរនៅ $0$ មានតម្លៃវិជ្ជមាន ដូច្នេះ $X$ និង $Y$ មិនអាចឯករាជ្យគ្នាបានទេ។ រាល់រូបមន្តខាងក្រោមគឺជាផលបូកលើក្រឡានានានៃតារាងនេះ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{joint PMF និងការធ្វើ normalisation}
+ឱ្យ $X$ និង $Y$ ទទួលតម្លៃក្នុង $\{0,\ldots,k\}$។ joint PMF របស់ពួកវាគឺជាអារេ
+\begin{equation}\label{eq:14-joint}
+  p_{xy}=\Pr(X=x,Y=y)\ge0,
+  \qquad
+  \sum_{x=0}^{k}\sum_{y=0}^{k}p_{xy}=1.
+\end{equation}
+ចំពោះព្រឹត្តិការណ៍ណាមួយ $A\subseteq\{0,\ldots,k\}^2$, $\Pr\bigl((X,Y)\in A\bigr)=\sum_{(x,y)\in A}p_{xy}$។ បើផ្តល់តារាងមិនអវិជ្ជមាន $w_{xy}$ ដោយ $W=\sum_{x,y}w_{xy}>0$ នោះ $p_{xy}=w_{xy}/W$ គឺជា joint PMF ដែលមានសុពលភាព។ ចំពោះ $w_{xy}=x+y$,
+\begin{equation}\label{eq:14-W}
+  W=\sum_{x=0}^{k}\sum_{y=0}^{k}(x+y)
+   =2(k+1)\sum_{x=0}^{k}x
+   =2(k+1)\frac{k(k+1)}{2}
+   =k(k+1)^2.
+\end{equation}
+ចំពោះ $k=3$, $W=48$ និង $c=1/48$; បើចែកនឹងក្រឡាទាំង $16$ វិញ នោះម៉ាសសរុបនឹងក្លាយជា $3$។
+
+\subsection{អង្កត់ទ្រូងផលបូកស្មើគ្នា និងចំនួនក្រឡារបស់វា}
+ឱ្យ $S=X+Y$ ហើយឱ្យ $n(s)$ ជាចំនួនក្រឡានៅលើអង្កត់ទ្រូងបញ្ច្រាស $x+y=s$។ ចំពោះ $0\le s\le k$, $x$ រត់ពី $0$ ដល់ $s$ ដែលផ្តល់ក្រឡាចំនួន $s+1$; ចំពោះ $k\le s\le2k$, $x$ រត់ពី $s-k$ ដល់ $k$ ដែលផ្តល់ក្រឡាចំនួន $2k-s+1$។ ដូច្នេះ
+\begin{equation}\label{eq:14-counts}
+  n(s)=
+  \begin{cases}
+    s+1, & 0\le s\le k,\\
+    2k-s+1, & k\le s\le 2k,
+  \end{cases}
+  =k+1-|s-k|.
+\end{equation}
+ដោយសារទម្ងន់ថេរនៅតាមបណ្តោយអង្កត់ទ្រូង វាអាចដកចេញពីផលបូកលើក្រឡា៖
+\begin{equation}\label{eq:14-S}
+  \Pr(S=s)=\sum_{x+y=s}\frac{x+y}{W}
+          =\frac{s\,n(s)}{W}.
+\end{equation}
+ចំពោះ $k=3$, $n(s)=1,2,3,4,3,2,1$ ចំពោះ $s=0,\ldots,6$។ សង្កេតថា $s=0$ មានក្រឡាមួយ តែទម្ងន់ $0$ ដូច្នេះ $\Pr(S=0)=0$៖ ការរាប់ក្រឡាមិនដូចគ្នានឹងការបូកទម្ងន់ទេ។
+
+\subsection{marginal និង conditional slice}
+PMF marginal ត្រូវបានទទួលដោយបូកចេញអថេរដែលមិនរក្សាទុក៖ $p_X(x)=\sum_{y=0}^{k}p_{xy}$ និង $p_Y(y)=\sum_{x=0}^{k}p_{xy}$។ ចំពោះ $p_{xy}=c(x+y)$ ជាមួយ $c=1/W$,
+\[
+  p_X(x)=\frac{1}{W}\sum_{y=0}^{k}(x+y)
+        =\frac{(k+1)x+k(k+1)/2}{k(k+1)^2}
+        =\frac{2x+k}{2k(k+1)}.
+\]
+ចំពោះ $k=3$, $p_X=(6,10,14,18)/48$; តាមភាពស៊ីមេទ្រី $p_Y=p_X$ ហើយទាំងពីរបូកស្មើ $1$។
+
+ចំពោះតម្លៃ $x$ ដែល $p_X(x)>0$, PMF conditional នៃ $Y$ ឱ្យ $X=x$ គឺជាផ្នែកនៃតារាងក្នុងជួរឈរ $x$ ដែលត្រូវបានធ្វើ renormalisation ដោយម៉ាសរបស់វា៖
+\begin{equation}\label{eq:14-conditional}
+  p_{Y\mid X}(y\mid x)=\frac{p_{xy}}{p_X(x)},\qquad
+  \sum_{y=0}^{k}p_{Y\mid X}(y\mid x)=1.
+\end{equation}
+ចំពោះ $k=3$ នេះគឺ $p(y\mid x)=(x+y)/(4x+6)$។ មធ្យម conditional គឺ
+\[
+  \E[Y\mid X=x]=\sum_{y=0}^{3}y\,\frac{x+y}{4x+6}
+  =\frac{6x+14}{4x+6}=\frac{3x+7}{2x+3},
+\]
+ដែលផ្តល់ $7/3,2,13/7,16/9$ ចំពោះ $x=0,1,2,3$។ វាថយចុះតាម $x$ ដែលជាសញ្ញាដំបូងនៃ covariance អវិជ្ជមាន។ ច្បាប់នៃតម្លៃរំពឹងទុកសរុប $\E[Y]=\sum_{x=0}^{k}p_X(x)\,\E[Y\mid X=x]$ គឺជាមធ្យមថ្លឹងទម្ងន់នៃមធ្យមផ្នែកទាំងនេះ ហើយជាការផ្ទៀងផ្ទាត់លើ marginal និង conditional ទាំងពីរ។
+
+\subsection{ភាពឯករាជ្យ និងការសាកល្បងផលគុណ}
+$X$ និង $Y$ គឺឯករាជ្យគ្នា សរសេរថា $X\indep Y$ បើ និងលុះត្រាតែសម្រាប់គ្រប់ $(x,y)\in\{0,\ldots,k\}^2$,
+\begin{equation}\label{eq:14-independence}
+  p_{xy}=p_X(x)\,p_Y(y).
+\end{equation}
+សមមូលគ្នា តារាងគឺជា outer product នៃ marginal របស់វា។ ចំពោះតារាងរបស់យើង,
+\[
+  p_X(0)\,p_Y(0)=\frac18\cdot\frac18=\frac1{64}>0,
+  \qquad p(0,0)=0.
+\]
+លក្ខណៈវិនិច្ឆ័យផលគុណមិនជាប់នៅ $(0,0)$ ដូច្នេះ $X$ និង $Y$ អាស្រ័យគ្នា; structural zero គឺជាសក្ខីបទ។ ភាពឯករាជ្យត្រូវតែសាកល្បងម្តងមួយៗតាមក្រឡា ហើយ covariance ស្មើសូន្យគឺចាំបាច់ តែមិនគ្រប់គ្រាន់ទេ (ការភាន់ច្រឡំទី 4)។
+
+\subsection{covariance correlation និង variance នៃផលបូក}
+ចំពោះអនុគមន៍ $g$ ណាមួយលើក្រឡាចត្រង្គ, $\E[g(X,Y)]=\sum_{x,y}g(x,y)\,p_{xy}$។ variance និង covariance គឺ $\Var(X)=\E[X^2]-\E[X]^2$ និង $\Cov(X,Y)=\E[XY]-\E[X]\E[Y]$ ហើយ correlation គឺ $\Corr(X,Y)=\Cov(X,Y)/(\sigma_X\sigma_Y)$ ពេល variance ទាំងពីរវិជ្ជមាន។ covariance គឺ bilinear ដូច្នេះ $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$ និង $\Var(aX+bY)=a^2\Var(X)+b^2\Var(Y)+2ab\Cov(X,Y)$។
+បើ $X\indep Y$ នោះ $\Cov(X,Y)=0$ និង $\Var(X+Y)=\Var(X)+\Var(Y)$; ការថ្លែងត្រឡប់នៃការអះអាងទីមួយមិនពិតជាទូទៅទេ។ ចំពោះតារាងនេះ moments គឺ
+\[
+  \E[X]=\E[Y]=\frac{23}{12},\qquad
+  \E[X^2]=\E[Y^2]=\frac{19}{4},\qquad
+  \E[XY]=\frac72,
+\]
+ដូច្នេះ $\Var(X)=\Var(Y)=155/144$, $\Cov(X,Y)=-25/144$, $\Corr(X,Y)=-5/31\approx-0.1613$ និង $\Var(S)=65/36$។ ផ្នែក~\ref{sec:14-worked} បង្ហាញរាល់ជំហាន។
+
+\textbf{ហេតុអ្វី correlation អវិជ្ជមាន?} ទោះបីជា $p(x,y)$ កើនឡើងតាមអាគុយម៉ង់ទាំងពីរក៏ដោយ វាជាល្បាយ $p(x,y)=\frac12 u(x)v(y)+\frac12 v(x)u(y)$ ដែល $u(x)=1/4$ ជា uniform ហើយ $v(y)=y/6$ ជា size-biased។ សមាសភាគផលគុណទាំងពីររបស់វាមានមធ្យម $(3/2,7/3)$ និង $(7/3,3/2)$ នៅសងខាង $(23/12,23/12)$ ដែលផ្តល់ $\Cov=-25/144$; marginal ដែលមានលក្ខណៈ skew និងល្បាយនេះធ្វើឱ្យទំនាក់ទំនងលីនេអ៊ែរមានលក្ខណៈអវិជ្ជមាន។
+
+\subsection{អនុគមន៍នៃអថេរនានា}
+ចំពោះ $S=X+Y$ ចូរប្រើចំនួនក្រឡាតាមអង្កត់ទ្រូង~\eqref{eq:14-S}; ចំពោះ $P=XY$ ចូរដាក់ជាក្រុមក្រឡាដែលមាន $xy$ ស្មើគ្នា ហើយបូកប្រូបាប៊ីលីតេរបស់ពួកវា។ នៅទីនេះ $\E[P]=7/2=\E[XY]$ និង $\Var(P)=35/4$; ការចែកចាយនៃផលគុណស្ថិតក្នុងផ្នែក~\ref{sec:14-second}។
+
+\textbf{សម្មតិកម្ម និងព្រំដែន។} ក្រឡាចត្រង្គមានកំណត់ មានទម្ងន់មិនអវិជ្ជមាន និង $W>0$; ការធ្វើ conditioning ត្រូវការ $p_X(x)>0$, covariance ត្រូវការ second moment កំណត់ (ស្វ័យប្រវត្តិនៅទីនេះ) ហើយភាពឯករាជ្យខ្លាំងជាង covariance សូន្យ។ ការផ្ទៀងផ្ទាត់ Monte Carlo សន្មតថា draws ជា i.i.d.។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} joint PMF គឺជាតារាងមិនអវិជ្ជមានដែលមានម៉ាសសរុបមួយ; marginal conditional slice ប្រូបាប៊ីលីតេព្រឹត្តិការណ៍ តម្លៃរំពឹងទុក និង covariance សុទ្ធតែជាផលបូកលើក្រឡានានារបស់វា ដោយអាចកំណត់លើតំបន់ណាមួយ និងធ្វើ renormalisation។ ភាពឯករាជ្យគឺជាករណី outer product $p(x,y)=p_X(x)p_Y(y)$ ជាក់លាក់; covariance វាស់តែភាពអាស្រ័យលីនេអ៊ែរប៉ុណ្ណោះ។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:14-worked}
+
+\textbf{បញ្ហា។} គូចៃដន្យ $(X,Y)$ មួយមាន joint PMF $p(x,y)=c(x+y)$ ចំពោះ $x,y\in\{0,1,2,3\}$ និងសូន្យនៅកន្លែងផ្សេង។ (a) រក $c$។ (b) រាប់អង្កត់ទ្រូង $s=x+y$ ហើយរក $\Pr(S=3)$ និង $\Pr(S\le2)$។ (c) រក $p_X$ និង $p_Y$ ហើយសាកល្បងភាពឯករាជ្យ។ (d) គណនា $\E[X]$, $\Var(X)$, $\E[XY]$, $\Cov(X,Y)$, $\Corr(X,Y)$ និង $\Var(S)$។ (e) គណនា $\Pr(X=0\mid S=1)$ និង $\E[Y\mid X=x]$ ចំពោះ $x$ នីមួយៗ។
+
+\subsection*{ជំហានទី 1៖ កំណត់វត្ថុ និងធ្វើ normalisation}
+តាម~\eqref{eq:14-W} ជាមួយ $k=3$,
+\[
+  W=\sum_{x=0}^{3}\sum_{y=0}^{3}(x+y)=3\cdot4^2=48,
+  \qquad c=\frac1{48}.
+\]
+ហេតុនេះ
+\[
+  p(x,y)=\frac{x+y}{48},\qquad x,y\in\{0,1,2,3\}.
+\]
+រូបភាព~\ref{fig:lesson14-worked} បង្ហាញតារាងទម្ងន់ និង PMF ដែលធ្វើ normalisation រួច ដោយសម្គាល់តំបន់ព្រឹត្តិការណ៍ទាំងពីរ។
+
+\subsection*{ជំហានទី 2៖ រាប់អង្កត់ទ្រូង និងវាយតម្លៃព្រឹត្តិការណ៍}
+ចំនួន $n(s)$ កើនដល់កំពូលនៅ $s=3$ ហើយបន្ទាប់មកថយចុះ។ គុណនឹងទម្ងន់រួម $s$ ហើយចែកនឹង $48$ ផ្តល់តារាង~\ref{tab:lesson14-diagonal}។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    $s$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 \\
+    \midrule
+    $n(s)$ & 1 & 2 & 3 & 4 & 3 & 2 & 1 \\
+    $s\,n(s)$ & 0 & 2 & 6 & 12 & 12 & 10 & 6 \\
+    $\Pr(S=s)$ & $0$ & $1/24$ & $1/8$ & $1/4$ & $1/4$ & $5/24$ & $1/8$ \\
+    $\Pr(S\le s)$ & $0$ & $1/24$ & $1/6$ & $5/12$ & $2/3$ & $7/8$ & $1$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{ការរាប់តាមអង្កត់ទ្រូង៖ ចំនួនបូកស្មើ $16$ ទម្ងន់បូកស្មើ $48$ ប្រូបាប៊ីលីតេបូកស្មើ $1$។}
+  \label{tab:lesson14-diagonal}
+\end{table}
+
+ដូច្នេះ
+\[
+  \Pr(S=3)=\frac{4\cdot3}{48}=\frac{12}{48}=\frac14,
+  \qquad
+  \Pr(S\le2)=\frac{0\cdot1+1\cdot2+2\cdot3}{48}
+             =\frac{8}{48}=\frac16.
+\]
+ព្រឹត្តិការណ៍ $S=3$ មានក្រឡាបួនដែលមានទម្ងន់ស្មើគ្នា; $S\le2$ មានក្រឡាប្រាំមួយ តែទម្ងន់សរុបតែ $8/48$ ប៉ុណ្ណោះ។
+
+\subsection*{ជំហានទី 3៖ marginal និងការសាកល្បងភាពឯករាជ្យ}
+ដោយប្រើ $p_X(x)=\sum_{y=0}^{3}(x+y)/48$,
+\[
+  p_X(x)=\frac{4x+6}{48},\qquad x=0,1,2,3,
+\]
+ដូច្នេះ $p_X=(6,10,14,18)/48=(1/8,\,5/24,\,7/24,\,3/8)$។ តាមភាពស៊ីមេទ្រី $p_Y(y)=(4y+6)/48$ មានតម្លៃដូចគ្នា ហើយ $p_X$ បូកស្មើ $48/48=1$។ តារាង~\ref{tab:lesson14-marginal} រៀបរាប់ moments របស់ marginal។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    $x$ & 0 & 1 & 2 & 3 & សរុប \\
+    \midrule
+    $p_X(x)$ & $6/48$ & $10/48$ & $14/48$ & $18/48$ & $48/48=1$ \\
+    $x\,p_X(x)$ & $0$ & $10/48$ & $28/48$ & $54/48$ & $92/48=23/12$ \\
+    $x^2p_X(x)$ & $0$ & $10/48$ & $56/48$ & $162/48$ & $228/48=19/4$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{តារាងកំណត់ត្រា marginal របស់ $X$។ ផលបូកជួរដេកផ្តល់ $\E[X]=23/12$ និង $\E[X^2]=19/4$; ជួរ $p_X$ បូកស្មើមួយ។}
+  \label{tab:lesson14-marginal}
+\end{table}
+
+ចំពោះភាពឯករាជ្យ យើងត្រូវការ $p(x,y)=p_X(x)p_Y(y)$ ក្នុងគ្រប់ក្រឡា។ នៅ $(0,0)$,
+\[
+  p(0,0)=0,\qquad p_X(0)p_Y(0)=\frac18\cdot\frac18=\frac1{64}>0.
+\]
+លក្ខណៈវិនិច្ឆ័យផលគុណមិនជាប់ ដូច្នេះ $X$ និង $Y$ អាស្រ័យគ្នា។ តារាងផលគុណ និងផលដករបស់វាពីតារាង joint ត្រូវបានបង្ហាញក្នុងរូបភាព~\ref{fig:lesson14-marginals}; structural zero តែមួយគត់គឺគ្រប់គ្រាន់ដើម្បីសម្រេចបញ្ហានេះរួចហើយ។
+
+\subsection*{ជំហានទី 4៖ moments, covariance និង correlation}
+ពីតារាង~\ref{tab:lesson14-marginal},
+\[
+  \E[X]=\frac{23}{12},\qquad
+  \E[X^2]=\frac{19}{4},\qquad
+  \Var(X)=\frac{19}{4}-\left(\frac{23}{12}\right)^2
+          =\frac{684-529}{144}=\frac{155}{144}.
+\]
+តាមភាពស៊ីមេទ្រី $\E[Y]=23/12$ និង $\Var(Y)=155/144$។ ចំពោះ product moment,
+\[
+  \E[XY]=\frac1{48}\left[\Bigl(\sum_{x=0}^{3}x^2\Bigr)\Bigl(\sum_{y=0}^{3}y\Bigr)
+          +\Bigl(\sum_{x=0}^{3}x\Bigr)\Bigl(\sum_{y=0}^{3}y^2\Bigr)\right]
+        =\frac{14\cdot6+6\cdot14}{48}
+        =\frac{168}{48}=\frac72.
+\]
+ហេតុនេះ
+\[
+  \Cov(X,Y)=\E[XY]-\E[X]\E[Y]
+           =\frac72-\frac{529}{144}
+           =\frac{504-529}{144}=-\frac{25}{144},
+\]
+\[
+  \Corr(X,Y)=\frac{-25/144}{\sqrt{155/144}\sqrt{155/144}}
+            =-\frac{25}{155}=-\frac5{31}\approx-0.1613.
+\]
+ចុងក្រោយ តាមលក្ខណៈអត្តសញ្ញាណ variance នៃផលបូក,
+\[
+  \Var(S)=\frac{155}{144}+\frac{155}{144}+2\left(-\frac{25}{144}\right)
+         =\frac{260}{144}=\frac{65}{36}\approx1.8056.
+\]
+ផ្ទៀងផ្ទាត់៖ $\E[S^2]=\sum_s s^2\Pr(S=s)=792/48=33/2$ ដូច្នេះ $\Var(S)=33/2-(23/6)^2=65/36$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson14-worked.tex}
+  \caption{ឧទាហរណ៍ដែលបានដោះស្រាយក្នុងទិដ្ឋភាពតែមួយ។ (a)~ទម្ងន់ $w=x+y$ ជាមួយផលបូកជួរដេក (ខាងស្តាំ) និងផលបូកជួរឈរ (ខាងក្រោម); ផលបូកសរុបគឺ $W=48$។ (b)~PMF ដែលបានធ្វើ normalisation $p=w/48$ ជាមួយអង្កត់ទ្រូងបញ្ច្រាស $S=3$ ពណ៌ coral និងជណ្តើរ $S\le2$ ជាបន្ទាត់ដាច់ៗពណ៌បៃតង។ (c)~ប្រតិបត្តិការទាំងបួន៖ ទម្ងន់ normalisation ការបូកលើតំបន់មួយ (ព្រឹត្តិការណ៍ marginal ឬ conditional) និងការធ្វើ renormalisation លើផ្នែកមួយ។}
+  \label{fig:lesson14-worked}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ conditioning និងការផ្ទៀងផ្ទាត់តម្លៃរំពឹងទុកសរុប}
+ចំពោះ $x\in\{0,1,2,3\}$,
+\[
+  p(y\mid x)=\frac{p(x,y)}{p_X(x)}=\frac{(x+y)/48}{(4x+6)/48}
+           =\frac{x+y}{4x+6}.
+\]
+ជាពិសេស $\Pr(X=0\mid S=1)$ អាចអានបានពីក្រឡាទាំងពីរនៅលើ $S=1$៖
+\[
+  \Pr(X=0\mid S=1)
+  =\frac{p(0,1)}{p(0,1)+p(1,0)}
+  =\frac{1/48}{1/48+1/48}=\frac12.
+\]
+មធ្យម conditional គឺ
+\[
+  \E[Y\mid X=x]=\frac{6x+14}{4x+6}=\frac{3x+7}{2x+3},
+  \qquad x=0,1,2,3,
+\]
+ដែលផ្តល់ $7/3,2,13/7,16/9$។ ពួកវាថយចុះតាម $x$ ស្របគ្នានឹង $\Cov(X,Y)<0$ និងការតំណាងជាល្បាយខាងលើ។ ជាការផ្ទៀងផ្ទាត់លើតារាង conditional ទាំងមូល៖
+\[
+  \sum_{x=0}^{3}p_X(x)\E[Y\mid X=x]
+  =\frac{6}{48}\cdot\frac73+\frac{10}{48}\cdot2
+   +\frac{14}{48}\cdot\frac{13}{7}+\frac{18}{48}\cdot\frac{16}{9}
+  =\frac{92}{48}=\frac{23}{12}=\E[Y].
+\]
+
+\subsection*{ជំហានទី 6៖ ផ្ទៀងផ្ទាត់ និងបកស្រាយ}
+ជួរប្រូបាប៊ីលីតេបូកស្មើ $1$ ចំនួនក្រឡាតាមអង្កត់ទ្រូងបូកស្មើ $16$ ហើយទម្ងន់បូកស្មើ $48$; $\Corr\in[-1,1]$ មានតម្លៃតូច និងអវិជ្ជមាន។ ភាពឯករាជ្យនឹងផ្តល់ $\Var(S)=2(155/144)=155/72\approx2.153$ ខណៈតម្លៃពិត $65/36\approx1.806$ តូចជាងនេះ $25/72=2|\Cov|$។ ផ្នែក~\ref{sec:14-second} ផ្ទៀងផ្ទាត់ការរាប់ពិតឡើងវិញដោយការយកគំរូដែលកំណត់ seed។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:14-second}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយបានកំណត់តារាងនេះ។ ឥឡូវនេះយើងពិនិត្យវាតាមរយៈ marginal អង្កត់ទ្រូង និងការផ្ទឹមព្រឹត្តិការណ៍ ផលគុណ $P=XY$ ទំហំក្រឡាចត្រង្គទូទៅ $k$ និងការយកគំរូ។
+
+\subsection{marginal ធៀបនឹងផលគុណ៖ តើភាពអាស្រ័យមានប៉ុន្មាន?}
+marginal គឺដូចគ្នា, $p_X(x)=p_Y(x)=(2x+3)/24$ ដូច្នេះបេក្ខជនសម្រាប់ភាពឯករាជ្យគឺជា outer product
+\[
+  p_X(x)p_Y(y)=\frac{(2x+3)(2y+3)}{576}.
+\]
+រូបភាព~\ref{fig:lesson14-marginals} ប្រៀបធៀបតារាងផលគុណនេះជាមួយតារាង joint និងផលដករបស់ពួកវា។ តារាង joint មាន structural zero នៅ $(0,0)$ ដែលផលគុណផ្តល់តម្លៃ $1/64\approx0.0156$; នៅ $(3,3)$ ផលគុណគឺ $9/64=0.1406$ ខណៈ joint គឺ $1/8=0.125$។ ភាពខុសគ្នាទាំងពីរមានទំហំ $1/64$។ ការបូកតម្លៃដាច់ខាតនៃផលដកផ្តល់
+\[
+  \mathrm{TV}(p,p_Xp_Y)=\frac12\sum_{x,y}\bigl|p(x,y)-p_X(x)p_Y(y)\bigr|
+                       =\frac1{18}\approx0.0556.
+\]
+ដូច្នេះតារាងទាំងពីរខុសគ្នាប្រហែល $5.6\%$ នៃម៉ាសសរុប៖ តារាង joint ដាក់ម៉ាសច្រើនពេកលើក្រឡាដែលមានផលបូកខ្ពស់ដូចជា $(0,3),(3,0)$ (ផលដក $+1/64$) ហើយដាក់តិចពេកលើ $(0,0),(3,3)$ (ផលដក $-1/64$)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson14-marginals.tex}
+  \caption{marginal និងការសាកល្បងផលគុណ។ (a)~joint PMF $p(x,y)$; ស្លាក tick បង្ហាញម៉ាស marginal $p_X(x)$ និង $p_Y(y)$ ក្នុងឯកតា $1/48$។ (b)~ផលគុណនៃ marginal $p_Xp_Y$; structural zero របស់ joint នៅ $(0,0)$ ត្រូវបានជំនួសដោយ $1/64>0$។ (c)~ផលដក $p-p_Xp_Y$ (coral អវិជ្ជមាន steel វិជ្ជមាន); ចម្ងាយ total variation គឺ $1/18\approx0.0556$។}
+  \label{fig:lesson14-marginals}
+\end{figure}
+
+\subsection{ចំនួនក្រឡាតាមអង្កត់ទ្រូង ធៀបនឹងម៉ាសព្រឹត្តិការណ៍}
+ភាពផ្ទុយគ្នារវាង $S=3$ និង $S\le2$ គឺជាមេរៀនសំខាន់អំពីការរាប់។ អង្កត់ទ្រូងបញ្ច្រាស $S=3$ មានក្រឡាបួន ដែលនីមួយៗមានទម្ងន់ $3/48$ ដូច្នេះម៉ាសរបស់វាគឺ $12/48=1/4$។ ត្រីកោណ $S\le2$ មានក្រឡាប្រាំមួយ ដែលមានទម្ងន់ $0,1/48,1/48,2/48,2/48,3/48$៖ ក្រឡាច្រើនជាង តែម៉ាសសរុបតែ $8/48=1/6$ ប៉ុណ្ណោះ។ ទម្ងន់មធ្យមក្នុងមួយក្រឡាគឺ $3$ លើ $S=3$ និង $4/3$ លើ $S\le2$។ ចំនួនក្រឡាគឺជាប្រូបាប៊ីលីតេបានលុះត្រាតែគ្រប់ក្រឡាក្នុងព្រឹត្តិការណ៍មានទម្ងន់ស្មើគ្នា។
+
+ភាពខុសគ្នាដូចគ្នានេះបែងចែកអង្កត់ទ្រូងទាំងពីរនៃការេ។ អង្កត់ទ្រូងមេ $X=Y$ មានក្រឡា $(0,0),(1,1),(2,2),(3,3)$ ដែលមានទម្ងន់ $0,2,4,6$ ដូច្នេះ
+\[
+  \Pr(X=Y)=\frac{0+2+4+6}{48}=\frac{12}{48}=\frac14,
+  \qquad
+  \Pr(X\ne Y)=\frac34.
+\]
+វាចៃដន្យដែល $\Pr(S=3)=1/4$ ដែរ តែព្រឹត្តិការណ៍ទាំងពីរខុសគ្នា៖ $S=3$ ជាអង្កត់ទ្រូងបញ្ច្រាសដែលមានទម្ងន់សមស្មើគ្នាបួន $3$ ខណៈ $X=Y$ មានទម្ងន់ $0,2,4,6$។ សមភាពនេះគឺជាការចៃដន្យនៃតារាងនេះ។
+
+\subsection{ផលគុណ \texorpdfstring{$P=XY$}{P=XY}}
+ការដាក់ជាក្រុមក្រឡាដែលមានផលគុណស្មើគ្នាផ្តល់តារាង~\ref{tab:lesson14-product}។ តម្លៃ $0$ មានក្រឡាប្រាំពីរ (អ័ក្ស) តែប្រូបាប៊ីលីតេតែ $12/48=1/4$ ប៉ុណ្ណោះ; តម្លៃ $9$ មានក្រឡាមួយ $(3,3)$ តែប្រូបាប៊ីលីតេ $6/48=1/8$។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    $p$ & 0 & 1 & 2 & 3 & 4 & 6 & 9 \\
+    \midrule
+    ផលបូកទម្ងន់ & 12 & 2 & 6 & 8 & 4 & 10 & 6 \\
+    $\Pr(P=p)$ & $1/4$ & $1/24$ & $1/8$ & $1/6$ & $1/12$ & $5/24$ & $1/8$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{ការចែកចាយរបស់ $P=XY$; ទម្ងន់បូកស្មើ $48$ ហើយប្រូបាប៊ីលីតេបូកស្មើ $1$។}
+  \label{tab:lesson14-product}
+\end{table}
+
+ពីតារាងនេះ,
+\[
+  \E[P]=\frac{0\cdot12+1\cdot2+2\cdot6+3\cdot8+4\cdot4+6\cdot10+9\cdot6}{48}
+       =\frac{168}{48}=\frac72=\E[XY],
+\]
+ហើយ
+\[
+  \E[P^2]=\frac{0+2+24+72+64+360+486}{48}
+         =\frac{1008}{48}=21,
+  \qquad
+  \Var(P)=21-\left(\frac72\right)^2=\frac{35}{4}.
+\]
+សង្កេតថា $\E[XY]=7/2$ ខណៈ $\E[X]\E[Y]=529/144\approx3.674$; ផលដកគឺជា covariance ជាក់លាក់គឺ $-25/144$។ ផលគុណនៃអថេរចៃដន្យមិនមែនជាផលគុណនៃតម្លៃរំពឹងទុករបស់ពួកវាទេ។
+
+\subsection{conditional slice និងការបែងចែក variance}
+រូបភាព~\ref{fig:lesson14-conditionals}(a) បង្ហាញ PMF conditional $p(y\mid x)$ ចំពោះជួរឈរទាំងបួន។ ជួរដេកនីមួយៗបូកស្មើមួយ ហើយមធ្យមជួរដេក $7/3,2,13/7,16/9$ ថយចុះតាម $x$។ ប្រូបាប៊ីលីតេ conditional នៃ $S=3$ គឺ $\Pr(S=3\mid X=x)=(1/2,3/10,3/14,1/6)$; ការថ្លឹងទម្ងន់ដោយ $p_X(x)$ ផ្តល់ $(3+3+3+3)/48=1/4=\Pr(S=3)$ ដែលជាច្បាប់នៃប្រូបាប៊ីលីតេសរុបសម្រាប់ការចែកភាគតាម $X$។
+
+រូបភាព~\ref{fig:lesson14-conditionals}(b) បង្ហាញការបែងចែក variance៖ $155/144$ ពី variance marginal នីមួយៗ, $2(-25/144)=-25/72\approx-0.347$ ពី covariance និងសរុប $65/36\approx1.806$ ដែលទាបជាងបន្ទាត់យោងឯករាជ្យ $155/72\approx2.153$។
+
+\subsection{ទំហំក្រឡាចត្រង្គទូទៅ និងករណីដែនកំណត់}
+ចំពោះ $w(x,y)=x+y$ លើ $\{0,\ldots,k\}^2$ ការទាញយកដូចគ្នាផ្តល់
+\begin{equation}\label{eq:14-general}
+  \begin{gathered}
+    W=k(k+1)^2,\qquad c=\frac1W,\qquad
+    p_X(x)=\frac{2x+k}{2k(k+1)},\\
+    \Cov(X,Y)=-\frac{(k+2)^2}{144},\qquad
+    \Corr(X,Y)=-\frac{(k+2)^2}{11k^2+20k-4},\\
+    \Var(S)=\frac{5k^2+8k-4}{36}.
+  \end{gathered}
+\end{equation}
+ចំពោះ $k=1,2,3$ correlation គឺ $-1/3,-1/5,-5/31$; ចំពោះ $k=10$ វាគឺ $-1/9$; ពេល $k\to\infty$,
+\[
+  \Corr(X,Y)\longrightarrow-\frac1{11}\approx-0.0909.
+\]
+ភាពអាស្រ័យអវិជ្ជមាននៅតែមានពេលក្រឡាចត្រង្គធំឡើង ហើយខិតជិតលីមីតមិនសូន្យ៖ $c$ និង $\Pr(S=2k)=2/(k+1)^2$ មានទំនោរទៅសូន្យ ប៉ុន្តែរង្វាស់ភាពអាស្រ័យដែលបាន standardisation មិនទៅសូន្យឡើយ។ រូបភាព~\ref{fig:lesson14-conditionals}(c) គូរ $\Corr$ ទល់នឹង $k$; លំហាត់ទី 7 ទាញយក~\eqref{eq:14-general}។
+
+\subsection{ការបកស្រាយតាមការយកគំរូ និងការផ្ទៀងផ្ទាត់ Monte Carlo}
+ការរាប់ពិតផ្តល់ប្រូបាប៊ីលីតេ រីឯការយកគំរូផ្តល់តម្លៃប្រហាក់ប្រហែល។ ទាញគូ $(X_i,Y_i)$ ជា i.i.d. ពី $p$; ចំពោះព្រឹត្តិការណ៍ $A$ ដែលមានប្រូបាប៊ីលីតេ $p_A$, $\widehat{\Pr}_N(A)=N_A/N$ គឺ unbiased ហើយមាន standard error $\sqrt{p_A(1-p_A)/N}$។ ចំពោះ $N=200{,}000$ នេះគឺ $0.000968$ សម្រាប់ $S=3$ និង $0.000833$ សម្រាប់ $S\le2$។ ជាមួយ seed $20261414$ ការប៉ាន់ស្មានគឺ $0.249775$, $0.167510$, $\widehat{\E}[XY]=3.503595$ និង $\widehat{\Corr}(X,Y)=-0.158351$ ហើយកំហុសក្រឡាធំបំផុតក្នុងការចែកចាយ $S$ ជាក់ស្តែងគឺ $0.001235$។ ការរាប់ពិតនៅតែជាតម្លៃយោងពិតប្រាកដ; $N\ge p_A(1-p_A)/\varepsilon^2$ ផ្តល់ $N\ge187{,}500$ ចំពោះ $p_A=1/4$, $\varepsilon=0.001$ (លំហាត់ទី 7)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson14-conditionals.tex}
+  \caption{conditional slice ការបែងចែក variance និង correlation ដែនកំណត់។ (a)~$p(y\mid x)$ ចំពោះ $x=0,1,2,3$; ជួរដេកនីមួយៗបូកស្មើមួយ ហើយមធ្យមជួរដេក (ខាងឆ្វេង) ថយចុះតាម $x$។ (b)~$\Var(S)=\Var(X)+\Var(Y)+2\Cov(X,Y)$៖ តួ covariance អវិជ្ជមានកាត់បន្ថយ variance នៃផលបូកពីតម្លៃឯករាជ្យ $2.153$ មក $1.806$។ (c)~$\Corr(X,Y)$ ចំពោះតម្លៃអតិបរមាក្រឡាចត្រង្គ $k=1,\ldots,40$; correlation ចាប់ផ្តើមនៅ $-1/3$ ហើយខិតជិត $-1/11$ ពេល $k\to\infty$។}
+  \label{fig:lesson14-conditionals}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson14-sampling.tex}
+  \caption{ការផ្ទៀងផ្ទាត់ Monte Carlo ដែលកំណត់ seed $20261414$ ជាមួយ $N=200{,}000$។ (a)~ការប៉ាន់ស្មានរត់នៃ $\Pr(S=3)$ និង $\Pr(S\le2)$ ជាមួយខ្សែក្រវាត់ 95\% MC error; តម្លៃចុងក្រោយគឺ $0.24977$ និង $0.16751$។ (b)~ការចែកចាយពិតនៃ $S=X+Y$ (bar) ធៀបនឹងការយកគំរូ (ចំណុច) ជាមួយកំហុសក្រឡាធំបំផុត $0.0012$។}
+  \label{fig:lesson14-sampling}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{ធ្វើ normalisation ដោយចំនួនក្រឡា។} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ក្រឡា $16$ ធ្វើឱ្យសន្មតក្បួន uniform $c=1/16$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ទម្ងន់មិនស្មើគ្នា ដូច្នេះ $c=1/W=1/48$; ជាមួយ $c=1/16$ ផលបូកសរុបគឺ $3$។ ចូរបូកតារាងចុងក្រោយ។
+
+  \item \textbf{អង្កត់ទ្រូងផលបូកស្មើគ្នារត់ពីខាងឆ្វេងខាងក្រោមទៅខាងស្តាំខាងលើ។} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការច្រឡំ $x+y=s$ ជាមួយ $x-y=s$ ឬការគូរ $y$ ចុះក្រោម (នេះជាកំហុសក្នុងកំណែទីមួយ)។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ដោយ $x$ ទៅខាងស្តាំ និង $y$ ឡើងលើ, $x+y=s$ មានជម្រាល $-1$ ហើយរត់ពីខាងឆ្វេងខាងលើទៅខាងស្តាំខាងក្រោម៖ $(0,3),(1,2),(2,1),(3,0)$ ចំពោះ $s=3$។ ពេល $x$ កើន $y$ ត្រូវតែថយ; ចំនួនគឺ $1,2,3,4,3,2,1$។
+
+  \item \textbf{ក្រឡាច្រើនមានន័យថាប្រូបាប៊ីលីតេច្រើន។} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការគិតថាលទ្ធផលមានប្រូបាប៊ីលីតេស្មើគ្នា។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} បូកទម្ងន់ មិនមែនបូកចំនួនទេ។ $S\le2$ មានក្រឡាប្រាំមួយ តែម៉ាស $8/48=1/6$ ខណៈ $S=3$ មានក្រឡាបួន និងម៉ាស $12/48=1/4$; ទម្ងន់មធ្យមគឺ $4/3$ ធៀបនឹង $3$។
+
+  \item \textbf{covariance ស្មើសូន្យមានន័យថាឯករាជ្យ។} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} អថេរឯករាជ្យមាន covariance សូន្យ។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ការថ្លែងត្រឡប់វិញមិនពិតទេ។ យក $X\in\{-1,0,1\}$ ជា uniform និង $Y=X^2$៖ $\E[X]=0$, $\E[Y]=2/3$ និង $\E[XY]=\E[X^3]=0$ ដូច្នេះ $\Cov=0$ តែ $\Pr(Y=0\mid X=0)=1\ne1/3=\Pr(Y=0)$។ សាកល្បងផលគុណលើគ្រប់ក្រឡា; នៅទីនេះ $p(0,0)=0$ ធៀបនឹង $p_X(0)p_Y(0)=1/64$។
+
+  \item \textbf{variance តែងតែបូកគ្នាបាន។} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាពិតសម្រាប់អថេរឯករាជ្យ។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $\Var(X+Y)=\Var(X)+\Var(Y)+2\Cov(X,Y)$; នៅទីនេះ $65/36\approx1.806$ មិនមែន $155/72\approx2.153$ ទេ ហើយគម្លាតគឺ $2\Cov=-25/72$។ ចូរគណនា $\Cov$ មុនសិន។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចំពោះតារាង $4\times4$ $p(x,y)=(x+y)/48$ គណនា (a) $p_X(0)$ និង $p_Y(3)$; (b) $\Pr(X=Y)$; (c) $\Pr(X=0\mid Y=0)$។ ចូរពន្យល់តម្លៃចុងក្រោយ។}{easy}
+
+  \exercise{ពីតារាងអង្កត់ទ្រូងចំពោះ $S=X+Y$ គណនា $\E[S]$, $\E[S^2]$ និង $\Var(S)$។ ផ្ទៀងផ្ទាត់ $\E[S]=\E[X]+\E[Y]$។}{easy}
+
+  \exercise{(a) គណនាជួរដេក conditional $p(y\mid X=1)$ ចំពោះ $y=0,1,2,3$។ (b) គណនា $\Pr(X=0\mid S=1)$។ (c) គណនា $\E[Y\mid X=x]$ ចំពោះ $x$ នីមួយៗ ហើយផ្ទៀងផ្ទាត់ច្បាប់នៃតម្លៃរំពឹងទុកសរុប។}{medium}
+
+  \exercise{សាងសង់ឡើងវិញនូវការសាងសង់មេសម្រាប់ក្រឡាចត្រង្គ $3\times3$ $x,y\in\{0,1,2\}$ ជាមួយ $p(x,y)=c(x+y)$៖ រក $c$, $p_X$, $\Pr(S=2)$, $\Corr(X,Y)$ និង $\Var(S)$។ ប្រៀបធៀបជាមួយតម្លៃ $4\times4$។}{medium}
+
+  \exercise{(a) ចំពោះតារាង $4\times4$ ប្រៀបធៀប $p(0,0)$ ជាមួយ $p_X(0)p_Y(0)$ ហើយពន្យល់ថាហេតុអ្វីវាបញ្ជាក់ភាពអាស្រ័យ។ (b) គណនាចម្ងាយ total variation $\mathrm{TV}=\frac12\sum|p-p_Xp_Y|$ និងផលដកធំបំផុតតាមក្រឡា។ (c) សហការីម្នាក់និយាយថា joint distribution លើអថេរពីរដែលមានតម្លៃដប់ មិនអាចផ្ទុកក្នុង model បានជាក់លាក់ទេ។ ចូរវាយតម្លៃយ៉ាងរិះរេ រួមទាំងចំនួន parameter និងអ្វីដែល factorisation ធ្វើបាន និងមិនធ្វើបាន។}{medium}
+
+  \exercise{ដំណោះស្រាយព្រាងមួយសម្រាប់តារាង $4\times4$ ចែងថា៖ (i)~$c=1/16$ ព្រោះមានក្រឡា $16$; (ii)~$\Pr(S\le2)=6/16=3/8$ ព្រោះក្រឡាប្រាំមួយស្ថិតក្នុងត្រីកោណ; (iii)~$\Pr(S=3)=4/16=1/4$; (iv)~$X$ និង $Y$ ឯករាជ្យ ព្រោះ $\E[XY]=7/2$ ជិតនឹង $\E[X]\E[Y]=529/144$; (v)~$\Var(S)=\Var(X)+\Var(Y)=155/72\approx2.153$។ ចំពោះធាតុនីមួយៗ ចូរកំណត់កំហុសដំបូង ផ្តល់សេចក្តីថ្លែង ឬតម្លៃត្រឹមត្រូវ ហើយពន្យល់ថាការត្រួតពិនិត្យណានឹងរកឃើញវា។ តើធាតុណាមួយមានលទ្ធផលចុងក្រោយត្រឹមត្រូវ តែដោយហេតុផលខុស?}{hard}
+
+  \exercise{(a) ចំពោះក្រឡាចត្រង្គ $(k+1)\times(k+1)$ ជាមួយ $p(x,y)=c(x+y)$ ចូរទាញយក $W$, $p_X(x)$, $\E[X]$, $\E[X^2]$, $\Cov(X,Y)$ និង $\Corr(X,Y)$; បង្ហាញថា $\Corr(X,Y)\to-1/11$ ពេល $k\to\infty$។ (b) ចំពោះ $k=3$ តើត្រូវការ draws ជា i.i.d. ចំនួនប៉ុន្មាន ដើម្បីធានាថា standard error នៃ $\widehat{\Pr}(S=3)$ មានតម្លៃយ៉ាងច្រើន $0.001$? (c) ការរត់ Monte Carlo មួយដែលមាន $N=10{,}000$ ផ្តល់ $\widehat{\Pr}(S\le2)=0.171$។ តើនេះស្របគ្នានឹងតម្លៃពិត $1/6$ ឬទេ? ចូរបញ្ជាក់ដោយ standard error។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{marginal និង conditional សូន្យមួយ។} (a)~$p_X(0)=\sum_{y=0}^{3}(0+y)/48=6/48=1/8$ និង $p_Y(3)=\sum_{x=0}^{3}(x+3)/48=18/48=3/8$។ (b)~លើ $X=Y$ ទម្ងន់គឺ $0,2,4,6$ ដូច្នេះ $\Pr(X=Y)=12/48=1/4$។ (c)~$\Pr(X=0\mid Y=0)=p(0,0)/p_Y(0)=0/(1/8)=0$៖ $Y=0$ មានប្រូបាប៊ីលីតេវិជ្ជមាន តែ $X=0$ និង $Y=0$ មិនដែលកើតឡើងជាមួយគ្នាទេ។
+
+  \item \textbf{moments របស់ $S$។} ពីតារាង~\ref{tab:lesson14-diagonal},
+  \[
+    \E[S]=\frac{0+2+12+36+48+50+36}{48}=\frac{184}{48}=\frac{23}{6},
+  \]
+  \[
+    \E[S^2]=\frac{0+2+24+108+192+250+216}{48}=\frac{792}{48}=\frac{33}{2}.
+  \]
+  ដូច្នេះ $\Var(S)=33/2-(23/6)^2=(594-529)/36=65/36$។ ពីតារាង~\ref{tab:lesson14-marginal}, $\E[X]=\E[Y]=23/12$ ដូច្នេះ $\E[X]+\E[Y]=23/6=\E[S]$។ variance តូចជាង $2\Var(X)=155/72$ ព្រោះ $\Cov<0$។
+
+  \item \textbf{ជួរដេក conditional ព្រឹត្តិការណ៍ និងមធ្យម។} (a)~$p(y\mid X=1)=p(1,y)/p_X(1)=(1+y)/10$ ដែលផ្តល់ $(1/10,1/5,3/10,2/5)$; ធាតុទាំងនោះបូកស្មើ $1$។ (b)~ក្រឡានៅលើ $S=1$ គឺ $(0,1)$ និង $(1,0)$ ដែលនីមួយៗមានទម្ងន់ $1/48$ ដូច្នេះ $\Pr(X=0\mid S=1)=(1/48)/(2/48)=1/2$។ (c)~$\E[Y\mid X=x]=\sum_{y=0}^{3}y(x+y)/(4x+6)=(6x+14)/(4x+6)=(3x+7)/(2x+3)$ ដែលផ្តល់ $7/3,2,13/7,16/9$។ ការផ្ទៀងផ្ទាត់តម្លៃរំពឹងទុកសរុបគឺ $\frac{6}{48}\cdot\frac73+\frac{10}{48}\cdot2+\frac{14}{48}\cdot\frac{13}{7}+\frac{18}{48}\cdot\frac{16}{9}=\frac{14+20+26+32}{48}=\frac{23}{12}=\E[Y]$។
+
+  \item \textbf{ក្រឡាចត្រង្គ $3\times3$។} នៅទីនេះ $k=2$ និង $W=2\cdot3^2=18$ ដូច្នេះ $c=1/18$។ ទម្ងន់ marginal គឺ $\sum_{y=0}^{2}(x+y)=3x+3$ ដែលផ្តល់ $p_X(x)=(x+1)/6=(1/6,1/3,1/2)$។ ចំនួនក្រឡាតាមអង្កត់ទ្រូងគឺ $1,2,3,2,1$ ដូច្នេះ $\Pr(S=2)=2\cdot3/18=6/18=1/3$។ ចំពោះ moments, $\E[X]=4/3$ និង $\E[X^2]=7/3$ ដូច្នេះ $\Var(X)=5/9$; $\E[XY]=\frac1{18}[(0^2+1^2+2^2)(0+1+2)+(0+1+2)(0^2+1^2+2^2)]=5/3$; ហេតុនេះ $\Cov=5/3-16/9=-1/9$, $\Corr=-1/5=-0.2$ និង $\Var(S)=2(5/9)+2(-1/9)=8/9$។ ធៀបនឹង $k=3$ ក្រឡាចត្រង្គតូចជាងមាន correlation អវិជ្ជមានខ្លាំងជាង ($-0.2$ ធៀបនឹង $-0.161$) និង variance នៃផលបូកតូចជាង ($0.889$ ធៀបនឹង $1.806$); \eqref{eq:14-general} បង្កើតតម្លៃទាំងនេះឡើងវិញ។
+
+  \item \textbf{ការសាកល្បងផលគុណ ចម្ងាយ total variation និងការផ្ទុក។} (a)~$p(0,0)=0$ ខណៈ $p_X(0)p_Y(0)=(1/8)^2=1/64>0$; សមភាពមិនជាប់នៅក្រឡាមួយ ដូច្នេះភាពឯករាជ្យត្រូវបានបដិសេធ។ (b)~ផលដកដាច់ខាតគឺ $1/64$ នៅ $(0,0)$ និង $(3,3)$ ហើយតូចជាងនៅកន្លែងផ្សេង ដែលបូកសរុបបាន $1/9$; ដូច្នេះ $\mathrm{TV}=\frac12\cdot\frac19=\frac1{18}\approx0.0556$។ ផលដកធំបំផុតតាមក្រឡាគឺ $1/64\approx0.0156$។ (c)~តារាង $10\times10$ មានក្រឡា $100$ និង parameter សេរីចំនួន $99$ ដែលអាចផ្ទុកបានជាក់លាក់យ៉ាងងាយ ដូច្នេះ «មិនដែល» គឺមិនពិតទេ។ បញ្ហាគឺការកើនមាត្រដ្ឋាន៖ $K^n$ ក្រឡាសម្រាប់អថេរ $n$ ($2^n-1$ parameter សេរីសម្រាប់អថេរប្រភេទ binary)។ ច្បាប់ខ្សែសង្វាក់ $p(x,y)=p_X(x)p_{Y\mid X}(y\mid x)$ គឺជាការសរសេរឡើងវិញជាក់លាក់ មិនមែនជាការសន្សំខ្លួនវាទេ៖ conditional ដែលគ្មានកំណត់នៅតែត្រូវការ parameter $99$។ សម្មតិកម្មភាពឯករាជ្យ ឬ conditional-independence កាត់បន្ថយចំនួន; autoregressive neural output layer ធ្វើ parameterisation លើ conditional ដូចជា $p(x_t\mid x_{<t})$ មិនមែនលើតារាង joint បំពានចិត្តទេ ដូច្នេះការអះអាងថា factorisation គឺ «ជាអ្វីដែល output layer របស់ neural network ធ្វើជាក់លាក់» គឺខ្លាំងពេក។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យ។} (i)~កំហុសដំបូង៖ ការចែកនឹងចំនួនក្រឡា; ថេរត្រឹមត្រូវគឺ $c=1/48$ (ជាមួយ $c=1/16$ ផលបូកសរុបគឺ $48/16=3$)។ ការរកឃើញ៖ បូកតារាង។ (ii)~កំហុសដំបូង៖ ការចាត់ទុកក្រឡាថាមានប្រូបាប៊ីលីតេស្មើគ្នា; $\Pr(S\le2)=(0+2+6)/48=8/48=1/6$ មិនមែន $6/16$ ទេ (បូកទម្ងន់ទាំងប្រាំមួយ)។ (iii)~លទ្ធផលចុងក្រោយ $1/4$ ត្រឹមត្រូវ តែហេតុផលមិនត្រឹមត្រូវ៖ ក្រឡាទាំងបួននៅលើ $S=3$ សុទ្ធតែមានទម្ងន់ $3/48$ ដូច្នេះ $4\cdot(3/48)=1/4$។ ការអះអាងតាមចំនួនតែមួយបរាជ័យចំពោះ $S=4$ ដែល $3/16\ne1/4$។ (iv)~កំហុសដំបូង៖ ការចាត់ទុក «ជិត» ជាការសាកល្បង។ ភាពឯករាជ្យត្រូវការ $p(x,y)=p_X(x)p_Y(y)$ ក្នុងគ្រប់ក្រឡា; $\E[XY]=7/2\ne529/144=\E[X]\E[Y]$ ហើយ $p(0,0)=0$ ធៀបនឹង $p_X(0)p_Y(0)=1/64$ បដិសេធវារួចហើយ។ តម្លៃត្រឹមត្រូវ៖ $\Cov=-25/144$, $\Corr=-5/31$។ (v)~កំហុសដំបូង៖ ការលុបតួ covariance ចោល; $\Var(S)=155/144+155/144+2(-25/144)=260/144=65/36\approx1.806$ មិនមែន $155/72\approx2.153$ ទេ។ ផ្ទៀងផ្ទាត់ $2\Cov$ ឬ $\E[S^2]-\E[S]^2=65/36$។
+
+  \item \textbf{$k$ ទូទៅ និងទំហំគំរូ។} (a)~ពី~\eqref{eq:14-W}, $W=k(k+1)^2$។ ការបូកលើ $y$,
+  \[
+    p_X(x)=\frac{(k+1)x+k(k+1)/2}{k(k+1)^2}=\frac{2x+k}{2k(k+1)}.
+  \]
+  ដោយប្រើ $\sum_{x=0}^{k}x=k(k+1)/2$ និង $\sum_{x=0}^{k}x^2=k(k+1)(2k+1)/6$,
+  \[
+    \E[X]=\frac{7k+2}{12},\qquad
+    \E[X^2]=\frac{k(5k+4)}{12},\qquad
+    \Var(X)=\frac{11k^2+20k-4}{144}.
+  \]
+  ផងដែរ $\E[XY]=\frac{2}{W}\bigl(\sum_x x^2\bigr)\bigl(\sum_y y\bigr)=\frac{k(2k+1)}{6}$ ដូច្នេះ
+  \[
+    \Cov(X,Y)=\frac{k(2k+1)}{6}-\frac{(7k+2)^2}{144}=-\frac{(k+2)^2}{144},
+  \]
+  ហើយ $\Corr(X,Y)=-(k+2)^2/(11k^2+20k-4)$។ ពេល $k\to\infty$ ភាគយក និងភាគបែងជាពហុធាកម្រិតពីរ ដែលមានមេគុណនាំមុខ $1$ និង $11$ ដូច្នេះលីមីតគឺ $-1/11$។ (ផងដែរ $\Var(S)=2\Var(X)+2\Cov=(5k^2+8k-4)/36$។) (b)~ចំពោះ $p=\Pr(S=3)=1/4$,
+  \[
+    \operatorname{SE}=\sqrt{\frac{p(1-p)}{N}}\le0.001
+    \iff N\ge\frac{0.25\cdot0.75}{(0.001)^2}=187{,}500.
+  \]
+  (c)~ចំពោះ $p=1/6$ និង $N=10{,}000$,
+  \[
+    \operatorname{SE}=\sqrt{\frac{(1/6)(5/6)}{10{,}000}}\approx0.003727.
+  \]
+  គម្លាត $0.171-1/6\approx0.004333$ គឺ $1.16$ standard error ហើយចន្លោះ 95\% $0.1667\pm1.96(0.00373)=(0.1594,0.1740)$ មាន $0.171$; ការរត់នេះស្របគ្នានឹង $1/6$។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{តម្រូវការជាមុន៖} មេរៀនទី 12--13 (PMF តម្លៃរំពឹងទុក variance)។ តារាងគឺជាស្នូល៖ marginal conditional និងព្រឹត្តិការណ៍គឺជាផលបូកលើក្រឡា; ភាពឯករាជ្យគឺជាករណី outer product; covariance និង correlation វាស់គម្លាតពីករណីនោះ។
+
+\noindent\textbf{ផែនទីគំនិត។} តារាង joint $p(x,y)=w/W$ $\longrightarrow$ marginal $p_X,\ p_Y$ $\longrightarrow$ conditional $p(y\mid x)$ $\longrightarrow$ ភាពឯករាជ្យ ($p=p_Xp_Y$; $\Cov$, $\Corr$) $\longrightarrow$ ផលបូក និងផលគុណ ($S=X+Y$, $P=XY$) និងការយកគំរូ។
+
+\noindent\textbf{ក្រោយមក៖} មេរៀនទី 15 (Bayes), មេរៀនទី 16 (standard error), មេរៀនទី 17--18 (likelihood, KL), មេរៀនទី 28 (masked attention)។
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.02em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson14-concept} និងសេចក្តីថ្លែងសំខាន់; គូរអង្កត់ទ្រូង $s$ ស្មើគ្នាឱ្យបានត្រឹមត្រូវ។
+  \item បង្កើតឡើងវិញ $c=1/48$ ចំនួនក្រឡា $\Pr(S=3)=1/4$ និង $\Pr(S\le2)=1/6$។
+  \item គណនា marginal conditional $\E$, $\Var$, $\Cov$, $\Corr$ ពីតារាង។
+  \item សាកល្បងភាពឯករាជ្យ បែងចែក $\Cov=0$ ពីភាពឯករាជ្យ ហើយកែការភាន់ច្រឡំទាំងប្រាំ។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀនទី 14 ហើយបង្កើតឡើងវិញនូវការប៉ាន់ស្មាន Monte Carlo ដែលកំណត់ seed។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

@@ -1,0 +1,370 @@
+% lesson-13-khmer.tex -- Khmer edition of Lesson 13, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson13-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{13}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 13 \textperiodcentered\ Probability Distributions and Loss Functions}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.65em}{0.15em}
+\titlespacing*{\subsection}{0pt}{0.40em}{0.05em}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.16}\selectfont
+\setlength{\parskip}{0.20em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{13}{ការចែកចាយប្រូបាប៊ីលីតេ និងអនុគមន៍ loss}{សម្មតិកម្មនៃការចែកចាយ និងជម្រើសនៃអនុគមន៍ loss}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12 (ការចែកចាយ តម្លៃរំពឹងទុក និង variance); មេរៀនទី 8--9 (លោការីត ដេរីវេ និងការរកអតិបរមា); មេរៀនទី 11 (sigmoid, softmax និង gradient); មេរៀនទី 17 (maximum likelihood, entropy និង KL divergence)។\\[0.15em]
+\textbf{គោលបំណង។} អាន support របស់ target ជ្រើសរើសការចែកចាយ conditional របស់វា ទាញយក negative log-likelihood (NLL) ហើយស្គាល់ training loss ដែលធ្លាប់ប្រើ ព្រមទាំងសម្មតិកម្មដែលវានាំមក។\\[0.15em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item ភ្ជាប់ support របស់ target ទៅនឹង likelihood និង loss៖ Bernoulli/BCE, categorical/CE, Gaussian/MSE, uniform/boundary និង Poisson/count។
+  \item ទាញយកចំណុចល្អបំផុតនៃ Gaussian ដែលរៀន variance និងភាពខុសគ្នារវាង squared error និង cross-entropy។
+  \item គណនាឧទាហរណ៍ប្រាំសាកល្បង និងឧទាហរណ៍បីថ្នាក់ ហើយកែកំហុសនព្វន្ត និងកំហុសគំរូរបស់ v1។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុសអំពីជាន់ក្រោម entropy, calibration, imbalance និង misspecification ហើយផ្ទៀងផ្ទាត់ moments របស់ S13។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+រូបភាព~\ref{fig:lesson13-concept} ផ្គូផ្គង support របស់ target នីមួយៗជាមួយ NLL ដែលវាបង្កើត៖ នៅពេលដែលលំហ target និងការចែកចាយមួយត្រូវបានជ្រើសរើស នោះ loss គឺជាលោការីតអវិជ្ជមាននៃប្រូបាប៊ីលីតេ ឬដង់ស៊ីតេដែលត្រូវបានផ្តល់ទៅឱ្យអ្វីដែលកើតឡើងពិតប្រាកដ។
+
+\begin{figure}[H]
+  \centering
+  \input{figures/lesson13-concept.tex}
+  \caption{Support ជ្រើសរើស likelihood ហើយ likelihood ជ្រើសរើស loss។ (a)~ចំពោះ $y\in\{0,1\}$, $-\ln p$ និង $-\ln(1-p)$ បង្កើនដោយគ្មានព្រំដែន នៅពេលលទ្ធផលដែលបានសង្កេតមានប្រូបាប៊ីលីតេរលត់ទៅសូន្យ។ (b)~ចំពោះស្លាក categorical one-hot មានតែ $-\ln p_y$ ប៉ុណ្ណោះដែលសកម្ម។ (c)~ចំពោះ Gaussian ដែលមាន $\sigma$ ថេរ NLL ជាអនុគមន៍ការេនៃ $r=y-\hat y$ ដែលរំកិលដោយ $\tfrac12\ln(2\pi\sigma^2)$។ (d)~ចំពោះ $\mathrm{Uniform}[0,\theta]$, NLL $=\ln\theta$ លើ $\theta\ge\max_i x_i$ (ពណ៌ក្រហម៖ មិនអាចទទួលយកបាន) ដូច្នេះចំណុចអប្បបរមាស្ថិតនៅព្រំដែន $\max_i x_i$។}
+  \label{fig:lesson13-concept}
+\end{figure}
+
+ក្នុង (a)--(b) ទោសគឺគ្មានព្រំដែន៖ ការផ្តល់ប្រូបាប៊ីលីតេ $0.01$ ទៅឱ្យថ្នាក់ដែលបានសង្កេតមានតម្លៃ $\ln100\approx4.61$ nats។ ក្នុង (c) តួការេគ្រាន់តែជាផ្នែកដែលអាស្រ័យលើ residual ប៉ុណ្ណោះ; តួ log-variance មានសារៈសំខាន់ភ្លាមៗនៅពេល $\sigma$ ត្រូវបានរៀន។ ក្នុង (d) ដង់ស៊ីតេសំប៉ែតមិនមានន័យថា loss សំប៉ែតទេ៖ កម្ពស់របស់វា $1/\theta$ អាស្រ័យលើ $\theta$ ហើយលក្ខខណ្ឌ support ដាក់ចំណុចល្អបំផុតនៅលើព្រំដែនរបស់វា។ NLL នៃ classification មិនអវិជ្ជមាន ព្រោះប្រូបាប៊ីលីតេយ៉ាងច្រើន $1$; NLL របស់ Gaussian ជាលោការីតអវិជ្ជមាននៃ \emph{ដង់ស៊ីតេ} ហើយអាចអវិជ្ជមានបាន។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Likelihood, log-likelihood និងរូបមន្តមូលដ្ឋាន}
+
+ចំពោះទិន្នន័យ conditionally independent $D=\{(x_i,y_i)\}_{i=1}^n$ ដែលមានម៉ាស ឬដង់ស៊ីតេរបស់ model $p_\theta(y\mid x)$,
+\begin{equation}
+  \mathcal{L}(\theta)=\prod_{i=1}^{n}p_\theta(y_i\mid x_i),\qquad
+  \ell(\theta)=\ln\mathcal{L}(\theta)=\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i),
+  \label{eq:13-ll}
+\end{equation}
+\begin{equation}
+  \bar L(\theta)=-\frac{1}{n}\ell(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i),\qquad
+  \hat\theta_{\mathrm{MLE}}=\arg\min_\theta\bar L(\theta).
+  \label{eq:13-nll}
+\end{equation}
+ចំណុចអប្បបរមាទាំងពីរស៊ីគ្នា ព្រោះ $\ln$ ជាអនុគមន៍កើន ហើយ $-1/n>0$។ លោការីតបំប្លែងផលគុណទៅជាផលបូក; លោការីតធម្មជាតិផ្តល់ឯកតា \emph{nats} ហើយ bits គឺ nats$/\ln2$។ ភាពឯករាជ្យតាមលក្ខខណ្ឌ (conditional independence) គឺចាំបាច់ ព្រោះជួរដេកស្ទួន បង្អួចត្រួតគ្នា ឬ token ដែលអាស្រ័យគ្នា ធ្វើឱ្យផលគុណក្លាយជា joint likelihood ខុស។ NLL គឺ $+\infty$ បើ $p=0$ លើថ្នាក់ដែលបានសង្កេត។ ដង់ស៊ីតេអាចលើស $1$ ដូច្នេះ NLL នៃ regression អាចអវិជ្ជមានបាន។
+
+\subsection{Bernoulli៖ binary cross-entropy}
+
+ចំពោះ $y\in\{0,1\}$ និង $p=p_\theta(x)=P_\theta(y=1\mid x)$,
+\begin{align*}
+  p_\theta(y\mid x)&=p^{y}(1-p)^{1-y},\qquad \ell(p)=y\ln p+(1-y)\ln(1-p),\\
+  L(y,p)&=-\bigl[y\ln p+(1-y)\ln(1-p)\bigr]=\mathrm{BCE}(y,p).
+\end{align*}
+ជាមួយជោគជ័យចំនួន $s$ និងបរាជ័យចំនួន $f=n-s$, $\ell(p)=s\ln p+f\ln(1-p)$ ដូច្នេះ
+\[
+  \ell'(p)=\frac{s}{p}-\frac{f}{1-p}=0\iff s(1-p)=fp\iff \hat p=\frac{s}{n}=\frac{s}{s+f},\qquad
+  \ell''(p)=-\frac{s}{p^2}-\frac{f}{(1-p)^2}<0.
+\]
+ចំណុចស្ថានីគឺជាអតិបរមាតែមួយគត់លើ $(0,1)$; $\ell\to-\infty$ នៅចំណុចចុងទាំងពីរ នៅពេល $s,f>0$។ constant predictor នៅ MLE មាន NLL មធ្យម $H(\hat p)=-\hat p\ln\hat p-(1-\hat p)\ln(1-\hat p)$។ ជាមួយ $p=\sigma(z)$ ជា logit,
+\begin{equation}
+  \mathrm{BCE}(y,\sigma(z))=\ln(1+e^{z})-yz=\operatorname{softplus}(z)-yz,\qquad
+  \frac{\partial L}{\partial z}=\sigma(z)-y=p-y.
+  \label{eq:13-bce}
+\end{equation}
+លោការីតលុបបំបាត់ដេរីវេរបស់ sigmoid៖ កំហុសដែលមានទំនុកចិត្ត ($p\to0$ នៅពេល $y=1$) មាន gradient ទំនោរទៅ $-1$ មិនមែនសូន្យទេ។
+
+\subsection{Categorical៖ $K$ ថ្នាក់ និង cross-entropy}
+
+ចំពោះស្លាក one-hot $y\in\Delta^{K-1}$ និង $p=\operatorname{softmax}(z)$,
+\begin{align*}
+  p_\theta(y\mid x)&=\prod_{k=1}^{K}p_k^{y_k},\qquad \ell=\sum_{k=1}^{K}y_k\ln p_k,\qquad
+  L(y,p)=-\sum_{k=1}^{K}y_k\ln p_k.
+\end{align*}
+ចំពោះ $y$ one-hot មានតែ $L=-\ln p_y$ ប៉ុណ្ណោះដែលនៅសល់។ ចំពោះ target ទូទៅ $q$,
+\[
+  H(q,p)=-\sum_{k=1}^{K}q_k\ln p_k=H(q)+\mathrm{KL}(q\Vert p)\ \ge\ H(q),\qquad H(q)=-\sum_{k=1}^{K}q_k\ln q_k,
+\]
+ដោយសមភាពកើតឡើងបើ និងតែបើ $p=q$ (នៅកន្លែងដែល $q_k>0$)។ logits របស់ softmax ផ្តល់ $\partial L/\partial z=p-y$ ចំពោះស្លាក one-hot និង $p-q$ ចំពោះ soft target (មេរៀនទី 17); ជាមួយចំនួនរាប់ $n_k$, ការរកអតិបរមានៃ $\sum_kn_k\ln p_k$ ក្រោមលក្ខខណ្ឌ $\sum_kp_k=1$ ផ្តល់ $\hat p_k=n_k/n$ (លំហាត់~5)។ ជាន់ក្រោម $H(q)$ គឺជាចំណុចៗ ចំពោះ target ថេរ ឬចំពោះ predictor ដែលមិនដឹង input; model ដែលដឹង feature អាចយកមធ្យម \emph{ទាបជាង} $H(\hat q)$ ហើយទៅដល់សូន្យលើស្លាក deterministic។
+
+\subsection{Gaussian៖ squared error និង variance ដែលបានរៀន}
+
+ចំពោះ $y=\mu_\theta(x)+\varepsilon$ ដែល $\varepsilon\sim\mathcal{N}(0,\sigma^2)$ ឯករាជ្យ,
+\begin{align}
+  p_\theta(y\mid x)&=\frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left(-\frac{(y-\mu_\theta(x))^2}{2\sigma^2}\right),\\
+  L(y,\mu_\theta(x))&=-\ln p_\theta(y\mid x)
+  =\frac12\ln(2\pi\sigma^2)+\frac{(y-\mu_\theta(x))^2}{2\sigma^2}.
+  \label{eq:13-gauss}
+\end{align}
+នៅពេល $\sigma>0$ ថេរ មានតែ $\sum_ir_i^2/(2\sigma^2)$, ដែល $r_i=y_i-\mu_\theta(x_i)$, ប៉ុណ្ណោះដែលអាស្រ័យលើ $\theta$។ ដូច្នេះការធ្វើឱ្យ NLL របស់ Gaussian អប្បបរមាគឺសមមូលទៅនឹង mean squared error $\frac1n\sum_ir_i^2$៖ squared error គឺជា NLL របស់ Gaussian បន្ទាប់ពីបោះបង់ចោល constant $\tfrac12\ln(2\pi\sigma^2)$ និងកត្តា $1/(2\sigma^2)$។ វាមិនមែនជា likelihood របស់ Bernoulli សម្រាប់ស្លាក $0/1$ ទេ។
+
+បើ $\sigma^2$ មិនស្គាល់ សរសេរ $v=\sigma^2$ និង $S=\sum_i(y_i-\hat\mu(x_i))^2$ នៅ mean ដែលបាន fit។ ពេលនោះ
+\[
+  N(v)=\frac n2\ln(2\pi v)+\frac{S}{2v},\qquad
+  N'(v)=\frac{nv-S}{2v^2},\qquad
+  \hat v=\frac{S}{n}\quad(S>0),
+\]
+ដោយ $N''(\hat v)=n/(2\hat v^2)>0$ និង $N(v)\to+\infty$ ពេល $v\to0^+$ ឬ $v\to\infty$។ ដូច្នេះ $\hat v=S/n$ ជា variance របស់ MLE (មាន bias ចុះក្រោមដោយ $(n-1)/n$); ការប៉ាន់ស្មាន unbiased គឺ $S/(n-1)$។ លើសពី $\hat v$ តួ residual ថយចុះដូច $1/v$ ប៉ុន្តែតួលោការីតកើនដូច $\ln v$៖
+\begin{equation}
+  N(v)-N(\hat v)=\frac n2\left[\ln\frac{v}{\hat v}+\frac{\hat v}{v}-1\right]\ge0,
+  \label{eq:13-profile}
+\end{equation}
+ដោយប្រើ $\ln t\ge1-1/t$ ដោយសមភាពតែនៅ $v=\hat v$។ variance ដែលបានរៀនមានចំណុចល្អបំផុតមានកំណត់៖ ការបង្កើនវាមិនបន្ថយ loss ដោយគ្មានដែនកំណត់ទេ។ ការថយចុះគ្មានព្រំដែនកើតឡើងតែនៅពេល $v\to0^+$ ពេល mean ដែលមានភាពបត់បែន interpolate គ្រប់ចំណុច ($S=0$) ដែលទាមទារឱ្យមាន variance floor ឬ prior។
+
+ចំពោះ noise បែប \emph{heteroscedastic} input នីមួយៗមាន $\sigma_i^2(x)=e^{u_i}$៖
+\[
+  L=\frac12\sum_{i=1}^{n}\left[\ln(2\pi\sigma_i^2)+\frac{r_i^2}{\sigma_i^2}\right],\qquad
+  \frac{\partial L}{\partial u_i}=\frac12\left(1-\frac{r_i^2}{\sigma_i^2}\right),
+\]
+ដូច្នេះចំណុចល្អបំផុតខាងក្នុងកំណត់ $\sigma_i^2=r_i^2$៖ model រៀន variance ធំជាងនៅកន្លែងដែល fitting ពិបាក ដោយបង់តម្លៃតាម $\ln\sigma_i^2$។ $\sigma$ ថេរគឺ least squares; ចំពោះទិន្នន័យ i.i.d., $\hat\mu=\bar y$ និង $\hat\sigma^2=\frac1n\sum_i(y_i-\bar y)^2$។
+
+\subsection{Uniform៖ target មានព្រំដែន និង MLE នៅព្រំដែន}
+
+ចំពោះ $y\in[0,\theta]$ ដែលមានដង់ស៊ីតេ $1/\theta$ សង្កេតឯករាជ្យ និង $m=\max_i y_i$,
+\begin{align*}
+  \mathcal{L}(\theta)&=\prod_{i=1}^{n}\theta^{-1}\mathbf{1}\{0\le y_i\le\theta\}
+  =\theta^{-n}\mathbf{1}\{\theta\ge m\},\\
+  \ell(\theta)&=-n\ln\theta\quad(\theta\ge m),\qquad L_{\text{per example}}=\ln\theta.
+\end{align*}
+នេះមិនមែនជា «គ្មាន loss» ទេ៖ លើ $\theta\ge m$ NLL កើនតាម $\theta$ (gradient $1/\theta>0$) ដូច្នេះ MLE គឺនៅព្រំដែន $\hat\theta=m=\max_i y_i$; ចំពោះ $\theta<m$ likelihood សូន្យ ហើយ NLL $=+\infty$។ គ្រួសារនេះមិនមែន regular ទេ ព្រោះ support របស់វាអាស្រ័យលើ $\theta$; គ្មានសមីការ score ខាងក្នុង។ ដោយសារ $P(M\le m)=(m/\theta)^n$, $\mathbb{E}[\hat\theta]=\frac{n}{n+1}\theta$៖ estimator មាន bias \emph{ចុះក្រោម} ចំនួន $\theta/(n+1)$ (ចំពោះ $n=3$, $\mathbb{E}[\hat\theta]=0.75\theta$)។ Uniform ជាលក្ខខណ្ឌ support មានព្រំដែនរឹង មិនមែនជា likelihood របស់ output layer រលូនទេ។
+
+\subsection{ចំនួនរាប់ Poisson៖ ការពង្រីក S13}
+
+ចំពោះចំនួនរាប់ $y\in\{0,1,2,\dots\}$ ដែលមានអត្រា $\lambda>0$,
+\[
+  p_\theta(y\mid x)=\frac{e^{-\lambda}\lambda^y}{y!},\qquad
+  L(\lambda)=\lambda-y\ln\lambda+\ln(y!),\qquad
+  \ell'(\lambda)=\frac{y}{\lambda}-1,\qquad
+  \hat\lambda=\bar y,
+\]
+ដោយ $\ell''(\lambda)=-y/\lambda^2<0$ ចំពោះ $y>0$។ mean និង variance សុទ្ធតែស្មើ $\lambda$; ជាមួយ $\lambda=e^\eta$, $L=e^\eta-y\eta+\text{const}$ និង $\partial L/\partial\eta=\lambda-y$។ Poisson មិនមែនជាជួរមួយក្នុងចំណោមជួរបួននៃតារាង v1 ទេ ប៉ុន្តែវាជាការចែកចាយចំនួនរាប់ដែលត្រូវបានសាកល្បងដោយ \code{S13} ដូច្នេះវាត្រូវបានបញ្ចូលដោយច្បាស់លាស់។
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.04}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.215\linewidth}>{\raggedright\arraybackslash}p{0.165\linewidth}>{\raggedright\arraybackslash}p{0.365\linewidth}@{}}
+    \toprule
+    \textbf{ការចែកចាយ} & \textbf{Target និង link} & \textbf{MLE (i.i.d.)} & \textbf{NLL ក្នុងមួយឧទាហរណ៍ / loss ដែលធ្លាប់ប្រើ}\\
+    \midrule
+    Bernoulli$(p)$ & $y\in\{0,1\}$; $p=\sigma(z)$ & $\hat p=s/n$ & $-[y\ln p+(1-y)\ln(1-p)]$ (BCE)\\
+    Categorical$(p)$ & $y\in\{1,\dots,K\}$ one-hot; $p=\operatorname{softmax}(z)$ & $\hat p_k=n_k/n$ & $-\sum_k y_k\ln p_k$; one-hot $-\ln p_y$ (CE)\\
+    Gaussian$(\mu,\sigma^2)$ & $y\in\mathbb{R}$; $\mu_\theta(x)$; $\sigma$ ថេរ & $\hat\mu=\bar y$, $\hat\sigma^2=S/n$; unbiased $S/(n-1)$ & $\tfrac12\ln(2\pi\sigma^2)+\dfrac{r^2}{2\sigma^2}$; $\sigma$ ថេរ $\Rightarrow\mathrm{MSE}\propto r^2$\\
+    Uniform$[0,\theta]$ & $y\in[0,\theta]$; ព្រំដែន support & $\hat\theta=\max_i y_i$ & $\ln\theta$ លើ $\theta\ge\max_i y_i$ ($+\infty$ បើមិនដូច្នេះ); boundary MLE\\
+    Poisson$(\lambda)^{\dagger}$ & $y\in\{0,1,2,\dots\}$; $\lambda=e^\eta$ & $\hat\lambda=\bar y$ & $\lambda-y\ln\lambda+\ln(y!)$; mean $=$ variance $=\lambda$\\
+    \bottomrule
+  \end{tabular}
+  \caption{ជួរទាំងបួនរបស់ v1 ដែលបានកែ និងបញ្ចប់ បន្ថែមលើការពង្រីក Poisson ដែលត្រូវបានផ្ទៀងផ្ទាត់ដោយ \code{S13} ($\dagger$)។ Gaussian MSE គឺជាផ្នែកដែលអាស្រ័យលើ $\theta$ បន្ទាប់ពីបោះបង់ constant និងកត្តា $1/(2\sigma^2)$។}
+  \label{tab:lesson13-distributions}
+\end{table}
+
+លក្ខណៈសម្គាល់នៃ moments ផ្គូផ្គងនឹង loss៖ Bernoulli$(p)$ មាន mean $p$ និង variance $p(1-p)$; Categorical$(p)$ មាន mean $(p_1,\dots,p_K)$ និង marginal variance $p_k(1-p_k)$; Gaussian$(\mu,\sigma^2)$ មាន mean $\mu$ និង variance $\sigma^2$; Uniform$[0,\theta]$ មាន mean $\theta/2$ និង variance $\theta^2/12$; Poisson$(\lambda)$ មាន mean និង variance ស្មើ $\lambda$។ សមាជិកនៃគ្រួសារ exponential (Bernoulli, categorical, Gaussian ដែលដឹង $\sigma^2$, Poisson) ផ្តល់ score ដែលផ្គូផ្គង moments ដូច្នេះ MLE របស់ពួកវាជាមធ្យមគំរូ; likelihood ដែលអាស្រ័យលើ support របស់ uniform គឺជាករណីលើកលែង។
+
+\subsection{ហេតុអ្វី squared error និង cross-entropy ខុសគ្នា}
+
+BCE និង $(y-p)^2$ សុទ្ធតែជា proper binary loss ដែលមានអប្បបរមាក្នុង population នៅ $p(x)=P(y=1\mid x)$ ប៉ុន្តែពួកវាជា NLL នៃ model ផ្សេងគ្នា។ BCE គឺ Bernoulli៖ ទោសរបស់វាជាលោការីត និងគ្មានព្រំដែន ហើយ logit gradient $p-y$ របស់វានៅឆ្ងាយពីសូន្យលើកំហុសដែលមានទំនុកចិត្ត។ Squared error លើ $y\in\{0,1\}$ គឺជា NLL របស់ Gaussian ដែល variance ថេរ (Brier score)៖ វាមានព្រំដែន $1$ មិនអើពើនឹង variance $p(1-p)$ របស់ Bernoulli ដែលអាស្រ័យលើ $p$ ហើយជាមួយ $p=\sigma(z)$ មាន logit gradient
+\[
+  \frac{\partial}{\partial z}(p-y)^2=2(p-y)p(1-p),
+\]
+ដែលរលត់ទៅសូន្យនៅទាំង $p\to0$ និង $p\to1$ រួមទាំងកំហុសដែលមានទំនុកចិត្ត។ នៅ $p=0.2$, $y=1$៖ BCE $=-\ln0.2=1.609$ nats ខណៈ squared error $=0.64$ ដែលជាគម្លាត $0.969$ nats; ពេល $p\to0$ BCE បង្កើនឥតកំណត់ ខណៈ squared error នៅក្រោម $1$។ ចំពោះ Gaussian noise least squares គឺជា MLE ប្រកបដោយប្រសិទ្ធភាព; ក្រោម heavy tail likelihood របស់ Gaussian ខុសសម្មតិកម្ម (misspecified) និងប៉ះពាល់ដោយ outlier ខណៈ Laplace likelihood $L=|r|/b+\ln(2b)$ ផ្តល់ least absolute deviations និង median។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} support របស់ target បូកជាមួយការចែកចាយ $p_\theta(y\mid x)$ ផ្តល់ $\mathcal{L}(\theta)=\prod_i p_\theta(y_i\mid x_i)$ (តាម conditional independence) និង loss $\bar L=-\frac1n\sum_i\ln p_\theta(y_i\mid x_i)$។ Bernoulli ផ្តល់ BCE, categorical ផ្តល់ CE, Gaussian homoscedastic ផ្តល់ squared error ឡើងដល់ constant និងកត្តាមួយ, uniform ផ្តល់បញ្ហាព្រំដែន $\min_{\theta\ge\max y_i}\ln\theta$ ហើយ Poisson ផ្តល់ $\lambda-y\ln\lambda+\ln(y!)$។ ការផ្លាស់ប្តូរ loss គឺជាការផ្លាស់ប្តូរការចែកចាយដែលបានសន្មត។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា និងជំហានទី 1។} សាកល្បង Bernoulli ឯករាជ្យតាមលក្ខខណ្ឌចំនួនប្រាំផ្តល់ $1,0,1,1,0$។ មានសាកល្បង $n=5$, ជោគជ័យ $s=3$ និងបរាជ័យ $f=2$ ដូច្នេះ $L(p)=p^3(1-p)^2$។ តារាង~\ref{tab:lesson13-worked} រក្សាលំដាប់ដើម្បីបង្ហាញផលគុណរត់ និង log-likelihood។
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.0}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}ccccccc@{}}
+    \toprule
+    \textbf{សាកល្បង} & $y_t$ & \textbf{កត្តា} & \textbf{$L$ រត់} & \textbf{$\ln$ នៃកត្តា} & \textbf{$\ell$ រត់} & \textbf{NLL មធ្យមរត់}\\
+    \midrule
+    1 & 1 & 0.6 & 0.6000 & $-0.510826$ & $-0.510826$ & 0.510826\\
+    2 & 0 & 0.4 & 0.2400 & $-0.916291$ & $-1.427116$ & 0.713558\\
+    3 & 1 & 0.6 & 0.1440 & $-0.510826$ & $-1.937942$ & 0.645981\\
+    4 & 1 & 0.6 & 0.0864 & $-0.510826$ & $-2.448768$ & 0.612192\\
+    5 & 0 & 0.4 & 0.03456 & $-0.916291$ & $-3.365058$ & 0.673012\\
+    \bottomrule
+  \end{tabular}
+  \caption{ស្ថានភាពកម្រិតកណ្តាលសម្រាប់ឧទាហរណ៍ប្រាំសាកល្បង។ ផលគុណរត់បញ្ចប់នៅ $\mathcal{L}(0.6)=0.03456$; ជួរឈរចុងក្រោយគឺ $-\ell/t$ បន្ទាប់ពី $t$ សាកល្បង។}
+  \label{tab:lesson13-worked}
+\end{table}
+
+\noindent\textbf{ជំហានទី 2៖ MLE និងបេក្ខជន។} ពី $\ell(p)=3\ln p+2\ln(1-p)$, $\ell'(p)=3/p-2/(1-p)=0$ ផ្តល់ $3(1-p)=2p$ ដូច្នេះ $\hat p=3/5=0.6$ ដែលជាប្រេកង់សង្កេត; $\ell''<0$ បញ្ជាក់ថាជាអតិបរមាតឹងរ៉ឹង ហើយ $\mathcal{L}(0.6)=0.6^3\cdot0.4^2=0.03456$។ រហូតដល់ប្រាំមួយខ្ទង់ទសភាគ,
+\[
+  \ell(0.6)=3\ln0.6+2\ln0.4=-1.532477-1.832581=-3.365058\ \mathrm{nats}.
+\]
+នេះកែតម្រូវតម្លៃ v1 គឺ $-3.366$៖ រហូតដល់បីខ្ទង់ទសភាគ log-likelihood គឺ $-3.365$។ ខណៈនោះ $\ell(0.5)=5\ln0.5=-3.465736$ nats និង $\mathcal{L}(0.5)=0.03125$។ MLE ប្រសើរជាងដោយ $0.100678$ nats សរុប ឬ $0.020136$ ក្នុងមួយសាកល្បង; សមមូលគ្នា $\mathcal{L}(0.6)/\mathcal{L}(0.5)=1.10592$ និង $\ln1.10592=0.100678$។ ប្រាំសាកល្បងជាភស្តុតាងខ្សោយ ដូច្នេះបេក្ខជនទាំងពីរមាន likelihood ជិតគ្នា។
+
+\noindent\textbf{ជំហានទី 3៖ loss និងការផ្ទៀងផ្ទាត់។} ត្រឡប់សញ្ញា ហើយយកមធ្យម,
+\[
+  \bar L(0.6)=-\frac{\ell(0.6)}{5}=\frac{3.365058}{5}=0.673012\ \mathrm{nats\ per\ trial},\qquad
+  \bar L(0.5)=\frac{3.465736}{5}=0.693147.
+\]
+នេះគឺជាមធ្យម binary cross-entropy ក្នុងមួយឧទាហរណ៍៖ $\hat p$ ជាប្រេកង់ជាក់ស្តែង ហើយ $0.673012=H(0.6)=0.970950$ bits។ ការផ្ទៀងផ្ទាត់៖ $\exp(-3.365058)=0.034560$; $\exp(-0.673012)=0.510316=(0.03456)^{1/5}$; និង $(3\cdot0.510826+2\cdot0.916291)/5=0.673012$។ Likelihood គឺជាប្រូបាប៊ីលីតេ joint នៃលំដាប់ដែលបានសង្កេតដែលផ្តល់ $p$ មិនមែនជាប្រូបាប៊ីលីតេរបស់ $p$ ទេ។ រូបភាព~\ref{fig:lesson13-procedure} សង្ខេបលំហូរ។
+
+\begin{figure}[H]
+  \centering
+  \input{figures/lesson13-procedure.tex}
+  \caption{លំហូរដែលមានកំណត់សម្គាល់សម្រាប់ឧទាហរណ៍ប្រាំសាកល្បង។ (a)~$L(p)=p^3(1-p)^2$ ឈានកំពូលនៅ $\hat p=0.6$ ជាមួយ $0.03456$ ខ្ពស់ជាង $0.03125$ នៅ $p=0.5$។ (b)~NLL មធ្យម $-\ell(p)/5$ មានអប្បបរមានៅ $\hat p=0.6$ ជាមួយ $0.673012$ nats ធៀបនឹង $0.693147$ នៅ $p=0.5$។ លំហូរកត់ត្រាចំនួនរាប់ ផលគុណ ផលបូកលោការីត សមីការ score និង loss ចុងក្រោយ; ការបង្គត់ $-3.366$ របស់ v1 ត្រូវបានកែទៅ $-3.365058$។}
+  \label{fig:lesson13-procedure}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{ឧទាហរណ៍ categorical បីថ្នាក់}
+
+ក្នុងចំណោមសង្កេតដប់ $A,B,C$ កើតឡើង $5,3,2$ ដង។ លំហាត់~5 ផ្តល់ $\hat p=(0.5,0.3,0.2)$, ហើយ
+\begin{align*}
+  \ell(\hat p)&=5\ln0.5+3\ln0.3+2\ln0.2=-3.465736-3.611918-3.218876=-10.296530,\\
+  -\frac{\ell(\hat p)}{10}&=\underbrace{0.5(-\ln0.5)+0.3(-\ln0.3)+0.2(-\ln0.2)}_{H(\hat p)}\\
+  &=0.346574+0.361192+0.321888=1.029653\ \mathrm{nats}.
+\end{align*}
+ដោយសារ $\mathcal{L}=0.5^5\cdot0.3^3\cdot0.2^2=3.375\times10^{-5}$ និង $\ln\mathcal{L}=-10.296530$ នព្វន្តផ្ទៀងផ្ទាត់។ នេះកែតម្រូវតម្លៃ v1 គឺ $0.947$៖ entropy នៃ $(0.5,0.3,0.2)$ គឺ $1.029653$ nats។ uniform predictor ទទួលបានពិន្ទុ $\ln3=1.098612$ nats ហើយការទស្សន៍ទាយ skewed $(0.7,0.2,0.1)$ ទទួលបាន $1.121686$ ដូច្នេះ empirical predictor ប្រសើរជាង uniform ដោយ $0.068959$ nats។ $H(\hat q)$ នេះជា loss តូចបំផុតក្នុងចំណោម \emph{constant} predictor មិនមែនគ្រប់ model ទេ; feature-aware classifier អាចយកមធ្យមទាបជាងវាបាន។
+
+\subsection{ករណីដែនកំណត់ 1៖ Gaussian ដែលរៀន variance}
+
+ចំពោះ $(2,4,4,6)$, $\bar y=4$, $S=8$ និង $\hat v=S/n=2$ (unbiased $8/3$)។ ជាមួយ $\mu=4$ ថេរ NLL ក្នុងមួយឧទាហរណ៍ $\frac12\ln(2\pi v)+1/v$ គឺ $1.918939$ នៅ $v=1$, $1.765512$ នៅ $v=2$ និង $1.862086$ នៅ $v=4$; អប្បបរមានៅ $\hat v=2$, $\hat\sigma=\sqrt2$។ ការបង្កើនពី $2$ ទៅ $4$ បន្ថយតួ residual ពី $1$ ទៅ $0.5$ ប៉ុន្តែបង្កើនតួលោការីតពី $1.265512$ ទៅ $1.612086$៖ សរុបកើនឡើង $0.096574$ nats ក្នុងមួយឧទាហរណ៍។ ដូច្នេះការអះអាងរបស់ v1 ថា $\sigma$ ដែលបានរៀនអាចបន្ថយ loss ដោយការបង្កើនវាគឺមិនពិតជាទូទៅទេ; $N'(v)=(nv-S)/(2v^2)$ ផ្តល់ចំណុចល្អបំផុតមានកំណត់ ហើយមានតែ $v\to0^+$ ជាមួយ residual សូន្យប៉ុណ្ណោះដែលគ្មានព្រំដែន។ រូបភាព~\ref{fig:lesson13-gaussian} បង្ហាញដង់ស៊ីតេ និង profile។
+
+\begin{figure}[H]
+  \centering
+  \input{figures/lesson13-gaussian.tex}
+  \caption{ឧទាហរណ៍ Gaussian $(2,4,4,6)$ ជាមួយ variance មិនស្គាល់។ (a)~ដង់ស៊ីតេនៅ $\bar y=4$ ចំពោះទទឹងបី។ (b)~Profile NLL ក្នុងមួយឧទាហរណ៍ $\tfrac12\ln(2\pi\sigma^2)+1/\sigma^2$ មានអប្បបរមានៅ $\hat\sigma^2=2$ ($1.7655$ nats) ជាមួយ $1.9189$ នៅ $\sigma^2=1$ និង $1.8621$ នៅ $\sigma^2=4$។ ការបង្កើនលើស MLE បង្កើន loss ព្រោះតួលោការីតលើសពីការថយចុះនៃ residual។}
+  \label{fig:lesson13-gaussian}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់ 2៖ outlier និង misspecification}
+
+បន្ថែម outlier $24$៖ $(2,4,4,6,24)$។ mean របស់ Gaussian MLE ក្លាយជា $8$ ជាមួយគម្លាត $-6,-4,-4,-2,16$ និង squared error $36+16+16+4+256=328$។ outlier រួមចំណែក $256/328\approx78.0\%$ នៃផលបូកការេ ហើយរំកិល mean ពី $4$ ទៅ $8$។ median នៅតែ $4$ ហើយ Laplace NLL $|r|/b+\ln(2b)$ មានអប្បបរមានៅ sample median (គម្លាតដាច់ខាត $2+0+0+2+20=24$)។ ដូច្នេះ Gaussian/squared error ល្អបំផុតតែចំពោះ Gaussian noise ដែលមាន variance ថេរប៉ុណ្ណោះ; ក្រោម heavy tail វាមិនមានប្រសិទ្ធភាព និងប៉ះពាល់ដោយ outlier ខណៈ loss កំណត់ថាតើសេចក្តីសង្ខេបណាដែលត្រូវបានប៉ាន់ស្មាន។ បើ variance អាស្រ័យលើ $x$ homoscedastic MSE ផ្តល់ទម្ងន់ច្រើនលើឧទាហរណ៍មាន noise; heteroscedastic NLL ផ្តល់ទម្ងន់ដល់ residual នីមួយៗដោយ $1/\sigma_i^2$ បន្ទាប់ពីរៀន $\sigma_i^2\approx r_i^2$។
+
+\subsection{ករណីដែនកំណត់ 3៖ calibration, imbalance និងជាន់ក្រោម}
+
+ក្នុងរូបភាព~\ref{fig:lesson13-calibration}(a), $p_{\text{true}}(z)=\sigma(z)$ ដែល $z\sim\mathrm{Uniform}[-3,3]$ ហើយ model បង្កើត $\hat p=\sigma(\gamma z)$៖ $\gamma=1$ ជា calibrated, $\gamma=2$ overconfident, $\gamma=0.5$ underconfident។ NLL ដែលបាន calibrate គឺ entropy ដែលមិនអាចកាត់បន្ថយបាន $\mathbb{E}[H(p_{\text{true}})]=0.466891$ nats។ គូ NLL/Brier គឺ $0.466891/0.150840$ (calibrated), $0.554970/0.162277$ (overconfident) និង $0.511671/0.165509$ (underconfident)។ Overconfidence បន្ថែម $0.088079$ nats, underconfidence $0.044780$; Brier score ដែលមានព្រំដែនមានភាពរសើបតិចជាងចំពោះកំហុសដែលមានទំនុកចិត្ត។ ក្នុង decile ខ្ពស់បំផុត តម្លៃទស្សន៍ទាយ $0.995$ (ឬ $0.794$ ពេល underconfident) ប្រៀបធៀបនឹងតម្លៃសង្កេត $0.936$។ bin នីមួយៗដែលមិនបាន calibrate បង់ទោស KL ក្នុង $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)$។
+
+រូបភាព~\ref{fig:lesson13-calibration}(b) ប្តូរ prevalence $\pi$។ constant predictor $p=\pi$ មាន NLL $H(\pi)$៖ $0.693147$ នៅ $\pi=0.5$, $0.198515$ នៅ $0.05$ និង $0.098039$ នៅ $0.02$។ feature-aware model ដែលមាន $p_{\text{true}}(s)=\sigma(a+4(s-0.5))$, $s\sim\mathrm{Uniform}[0,1]$, ឈានដល់ average conditional entropy ទាបជាង៖ $0.564477$ នៅ $\pi=0.5$ និង $0.175435$ នៅ $\pi=0.05$។ គម្លាតដែលដាក់ស្រមោលគឺ mutual information $I(Y;S)=H(\pi)-\mathbb{E}[H(p_{\text{true}})]$ ប្រហែល $0.128670$ និង $0.023081$ nats។ ដូច្នេះ $H(\pi)$ ជាព្រំដែនតែចំពោះ predictor ដែលមិនដឹង input៖ នៅ $\pi=0.05$ ការទស្សន៍ទាយ $0$ ជានិច្ចផ្តល់ភាពត្រឹមត្រូវ $95\%$ ប៉ុន្តែគ្មានព័ត៌មាន ហើយមាន NLL គ្មានកំណត់ បើមានវិជ្ជមានកើតឡើង។ ចំពោះព្រឹត្តិការណ៍កម្រ ត្រូវការ proper scoring, calibration និង threshold ដែលដឹងពីថ្នាក់។
+
+\begin{figure}[H]
+  \centering
+  \input{figures/lesson13-calibration.tex}
+  \caption{Calibration និងវិសាលភាពនៃជាន់ក្រោម entropy។ (a)~ខ្សែកោង reliability decile សម្រាប់ការទស្សន៍ទាយ calibrated ($\gamma=1$), overconfident ($\gamma=2$) និង underconfident ($\gamma=0.5$); អង្កត់ទ្រូងដាច់ៗគឺជា calibration ល្អឥតខ្ចោះ។ model ដែលបាន calibrate ល្អបំផុតជាមួយ NLL $0.4669$ (Brier $0.1508$); overconfidence បង់ទោស NLL ធំបំផុត ($0.5550$)។ (b)~NLL ល្អបំផុតរបស់ constant predictor $H(\pi)$ (navy) ធៀបនឹង average conditional entropy របស់ feature-aware model (coral) នៅពេល prevalence ប្រែប្រួល; គម្លាតដាក់ស្រមោលគឺ mutual information។ ជាន់ក្រោម marginal អនុវត្តតែចំពោះ predictor ដែលមិនអើពើនឹង $x$។}
+  \label{fig:lesson13-calibration}
+\end{figure}
+
+\noindent\textbf{តំណភ្ជាប់ទៅ language model (ឧទាហរណ៍ v1)។} categorical model លើ token $V=50{,}000$ ផ្តល់ $p=0.02$ ទៅឱ្យ next token ដែលបានសង្កេត។ មានតែធាតុនោះប៉ុណ្ណោះដែលចូលក្នុង loss៖ $-\ln0.02=3.912023$ nats។ នៅពេលយកមធ្យមលើ token នេះគឺជា NLL របស់ sequence; នៅពេលដាក់ជានិទស្សន្ត វាផ្តល់ perplexity $e^{3.912023}=50$ មានន័យថា model មានភាពមិនច្បាស់លាស់ស្មើនឹងការជ្រើសរើស uniform ក្នុងចំណោម token ហាសិប។ Perplexity គឺគិតក្នុងមួយ token និងអាចប្រៀបធៀបបានរវាង model ដែលមាន tokeniser និង vocabulary ដូចគ្នា; ការផ្លាស់ប្តូរ tokenisation ផ្លាស់ប្តូរចំនួនការទស្សន៍ទាយក្នុងមួយប្រយោគ។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«entropy $H(q)$ គឺជា loss តូចបំផុតដែល model ណាមួយអាចឈានដល់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$ ដែលសមភាពកើតឡើងដោយ constant predictor។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} វិសមភាពនេះគឺជាចំណុចៗ ចំពោះ target ថេរ ឬ predictor ដែលមិនដឹង input។ feature-aware model ទស្សន៍ទាយខុសគ្នាចំពោះ input ខុសគ្នា ហើយអាចយកមធ្យមទាបជាង $H(\hat q)$ ចុះដល់សូន្យលើស្លាក deterministic; នៅ $\pi=0.05$ ក្នុងរូបភាព~\ref{fig:lesson13-calibration}(b) ជាន់ក្រោមរបស់ constant គឺ $0.1985$ nats ខណៈ feature-aware model ឈានដល់ $0.1754$។ បើ $p$ ប្រែប្រួលតាម $x$ marginal entropy មិនមែនជាព្រំដែនក្រោមទេ។
+  \item \textbf{«បើ $\sigma$ ត្រូវបានរៀន ការបង្កើនវាបន្ថយ NLL របស់ Gaussian ដោយគ្មានដែនកំណត់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} តួ residual $r^2/(2\sigma^2)$ ថយចុះតាម $\sigma$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} NLL ក៏មាន $\tfrac12\ln(2\pi\sigma^2)$ ដែរ; ការដេរីវេតាម $v=\sigma^2$ ផ្តល់ $(nv-S)/(2v^2)$ ដូច្នេះ $\hat v=S/n$។ ចំពោះ $(2,4,4,6)$, $\hat v=2$ ផ្តល់ $1.7655$ nats ក្នុងមួយឧទាហរណ៍ ខណៈការបង្កើនទៅ $v=4$ បង្កើនវាទៅ $1.8621$។ ការថយចុះគ្មានព្រំដែនកើតឡើងតែនៅពេល $v\to0^+$ ជាមួយ residual សូន្យ។ សរសេរ $N(v)$ ជា profile ហើយពិនិត្យសញ្ញារបស់ $N'(v)$។
+  \item \textbf{«$\mathrm{Uniform}[0,\theta]$ គ្មាន loss មានតែលក្ខខណ្ឌ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ដង់ស៊ីតេ $1/\theta$ សំប៉ែតក្នុង $y$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} កម្ពស់អាស្រ័យលើ $\theta$ ដូច្នេះ $\mathcal{L}(\theta)=\theta^{-n}\mathbf{1}\{\theta\ge m\}$ ហើយ NLL ក្នុងមួយឧទាហរណ៍ $=\ln\theta$ លើ $\theta\ge m$។ ចំណុចល្អបំផុតគឺព្រំដែន $\hat\theta=m=\max_i y_i$; estimator មាន bias ចុះក្រោម $\mathbb{E}[\hat\theta]=\frac n{n+1}\theta$ ដូច្នេះពាក្យ «biased upward» របស់ v1 មានសញ្ញាខុស។ សរសេរ indicator ចូលក្នុង likelihood ហើយសាកល្បង $\theta<m$ (loss គ្មានកំណត់) និង $\theta>m$ (loss កើនឡើង)។
+  \item \textbf{«squared error និង cross-entropy អាចជំនួសគ្នាបាន ព្រោះទាំងពីរមានអប្បបរមានៅប្រូបាប៊ីលីតេពិត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរជា proper binary loss។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ពួកវាជា NLL នៃ model ផ្សេងគ្នា៖ Gaussian ដែល variance ថេរលើ $0/1$ ធៀបនឹង Bernoulli។ squared error មានព្រំដែន $1$ ហើយ logit gradient $2p(1-p)(p-y)$ របស់វារលត់នៅកំហុសដែលមានទំនុកចិត្ត; BCE បង្កើនឥតកំណត់ ហើយ logit gradient $p-y$ មានទំនោរទៅ $-1$។ នៅ $p=0.2$, $y=1$ តម្លៃគឺ $1.609$ និង $0.640$ nats។ ប្រៀបធៀប loss និង logit gradient នៅ $p=0.2$ និង $0.8$ ហើយពិនិត្យ calibration មិនមែនត្រឹម accuracy ប៉ុណ្ណោះ។
+  \item \textbf{«loss ដែលរាយការណ៍ទាបជាង ឬ accuracy ខ្ពស់ជាង មានន័យថា model នៃការចែកចាយប្រសើរជាង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ខ្សែកោង training និង accuracy ជា scalar ងាយស្រួល។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} NLL អាចប្រៀបធៀបបានតែក្រោម target ឯកតា reduction និង preprocessing ដូចគ្នាប៉ុណ្ណោះ; overconfidence អាចបន្ថយ NLL លើ training ខណៈធ្វើឱ្យ calibration លើ held-out អាក្រក់ជាង។ accuracy លាក់ imbalance៖ accuracy $95\%$ នៅ $\pi=0.05$ អាចមកពីការមិនអើពើនឹង $x$។ misspecification ផ្លាស់ប្តូរ estimand៖ ការបន្ថែម $24$ រំកិល mean របស់ Gaussian $4\to8$ និង squared error $8\to328$ ($78\%$ មកពី outlier) ខណៈ median នៅតែ $4$។ រាយការណ៍ NLL លើ held-out ជាមួយ reliability diagram និងការពិនិត្យ residual ហើយគណនាឡើងវិញនូវតម្លៃដែលបានដកស្រង់៖ តម្លៃ v1 $0.947$ និង $-3.366$ គួរតែជា $1.029653$ និង $-3.365058$។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{សាកល្បង Bernoulli ឯករាជ្យចំនួនដប់ផ្តល់ជោគជ័យប្រាំពីរ។ រក $\hat p$ និង NLL មធ្យមក្នុងមួយសាកល្បងនៅ $\hat p$ រួចផ្ទៀងផ្ទាត់ដោយគណនា $\mathcal{L}(\hat p)$ និង $-\frac1{10}\ln\mathcal{L}(\hat p)$។}{easy}
+  \exercise{ចំពោះទិន្នន័យ Gaussian i.i.d.\ $(2,4,4,6)$៖ (a)~គណនា $\bar y$ variance MLE $\hat\sigma^2$ និង variance unbiased $s^2$; (b)~វាយតម្លៃ NLL ក្នុងមួយឧទាហរណ៍នៅ $\hat\sigma^2$, នៅ $\sigma^2=1$ និងនៅ $\sigma^2=4$ រួចកំណត់តម្លៃតូចបំផុត។}{easy}
+  \exercise{សង្កេត $(0.3,0.9,0.5)$ ជា i.i.d.\ $\mathrm{Uniform}[0,\theta]$។ (a)~សរសេរ likelihood ជាមួយលក្ខខណ្ឌ support របស់វា រក $\hat\theta$ ហើយពន្យល់ហេតុអ្វីវាមិនមែនជាចំណុចស្ថានីខាងក្នុង។ (b)~គណនា $\mathbb{E}[\hat\theta]$ ចំពោះ $n=3$ បញ្ជាក់ទិសដៅ bias ហើយរក $P(\theta\le1.2\hat\theta)$។}{medium}
+  \exercise{ទាញយក NLL របស់ Gaussian សម្រាប់សង្កេត i.i.d.\ ចំនួន $n$ បង្ហាញថាការហ្វឹកហ្វឺនដែល $\sigma$ ថេរគឺ least squares ហើយកំណត់ថាមានអ្វីកើតឡើងនៅពេល $\sigma^2$ ត្រូវបានរៀន។ តើការបង្កើន $\sigma$ បន្ថយ loss ដោយគ្មានដែនកំណត់ឬទេ? សមហេតុផលដោយដេរីវេ និង profile។}{medium}
+  \exercise{ចំពោះ categorical model មាន $K$ ថ្នាក់ ជាមួយចំនួនរាប់ $n_1,\dots,n_K$ បូកស្មើ $n$៖ (a)~ប្រើ Lagrange multiplier ដើម្បីបង្ហាញ $\hat p_k=n_k/n$ ហើយគណនា $H(\hat p)$ ចំពោះ $(5,3,2)$។ (b)~ចំពោះចំនួនរាប់ Poisson i.i.d.\ ទាញយក NLL, $\hat\lambda$ និងលក្ខខណ្ឌលំដាប់ទីពីរ; ហេតុអ្វី \code{S13} ប្រៀបធៀប mean និង variance ចំពោះ $\lambda=4$?}{hard}
+  \exercise{Calibration និង imbalance។ (a)~classifier ថេរបង្កើត $p=0.05$ ហើយ $5\%$ នៃស្លាកជាវិជ្ជមាន; គណនា NLL មធ្យមរបស់វា ហើយពន្យល់ហេតុអ្វី feature-aware model ដែលមាន average conditional entropy $0.12$ nats មិនបំពានលើជាន់ក្រោម។ (b)~model មួយទទួលបាន accuracy $95\%$ ដោយទស្សន៍ទាយថ្នាក់ភាគច្រើនជានិច្ចនៅ prevalence $0.05$; accuracy លាក់អ្វី ហើយអ្នកនឹងរាយការណ៍ proper score ណា? (c)~ក្នុង bin ដែលមានប្រេកង់វិជ្ជមាន $0.6$ និងការទស្សន៍ទាយ $0.9$ គណនាទោស KL លើសពី entropy។}{medium}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យរបាយការណ៍៖ (i)~«ចំពោះសាកល្បងប្រាំ $1,0,1,1,0$, $\ell(0.6)=-3.366$។» (ii)~«ចំពោះចំនួនរាប់ $(5,3,2)$ empirical entropy គឺ $0.947$ nats ហើយជា loss តូចបំផុតដែល model ណាមួយអាចឈានដល់។» (iii)~«ចំពោះ $(0.3,0.9,0.5)\sim\mathrm{Uniform}[0,\theta]$, $\hat\theta=0.9$ មាន bias ឡើងលើ; model uniform គ្មាន loss មានតែលក្ខខណ្ឌ។» (iv)~«បើ variance របស់ Gaussian ត្រូវបានរៀន ការបង្កើន $\sigma$ បន្ថយ NLL ដោយគ្មានដែនកំណត់។» កែការអះអាងនីមួយៗដោយលេខ រួចផ្តល់ផែនការរោគវិនិច្ឆ័យបួនជំហានសម្រាប់ការបំប្លែង probability-to-loss។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \textbf{ប្រាំពីរក្នុងដប់។} ជាមួយ $s=7$, $f=3$, $\ell(p)=7\ln p+3\ln(1-p)$ និង $\ell'(p)=7/p-3/(1-p)=0$ ផ្តល់ $7(1-p)=3p$ ដូច្នេះ $\hat p=0.7$; $\ell''<0$ ធ្វើឱ្យវាជាអតិបរមាតែមួយគត់។ បន្ទាប់មក
+  \begin{align*}
+    \bar L(0.7)&=-\bigl[0.7\ln0.7+0.3\ln0.3\bigr]
+    =0.7(0.35667494)+0.3(1.20397280)\\
+    &=0.24967246+0.36119184=0.61086430\ \mathrm{nats}.
+  \end{align*}
+  ការផ្ទៀងផ្ទាត់៖ $\mathcal{L}(0.7)=0.7^7\cdot0.3^3=0.002223566$ និង $-\frac1{10}\ln\mathcal{L}=0.61086430$។
+
+  \item \textbf{Gaussian $(2,4,4,6)$។} (a)~$\bar y=4$ គម្លាត $(-2,0,0,2)$ និង $S=8$; ដូច្នេះ $\hat\sigma^2=S/4=2$ និង $s^2=S/3=8/3\approx2.666667$។ (b)~នៅ variance $v$ NLL ក្នុងមួយឧទាហរណ៍គឺ $\frac12\ln(2\pi v)+1/v$។ នៅ $v=2$៖ $1.26551212+0.5=1.76551212$ nats; នៅ $v=1$៖ $0.91893853+1=1.91893853$; នៅ $v=4$៖ $1.61208571+0.25=1.86208571$។ MLE $v=2$ តូចបំផុត; សរុបគឺ $7.06204849$, $7.67575413$ និង $7.44834286$ nats។
+
+  \item \textbf{Uniform $(0.3,0.9,0.5)$។} (a)~$m=0.9$; $\mathcal{L}(\theta)=\theta^{-3}$ ចំពោះ $\theta\ge0.9$ និង $0$ នៅក្រោម។ លើ $[0.9,\infty)$, $\ell(\theta)=-3\ln\theta$ ថយចុះជាតឹងរ៉ឹង ដូច្នេះអតិបរមាគឺចំណុចចុងខាងឆ្វេង $\hat\theta=0.9$។ គ្មានចំណុចស្ថានីខាងក្នុងទេ៖ $1/\theta$ កើនឡើងនៅពេល $\theta$ ថយចុះ ហើយលក្ខខណ្ឌ support ធ្វើឱ្យ $\theta$ ឈប់នៅសង្កេតធំបំផុត។ (b)~$F_M(m)=(m/\theta)^3$ ដូច្នេះ $\mathbb{E}[\hat\theta]=\int_0^\theta m\cdot3m^2/\theta^3\,dm=\frac34\theta=0.675$។ bias គឺ $0.675-0.9=-0.225$៖ bias \emph{ចុះក្រោម} (v1 បាននិយាយថាឡើងលើ)។ ដូចគ្នា $P(\theta\le c\hat\theta)=1-c^{-3}$ ចំពោះ $c\ge1$ ដែលមានត្រឹមតែ $0.421296$ នៅ $c=1.2$។
+
+  \item \textbf{NLL របស់ Gaussian និង variance ដែលបានរៀន។} ចំពោះ i.i.d.\ $y_i\sim\mathcal{N}(\mu,\sigma^2)$,
+  \[
+    \ell(\mu,v)=-\frac n2\ln(2\pi v)-\frac{1}{2v}\sum_{i=1}^n(y_i-\mu)^2,\qquad v=\sigma^2.
+  \]
+  ជាមួយ $v$ ថេរ, $\partial N/\partial\mu=\frac1v\sum_i(\mu-y_i)=0$ ផ្តល់ $\hat\mu=\bar y$ និង $N=\frac n2\ln(2\pi v)+S/(2v)$; ផ្នែកដែលអាស្រ័យលើ $\mu$ សមាមាត្រនឹង MSE។ ជាមួយ $v$ សេរី, $N'(v)=n/(2v)-S/(2v^2)=0$ ផ្តល់ $\hat v=S/n$; $N''(\hat v)=n/(2\hat v^2)>0$, ហើយ $N(v)\to+\infty$ ពេល $v\to0^+$ ឬ $v\to\infty$។ ចំពោះ $(2,4,4,6)$, $\hat v=2$ ផ្តល់ $1.765512$ nats ក្នុងមួយឧទាហរណ៍ ហើយ $v=4$ ផ្តល់ $1.862086$។ ជាមួយ $t=v/\hat v$, $N(v)-N(\hat v)=\frac n2(\ln t+1/t-1)\ge0$ ដោយសារ $\ln t\ge1-1/t$ ដោយសមភាពតែនៅ $t=1$។ ដូច្នេះការបង្កើនលើស $\hat v$ បង្កើន NLL; វាអាចបន្ថយ NLL បានតែពេលផ្លាស់ឆ្ពោះទៅ $\hat v$ (ដូចជាពី $v=1$ ទៅ $v=2$)។ បើ mean ដែលមានភាពបត់បែនផ្តល់ $S=0$, $N(v)=\frac n2\ln(2\pi v)\to-\infty$ ពេល $v\to0^+$៖ នេះជា interpolation degenerate ដែលទាមទារ variance floor ឬ prior។
+
+  \item \textbf{Categorical MLE, entropy និង Poisson។} (a)~រកអតិបរមានៃ $\ell(p)=\sum_kn_k\ln p_k$ ក្រោម $\sum_kp_k=1$, $p_k>0$។ ជាមួយ $\mathcal{J}=\sum_kn_k\ln p_k-\lambda(\sum_kp_k-1)$, $\partial\mathcal{J}/\partial p_k=n_k/p_k-\lambda=0$ ផ្តល់ $p_k=n_k/\lambda$; បូកផ្តល់ $1=n/\lambda$ ដូច្នេះ $\lambda=n$ និង $\hat p_k=n_k/n$។ ចំពោះ $(5,3,2)$, $\hat p=(0.5,0.3,0.2)$ និង
+  \begin{align*}
+    H(\hat p)&=-\bigl[0.5\ln0.5+0.3\ln0.3+0.2\ln0.2\bigr]\\
+    &=0.34657359+0.36119184+0.32188758=1.02965301\ \mathrm{nats}
+  \end{align*}
+  (កែ $0.947$)។ Hessian របស់ $\ell$ ជា diagonal ជាមួយធាតុ $-n_k/p_k^2<0$ ដូច្នេះនេះជាអតិបរមាតឹងរ៉ឹង។ (b)~ចំពោះចំនួនរាប់ Poisson i.i.d.\ $\ell(\lambda)=n\bar y\ln\lambda-n\lambda-\sum_i\ln(y_i!)$ ដូច្នេះ $\ell'(\lambda)=n\bar y/\lambda-n=0$ ផ្តល់ $\hat\lambda=\bar y$; $\ell''(\lambda)=-n\bar y/\lambda^2<0$ នៅ $\hat\lambda>0$ (បើ $y_i=0$ ទាំងអស់ $\ell=-n\lambda$ មានអតិបរមានៅព្រំដែន $\lambda=0$)។ ដោយសារ mean $=$ variance $=\lambda$ គំរូ Poisson ត្រឹមត្រូវនៅ $\lambda=4$ មាន mean និង variance ជិត $4$ ទាំងពីរ ដូចដែលបានអះអាងដោយការទាញយកដែលកំណត់ seed ចំនួន $n=100{,}000$ ក្នុង \code{S13}។
+
+  \item \textbf{Calibration និង imbalance។} (a)~NLL មធ្យមរបស់ constant predictor គឺ
+  \[
+    -\bigl[0.05\ln0.05+0.95\ln0.95\bigr]=0.1497866+0.0487285=0.1985152\ \mathrm{nats}=H(0.05).
+  \]
+  model ដែលបាន calibrate មាន $H(Y\mid X)\le H(Y)$ ដូច្នេះ conditional entropy $0.12$ អាចកើតឡើងបាន; គម្លាត $0.078515$ គឺ mutual information ហើយជាន់ក្រោមអនុវត្តតែចំពោះ predictor ដែលមិនអើពើនឹង $X$។ (b)~ការទស្សន៍ទាយថ្នាក់ភាគច្រើនផ្តល់ accuracy $95\%$ នៅ $\pi=0.05$ ប៉ុន្តែ positive recall សូន្យ ហើយចំពោះ $p=0$ NLL គ្មានកំណត់ បើមានវិជ្ជមានកើតឡើង។ រាយការណ៍ NLL ឬ Brier ជាមួយ calibration និង recall/precision; កំណត់ threshold ពី error cost។ (c)~ចំពោះ $q=0.6$, $p=0.9$,
+  \begin{align*}
+    \mathrm{KL}\bigl(\mathrm{Bern}(0.6)\Vert\mathrm{Bern}(0.9)\bigr)
+    &=0.6\ln\frac{0.6}{0.9}+0.4\ln\frac{0.4}{0.1}\\
+    &=0.6(-0.4054651)+0.4(1.3862944)=0.3112387\ \mathrm{nats}.
+  \end{align*}
+  cross-entropy របស់ bin គឺ $H(0.6)+0.3112387=0.9842504$ nats; តម្លៃលើសពី calibrated គឺ $0.3112387$ nats ក្នុងមួយឧទាហរណ៍។
+
+  \item \textbf{រោគវិនិច្ឆ័យ និងការត្រួតពិនិត្យបួនជំហាន។} (i)~$\ell(0.6)=3\ln0.6+2\ln0.4=-3.3650583$ nats ដែលជា $-3.365$ ដល់បីខ្ទង់ទសភាគ មិនមែន $-3.366$ ទេ; $\exp(-3.3650583)=0.03456=\mathcal{L}(0.6)$ ហើយការប្រសើរជាង $p=0.5$ គឺ $0.100678$ nats។ (ii)~$H(0.5,0.3,0.2)=1.0296530$ nats មិនមែន $0.947$ ទេ; ជាន់ក្រោមនេះអនុវត្តតែចំពោះ constant/fixed-target predictor ប៉ុណ្ណោះ---feature-aware classifier អាចយកមធ្យមទាបជាង $H(\hat q)$ ចុះដល់សូន្យលើស្លាក deterministic។ (iii)~$\hat\theta=0.9$ មាន bias ចុះក្រោម ($\mathbb{E}[\hat\theta]=\frac34\theta=0.675$) ហើយ NLL $=\ln\theta$ លើ $\theta\ge0.9$ ជាមួយ boundary MLE $0.9$ និង $+\infty$ នៅក្រោម។ (iv)~ចំពោះ variance ដែលបានរៀន $N'(v)=(nv-S)/(2v^2)$ និង $\hat v=S/n=2$; NLL ក្នុងមួយឧទាហរណ៍គឺ $1.765512$ នៅ $v=2$ និង $1.862086$ នៅ $v=4$ ដូច្នេះការបង្កើនលើសចំណុចល្អបំផុតបង្កើន loss; មានតែ $v\to0^+$ ជាមួយ residual សូន្យប៉ុណ្ណោះដែលគ្មានព្រំដែន។
+  \\[0.1em]
+  \emph{ផែនការរោគវិនិច្ឆ័យ។} (1)~កំណត់លំហ target, link និងថាតើ model ជា pmf (loss $\ge0$) ឬដង់ស៊ីតេ (អាចអវិជ្ជមាន)។ (2)~គណនាតួលោការីតឡើងវិញដល់ប្រាំមួយខ្ទង់ទសភាគ ពិនិត្យ $\exp(-\ell)=\mathcal{L}$ ឯកតា និង reduction។ (3)~ពិនិត្យភាពឯករាជ្យ ការគ្រប់គ្រង variance ភាពវិជ្ជមាន និង support។ (4)~ពិនិត្យ NLL លើ held-out reliability និង residual; ប្រៀបធៀបនឹង $H(\hat q)$ តែចំពោះ constant predictor ហើយផ្ទៀងផ្ទាត់ moments ធៀបនឹង \code{S13}។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\noindent\textbf{ផែនទីគំនិត។} មេរៀនទី 12 (support, ដង់ស៊ីតេ, moments) និងភាពឯករាជ្យផ្តល់ $p_\theta(y\mid x)$; ផលគុណ $\to$ លោការីត (មេរៀនទី 8--9) $\to$ NLL មធ្យម (មេរៀនទី 17)។ Target $\to$ loss៖ Bernoulli/sigmoid/BCE; Categorical/softmax/CE; Gaussian/identity/MSE ឬ NLL ដែលរៀន $\sigma$; Uniform/support constraint/boundary MLE; Poisson/log link/$\lambda-y\ln\lambda+\ln(y!)$ (mean $=$ variance $=\lambda$)។ បន្ទាប់៖ entropy, KL និង perplexity (18), optimisation (19), log-sum-exp (23), NLL evaluation។ \code{S13} ផ្ទៀងផ្ទាត់ moments ដែលកំណត់ seed; generator អះអាងរាល់លេខ។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson13-concept} និងការផ្គូផ្គង support-to-loss។
+  \item ទាញយកតំណទាំងប្រាំ និងសម្មតិកម្មរបស់ពួកវា រួមទាំងចំណុចល្អបំផុតនៃ learned variance។
+  \item បង្កើតតារាង~\ref{tab:lesson13-worked} ឡើងវិញ និងឧទាហរណ៍ដែលបានដោះស្រាយជាមួយការផ្ទៀងផ្ទាត់។
+  \item បកស្រាយ calibration និង imbalance ហើយកែការភាន់ច្រឡំ។
+  \item ឆ្លងកាត់ \code{S13} និងដោះស្រាយលំហាត់~7 បូកនឹងករណីថ្មី។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

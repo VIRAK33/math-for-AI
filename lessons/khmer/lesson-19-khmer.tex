@@ -1,0 +1,399 @@
+% lesson-19-khmer.tex -- Khmer edition of Lesson 19, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson19-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{19}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 19 \textperiodcentered\ Gradient Descent}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.60em}{0.12em}
+\titlespacing*{\subsection}{0pt}{0.36em}{0.04em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.16}\selectfont
+\setlength{\parskip}{0.16em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{19}{Gradient Descent}{ការធ្វើបច្ចុប្បន្នភាពដោយ gradient និងស្ថិរភាពនៃ learning rate}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 04 (ទម្រង់ការេ និង eigenvalue របស់វា); មេរៀនទី 07--09 (gradient និងការធ្វើបច្ចុប្បន្នភាពមួយ parameter); មេរៀនទី 12 និង 16 (តម្លៃរំពឹងទុក និង variance)។\\[0.1em]
+\textbf{គោលបំណង។} ទាញយក gradient descent ពី model លីនេអ៊ែរមូលដ្ឋាន ដោះស្រាយឥរិយាបថការេពិតប្រាកដរបស់វា ហើយទស្សន៍ទាយស្ថិរភាព ជំហានល្អបំផុត ល្បឿន convergence និង noise floor នៃការធ្វើបច្ចុប្បន្នភាព stochastic។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item បែងចែក \emph{ទិស} របស់ gradient ឱ្យដាច់ពី \emph{ចម្ងាយ} របស់ជំហាន ហើយទាញយកលក្ខខណ្ឌ descent មូលដ្ឋានតាម Taylor និងកត្តា mode ការេពិតប្រាកដ។
+  \item ទទួលបានចន្លោះស្ថិរភាព $0<\eta<2/L$, ជំហាន minimax $\eta^*=2/(\mu+L)$ និងអត្រាតាម condition number ពី spectrum នៃ curvature។
+  \item គណនា iterate ពេញលេញសម្រាប់ $f(w)=(w-3)^2$ នៅ $\eta=0.1,1,1.1$, ផ្ទៀងផ្ទាត់ចំនួនការឈប់ ហើយបង្កើតការត្រួតពិនិត្យ regime របស់ \code{s19} ដើមឡើងវិញ។
+  \item វិភាគជ្រលង anisotropic ហើយទាញយក expected excess loss ស្ថិតស្ថេររបស់ constant-step stochastic gradient descent (SGD) រួមទាំងការអាស្រ័យលើ batch។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុសសញ្ញា ទំហំជំហាន conditioning ចំនួនការឈប់ និង noise floor ដោយការគណនាច្បាស់លាស់។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson19-concept.tex}
+  \caption{ទិសគឺមូលដ្ឋាន; វឌ្ឍនភាពគឺសកល។ (a)~នៅ $w_0=0$ slope $g_0=-6$ ជាអវិជ្ជមាន, $-\eta g_0=+0.6$ ចង្អុលទៅស្តាំ, ហើយ tangent ទស្សន៍ទាយ $5.40$ ខណៈ loss ពិតគឺ $5.76$; គម្លាត $0.36$ គឺ curvature លំដាប់ពីរ។ (b)~លើ $f=\tfrac12(w_1^2+10w_2^2)$ negative gradient នៅ $(1,1)$ គឺ $(-1,-10)$ មិនមែនទិសកំហុស $(-1,-1)$ ទេ។ ជាមួយ $\eta=0.1$, $w_2$ ត្រូវបានសម្លាប់ក្នុងជំហានមួយ ខណៈ $w_1$ ត្រូវបានបង្រួមត្រឹម $0.9$។}
+  \label{fig:lesson19-concept}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson19-concept}(a) បែងចែក slope ឱ្យដាច់ពីជំហាន។ Gradient $g_0=-6$ ប្រាប់ថា loss ធ្លាក់ប្រាំមួយឯកតាក្នុងមួយឯកតាចលនានៅ $w_0=0$; learning rate $\eta=0.1$ ផ្តល់ចម្ងាយ, បង្កើត $\Delta w=-\eta g_0=+0.6$។ Tangent ទស្សន៍ទាយ $9-0.1(36)=5.40$, ខណៈចានកោងធ្លាក់ចុះដល់ $f(0.6)=5.76$; គម្លាត $0.36$ គឺតួ curvature លំដាប់ទីពីរ។ $\eta$ តូចពេកបាត់បង់ការថយចុះដែលមាន, ចំណែក $\eta$ ធំពេកជឿលើ model លីនេអ៊ែរហួសពីដែនកំណត់របស់វា។
+
+រូបភាព~\ref{fig:lesson19-concept}(b) បន្ថែមទិស។ Negative gradient គឺ orthogonal ទៅ level set, មិនមែនចង្អុលទៅរក minimiser ទេ។ ជាមួយទិសមួយរឹងជាងដប់ដង, ជំហានត្រូវបានគ្របដណ្តប់ដោយ coordinate រឹង៖ $\eta=0.1$ ធ្វើឱ្យ $1-10\eta=0$, សម្លាប់ $w_2$, ខណៈ $w_1$ រក្សាកត្តា $0.9$ ហើយវារយឺតៗឆ្ពោះទៅ $w^*=0$។ ដូច្នេះ curvature កំណត់ទាំងទំហំជំហានដែលអាចយក និងរយៈពេលដែលវឌ្ឍនភាពត្រូវការ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{ទិស ចម្ងាយ និង model ការេមូលដ្ឋាន}
+
+សូមឱ្យ $f:\mathbb R^d\to\mathbb R$ ជា differentiable នៅ $w\in\mathbb R^d$, ដោយ gradient $g=\nabla f(w)$ ចាត់ទុកជា column vector។ Gradient descent គឺ
+\begin{equation}\label{eq:19-update}
+  w_{k+1}=w_k-\eta_k\,g_k,\qquad g_k=\nabla f(w_k),\qquad \eta_k>0.
+\end{equation}
+នៅទីនេះ $w_k,g_k\in\mathbb R^d$ ហើយ $\eta_k$ ជា scalar learning rate ដែលមានឯកតា parameter$^2$ ក្នុងមួយ loss ដូច្នេះ $\eta_k g_k$ មានឯកតា parameter។
+
+សម្រាប់វ៉ិចទ័រ unit $v$ ណាមួយ, directional derivative គឺ $g^\top v$។ Cauchy--Schwarz ផ្តល់ $g^\top v\ge-\|g\|\|v\|=-\|g\|$, ដោយសមភាពនៅ $v=-g/\|g\|$ ពេល $g\ne0$។ ដូច្នេះ $-\nabla f(w)$ គឺជា \emph{ទិស steepest descent} សម្រាប់ Euclidean norm; ប្រវែងជំហានគឺ $\eta\|g\|$។ ការពង្រីក Taylor លំដាប់ទីមួយតាមទិសនោះគឺ
+\begin{equation}\label{eq:19-taylor}
+  f(w-\eta g)=f(w)-\eta\|g\|^2+\frac{\eta^2}{2}\,g^\top H(w)g+o(\eta^2\|g\|^2),
+\end{equation}
+ដែល $H(w)$ ជា Hessian។ ចំពោះ $\eta>0$ តូចល្មម តួទីមួយឈ្នះរាល់ពេល $g\ne0$, ដូច្នេះការធ្វើបច្ចុប្បន្នភាពធ្វើឱ្យ $f$ ថយចុះ។ រក្សាតួការេ, model ថយចុះនៅពេល
+\[
+  -\eta\|g\|^2+\frac{\eta^2}{2}\,g^\top H(w)g<0.
+\]
+បើ directional curvature $q=g^\top H(w)g$ ជាវិជ្ជមាន, នេះមានន័យថា $\eta<2\|g\|^2/q$; បើ $q\le0$, model ការេថយចុះចំពោះ $\eta>0$ គ្រប់តម្លៃ។ នេះជាការសាកល្បងមូលដ្ឋានតាមទិសមួយ មិនមែនទ្រឹស្តីបទស្ថិរភាពសកលទេ; ការអនុវត្តជាក់ស្តែងបន្ថែម line search ឬជំហានបត់បែន។ លើសពីនេះ, $g=0$ ធ្វើឱ្យការធ្វើបច្ចុប្បន្នភាពនៅស្ងៀម ដូច្នេះ gradient descent ប្រមូលផ្តុំទៅ stationary point ដែលមិនចាំបាច់ជា minimum ទេ (មេរៀនទី 21)។
+
+\subsection{ដំណោះស្រាយពិតប្រាកដលើចានការេ}
+
+សូមឱ្យ $A=A^\top\succ0$ និង
+\begin{equation}\label{eq:19-quadratic}
+  f(w)=f^*+\frac12(w-w^*)^\top A(w-w^*),\qquad g(w)=A(w-w^*).
+\end{equation}
+សរសេរ $e_k=w_k-w^*$, ការធ្វើបច្ចុប្បន្នភាព \eqref{eq:19-update} ក្លាយជា recursion លីនេអ៊ែរ
+\[
+  e_{k+1}=e_k-\eta A e_k=(I-\eta A)e_k.
+\]
+ដោយសារ $A$ ជា real symmetric, spectral theorem ផ្តល់ eigenbasis orthonormal $A u_i=\lambda_i u_i$ ជាមួយ $\lambda_i>0$។ ពង្រីកកំហុសដើមជា $e_0=\sum_i c_i u_i$, $c_i=u_i^\top e_0$, ហើយអនុវត្ត $(I-\eta A)u_i=(1-\eta\lambda_i)u_i$ ម្តងហើយម្តងទៀត ផ្តល់
+\begin{equation}\label{eq:19-modes}
+  e_k=\sum_{i=1}^d (1-\eta\lambda_i)^k\,c_i\,\frac{u_i}{\|u_i\|},
+  \qquad
+  f(w_k)-f^*=\frac12\sum_{i=1}^d \lambda_i(1-\eta\lambda_i)^{2k}\,c_i^2
+\end{equation}
+បន្ទាប់ពីធ្វើ rescale វ៉ិចទ័រ orthonormal ឱ្យមានប្រវែងមួយ។ Mode នីមួយៗវិវត្តដោយឯករាជ្យ៖ mode $i$ ត្រូវគុណនឹង $r_i=1-\eta\lambda_i$ រាល់ជំហាន។ កត្តាអវិជ្ជមានមានន័យថាកំហុសប្តូរសញ្ញា ហើយ iterate ឆ្លងកាត់ minimum; វាជាការលោតញ័រ មិនមែនការផ្ទុះទេ បើ $|r_i|<1$។
+
+គ្រប់ mode រលាយលុះត្រា $|1-\eta\lambda_i|<1$, សមមូលនឹង $0<\eta\lambda_i<2$។ ជាមួយ
+\[
+  \mu=\lambda_{\min}>0,\qquad L=\lambda_{\max},\qquad \kappa=\frac{L}{\mu}\ge1,
+\]
+លក្ខខណ្ឌស្ថិរភាពគឺ
+\begin{equation}\label{eq:19-stable}
+  \boxed{\,0<\eta<\frac{2}{L}\,}.
+\end{equation}
+នៅ $\eta=0$ គ្មានអ្វីផ្លាស់ប្តូរ; នៅ $\eta=1/L$ mode មួយត្រូវបានលុបក្នុងជំហានមួយ; នៅ $\eta=2/L$ កត្តារឹងបំផុតគឺ $-1$, ដូច្នេះវាលោតញ័រដោយ amplitude មិនថយចុះ ហើយមិន convergence; ចំពោះ $\eta>2/L$ mode នោះរីកធំឡើង។ Eigenvalue សូន្យតែងតែមានកត្តា $1$៖ គ្មានជំហានវិជ្ជមានណាបង្រួមទិសសំប៉ែតបានទេ។
+
+\subsection{ជំហានល្អបំផុត condition number និងចំនួន iteration}
+
+លើចន្លោះស្ថិរភាព, កត្តាកំហុសករណីអាក្រក់បំផុតក្នុងមួយជំហានគឺ
+\begin{equation}\label{eq:19-rho}
+  \rho(\eta)=\max_{1\le i\le d}|1-\eta\lambda_i|
+  =\max\{|1-\eta\mu|,\ |1-\eta L|\}.
+\end{equation}
+សមភាពចុងក្រោយពិត ព្រោះ $|1-\eta\lambda|$ ជា convex ក្នុង $\lambda$, ដូច្នេះអតិបរមារបស់វាលើ $[\mu,L]$ សម្រេចនៅចំណុចចុង។ ការធ្វើឱ្យអតិបរមានេះតូចបំផុត ធ្វើឱ្យទំហំនៅចុងទាំងពីរស្មើគ្នា៖
+\[
+  1-\eta^*\mu=\eta^*L-1
+  \quad\Longrightarrow\quad
+  \eta^*=\frac{2}{\mu+L},\qquad
+  \rho^*=\frac{L-\mu}{L+\mu}=\frac{\kappa-1}{\kappa+1}.
+\]
+នៅ $\eta^*$ កត្តាយឺតគឺ $+(\kappa-1)/(\kappa+1)$ ហើយកត្តារឹងគឺ $-(\kappa-1)/(\kappa+1)$។ ចំពោះ curvature តែមួយ, $\eta^*=1/L$, $\rho^*=0$ ហើយជំហានមួយគឺពិតប្រាកដ។ ចំពោះ spectrum, $\eta=1/L$ បំបាត់ stiff mode ប៉ុន្តែទុក slow mode ជាមួយកត្តា $1-1/\kappa$, ជិត $1$ ពេល $\kappa$ ធំ; $\eta=2/L$ ស្ថិតនៅលើព្រំដែន មិនមែននៅខាងក្នុងទេ។
+
+ព្រំដែន $\rho^{*k}\le \varepsilon$ លើកំហុសដែលទាក់ទងករណីអាក្រក់បំផុតត្រូវការ
+\begin{equation}\label{eq:19-count}
+  k\ge \frac{\ln(1/\varepsilon)}{\ln(1/\rho^*)}
+  =\frac{\ln(1/\varepsilon)}{\ln\!\big((\kappa+1)/(\kappa-1)\big)}.
+\end{equation}
+ចំពោះ $\kappa\gg1$, $\ln(1/\rho^*)\approx 2/\kappa$, ដូច្នេះ
+\[
+  k\approx \frac{\kappa}{2}\ln\frac1\varepsilon.
+\]
+ភាពត្រឹមត្រូវចូលតាមលោការីត ចំណែក conditioning ចូលតាមលីនេអ៊ែរ។ កំហុសករណីអាក្រក់បំផុត $10^{-3}$ ត្រូវការ $10$, $35$, $346$ និង $3454$ ជំហាននៅ $\kappa=3,10,100,1000$, រៀងគ្នា (រូបភាព~\ref{fig:lesson19-conditioning}(c))។ បើកំហុសដើមគ្មាន slow component នោះអត្រាដែលសង្កេតឃើញលឿនជាង។ Preconditioning, standardising feature និង normalising activation អាចបន្ថយ $\kappa$; សមាមាត្រនៃ diagonal entry មិនមែនជាជំនួសដែលមិនអាស្រ័យលើ basis សម្រាប់សមាមាត្រ eigenvalue ទេ។
+
+\subsection{Stochastic gradient៖ noise floor ដែលកកកុញ}
+
+ក្នុង machine learning, gradient ជាធម្មតាត្រូវបានប៉ាន់ស្មានពី minibatch៖
+\begin{equation}\label{eq:19-noise-update}
+  g_k=\nabla f(w_k)+\xi_k,\qquad
+  \mathbb E[\xi_k]=0,\qquad
+  \operatorname{Cov}(\xi_k)=\sigma^2 I,
+\end{equation}
+ដោយ $\xi_k$ ឯករាជ្យគ្នារវាងជំហាន។ ពិចារណាការេមូលដ្ឋានមួយវិមាត្រ $f(w)=\tfrac12\mu w^2$ និងជំហានថេរ។ នោះ
+\begin{equation}\label{eq:19-variance}
+  w_{k+1}=a w_k-\eta\xi_k,\qquad a=1-\eta\mu.
+\end{equation}
+Recursion deterministic មានស្ថិរភាពពេល $|a|<1$, គឺ $0<\eta<2/\mu$។ នៅ stationarity $\mathbb E[w]=0$; បើ $v=\mathbb E[w^2]$, ការយក variance ផ្តល់ $v=a^2v+\eta^2\sigma^2$, ដូច្នេះ
+\[
+  v_\infty=\frac{\eta^2\sigma^2}{1-a^2}
+  =\frac{\eta\sigma^2}{\mu(2-\eta\mu)},
+  \qquad
+  \mathbb E[f(w_\infty)-f^*]=\frac12\mu v_\infty
+  =\frac{\eta\sigma^2}{2(2-\eta\mu)}.
+\]
+ចំពោះ $\eta\mu$ តូច, នេះគឺ $\eta\sigma^2/4$៖ លីនេអ៊ែរក្នុង $\eta$, មិនមែនការេទេ។ ចំពោះ batch mean នៃឧទាហរណ៍ឯករាជ្យ $B$, $\sigma_B^2=\sigma^2/B$, ដូច្នេះ expected excess loss ស្ថិតស្ថេរក្លាយជា
+\begin{equation}\label{eq:19-floor}
+  \boxed{\,\mathbb E[f(w_\infty)-f^*]
+  =\frac{\eta\sigma^2}{2B\,(2-\eta\mu)}
+  \ \longrightarrow\ \frac{\eta\sigma^2}{4B}\quad(\eta\mu\ll1)\,}.
+\end{equation}
+សមីការ \eqref{eq:19-floor} ជា \emph{expectation} ស្ថិតស្ថេរ មិនមែនព្រំដែនតាមគន្លងទេ៖ loss បុគ្គលលោតញ័រ ហើយអាចធ្លាក់ចុះក្រោមមធ្យមយ៉ាងជ្រៅ។ ជំហានថេរមាន variance ស្ថិតស្ថេរវិជ្ជមាន ហើយមិនរលាយទៅចំណុចណាមួយទេ។ នៅ $\eta$ ថេរ, batch mean បែងចែក floor ដោយ $B$ ហើយទុកកត្តា deterministic $1-\eta\mu$ មិនប្រែប្រួល; ការធ្វើ scale $\eta\propto B$ ទូទាត់ $1/B$ នោះក្នុងកន្សោម small-$\eta$ រហូតដល់ $2-\eta\mu$ និង $0<\eta<2/\mu$ ក្លាយជាតួសម្រេច។ ត្រូវដោះស្រាយ recursion ស្ថិតស្ថេរ មិនមែនធ្វើឱ្យ drift មួយស្មើនឹង noise increment មួយទេ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} លើការេដែលមាន eigenvalue $0<\mu=\lambda_{\min}\le\lambda_i\le\lambda_{\max}=L$, mode នីមួយៗមានកត្តាពិតប្រាកដ $1-\eta\lambda_i$។ Convergence ចំពោះកំហុសដើមគ្រប់បែបត្រូវការ $0<\eta<2/L$; ជំហាន minimax គឺ $\eta^*=2/(\mu+L)$ ជាមួយកត្តាករណីអាក្រក់បំផុត $\rho^*=(\kappa-1)/(\kappa+1)$, $\kappa=L/\mu$, ផ្តល់ $k\approx(\kappa/2)\ln(1/\varepsilon)$ ជំហាន។ Constant-step SGD ដែលមាន gradient-noise variance $\sigma^2$ លើ $f=\tfrac12\mu w^2$ មាន expected excess loss ស្ថិតស្ថេរ $\eta\sigma^2/[2B(2-\eta\mu)]\approx\eta\sigma^2/(4B)$៖ $\eta$ ទាបជាង ឬ $B$ ធំជាង បន្ថយមធ្យម plateau, ប៉ុន្តែនេះមិនមែនព្រំដែនតាមគន្លងទេ ហើយជំហានថេរមិនរលាយទៅចំណុចណាមួយទេ។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} បង្រួម $f(w)=(w-3)^2$ ចាប់ពី $w_0=0$។ (a)~ចំពោះ $\eta=0.1$, គណនា iterate ដប់មួយដំបូង និងតម្លៃកណ្តាលពេញលេញ; រក iterate ដំបូងដែលមានកំហុសក្រោម $0.4$ និងក្រោម $0.03$។ (b)~ប្រៀបធៀប $\eta=0.5$ (optimum មួយ mode), $\eta=1$ និង $\eta=1.1$; គណនាតួដំបូងនៃលំដាប់ផ្ទុះ ហើយផ្ទៀងផ្ទាត់ការត្រួតពិនិត្យ regime របស់ \code{s19} ដើម។ (c)~ពន្យល់ regime នីមួយៗតាមធរណីមាត្រ។
+
+\subsection*{ជំហានទី 1៖ កំណត់វត្ថុ}
+
+នៅទីនេះ $f'(w)=2(w-3)$, ដូច្នេះ $g(w)=2e$ ជាមួយកំហុសមានសញ្ញា $e=w-3$; curvature ថេរ, $L=f''(w)=2$, ហើយ minimiser គឺ $w^*=3$ ជាមួយ $f^*=0$។ ជំនួសក្នុង \eqref{eq:19-update},
+\begin{equation}\label{eq:19-worked}
+  w_{k+1}=w_k-2\eta(w_k-3)=3+r(w_k-3),\qquad r=1-2\eta,
+\end{equation}
+ដូច្នេះ $e_{k+1}=r e_k$, $e_k=-3r^k$, $w_k=3-3r^k$ និង $f(w_k)=9r^{2k}$។ ជាមួយ $\eta=0.1$, $r=0.8$, ដូច្នេះ $w_k=3-3(0.8)^k$ និង $f(w_k)=9(0.64)^k$។
+
+\subsection*{ជំហានទី 2៖ Iterate ពេញលេញសម្រាប់ $\eta=0.1$}
+
+នៅជំហាននីមួយៗ $g_k=2e_k$, $\Delta w_k=-\eta g_k=-0.2e_k$, ហើយ $w_{k+1}=w_k+\Delta w_k$។ តារាង~\ref{tab:lesson19-worked} កត់ត្រារាល់បរិមាណកណ្តាលរហូតដល់ $k=10$, ចាប់ផ្តើមដោយ $w_1=0.6$, $w_2=1.08$, $w_3=1.464$។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    $k$ & $w_k$ & $e_k=w_k-3$ & $g_k=2e_k$ & $\Delta w_k=-0.1g_k$ & $f(w_k)=e_k^2$ \\
+    \midrule
+    0 & 0.000000 & $-3.000000$ & $-6.000000$ & $+0.600000$ & 9.000000 \\
+    1 & 0.600000 & $-2.400000$ & $-4.800000$ & $+0.480000$ & 5.760000 \\
+    2 & 1.080000 & $-1.920000$ & $-3.840000$ & $+0.384000$ & 3.686400 \\
+    3 & 1.464000 & $-1.536000$ & $-3.072000$ & $+0.307200$ & 2.359296 \\
+    4 & 1.771200 & $-1.228800$ & $-2.457600$ & $+0.245760$ & 1.509949 \\
+    5 & 2.016960 & $-0.983040$ & $-1.966080$ & $+0.196608$ & 0.966368 \\
+    6 & 2.213568 & $-0.786432$ & $-1.572864$ & $+0.157286$ & 0.618475 \\
+    7 & 2.370854 & $-0.629146$ & $-1.258291$ & $+0.125829$ & 0.395824 \\
+    8 & 2.496684 & $-0.503316$ & $-1.006633$ & $+0.100663$ & 0.253327 \\
+    9 & 2.597347 & $-0.402653$ & $-0.805306$ & $+0.080531$ & 0.162130 \\
+    10 & 2.677877 & $-0.322123$ & $-0.644245$ & $+0.064425$ & 0.103763 \\
+    \bottomrule
+  \end{tabular}
+  \caption{តម្លៃកណ្តាលពេញលេញសម្រាប់ $f(w)=(w-3)^2$ នៅ $\eta=0.1$ (បង្គត់ដល់ប្រាំមួយខ្ទង់ទសភាគ)។ រាល់ជួរគោរព $g_k=2e_k$, $\Delta w_k=-0.1g_k$, $e_{k+1}=e_k+\Delta w_k=0.8e_k$ និង $f_{k+1}=0.64f_k$។}
+  \label{tab:lesson19-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson19-procedure.tex}
+  \caption{Update ជា feedback លើកំហុសមានសញ្ញា៖ ដេរីវេ $\times2$, សញ្ញា descent និងទំហំជំហាន បំប្លែងកំហុសទៅជាការកែ, ហើយ bracket គុណនឹង $0.8$ ($e_0=-3\to e_1=-2.4\to e_2=-1.92$)។ ខាងក្រោម, $w_k=3-3(0.8)^k$ ចូលជិត $w^*=3$; គម្លាតស្រមោលបង្រួមដោយ $0.8$ ក្នុងមួយជំហាន ហើយមិនសូន្យប្រាកដនៅ $\eta=0.1$ ទេ។}
+  \label{fig:lesson19-procedure}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson19-procedure} បង្ហាញ loop និងជណ្តើរ iterate។ Tangent នៅ $w_0=0$ ទស្សន៍ទាយការធ្លាក់ $3.60$ ដល់ $5.40$; loss ពិតគឺ $5.76$, ភាពខុសគ្នា $0.36=\tfrac12L(\Delta w_0)^2$ ជាតួលំដាប់ទីពីរក្នុង \eqref{eq:19-taylor}។ ជំហានជាវិជ្ជមានខណៈ $w_k<3$ ព្រោះ $g_k<0$; ការប្រើ $+\eta g_k$ នឹងបញ្ច្រាសពួកវា។
+
+\subsection*{ជំហានទី 3៖ ចំនួនការឈប់ និងការិយាល័យលើ threshold ដែលបានបោះពុម្ព}
+
+ចំពោះលក្ខខណ្ឌតឹងរ៉ឹង $|e_k|<0.4$ និង $|e_k|<0.03$,
+\[
+  3(0.8)^k<0.4 \iff k>\frac{\ln(0.4/3)}{\ln0.8}=9.029\ldots\Rightarrow k\ge10,
+\]
+និង
+\[
+  3(0.8)^k<0.03 \iff k>\frac{\ln(0.03/3)}{\ln0.8}=20.638\ldots\Rightarrow k\ge21.
+\]
+នៅ $k=9$, $|e_9|=0.402653>0.4$; នៅ $k=10$, $|e_{10}|=0.322123<0.4$។ នៅ $k=20$, $|e_{20}|=0.034588>0.03$; នៅ $k=21$, $|e_{21}|=0.027670<0.03$។ ដូច្នេះចំនួនត្រឹមត្រូវគឺដប់ និងម្ភៃមួយ ជំហាន មិនមែនប្រាំបួន និងម្ភៃ ដូចដែលបានបោះពុម្ពក្នុងបោះពុម្ពដំបូងទេ។ loss នៅ $k=10$ គឺ $f_{10}=9(0.64)^{10}=0.103763$។
+
+\subsection*{ជំហានទី 4៖ ជំហានល្អបំផុត ព្រំដែន និងជំហានផ្ទុះ}
+
+ចំពោះ $\eta=0.5$ កត្តាគឺ $r=0$, ដូច្នេះ $w_1=3$ និង $f(w_1)=0$៖ optimum នៃ curvature តែមួយគឺពិតប្រាកដក្នុងជំហានមួយ។ ចំពោះ $\eta=1$, $r=-1$ ហើយ iterate គឺ $0,6,0,6,\ldots$, ជាមួយ loss $f=9$ ជារៀងរហូត។ ចំពោះ $\eta=1.1$, $r=-1.2$ និង $e_k=-3(-1.2)^k$; តម្លៃដំបូង $(w_k)=(0,6.6,-1.32,8.184,-3.2208,10.46496,-5.957952,\ldots)$ ប្តូរសញ្ញាឆ្លាស់គ្នា ហើយរីកធំឡើង $1.2$ ដងក្នុងមួយជំហាន, ជាមួយ loss $9,12.96,18.6624,26.873856,38.698353,\ldots$។
+
+ការិយាល័យបោះពុម្ពដំបូងគឺជាមេរៀន: ក្រោយហាសិបជំហាន $e_{50}=-3(1.2)^{50}\approx-27{,}301.31$ និង $w_{50}=3+e_{50}\approx-27{,}298.31$, តម្លៃកំណត់ដ៏ឆ្ងាយពី floating-point overflow (binary64 overflow ដំបូងប្រហែលជំហាន $3{,}888$)។ លំដាប់ដើមត្រឹមត្រូវគឺបញ្ជីប្តូរសញ្ញាខាងលើ; តម្លៃ $7.9,9.5$ និងការអះអាងថាមាន overflow ក្នុងហាសិបជំហាន របស់បោះពុម្ពដំបូងគឺមិនត្រឹមត្រូវ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson19-regimes.tex}
+  \caption{គន្លង loss និងកត្តាក្នុងមួយជំហានសម្រាប់ $f(w)=(w-3)^2$។ (a)~Log loss $9(1-2\eta)^{2k}$ ពី $w_0=0$៖ រលាយយឺតនៅ $\eta=0.05$, រលាយធរណីមាត្រនៅ $0.1$ និង $0.3$, loss ដូចគ្នានៅ $0.9$ ជាមួយសញ្ញាផ្លាស់ប្តូរ (ដាច់ពីលើរឹង), ថេរ $9$ នៅ $1$, រីកធំនៅ $1.1$; បន្ទាត់ដេកចុចសម្គាល់ $k=9,21$។ (b)~កត្តា $r=1-2\eta$៖ ស្ថិរភាពគឺ $|r|<1$ ($0<\eta<1$), $\eta=0.5$ ផ្តល់ $r=0$, ហើយ $\eta=1$ ផ្តល់ $r=-1$ គ្មានការរលាយ។}
+  \label{fig:lesson19-regimes}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ ការត្រួតពិនិត្យឯករាជ្យ និងវិសាលភាព \code{s19} ដើម}
+
+តារាង~\ref{tab:lesson19-worked} ឆ្លងកាត់ការត្រួតពិនិត្យ $e_{10}=-3(0.8)^{10}=-0.3221225472$, $w_{10}=2.6778774528$, $f_{10}=0.1037629354$, $f_{k+1}/f_k=0.64$ និង $g_k=2e_k$។ ចំពោះករណីមិន convergence, $|r|=1$ នៅ $\eta=1$ និង $|r|=1.2$ នៅ $\eta=1.1$។
+
+\textbf{ការត្រួតពិនិត្យដើម។} \code{build/checks/s19.py} ចាប់ផ្តើមនៅ $w_0=2$ សម្រាប់ $f(w)=w^2$, ដូច្នេះ $g=2w$ ហើយកត្តាក៏ជា $1-2\eta$ ដែរ។ នៅ $\eta=0.1$, ក្រោយ $60$ ជំហាន $|w_{60}|=2(0.8)^{60}=3.064991\times10^{-6}<10^{-3}$; នៅ $\eta=1$, $|w_{60}|=2>10^{-2}$; នៅ $\eta=1.1$, ក្រោយ $120$ ជំហាន $|w_{120}|=2(1.2)^{120}=6.350085\times10^9>10^4$។ ការត្រួតពិនិត្យឆ្លងកាត់ដដែល; ឧទាហរណ៍ដែលបានដោះស្រាយប្រើ optimum ផ្លាស់ទី និង $w_0=0$, ដែលផ្លាស់ប្តូរគន្លង ប៉ុន្តែមិនផ្លាស់ប្តូរកត្តាទេ។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection*{Curvature ពីរ៖ ជំហានមួយ នាឡិកាពីរ}
+
+\textbf{បញ្ហា។} បង្រួម $f(w_1,w_2)=\tfrac12(w_1^2+10w_2^2)$ ចាប់ពី $w_0=(1,1)$ ជាមួយ $\eta=0.1$។ បន្ទាប់មកប្រៀបធៀប $\eta=0.19$ និង $\eta^*=2/11$។
+
+នៅទីនេះ $A=\operatorname{diag}(1,10)$, $w^*=0$, $g=(w_1,10w_2)^\top$, $\mu=1$, $L=10$ និង $\kappa=10$។ Update បែកចេញពីគ្នា៖
+\[
+  w_{1,k+1}=(1-\eta)w_{1,k},\qquad w_{2,k+1}=(1-10\eta)w_{2,k}.
+\]
+នៅ $\eta=0.1$, $w_1=(0.9,0)$, $w_2=(0.81,0)$, ហើយជាទូទៅ $w_k=(0.9^k,0)$ សម្រាប់ $k\ge1$។ Stiff mode ត្រូវបានសម្លាប់ក្នុងជំហានមួយ ខណៈ slow mode រលាយដោយ $0.9$ ក្នុងមួយជំហាន។ ដូច្នេះ $\rho(0.1)=\max(0.9,0)=0.9$, ហើយករណីអាក្រក់បំផុត $10^{-3}$ ត្រូវការ $\lceil\ln10^{-3}/\ln0.9\rceil=66$ ជំហាន។
+
+នៅ $\eta=0.19$, កត្តាគឺ $0.81$ និង $-0.9$៖ $w_k=(0.81^k,(-0.9)^k)$ លោតញ័រពី $(1,1)$ ឆ្លងកាត់ $(0.81,-0.9)$ ទៅ $(0.6561,0.81)$។ កត្តាករណីអាក្រក់បំផុតរបស់វានៅតែ $0.9$, ដូច្នេះវានៅតែត្រូវការ $66$ ជំហានករណីអាក្រក់បំផុត។ ជំហាន minimax $\eta^*=2/11\approx0.181818$ មានកត្តា $9/11$ និង $-9/11$; នោះ $w_k=((9/11)^k,(-9/11)^k)$ ហើយចំនួនករណីអាក្រក់បំផុតថយដល់ $\lceil\ln10^{-3}/\ln(11/9)\rceil=35$។ រូបភាព~\ref{fig:lesson19-conditioning}(a,b) បង្ហាញគន្លង និងកត្តា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson19-conditioning.tex}
+  \caption{Curvature កំណត់គន្លង និងនាឡិកា។ (a)~គន្លងពី $(1,1)$ លើ $f=\tfrac12(w_1^2+10w_2^2)$៖ $\eta=0.1$ សម្លាប់ $w_2$ ហើយទុក $w_1$ នៅកត្តា $0.9$; $\eta=0.19$ លោតញ័រជាមួយកត្តា $0.81,-0.9$; $\eta^*=2/11$ បង្រួមទាំងពីរដោយ $9/11$។ (b)~កត្តាករណីអាក្រក់បំផុតលើ $0<\eta<0.2$៖ $0.1$ និង $0.19$ ផ្តល់ $0.9$, អប្បបរមាខាងក្នុង $2/11$ ផ្តល់ $0.818$, ហើយ $0.2$ ផ្តល់ $1$។ (c)~Iteration ពិតប្រាកដដល់កំហុសដែលទាក់ទង $10^{-3}$ ធៀបនឹង $\kappa$៖ សញ្ញា $35,346,3454$ នៅ $\kappa=10,100,1000$ ស្ថិតជិត $(\kappa/2)\ln10^3$។}
+  \label{fig:lesson19-conditioning}
+\end{figure}
+
+\subsection*{ជំហានដែនកំណត់ និង curvature}
+
+ដែនកំណត់បួនបន្ទាប់មក។ នៅពេល $\eta\to0^+$, គ្រប់ mode កកស្ទះ; slow mode រលាយដូច $e^{-\eta\mu k}$, ត្រូវការ $k\approx\ln(1/\varepsilon)/(\eta\mu)$។ ចំពោះ curvature តែមួយ, $\eta=1/L$ គឺពិតប្រាកដក្នុងជំហានមួយ ហើយជាករណីតែមួយគត់ដែលវាជា minimax។ នៅ $\eta=2/L$ stiff factor គឺ $-1$ (លោតញ័រមានព្រំដែនដោយគ្មាន convergence), ហើយចំពោះ $\eta>2/L$ វារីកធំឡើងដូច $(\eta\lambda_{\max}-1)^k$។ នៅពេល $\mu\to0^+$, eigenvalue សូន្យរក្សាកត្តា $1$, ដូច្នេះទិសនោះមិនដែលបង្រួម ហើយ $\kappa\to\infty$។ ចំពោះ loss មិនមែនការេ សេចក្តីទាំងនេះជាមូលដ្ឋាន៖ $H(w)$ ប្រែប្រួល, ដូច្នេះ line search, clipping, activation មានព្រំដែន ឬ schedule រលាយ ការពារនៅកន្លែងដែល Hessian មូលដ្ឋានមួយមិនអាចការពារបាន។
+
+\subsection*{Noise stochastic ក្នុងលេខ និង batch}
+
+យក $\mu=\sigma^2=1$ និង $B=1$៖ \eqref{eq:19-floor} ផ្តល់ $\mathbb E[f(w_\infty)-f^*]=\eta/[2(2-\eta)]$។ ចំពោះ $\eta=0.05, 0.1, 0.2, 0.5$ មធ្យមពិតប្រាកដគឺ $0.012821$, $0.026316$, $0.055556$ និង $0.166667$; ការប៉ាន់ស្មាន $\eta/4$ គឺ $0.0125$, $0.025$, $0.05$ និង $0.125$, ហើយ heuristic ជំហានមួយ $\eta^2/2$ គឺ $0.00125$, $0.005$, $0.02$ និង $0.125$។ នៅ $\eta=0.1$ heuristic ទាបជាងតម្លៃពិតប្រាកដ $5.26$ ដង ព្រោះ noise កកកុញពេញរយៈពេល $1/(\eta\mu)$។
+
+រូបភាព~\ref{fig:lesson19-stochastic}(a) បង្ហាញខ្សែកោងពិតប្រាកដសម្រាប់ $B=1,8,64$៖ នៅ $\eta=0.1$ floor គឺ $0.026316$, $0.003289$ និង $0.000411$, ធ្លាក់ដូច $1/B$; ការកើន $\eta$ នៅ $B$ ថេរ លើកវាឡើងយ៉ាង monotonic ដល់ព្រំដែន។ រូបភាព~\ref{fig:lesson19-stochastic}(b) បង្ហាញមធ្យម ensemble ពី $w_0=0$ នៅ $\eta=0.2$ ចូលជិត $0.055556$ សម្រាប់ $B=1$ និង $0.006944$ សម្រាប់ $B=8$, ធៀបនឹងតម្លៃខុស $0.02$។ រង្វង់ប្រហោងជាការប៉ាន់ស្មាន Monte Carlo ដោយ seed ថេរ; គន្លងតែមួយលោតញ័រ ហើយអាចធ្លាក់ចុះក្រោម expectation។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson19-stochastic.tex}
+  \caption{Noise plateau លីនេអ៊ែរក្នុង $\eta$ ចំពោះជំហានតូច ហើយធ្លាក់ដូច $1/B$។ (a)~Expected excess loss ស្ថិតស្ថេរពិតប្រាកដ $\eta\sigma^2/[2B(2-\eta\mu)]$ សម្រាប់ $\mu=\sigma^2=1$ និង $B=1,8,64$, ជាមួយខ្សែ small-$\eta$ $\eta/4$ និងតម្លៃខុសជំហានមួយ $\eta^2/2$ សម្រាប់ $B=1$; រង្វង់ជា Monte Carlo ដោយ seed ថេរ។ (b)~មធ្យម ensemble នៅ $\eta=0.2$ ឡើងដល់ $0.055556$ ($B=1$) និង $0.006944$ ($B=8$), ខ្ពស់ជាងតម្លៃជំហានមួយ $0.020$; គន្លងតែមួយលោតញ័រចុះក្រោម។}
+  \label{fig:lesson19-stochastic}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.06em]
+  \item \textbf{«Descent ដើរតាម gradient ហើយ $\|g\|$ គឺប្រវែងជំហាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ពាក្យ `steepest' បង្កប់ន័យទិសដៅធ្វើដំណើរ។ \textcolor{misred}{\textbf{ការកែ៖}} ទិស descent គឺ $-g$; $\|g\|$ ជា slope ហើយការផ្លាស់ទី $-\eta g$ មានប្រវែង $\eta\|g\|$, ដូច្នេះការធ្វើ scale $f$ ផ្លាស់ប្តូរជំហាន លុះត្រាតែ $\eta$ ត្រូវបាន scale ដែរ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យសញ្ញានៃ $w_{k+1}-w_k=-\eta g_k$; នៅ $w_0=0$ លើ $(w-3)^2$, $g_0=-6$ ត្រូវការជំហាន $+0.6$, មិនមែន $-0.6$ ទេ។
+  \item \textbf{«$\eta<1$ មានស្ថិរភាពជានិច្ច; $\eta$ តែម្នាក់ឯងជាអ្វីដែលសំខាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឧទាហរណ៍ដែលបានដោះស្រាយមាន $L=2$, ដូច្នេះព្រំដែនរបស់វាចៃដន្យស្មើ $1$។ \textcolor{misred}{\textbf{ការកែ៖}} ស្ថិរភាពត្រូវការ $0<\eta<2/L$, គឺ $0<\eta L<2$។ ចំពោះ $f=w^2$ ($L=2$), $\eta=0.1$ មានកត្តា $0.8$; ចំពោះ $f=20(w-1)^2$ ($L=40$), វាមានកត្តា $1-4=-3$។ ផងដែរ $f=\tfrac12w^2$ ($L=1$) មាន convergence ពិតប្រាកដនៅ $\eta=1$, ដូច្នេះ $\eta<1$ មិនចាំបាច់ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $\eta L$ ឬ $\eta\lambda_{\max}$, មិនដែលវាយតម្លៃ $\eta$ តែម្នាក់ឯង។
+  \item \textbf{«$2/L$ ជាជំហានស្ថិរភាពល្អបំផុត ហើយ $1/L$ ល្អបំផុតជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} តម្លៃទាំងពីរមើលទៅពិសេសក្នុងមួយវិមាត្រ។ \textcolor{misred}{\textbf{ការកែ៖}} $2/L$ ជាព្រំដែន, stiff factor $-1$ របស់វាមិនដែលរលាយ; $\eta=1/L$ ជា minimax លុះត្រា $\mu=L$។ បើមិនដូច្នេះទេ $\eta^*=2/(\mu+L)$ និង $\rho^*=(L-\mu)/(L+\mu)$។ ចំពោះ $\mu=1,L=10$៖ $\eta=0.1$ ផ្តល់កត្តា $0.9,0$ (អាក្រក់បំផុត $0.9$), $\eta=0.2$ ផ្តល់ $0.8,-1$ (អាក្រក់បំផុត $1$), ហើយ $\eta^*=2/11$ ផ្តល់ $\pm9/11$ (អាក្រក់បំផុត $0.818$)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} វាយតម្លៃ $\rho(\eta)=\max_i|1-\eta\lambda_i|$។
+  \item \textbf{«Gradient descent ឆ្ពោះទៅ minimum ត្រង់ៗ; conditioning គ្រាន់តែផ្លាស់ប្តូររូបភាព។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} លើរង្វង់ negative gradient ចង្អុលទៅកណ្តាល។ \textcolor{misred}{\textbf{ការកែ៖}} $-g$ ជា orthogonal ទៅ level set, ដូច្នេះក្នុងជ្រលងវាឆ្លងកាត់ មិនមែនដើរតាមបាតទេ; mode រលាយតាមកត្តា $1-\eta\lambda_i$, ហើយជំហានករណីអាក្រក់បំផុតគឺ $k\ge\ln(1/\varepsilon)/\ln((\kappa+1)/(\kappa-1))\approx(\kappa/2)\ln(1/\varepsilon)$។ $\kappa$ ជាសមាមាត្រ eigenvalue របស់ Hessian, មិនមែនសមាមាត្រ diagonal entry ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបចំនួន iteration មុន និងក្រោយការធ្វើ rescale, ឬតាមដានកំហុសតាម mode។
+  \item \textbf{«Constant-step SGD មាន floor រឹង $\eta^2\sigma^2/(2\mu)$ ពីការធ្វើឱ្យ $\mu|w|$ ស្មើនឹង $\eta\sigma$; loss ទាបជាងនេះជា bug។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការធ្វើឱ្យ drift មួយស្មើនឹង noise increment មួយ គឺលឿន។ \textcolor{misred}{\textbf{ការកែ៖}} noise កកកុញពេញរយៈពេល relaxation។ Stationarity នៃ $w_{k+1}=(1-\eta\mu)w_k-\eta\xi_k$ ផ្តល់ expected excess loss $\eta\sigma^2/[2(2-\eta\mu)]\approx\eta\sigma^2/4$ ចំពោះ $\eta\mu\ll1$, មិនមែនតម្លៃជំហានមួយ $\eta^2\sigma^2/(2\mu)$ ទេ (batch mean ប្រើ $\sigma^2/B$)។ វាជាមធ្យម ensemble, មិនមែនព្រំដែនតាមគន្លងទេ៖ loss បុគ្គលអាចធ្លាក់ចុះក្រោមវាបាន។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបមធ្យម ensemble រយៈពេលវែង ជាមួយ \eqref{eq:19-floor}។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចំពោះ $f(w)=(w-5)^2$ ជាមួយ $w_0=0$ និង $\eta=0.1$, គណនា $w_1,w_2,w_3$, កំហុសមានសញ្ញា $e_k=w_k-5$ និង loss នៅជំហាននីមួយៗ។ ផ្តល់រូបមន្តបិទសម្រាប់ $w_k$ និង $f(w_k)$, រក $k$ ដំបូងដែល $|e_k|<0.05$, ហើយចែងចន្លោះស្ថិរភាព និងកត្តាក្នុងមួយជំហានបច្ចុប្បន្ន។}{easy}
+  \exercise{ចំពោះ $f(w)=w^2$, $f(w)=\tfrac12w^2$ និង $f(w)=20(w-1)^2$, រាយ curvature $L$, ចន្លោះស្ថិរភាព $0<\eta<2/L$, និងកត្តា $1-\eta L$ នៅ $\eta=0.1$ ពេលវាមានស្ថិរភាព។ ប្រើទាំងនេះដើម្បីពន្យល់ថាហេតុអ្វីច្បាប់ `$\eta<1$' មិនអាចជាសកល ហើយហេតុអ្វីទំហំ loss ជាផ្នែកនៃការគណនាទំហំជំហាន។}{easy}
+  \exercise{ចំពោះ $f(w)=w^4$ ជាមួយ $\eta=0.1$, កំណត់ស្ថិរភាពមូលដ្ឋាននៅ $w=1$ និង $w=3$ ពី $f''(w)=12w^2$, ហើយទាញយកសំណុំបើកនៃ $w$ ដែល $\eta$ នេះមានស្ថិរភាពមូលដ្ឋាន។ ចាប់ផ្តើមពី $w_0=3$, គណនា $w_1$ ហើយពន្យល់ថាហេតុអ្វីការសាកល្បងមូលដ្ឋាននៅ $w_0$ មិនធានាគន្លងថយចុះ។}{medium}
+  \exercise{ចំពោះ positive-definite quadratic ដែលមាន spectrum $[\mu,L]$, ទាញយកជំហានថេរ minimax $\eta^*=2/(\mu+L)$ និងកត្តាករណីអាក្រក់បំផុត $\rho^*=(L-\mu)/(L+\mu)$ ពី $\rho(\eta)=\max_i|1-\eta\lambda_i|$។ ពន្យល់ថាហេតុអ្វីជំហានអប្បបរមាប្រើទាំង $\mu$ និង $L$, មិនមែន $L$ តែម្នាក់ឯង។ វាយតម្លៃកត្តានៅ $\mu=1,L=10$ សម្រាប់ $\eta=1/L$, $\eta=2/L$ និង $\eta=2/(\mu+L)$។}{medium}
+  \exercise{ចំពោះ $f(w_1,w_2)=\tfrac12(w_1^2+10w_2^2)$ ពី $w_0=(1,1)$, គណនា $w_k$ នៅ $\eta=0.1$, $\eta=0.19$ និង $\eta^*=2/11$។ ចំពោះនីមួយៗ, ចែងកត្តាករណីអាក្រក់បំផុតក្នុងមួយជំហាន និងចំនួនជំហានដែលត្រូវការសម្រាប់ព្រំដែនករណីអាក្រក់បំផុត $\rho^k\le10^{-3}$។ បកស្រាយភាពខុសគ្នារវាង $\eta=0.1$ និង $\eta=0.19$។}{medium}
+  \exercise{ចំពោះ $f(w)=\tfrac12\mu w^2$, SGD ប្រើ $g_k=\mu w_k+\xi_k$ ជាមួយ noise ឯករាជ្យ, $\mathbb E[\xi_k]=0$, $\operatorname{Var}(\xi_k)=\sigma^2$។ (a)~ទាញយក variance ស្ថិតស្ថេរ និង expected excess loss, ជាមួយលក្ខខណ្ឌស្ថិរភាព។ (b)~ចំពោះ $\mu=2,\sigma^2=1$ និង $\eta=0.05,0.2$, គណនាទាំងពីរ ហើយប្រៀបធៀបជាមួយ $\eta\sigma^2/4$ និង $\eta^2\sigma^2/(2\mu)$។ (c)~ចំពោះ $B=32$ នៅ $\eta=0.1$, គណនា floor ហើយពន្យល់ការធ្វើ scale $\eta\propto B$។}{hard}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យការអះអាងបី។ (i)~«ចំពោះ $f=\tfrac12(w_1^2+25w_2^2)$, $\eta=0.08$ មានស្ថិរភាព និងល្អបំផុត៖ $2/25=0.08$ ជាព្រំដែន ហើយ stiff mode ត្រូវបានសម្លាប់ក្នុងជំហានមួយ។» (ii)~«ការរត់ដែលល្អរយៈពេល 200 ជំហាន បន្ទាប់មកផ្ទុះ ត្រូវតែមានកំហុសសញ្ញា។» (iii)~«Constant-step SGD មាន noise floor $\eta^2\sigma^2/(2\mu)$ ពីការធ្វើឱ្យ $\mu|w|$ ស្មើនឹង $\eta\sigma$; loss មិនអាចធ្លាក់ចុះក្រោមវាបានទេ។» សម្គាល់កំហុសទាំងអស់ ហើយជំនួសវាឱ្យត្រឹមត្រូវ; ចំពោះ (i) ផ្តល់ $\eta^*$ និងកត្តា, ចំពោះ (ii) ផ្តល់យន្តការពីរ និងការត្រួតពិនិត្យ sign-bug, ចំពោះ (iii) expectation ស្ថិតស្ថេរពិតប្រាកដ និងទម្រង់ small-$\eta$។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item នៅទីនេះ $f'(w)=2(w-5)$, ដូច្នេះ $e_{k+1}=0.8e_k$, $e_k=-5(0.8)^k$, $w_k=5-5(0.8)^k$ និង $f(w_k)=25(0.64)^k$។ ដូច្នេះ $w_1=1$, $w_2=1.8$, $w_3=2.44$; កំហុសគឺ $-4,-3.2,-2.56$ និង loss $16,10.24,6.554$។ ចំពោះ $|e_k|<0.05$៖ $0.8^k<0.01$, ដូច្នេះ $k>\ln(0.01)/\ln(0.8)=20.638$, ផ្តល់ $k\ge21$; ពិតមែន $|e_{20}|=0.057646>0.05$ និង $|e_{21}|=0.046117<0.05$។ ជាមួយ $L=2$, ស្ថិរភាពគឺ $0<\eta<1$; នៅ $\eta=0.1$ កត្តាគឺ $0.8$។
+
+  \item Curvature គឺ $L=2$ សម្រាប់ $f=w^2$ (ស្ថិរភាព $0<\eta<1$; នៅ $\eta=0.1$, $r=0.8$), $L=1$ សម្រាប់ $f=\tfrac12w^2$ (ស្ថិរភាព $0<\eta<2$; នៅ $\eta=0.1$, $r=0.9$), និង $L=40$ សម្រាប់ $f=20(w-1)^2$ (ស្ថិរភាព $0<\eta<0.05$; នៅ $\eta=0.1$, $r=-3$, មិនស្ថិរភាព)។ កត្តា $20$ ធ្វើ scale loss ហើយដូច្នេះ curvature របស់វា; ការផ្លាស់ទី minimum មិនធ្វើ។ $\eta=0.1$ ដដែលបង្រួមការេពីរ ហើយផ្ទុះលើទីបី, ដូច្នេះផលគុណគ្មានវិមាត្រ $\eta L$ ជាអ្វីដែលសម្រេចស្ថិរភាព, មិនមែន $\eta$ តែម្នាក់ឯងទេ។
+
+  \item ចំពោះ $f=w^4$, $f'(w)=4w^3$ និង $f''(w)=12w^2$, ដូច្នេះកត្តាមូលដ្ឋាននៅ $\eta=0.1$ គឺ $r(w)=1-1.2w^2$។ នៅ $w=1$, $r=-0.2$ (ស្ថិរភាពមូលដ្ឋាន); នៅ $w=3$, $r=-9.8$ (មិនស្ថិរភាពមូលដ្ឋាន)។ លក្ខខណ្ឌ $|1-1.2w^2|<1$ ផ្តល់ $0<|w|<\sqrt{5/3}\approx1.290994$។ ពី $w_0=3$, ជំហានមួយគឺ $w_1=3-0.1(4\cdot27)=3-10.8=-7.8$។ នៅចំណុចថ្មី $f''=12(7.8)^2=730.08$, ដូច្នេះកត្តាមូលដ្ឋានគឺ $1-0.1(730.08)=-72.008$៖ គន្លងចាកចេញពីសង្កាត់ស្ថិរភាពភ្លាមៗ។ ការសាកល្បងមូលដ្ឋាននៅ $w_0=3$ បានឱ្យ $|r_0|=9.8>1$ រួចហើយ។
+
+  \item លើ $0<\eta<2/L$, $|1-\eta\lambda|$ ជា convex ក្នុង $\lambda$, ដូច្នេះអតិបរមារបស់វានៅចំណុចចុង៖ $\rho(\eta)=\max\{|1-\eta\mu|,|1-\eta L|\}$។ ចំពោះ $\eta\in(0,2/L]$, $|1-\eta L|=\eta L-1$។ នៅ $\eta^*=2/(\mu+L)$, ទំហំចុងទាំងពីរស្មើ $\rho^*=(L-\mu)/(L+\mu)$៖ $1-\eta^*\mu=\eta^*L-1$។ ចំពោះ $\eta\le\eta^*$ (និង $\mu<L$), $\rho(\eta)\ge1-\eta\mu\ge\rho^*$; ចំពោះ $\eta\ge\eta^*$, $\rho(\eta)\ge\eta L-1\ge\rho^*$។ ដូច្នេះ $\eta^*$ ធ្វើឱ្យ $\rho$ អប្បបរមា (បើ $\mu=L$, $\eta^*=1/L$ និង $\rho^*=0$)។ ចំពោះ $\mu=1,L=10$៖ $\eta=0.1$ ផ្តល់កត្តា $0.9,0$ ($\rho=0.9$); $\eta=0.2$ ផ្តល់ $0.8,-1$ ($\rho=1$, ព្រំដែន); $\eta^*=2/11$ ផ្តល់ $\pm9/11$ ($\rho^*=9/11\approx0.81818$)។ ការប្រើតែ $L$ សម្លាប់ stiff mode ហើយទុក slow factor ជិត $1$ ($\eta=1/L$), ឬស្ថិតលើព្រំដែន ($\eta=2/L$); $\mu$ កំណត់ mode ផ្សេងទៀតដែលត្រូវបង្រួម។
+
+  \item ចំពោះ $f=\tfrac12(w_1^2+10w_2^2)$, mode factor គឺ $1-\eta$ និង $1-10\eta$, ដូច្នេះ $w_k=((1-\eta)^k,(1-10\eta)^k)$ ពី $(1,1)$។ (a)~$\eta=0.1$៖ $w_k=(0.9^k,0)$ សម្រាប់ $k\ge1$; $\rho=0.9$ និង $k\ge\ln10^{-3}/\ln0.9=65.563$, ដូច្នេះ $k=66$។ (b)~$\eta=0.19$៖ $w_k=(0.81^k,(-0.9)^k)$; $\rho=\max(0.81,0.9)=0.9$, ម្តងទៀត $k=66$។ (c)~$\eta^*=2/11$៖ $w_k=((9/11)^k,(-9/11)^k)$, $\rho^*=9/11=0.81818$; $k\ge\ln10^{-3}/\ln(11/9)=34.423$, ដូច្នេះ $k=35$។ នៅ $\eta=0.19$ stiff mode នៅតែលោតញ័រដោយទំហំ $0.9$, ខណៈនៅ $\eta=0.1$ slow mode រលាយដោយ $0.9$; មានតែសមតុល្យខាងក្នុងនៅ $9/11$ ទេដែលសន្សំបាន $31$ iteration ករណីអាក្រក់បំផុត។
+
+  \item (a)~ឱ្យ $a=1-\eta\mu$។ ដោយសារ $w_{k+1}=aw_k-\eta\xi_k$ ហើយ noise ឯករាជ្យពី $w_k$, $\mathbb E[w_{k+1}^2]=a^2\mathbb E[w_k^2]+\eta^2\sigma^2$។ Variance ស្ថិតស្ថេរមានពេល $|a|<1$, គឺ $0<\eta<2/\mu$, ហើយដោះស្រាយ $v=a^2v+\eta^2\sigma^2$៖
+  \[
+    v_\infty=\frac{\eta^2\sigma^2}{1-(1-\eta\mu)^2}=\frac{\eta\sigma^2}{\mu(2-\eta\mu)},\qquad
+    \mathbb E[f(w_\infty)-f^*]=\frac12\mu v_\infty=\frac{\eta\sigma^2}{2(2-\eta\mu)}.
+  \]
+  មធ្យមរលាយដូច $a^k w_0$ ទៅសូន្យ; ចំពោះ $\eta\mu\ll1$, floor គឺ $\eta\sigma^2/4$។
+
+  (b)~ជាមួយ $\mu=2,\sigma^2=1$, $a=1-2\eta$ និង $\tfrac12\mu=1$។ ចំពោះ $\eta=0.05$៖ $a=0.9$, $1-a^2=0.19$, ដូច្នេះ $v_\infty=0.0025/0.19=0.0131579$ និង $\mathbb E[f_\infty]=0.0131579$។ ការប៉ាន់ស្មាន $\eta\sigma^2/4=0.0125$ ទាបជាង $5.0\%$; heuristic $\eta^2\sigma^2/(2\mu)=0.000625$ តូចពេក $21.1$ ដង។ ចំពោះ $\eta=0.2$៖ $a=0.6$, $1-a^2=0.64$, ដូច្នេះ $v_\infty=0.04/0.64=0.0625$ និង $\mathbb E[f_\infty]=0.0625$; ការប៉ាន់ស្មាន $0.05$ ទាបជាង $20\%$ ហើយ heuristic $0.01$ តូចពេក $6.25$ ដង។ តម្លៃពិតទាំងពីរស៊ីគ្នានឹង $v_\infty=\eta\sigma^2/[\mu(2-\eta\mu)]$។
+
+  (c)~សម្រាប់ batch mean ជាមួយ $B=32$, $\sigma_B^2=1/32$។ នៅ $\eta=0.1$, $a=0.8$, ដូច្នេះ $v_\infty=(0.1)(1/32)/[2(1.8)]=0.000868056=\mathbb E[f_\infty]$; តម្លៃ small-$\eta$ $0.00078125$ ទាបប្រហែល $10\%$។ នៅ $\eta$ ថេរ, ការបង្កើន $B$ បែងចែក variance និងមធ្យម floor ដោយ $B$។ ការធ្វើ scale $\eta\propto B$ ទូទាត់ $1/B$ ក្នុង floor ប្រហែល $\eta\sigma^2/(4B)$, ខណៈកន្សោមពិតប្រាកដឡើងខ្ពស់នៅពេល $\eta$ ចូលជិត $2/\mu$ ហើយ $\eta<2/\mu$ ការពារការធ្វើ scale គ្មានព្រំដែន។ ដូច្នេះ batching បន្ថយ floor នៅជំហានថេរ, ប៉ុន្តែការបង្កើនជំហានជាមួយ batch មិនបន្ថយ small-step plateau ទេ។
+
+  \item (i)~មិនពិត។ នៅ $\eta=0.08=2/25$, stiff factor គឺ $1-25(0.08)=-1$៖ ការលោតញ័រដោយ amplitude ថេរលើព្រំដែនស្ថិរភាព, មិនមែន convergence រលាយទេ; slow factor គឺ $0.92$។ Stiff mode ត្រូវបានសម្លាប់នៅ $\eta=1/25=0.04$, មិនមែន $0.08$ ទេ។ ជំហាន minimax គឺ $\eta^*=2/(1+25)=1/13\approx0.076923$, ជាមួយកត្តា $12/13\approx0.923077$ និង $-12/13\approx-0.923077$, ដូច្នេះ $\rho^*=12/13\approx0.923077$។ ចន្លោះស្ថិរភាពគឺ $0<\eta<0.08$, បើកនៅចុងខាងលើ។
+
+  (ii)~មិនពិត។ យន្តការពីរដែលស៊ីគ្នានឹងរូបមន្ត៖ curvature កើន ដូច្នេះ $\eta\lambda_{\max}$ ឆ្លងកាត់ $2$ ក្រោយជំហាន $200$ (ចូលតំបន់ដែលចោតជាង, ឬ parameter/activation រីកធំ), ឬជំហានប្រសិទ្ធភាពកើន (warm-up បញ្ចប់, jump នៃ learning rate, ប្តូរ mean loss ទៅ sum ដោយមិន rescale $\eta$, ឬប្តូរ clipping/normalisation)។ Sign bug ជាជំនួសធ្វើឱ្យឡើងភ្នំពីជំហានដំបូង៖ ពិនិត្យ $w_{k+1}-w_k=-\eta g_k$ ធៀបនឹង finite-difference gradient។ ការផ្ទុះយឺតរក្សា descent ដើម ហើយបន្ទាប់មកបង្ហាញ $\eta\lambda_{\max}>2$ ឬ gradient norm កើន; តាមដានទាំងនេះ ហើយ sweep $\eta$ ចុះក្រោម។
+
+  (iii)~មិនពិតទាំងរូបមន្ត និងការបកស្រាយ។ ចំពោះ $f=\tfrac12\mu w^2$, $v_\infty=\eta\sigma^2/[\mu(2-\eta\mu)]$ សម្រាប់ $0<\eta<2/\mu$, ដូច្នេះ expected excess loss ស្ថិតស្ថេរគឺ
+  \[
+    \mathbb E[f(w_\infty)-f^*]=\frac{\eta\sigma^2}{2(2-\eta\mu)}=\frac{\eta\sigma^2}{4(1-\eta\mu/2)}\approx\frac{\eta\sigma^2}{4}
+  \]
+  ពេល $\eta\mu\ll1$។ សមតុល្យជំហានមួយ $\mu|w|=\eta\sigma$ មិនខ្វល់ពីការកកកុញ noise ពេញ $1/(\eta\mu)$ ហើយផ្តល់តម្លៃខុស $\eta^2\sigma^2/(2\mu)$។ Expectation មិនមែនព្រំដែនតាមគន្លងទេ៖ $w_\infty$ មិន degenerate, ដូច្នេះ loss បុគ្គលលោតញ័រ ហើយអាចធ្លាក់ចុះក្រោមមធ្យម សូម្បីជិតសូន្យ។ Batch mean ជំនួស $\sigma^2$ ដោយ $\sigma^2/B$។ ការរត់តែមួយក្រោម heuristic មិនមែនភស្តុតាងនៃ bug ទេ; ប្រៀបធៀបមធ្យមរយៈពេលវែង ឬ ensemble របស់វាជាមួយ \eqref{eq:19-floor}។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+មេរៀនទី 04 ផ្តល់ spectral decomposition, មេរៀនទី 07--09 ផ្តល់ gradient និង Taylor model, ហើយមេរៀនទី 12 និង 16 ផ្តល់មធ្យម និង variance សម្រាប់ noise។ Update នាំទៅ mode factor, ស្ថិរភាព, minimax step, conditioning និង noise plateau។ មេរៀនទី 20 បន្ថែម momentum និងជំហានបត់បែន, មេរៀនទី 21 ធ្វើរោគវិនិច្ឆ័យ curvature, ហើយមេរៀនទី 29--30 ហ្វឹកហ្វឺន និងវាយតម្លៃ model ដោយ loop នេះ។
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.84cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.90cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+                 font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.84cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre] (grad) at (2.1,1.06) {Gradient និង Taylor\\មេរៀនទី 07--09};
+  \node[pre] (eig)  at (7.1,1.06) {Eigenvalue និងផលគុណការេ\\មេរៀនទី 04};
+  \node[pre] (prob) at (12.4,1.06){តម្លៃរំពឹងទុក និង variance\\មេរៀនទី 12, 16};
+  \node[core] (upd)  at (2.1,0.0) {Update\\$w_{k+1}=w_k-\eta g_k$};
+  \node[core] (mode) at (7.1,0.0) {Mode\\$e_i^+= (1-\eta\lambda_i)e_i$};
+  \node[core] (rate) at (12.4,0.0){ស្ថិរភាព និងអត្រា\\$0<\eta<2/L$,\ $\eta^*$, $\rho^*$, $\kappa$};
+  \node[core] (noise) at (12.4,-1.20){Noise plateau\\$\eta\sigma^2/[2B(2-\eta\mu)]$};
+
+  \draw[ar] (grad.south) -- (upd.north);
+  \draw[ar] (eig.south) -- (mode.north);
+  \draw[ar] (prob.south) -- (rate.north);
+  \draw[ar] (upd) -- (mode);
+  \draw[ar] (mode) -- (rate);
+  \draw[ar] (rate) -- (noise);
+
+  \node[future, text width=15.0cm] (later) at (7.7,-2.28)
+    {\textbf{ទំនាក់ទំនងបន្តបន្ទាប់៖} momentum និង Adam (មេរៀនទី 20) $\cdot$ curvature និងជំហាន Newton (មេរៀនទី 21) $\cdot$ regularisation និង schedule (មេរៀនទី 22) $\cdot$ training loss និងការធ្វើរោគវិនិច្ឆ័យ (មេរៀនទី 29--30)};
+  \foreach \n in {upd,mode,noise}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{ការត្រួតពិនិត្យមេរៀន (វិសាលភាពដើម)។} ក្នុង \code{build/checks/s19.py} ($f=w^2$, $w_0=2$, $g=2w$), ក្រោយ $60$ ជំហាន $|w|=3.064991\times10^{-6}<10^{-3}$ នៅ $\eta=0.1$ និង $|w|=2>10^{-2}$ នៅ $\eta=1$; ក្រោយ $120$ ជំហាននៅ $\eta=1.1$, $|w|=6.350085\times10^9>10^4$។ វានៅតែពណ៌បៃតង ដូចការត្រួតពិនិត្យ v2 លើចំនួនកែហើយ លំដាប់ និងរូបមន្ត noise។
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.8em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson19-concept} និងហេតុអ្វី $-g$ មិនចាំបាច់ចង្អុលទៅ $w^*$។
+  \item ទាញយក mode factor, ស្ថិរភាព, $\eta^*$, $\rho^*$ និងចំនួន $(\kappa/2)\ln(1/\varepsilon)$។
+  \item បង្កើតតារាង~\ref{tab:lesson19-worked} ឡើងវិញ ហើយផ្ទៀងផ្ទាត់ចំនួនការឈប់ និង \code{s19}។
+  \item ពន្យល់រូបភាព~\ref{fig:lesson19-regimes}--\ref{fig:lesson19-conditioning} (regime និង conditioning)។
+  \item ទាញយក noise plateau និងការអាស្រ័យលើ batch, ហើយធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំទាំងប្រាំ។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

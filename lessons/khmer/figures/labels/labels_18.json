@@ -1,0 +1,77 @@
+{
+  "translations": {
+    "(a) Surprisal of one outcome: $I(p)=-\\ln p$": "(a) Surprisal នៃលទ្ធផលមួយ៖ $I(p)=-\\ln p$",
+    "probability $p$ of the outcome": "ប្រូបាប៊ីលីតេ $p$ នៃលទ្ធផល",
+    "surprisal $-\\ln p$ (nats)": "surprisal $-\\ln p$ (nats)",
+    "0.9 → 0.105": "0.9 $\\to$ 0.105",
+    "0.5 → 0.693": "0.5 $\\to$ 0.693",
+    "0.1 → 2.303": "0.1 $\\to$ 2.303",
+    "0.01 → 4.605": "0.01 $\\to$ 4.605",
+    "a certain outcome ($p=1$)\nhas zero surprise": "លទ្ធផលប្រាកដ ($p=1$)\\\\\nមាន surprisal សូន្យ",
+    "(b) Entropy is the $p$-weighted mean of surprisal": "(b) Entropy ជាមធ្យមថ្លឹងទម្ងន់ដោយ $p$ នៃ surprisal",
+    "surprisal (nats)": "surprisal (nats)",
+    "outcome 1\n$p=0.5$": "លទ្ធផល 1\\\\\n$p=0.5$",
+    "outcome 2\n$p=0.25$": "លទ្ធផល 2\\\\\n$p=0.25$",
+    "outcome 3\n$p=0.125$": "លទ្ធផល 3\\\\\n$p=0.125$",
+    "outcome 4\n$p=0.125$": "លទ្ធផល 4\\\\\n$p=0.125$",
+    "dashed: $H(p)=1.213$ nats $=1.75$ bits": "ខ្សែដាច់៖ $H(p)=1.213$ nats $=1.75$ bits",
+    "dotted: maximum for 4 outcomes, $\\ln 4=1.386$": "ខ្សែចុច៖ អតិបរមាសម្រាប់លទ្ធផល 4, $\\ln 4=1.386$",
+    "surprisal $I_k=-\\ln p_k$": "surprisal $I_k=-\\ln p_k$",
+    "weighted $p_k I_k$": "ថ្លឹងទម្ងន់ $p_k I_k$",
+    "1 $\\cdot$ Entropy of $p$": "1 $\\cdot$ Entropy នៃ $p$",
+    "$H(p)=0.693147$ nats": "$H(p)=0.693147$ nats",
+    "$=1$ bit $=\\ln 2$": "$=1$ bit $=\\ln 2$",
+    "2 $\\cdot$ Divergence": "2 $\\cdot$ Divergence",
+    "$=\\ln(5/3)$ nats": "$=\\ln(5/3)$ nats",
+    "3 $\\cdot$ Cross-entropy": "3 $\\cdot$ Cross-entropy",
+    "$H(p,q)=1.203973$ nats": "$H(p,q)=1.203973$ nats",
+    "$=\\ln(10/3)=1.737$ bits": "$=\\ln(10/3)=1.737$ bits",
+    "4 $\\cdot$ Perplexity": "4 $\\cdot$ Perplexity",
+    "per-outcome ledger": "ledger តាមលទ្ធផល",
+    "sum $=0.693147$": "ផលបូក $=0.693147$",
+    "sum $=+0.510826$": "ផលបូក $=+0.510826$",
+    "sum $=1.203973$": "ផលបូក $=1.203973$",
+    "checks and contrast": "ត្រួតពិនិត្យ និងប្រៀបធៀប",
+    "$=1.203973$  ✓": "$=1.203973$  ✓",
+    "swap: $\\mathrm{KL}(q\\Vert p)=0.368064$": "ប្តូរ៖ $\\mathrm{KL}(q\\Vert p)=0.368064$",
+    "(a) $h(p)$ is concave: every chord lies below it": "(a) $h(p)$ ជា concave៖ គ្រប់ chord ស្ថិតនៅខាងក្រោមវា",
+    "binary entropy (nats)": "binary entropy (nats)",
+    "Jensen gap\n$0.368064$ nats": "Jensen gap\\\\\n$0.368064$ nats",
+    "maximum at $p=\\frac{1}{2}$:\n$0.693147$ nats $=1$ bit": "អតិបរមានៅ $p=\\frac{1}{2}$៖\\\\\n$0.693147$ nats $=1$ bit",
+    "chord": "chord",
+    "(b) Mixing two laws cannot lower entropy": "(b) ការលាយច្បាប់ពីរមិនអាចបន្ថយ entropy បានទេ",
+    "mixing weight $\\lambda$ in $m=\\lambda p+(1-\\lambda)r$": "ទម្ងន់លាយ $\\lambda$ ក្នុង $m=\\lambda p+(1-\\lambda)r$",
+    "Jensen gap": "Jensen gap",
+    "entropy (bits)": "entropy (bits)",
+    "(a) Same pair, two directions, two values": "(a) គូដដែល ទិសពីរ តម្លៃពីរ",
+    "$t$ in $p_t=(t,1-t)$": "$t$ ក្នុង $p_t=(t,1-t)$",
+    "KL divergence (nats)": "KL divergence (nats)",
+    "$t=\\frac{1}{2}$: $0.510826$ (steel)\n$0.368064$ (coral)": "$t=\\frac{1}{2}$៖ $0.510826$ (steel)\\\\\n$0.368064$ (coral)",
+    "crossing at $t=0.1$:\nrelabelling symmetry": "ប្រសព្វនៅ $t=0.1$៖\\\\\nស៊ីមេទ្រីនៃការដាក់ស្លាកឡើងវិញ",
+    "both vanish at $t=0.9$ ($p_t=q$)": "ទាំងពីររលាយនៅ $t=0.9$ ($p_t=q$)",
+    "(b) Direction changes the floor and the penalty": "(b) ទិសផ្លាស់ប្តូរ floor និង penalty",
+    "cross-entropy (nats)": "cross-entropy (nats)",
+    "CE$(p,q)$": "CE$(p,q)$",
+    "CE$(q,p)$": "CE$(q,p)$",
+    "CE$(p,r)$": "CE$(p,r)$",
+    "CE$(r,p)$": "CE$(r,p)$"
+  },
+  "figures": {
+    "lesson18-conceptual": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson18-procedure": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.8
+    },
+    "lesson18-binary-entropy": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson18-kl-asymmetry": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "translations": {
+    "(a) Same logits, varying $T$": "(a) Logit ដដែល, $T$ ប្រែប្រួល",
+    "temperature $T$ (log scale)": "temperature $T$ (មាត្រដ្ឋាន log)",
+    "next-token probability $p_i^{(T)}$": "next-token probability $p_i^{(T)}$",
+    "uniform $1/4$": "uniform $1/4$",
+    "token 1 ($p=0.5$)": "token 1 ($p=0.5$)",
+    "token 2 ($0.25$)": "token 2 ($0.25$)",
+    "token 3 ($0.125$)": "token 3 ($0.125$)",
+    "token 4 ($0.125$)": "token 4 ($0.125$)",
+    "(b) Top-$p$: threshold vs shift": "(b) Top-$p$៖ threshold ធៀបនឹង shift",
+    "rank $k$ in descending probability": "rank $k$ តាមប្រូបាប៊ីលីតេថយចុះ",
+    "cumulative mass $S_k$": "cumulative mass $S_k$",
+    "$q=0.6$: keep 2": "$q=0.6$៖ រក្សា 2",
+    "$q=0.7$: keep 2": "$q=0.7$៖ រក្សា 2",
+    "$q=0.875$: keep 3": "$q=0.875$៖ រក្សា 3",
+    "threshold $S_k\\geq q$: 3 tokens at $q=0.875$\nreference shift rule: all 4 there": "threshold $S_k\\geq q$: 3 token នៅ $q=0.875$\nshift rule យោង៖ ទាំង 4 នៅទីនោះ",
+    "(a) Greedy vs. sequence": "(a) Greedy ធៀបនឹង sequence",
+    "sequence probability": "sequence probability",
+    "greedy\n$A\\to$ best($A$)": "greedy\n$A\\to$ best($A$)",
+    "alternative\n$B\\to$ best($B$)": "alternative\n$B\\to$ best($B$)",
+    "ratio $=5.33\\times$": "ratio $=5.33\\times$",
+    "(b) Cached vs. full logits": "(b) Logit cached ធៀបនឹង full",
+    "generated step (prompt length 5)": "generated step (ប្រវែង prompt 5)",
+    "max $|$cached $-$ full$|$ at new position": "max $|$cached $-$ full$|$ នៅទីតាំងថ្មី",
+    "correct: position $t$, global mask": "ត្រឹមត្រូវ៖ ទីតាំង $t$, global mask",
+    "bug: new token at position 0": "bug៖ token ថ្មីនៅទីតាំង 0",
+    "bug: chunk-local mask": "bug៖ chunk-local mask",
+    "(a) KV-cache memory grows linearly with $T$": "(a) Memory KV-cache កើនលីនេអ៊ែរតាម $T$",
+    "context length $T$ (tokens, log scale)": "context length $T$ (token, មាត្រដ្ឋាន log)",
+    "KV cache (MiB, log scale)": "KV cache (MiB, មាត្រដ្ឋាន log)",
+    "64 KiB": "64 KiB",
+    "2 GiB": "2 GiB",
+    "16 GiB": "16 GiB",
+    "TinyGPT: $B=1$, fp32": "TinyGPT: $B=1$, fp32",
+    "7B-like: $B=1$, fp16": "7B-like: $B=1$, fp16",
+    "7B-like: $B=8$, fp16": "7B-like: $B=8$, fp16",
+    "(b) Context budget ($T_{\\max}=64$)": "(b) Context budget ($T_{\\max}=64$)",
+    "prompt length $T_{\\rm prompt}$": "ប្រវែង prompt $T_{\\rm prompt}$",
+    "new tokens": "token ថ្មី",
+    "grey: requested 8; blue: feasible": "ប្រផេះ៖ ស្នើ 8; ខៀវ៖ អាច",
+    "(a) One decoding step, annotated with the worked numbers": "(a) Decoding step មួយ, annotate ដោយលេខឧទាហរណ៍",
+    "logits $z$": "logit $z$",
+    "softmax": "softmax",
+    "temperature; top-$k$/$p$": "temperature; top-$k$/$p$",
+    "draw $u_t$": "draw $u_t$",
+    "append; cache": "append; cache",
+    "position $t$": "position $t$",
+    "row of $V=4$ logits": "ជួរ logit $V=4$",
+    "top-$k=2$ or top-$p=0.6$": "top-$k=2$ ឬ top-$p=0.6$",
+    "interval $(F_{i-1},F_i]$": "interval $(F_{i-1},F_i]$",
+    "cache length $t+1$": "ប្រវែង cache $t+1$",
+    "(b) Seed-50 CDF ruler for $p$ at $T=1$: choose the id whose interval contains $u_t$": "(b) Seed-50 CDF ruler សម្រាប់ $p$ នៅ $T=1$៖ ជ្រើស id ដែល interval មាន $u_t$",
+    "id 1: $[0,0.500]$": "id 1: $[0,0.500]$",
+    "id 2: $(0.500,0.750]$": "id 2: $(0.500,0.750]$",
+    "id 3": "id 3",
+    "id 4 = EOS": "id 4 = EOS",
+    "$u_3=0.5479\\mapsto2,\\quad u_1=0.7874\\mapsto3,\\quad u_2=0.8337\\mapsto3,\\quad u_4=0.9734\\mapsto4=\\mathrm{EOS}$, stop.\nPath probability $=0.125^2\\cdot0.25\\cdot0.125=1/2048$.": "$u_3=0.5479\\mapsto2,\\quad u_1=0.7874\\mapsto3,\\quad u_2=0.8337\\mapsto3,\\quad u_4=0.9734\\mapsto4=\\mathrm{EOS}$, ឈប់។\nប្រូបាប៊ីលីតេ path $=0.125^2\\cdot0.25\\cdot0.125=1/2048$។"
+  },
+  "figures": {
+    "lesson30-sampling": {
+      "target_width_cm": 13.6,
+      "font_scale": 0.74
+    },
+    "lesson30-greedy-cache": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson30-memory": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson30-procedure": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    }
+  }
+}

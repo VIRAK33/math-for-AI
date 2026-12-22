@@ -1,0 +1,395 @@
+% lesson-22-khmer.tex -- Khmer edition of Lesson 22, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson22-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{22}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 22 \textperiodcentered\ Regularisation and Generalisation}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.50em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.06}\selectfont
+\setlength{\parskip}{0.10em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{22}{Regularisation និង Generalisation}{ការគ្រប់គ្រង complexity របស់ model និង validation error}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 05 (SVD និង pseudo-inverse); មេរៀនទី 16 (ការប្រែប្រួលនៃការយកគំរូ); មេរៀនទី 17--18 (loss); មេរៀនទី 19--21 (gradient descent, optimiser adaptive និង curvature)។\\[0.1em]
+\textbf{គោលបំណង។} កំណត់ generalisation ឱ្យច្បាស់លាស់, ទាញយក regulariser សំខាន់ៗ, ហើយប្រើភស្តុតាង validation ជាជាង training loss ដើម្បីគ្រប់គ្រង complexity និងជ្រើសកម្លាំង regularisation។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item បែងចែក empirical risk, expected risk និង generalisation gap, ហើយទាញយក bias--variance decomposition ក្រោម squared loss។
+  \item ទាញយក ridge regression និង spectral shrinkage របស់វា, និង L1 soft-threshold ជាមួយកត្តា និងធរណីមាត្ររបស់វា។
+  \item ពន្យល់ weight decay ធៀបនឹង decoupled decay, dropout scaling និងការបកស្រាយជា ensemble របស់វា, augmentation, និង early stopping ជា spectral filter។
+  \item គណនា ridge path ពេញលេញ, ជ្រើស $\lambda$ ដោយ validation, ផ្ទៀងផ្ទាត់វា, ហើយធ្វើរោគវិនិច្ឆ័យ overfitting, leakage, selection bias និង double descent។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson22-concept.tex}
+  \caption{Generalisation ទាក់ទងនឹង model ដែល fit លើទិន្នន័យដែលមិនធ្លាប់ឃើញ មិនមែន training loss ទេ។ (a)~ការដោះដូរតាម schematic៖ training error ធ្លាក់តាម capacity ខណៈ validation error មានរាង U; frontier ស្រមោលគឺ generalisation gap។ (b)~ចំពោះ squared loss, expected test error គឺ noise $+$ bias ការេ $+$ variance។ (c)~Seeded least squares ($n=40$, noise $0.4$, ធ្វើម្តងទៀត $40$ ដង)៖ test MSE ឈានកំពូល $224.1$ នៅ $d=n=40$ (training MSE $0$) ហើយធ្លាក់ម្តងទៀតដល់ $0.83$ នៅ $d=80$; ចំនួន parameter មិនមែនជា scalar complexity ទេ។}
+  \label{fig:lesson22-concept}
+\end{figure}
+
+សូមឱ្យ $S=(x_i,y_i)_{i=1}^n\sim P$ ហើយឱ្យ $f_S$ ត្រូវហ្វឹកហ្វឺនលើវា។ គោលដៅគឺ expected risk $R(f_S)=\mathbb{E}_{(x,y)\sim P}[\ell(y,f_S(x))]$ លើការទាញថ្មី។ រូបភាព~\ref{fig:lesson22-concept}(a) បង្ហាញការដោះដូរបុរាណ៖ កំហុសទាំងពីរខ្ពស់នៅ capacity ទាប (underfitting); នៅ capacity ខ្ពស់ training error ធ្លាក់ ខណៈ validation error បត់ឡើង (overfitting), ហើយគម្លាតស្រមោលគឺ generalisation gap។ Training loss តែម្នាក់ឯងមិនអាចកំណត់ទីតាំង model លើ U-shape នេះបានទេ; validation sample ដោយឡែកជាសញ្ញាស្មោះដំបូង, តែវាមាន noise និងមាន bias ល្អពេកពេលប្រើសម្រាប់ការជ្រើស។
+
+រូបភាព~\ref{fig:lesson22-concept}(b) ពន្យល់ការដោះដូរ៖ ក្រោម squared loss, expected test error គឺ noise បូក bias ការេ បូក variance; ពេល capacity កើន bias ធ្លាក់ ហើយ variance ឡើង។ Regularisation ផ្លាស់ទី estimator តាម frontier នេះ។ រូបភាព~\ref{fig:lesson22-concept}(c) បន្ថែម caveat៖ ក្នុង seeded random-feature least squares, test error ឈានកំពូលនៅ interpolation threshold $d=n=40$ (training error សូន្យ) ហើយបន្ទាប់មកធ្លាក់ម្តងទៀត ($0.83$ នៅ $d=80$)។ Double descent មិនបដិសេធ decomposition ទេ; តួនាទីអាចផ្លាស់ប្តូរមិន monotone, ហើយចំនួន parameter ជាតំណាងខ្សោយសម្រាប់ effective complexity។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Empirical risk, expected risk និងគម្លាត}
+
+ចំពោះ loss $\ell$ និង hypothesis $f$, កំណត់
+\begin{equation}
+  R(f)=\mathbb{E}_{(x,y)\sim P}[\ell(y,f(x))],
+  \qquad
+  \widehat R_S(f)=\frac1n\sum_{i=1}^n\ell\big(y_i,f(x_i)\big),
+  \qquad
+  G(S)=R(f_S)-\widehat R_S(f_S).
+  \label{eq:22-risk}
+\end{equation}
+គម្លាតប្រៀបធៀប predictor ដដែលលើទិន្នន័យថ្មី និងទិន្នន័យហ្វឹកហ្វឺន។ ទាំង $R$ និង $G$ មិនអាចសង្កេតបានទេ; sample ថ្មី $T$ ផ្តល់ $\widehat R_T(f_S)$ ជាមួយ sampling noise លំដាប់ $\mathrm{sd}(\ell)/\sqrt{|T|}$ (មេរៀនទី 16)។ ប្រើ validation ដើម្បីប្រៀបធៀប model ហើយប្រើ test ម្តង ក្រោយពេលជម្រើសត្រូវបានបង្កក។ Leakage---duplicate, tuning លើ test, ឬ preprocessing មុនការបែងចែក---ធ្វើឱ្យការប៉ាន់ស្មានមិនត្រឹមត្រូវ។
+
+\subsection{Bias, variance និង approximation--estimation}
+
+យក squared loss ជាមួយ $y=f^*(x)+\varepsilon$, $\mathbb{E}[\varepsilon\mid x]=0$, $\mathrm{Var}(\varepsilon\mid x)=\sigma^2$, ហើយឱ្យ $\bar f=\mathbb{E}_S[f_S]$។ ពង្រីកការេ,
+\begin{align}
+  \mathbb{E}_{S,\varepsilon}\big[(y-f_S(x))^2\big]
+  &=\mathbb{E}\big[(f^*(x)-f_S(x))^2\big]+\sigma^2\notag\\
+  &=\underbrace{\big(\bar f(x)-f^*(x)\big)^2}_{\text{bias}^2}
+   +\underbrace{\mathbb{E}_S\big[(f_S(x)-\bar f(x))^2\big]}_{\text{variance}}
+   +\sigma^2. \label{eq:22-bv}
+\end{align}
+តួ cross រលាយ។ \emph{Bias} ជា approximation error, \emph{variance} ជា estimation error។ ទិន្នន័យច្រើនជាងបន្ថយ variance ដោយមិនបន្ថយ bias; class សម្បូរជាងបន្ថយ bias តែជាធម្មតាបង្កើន variance។ identity បូកនេះពិសេសចំពោះ squared loss និង $x$ ថេរ; ចំពោះ $0$--$1$ loss ឬ cross-entropy ភាពតានតឹងដដែលមាន តែគ្មាន identity តាមចំណុចទេ។
+
+\subsection{L2 regularisation៖ ridge regression}
+
+ចំពោះ $X\in\mathbb{R}^{n\times p}$, $y\in\mathbb{R}^n$ និង $\lambda>0$, ពិចារណា
+\begin{equation}
+  J_\lambda(w)=\|Xw-y\|^2+\lambda\|w\|^2.
+  \label{eq:22-ridge-obj}
+\end{equation}
+ដេរីវេ, $2X^\top(Xw-y)+2\lambda w=0$, ដូច្នេះ
+\begin{equation}
+  (X^\top X+\lambda I)w=X^\top y
+  \quad\Longrightarrow\quad
+  w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y .
+  \label{eq:22-ridge}
+\end{equation}
+គ្រប់ eigenvalue នៃ $X^\top X+\lambda I$ យ៉ាងតិច $\lambda>0$, ដូច្នេះ $w_\lambda$ ជា minimiser តែមួយគត់។ ជាមួយ $X=U\Sigma V^\top$, singular value $\sigma_i$ និង $s_i=\sigma_i^2$, right-singular basis ផ្តល់
+\begin{equation}
+  w_\lambda=\sum_{i=1}^{r}\frac{s_i}{s_i+\lambda}\,\hat w_i\,v_i,
+  \qquad
+  \mathrm{df}(\lambda)=\sum_{i=1}^{r}\frac{s_i}{s_i+\lambda}\in(0,r],
+  \label{eq:22-ridge-spectral}
+\end{equation}
+ដែល $\hat w_i=v_i^\top X^\top y/s_i$ ជា coefficient least-squares ដែលមាន norm អប្បបរមា។ ទិសរឹង ($s_i\gg\lambda$) ស្ទើរតែមិនផ្លាស់ទី; ទិសខ្សោយ ($s_i\ll\lambda$) ត្រូវ shrink ខ្លាំង; $\mathrm{df}(\lambda)$ ជា effective degree of freedom ($\mathrm{df}(0)=r$, $\mathrm{df}\to0$ ពេល $\lambda\to\infty$)។
+
+ចំពោះ $\lambda=0$ normal equation ជា singular រាល់ពេល $p>n$។ ជាមួយ $n=100$, $p=1000$ និង full row rank, $\operatorname{rank}(X)=100$ ហើយ $X^\top X$ មាន eigenvalue សូន្យ $900$, ដូច្នេះមាន interpolator គ្មានកំណត់; $\lambda>0$ ណាមួយផ្តល់ \eqref{eq:22-ridge} តែមួយគត់។ ពេល $\lambda\to0^+$, $w_\lambda\to X^+y$, interpolant ដែលមាន norm អប្បបរមា៖ pseudo-inverse ជាដែនកំណត់នៃ ridge ជាមួយ isotropic prior តូចល្អិត, ជា tie-breaking bias ជាក់លាក់ មិនមែន default អព្យាក្រឹតទេ។ Identity
+\begin{equation}
+  w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y
+  \label{eq:22-ridge-dual}
+\end{equation}
+ដាក់ $w_\lambda$ ក្នុង row space របស់ $X$ (វិមាត្រយ៉ាងច្រើន $n$), តែវាមិន sparse ក្នុង coordinate ដើមទេ។
+
+\subsection{L1 regularisation៖ sparsity និង soft-thresholding}
+
+ជាមួយ penalty $\lambda\|w\|_1=\lambda\sum_j|w_j|$ និង orthonormal design $X^\top X=I$, $b=X^\top y$, coordinate $j$ បង្រួម
+\[
+  (w_j-b_j)^2+\lambda|w_j|
+  =\tfrac12(w_j-b_j)^2+\tau|w_j|+\text{const},\qquad \tau=\lambda/2.
+\]
+ដំណោះស្រាយ scalar គឺ \emph{soft-threshold operator}
+\begin{equation}
+  S_\tau(b)=\operatorname{sign}(b)\max(|b|-\tau,0).
+  \label{eq:22-soft}
+\end{equation}
+ពិតមែន, ចំពោះ $w>0$ ដេរីវេ $2(w-b)+\lambda$ រលាយនៅ $w=b-\lambda/2$; $w<0$ ស៊ីមេទ្រី; ហើយនៅ $w=0$ subdifferential $[-\lambda,\lambda]$ នៃ $\lambda|w|$ មាន $2(0-b)$ រាល់ពេល $|b|\le\lambda/2$។ តម្លៃក្នុង dead zone នេះបំប្លែងទៅសូន្យពិតប្រាកដ។ Factor convention៖ objective មិន halved $\|Xw-y\|^2+\lambda\|w\|_1$ មាន threshold $\lambda/2$, ខណៈ $\frac12\|Xw-y\|^2+\lambda\|w\|_1$ មាន threshold $\lambda$; coefficient ទាំងអស់រលាយនៅ $\lambda/2\ge\|b\|_\infty$ (unhalved) ឬ $\lambda\ge\|b\|_\infty$ (halved)។ Correlated design ទូទៅគ្មានរូបមន្តបិទមួយបន្ទាត់; coordinate descent ឬវិធី proximal គណនាដំណោះស្រាយ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson22-geometry.tex}
+  \caption{ហេតុអ្វី L1 sparse ហើយ L2 មិនមែន៖ panel ទាំងពីរបង្ហាញ level set នៃ quadratic loss ដដែល និង constraint កាំស្មើគ្នា។ (a)~រង្វង់ L2 ជា tangent នៅ $(0.9,0.24)$ ដែល coordinate ទាំងពីរមិនសូន្យ។ (b)~Diamond L1 ជួបកំពូលអ័ក្ស $(0.931,0)$ បង្ខំឱ្យមួយសូន្យ។ (c)~Orthonormal design, $\lambda=0.8$ unhalved៖ L1 មាន dead zone $|b|\le0.4$; L2 shrink ជា $b/(1+\lambda)$ ហើយសូន្យតែនៅ $b=0$។}
+  \label{fig:lesson22-geometry}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson22-geometry} ពន្យល់ sparsity៖ រង្វង់ L2 រលូន ហើយជាទូទៅ tangent ដោយ coordinate ទាំងពីរមិនសូន្យ, ខណៈ diamond L1 ត្រូវបានឈានដល់នៅជ្រុងអ័ក្ស ដែល coordinate មួយសូន្យពិតប្រាកដ។ L2 អាចផលិតសូន្យពិតប្រាកដតែពេល data gradient របស់ coordinate រលាយនៅទីនោះ (ឬដោយ cancellation ពិសេស)---ជាការចៃដន្យ មិនមែនយន្តការ sparsity ទេ។ L1 មាន subgradient interval នៅសូន្យ ហើយជ្រើសដោយរឹងមាំលើជួរ $\lambda$។
+
+\subsection{Dropout៖ scaling ពេល training ធៀបនឹង inference}
+
+ជាមួយ activation $a\in\mathbb{R}^H$ និង mask ឯករាជ្យ $m_j\sim\mathrm{Bernoulli}(1-p)$, plain dropout គុណ $a_j$ នឹង $m_j$, ដូច្នេះ
+\begin{equation}
+  \mathbb{E}[\tilde a_j]=(1-p)a_j,\qquad
+  \mathrm{Var}(\tilde a_j)=a_j^2\,p(1-p).
+  \label{eq:22-dropout}
+\end{equation}
+ពេល inference គ្រប់ unit ត្រូវបានរក្សាទុក, ដូច្នេះ output unscaled មានមធ្យម $a_j$, ធំពេកកត្តា $1/(1-p)$; គុណ activation inference (ឬ weight ចេញ) នឹង $1-p$ ស្តារមធ្យមឡើងវិញ។ \emph{Inverted dropout} ជំនួសគុណ survivor នឹង $1/(1-p)$ ពេល training, ផ្តល់មធ្យម $a_j$ និង variance $a_j^2p/(1-p)$ ដោយគ្មានការកែ inference។ រូបមន្តទាំងនេះស៊ីគ្នាតែ moment ទីមួយ។ ចំពោះ map លំដាប់ក្រោយ nonlinear $g$, $\mathbb{E}_m[g(\tilde a)]\ne g(\mathbb{E}_m[\tilde a])$; ការពង្រីក Taylor ផ្តល់ bias ប្រហែល $\frac12g''(\mathbb{E}\tilde a)\mathrm{Var}(\tilde a)$។ ដូច្នេះ weight scaling មិនមែនជាមធ្យមពិតប្រាកដនៃ subnetworks ស្គមទាំង $2^H$ ទេ, តែជាការប៉ាន់ស្មាន first-moment ថោកៗ។ Inference ប្រើ full network ដែល scaled ឬការយកមធ្យម Monte Carlo mask ច្បាស់លាស់។ Dropout ប្តូរ stochastic objective ហើយដើរតួជា ensemble ប្រហែល, មិនមែនគ្រាន់តែជា parameter constraint ទេ។
+
+\subsection{Data augmentation និង early stopping}
+
+\emph{Data augmentation} បំពេញ training sample ដោយច្បាប់ចម្លងបំប្លែង $(T(x),y)$ ដែល label មិនប្តូរ (ឬប្តូរតាម equivariant)។ វាសរសេរ invariance prior---translation, colour, cropping ឬ token-level---ពង្រីក effective sample និងបន្ថយ variance។ វាមានសុពលភាពតែបើ $T$ រក្សា label និងជាតំណាង; transform ខ្លាំងពេកបន្ថែម label noise, ហើយវាមិនជួសជុល validation split ដែល shifted ទេ។
+
+\emph{Early stopping} តាមដាន validation loss ហើយឈប់ (ឬ roll back) នៅអប្បបរមារបស់វា។ ចំពោះ $J(w)=\frac12\|Xw-y\|^2$ ជាមួយ $X^\top X=\sum_i s_iv_iv_i^\top$, gradient descent ពី $w_0=0$ ជាមួយជំហាន $\eta$ ផ្តល់ក្នុង singular basis
+\begin{equation}
+  w_{t+1,i}=(1-\eta s_i)w_{t,i}+\eta s_i\hat w_i,
+  \qquad
+  w_{t,i}=\big[1-(1-\eta s_i)^t\big]\hat w_i .
+  \label{eq:22-early}
+\end{equation}
+ការឈប់នៅ $t$ អនុវត្ត spectral filter $f_i(t)=1-(1-\eta s_i)^t$។ ចំពោះ $\eta s_i t$ តូច, $f_i\approx\eta s_i t$, ខណៈ ridge ជាមួយ $\lambda=1/(\eta t)$ ផ្តល់ $s_i/(s_i+\lambda)\approx\eta s_i t$៖ early stopping ប្រហាក់ប្រហែល ridge ជាមួយ $\lambda\propto1/(\eta t)$។ វាពិតប្រាកដតែពេល $s_i$ មិនសូន្យទាំងអស់ស្មើគ្នា (ឬទិសតែមួយ), ព្រោះ $\lambda_i=s_i[1-f_i(t)]/f_i(t)$ ដែលបង្កប់អាស្រ័យ $i$។ Iterate ក៏មិនស្ថិតក្នុង ball បង្រួមដែរ៖ $w_t$ កើនឆ្ពោះ $\hat w$។ ចំពោះ loss មិនមែនការេ នេះជារូបភាពមូលដ្ឋាន, តែការអានជាក់ស្តែងនៅតែពិត៖ ការឈប់កំណត់ optimisation និង effective capacity, ដោះដូរ bias យក variance។
+
+\subsection{ជ្រើសកម្លាំង និងរក្សា validation ឱ្យស្មោះ}
+
+Objective គឺ $J_\lambda=\widehat R_S(w)+\lambda\Omega(w)$; validation ប្រើតែ $\widehat R_V(w_\lambda)$, មិនដែលប្រើ penalty។ ពេល $\lambda$ កើន, validation error ជាធម្មតាធ្លាក់, ឈានដល់បាត ហើយឡើង (រូបភាព~\ref{fig:lesson22-ridge}(a))។ បាតជាញឹកញាប់សំប៉ែត៖ ផ្លាស់ $\lambda$ ពី $1$ ទៅ optimum $1.133$ ក្នុងឧទាហរណ៍ដែលបានដោះស្រាយ ធ្វើឱ្យ validation MSE ប្រសើរឡើងតែ $0.0007$ ប៉ុណ្ណោះ។ អប្បបរមាដែលជ្រើសពីការប៉ាន់ស្មាន validation មាន noise ច្រើន មាន bias ល្អពេក៖ រាយការណ៍ការប៉ាន់ស្មាន test ថ្មី, ប្រើ nested cross-validation ពេលទិន្នន័យកម្រ, ឬអនុវត្ត one-standard-error rule។ Penalty ត្រូវផ្គូផ្គង feature scaling និង loss normalisation, ហើយ bias term ជាធម្មតាមិន penalise។
+
+មុន regularise, ពិនិត្យ split និង metric (តារាង~\ref{tab:lesson22-diagnostics})៖ gap អាចជា variance, តែក៏អាចជា duplication ឬ leakage, distribution shift, preprocessing ដែល fit លើទិន្នន័យទាំងអស់, ឬ evaluation-mode bug។ ជាមួយ split ស្អាត និង gap ពិត, ឧបករណ៍គឺទិន្នន័យច្រើនជាង ឬ label-preserving augmentation (variance), L2 weight decay (shrinkage), dropout, early stopping, architecture តូចជាង ឬ L1; តាមដាន weight norm, $\mathrm{df}(\lambda)$ និង learning curve។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{1.03}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.245\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.225\linewidth}@{}}
+    \toprule
+    \textbf{រោគសញ្ញា} & \textbf{មូលហេតុដែលអាច} & \textbf{ការពិនិត្យ} & \textbf{ដំណោះស្រាយដំបូង}\\
+    \midrule
+    Train និង validation ខ្ពស់ទាំងពីរ & underfitting / bias ខ្ពស់ & training loss, capacity, sanity នៃ optimisation & model ធំជាង, ហ្វឹកហ្វឺនយូរជាង, បន្ថយ $\lambda$ ឬ dropout\\
+    Train ទាប, validation ខ្ពស់ ហើយ gap កើន & overfitting / variance & gap តាម epoch; learning curve ធៀបនឹងទំហំទិន្នន័យ & ទិន្នន័យ ឬ augmentation, weight decay, dropout, early stopping\\
+    Gap ភ្លាមៗជាមួយ training fit ស្ទើរតែឥតខ្ចោះ & leakage ឬ duplicate & ពិនិត្យ near-duplicate; split តាម group/time & កែ split និង preprocessing មុន tuning\\
+    Validation ខ្ពស់, train--validation gap តូច & distribution shift ឬ label មាន noise & ប្រៀបធៀបការចែកចាយ input និង label; ពិនិត្យ label & curate ឬ reweight ទិន្នន័យ; មិនមែនគ្រាន់តែ regularise\\
+    Validation score ដែលជ្រើសទាបជាង test score & selection bias ឬការប្រើឡើងវិញ & ចំនួន configuration ដែលសាក; test protocol & test set ថ្មី, nested CV, រាយការណ៍ភាពមិនច្បាស់\\
+    \bottomrule
+  \end{tabular}
+  \caption{រោគវិនិច្ឆ័យមុន និងពេល regularise។ រោគសញ្ញាដដែលអាចមានមូលហេតុខុសគ្នា; ជួរការពិនិត្យបែងចែកវាមុនបន្ថែម penalty។}
+  \label{tab:lesson22-diagnostics}
+\end{table}
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} Training loss វាស់ការតម្រូវនឹង sample; expected loss លើការទាញថ្មី វាស់ generalisation, ប៉ាន់ស្មានដោយ validation split ស្អាត។ Regularisation ដោះដូរ bias យក variance---តាមការ shrink weight (L2), បំប្លែងពួកវាទៅសូន្យ (L1), mask noise (dropout), ទិន្នន័យច្រើន (augmentation) ឬជំហាន optimisation តិចជាង (early stopping)---ដោយជ្រើសកម្លាំងលើ validation, មិនដែលតាម training loss តែម្នាក់ឯង។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} (a)~Model លីនេអ៊ែរជាមួយ $n=100$ ឧទាហរណ៍ និង $p=1000$ feature fit training set របស់វាយ៉ាងឥតខ្ចោះ។ ពន្យល់ថាហេតុអ្វី least squares មិន unique, ហេតុអ្វី ridge ជាមួយ $\lambda>0$ unique, ហើយដំណោះស្រាយ ridge ស្ថិតនៅកន្លែងណា។ (b)~Regression បី feature ដែល standardised មាន $n=12$ ឧទាហរណ៍ ជាមួយ $X^\top X=\operatorname{diag}(9,4,1)$, $X^\top y=(9,8,1)^\top$, $y^\top y=26$; validation sample ($m=12$) មាន $X_v^\top X_v=\operatorname{diag}(9,4,1)$, $X_v^\top y_v=(8.1,6,0.75)^\top$, $y_v^\top y_v=18.3525$។ គណនា ridge path សម្រាប់ $\lambda\in\{0,0.5,1,2,3,9\}$, ជ្រើស $\lambda$ ដោយ validation ហើយផ្ទៀងផ្ទាត់។
+
+\subsection*{ជំហានទី 1៖ បញ្ហាវិមាត្រខ្ពស់ និងដំណោះស្រាយ ridge}
+
+ជាមួយ $p>n$, $\operatorname{rank}(X)\le100$, ដូច្នេះ $X^\top X$ singular ជាមួយ eigenvalue សូន្យយ៉ាងតិច $900$។ បើ $X$ មាន full row rank, $Xw=y$ មានដំណោះស្រាយគ្មានកំណត់៖ interpolator ណាមួយបូកវ៉ិចទ័រក្នុង $\ker(X)$ fit បានដូចគ្នា; pseudo-inverse ជ្រើសមួយដែលមាន norm អប្បបរមា, $X^+y$។ បន្ថែម $\lambda I$ ធ្វើឱ្យ $X^\top X+\lambda I$ positive definite, ដូច្នេះ \eqref{eq:22-ridge} ជា minimiser តែមួយគត់។ ដោយ \eqref{eq:22-ridge-dual} វាស្ថិតក្នុង row space របស់ $X$ ហើយជា interpolant មាន norm អប្បបរមាដែល shrunken, ជាទូទៅ dense ក្នុង $1000$ coordinate ដើម។ ក្នុង seeded check នៃរូបរាងនេះ, $\operatorname{rank}(X)=100$ ជាមួយ eigenvalue សូន្យ $900$; $\|X^+y\|\approx9.679$, ខណៈបន្ថែមវ៉ិចទ័រ null-space ផ្តល់ interpolator ពិតប្រាកដមួយទៀតដែលមាន norm $32.322$។
+
+\subsection*{ជំហានទី 2៖ បរិមាណកណ្តាលទាំងអស់សម្រាប់ design បី feature}
+
+នៅទីនេះ $S=\operatorname{diag}(9,4,1)$ និង $b=X^\top y=(9,8,1)^\top$។ ដោយសារ $S$ diagonal, \eqref{eq:22-ridge} បែកចេញពីគ្នា៖
+\[
+  w(\lambda)=\left(\frac{9}{9+\lambda},\ \frac{8}{4+\lambda},\ \frac{1}{1+\lambda}\right)^\top,
+  \qquad
+  \text{shrinkage factor } \frac{s_i}{s_i+\lambda}.
+\]
+នៅ $\lambda=0$, $w_0=(1,2,1)^\top$, $\|w_0\|^2=6$ និង training residual $26-2(9+16+1)+26=0$៖ fit ឥតខ្ចោះ។ ចំពោះ $\lambda$ ណាមួយ ធាតុនៃតារាង~\ref{tab:lesson22-worked} កើតចេញពី
+\[
+  \|w\|^2=\sum_{i=1}^3\frac{b_i^2}{(s_i+\lambda)^2},\quad
+  \text{penalty}=\lambda\|w\|^2,\quad
+  R_{\mathrm{tr}}=26-2b^\top w+w^\top Sw,\quad
+  J=R_{\mathrm{tr}}+\lambda\|w\|^2,
+\]
+\[
+  R_{\mathrm{val}}=18.3525-2b_v^\top w+w^\top S_vw,\qquad
+  \mathrm{MSE}_{\mathrm{val}}=R_{\mathrm{val}}/12.
+\]
+នៅ ridge optimum ណាមួយ $(S+\lambda I)w=b$, ផ្តល់ checks $J=26-b^\top w$ និង $\mathrm{df}(\lambda)=\sum_i s_i/(s_i+\lambda)$។ នៅ $\lambda=1$៖ $w=(0.9,1.6,0.5)$, $\|w\|^2=3.62$, penalty $=3.62$, $R_{\mathrm{tr}}=26-2(21.4)+17.78=0.98$, ដូច្នេះ $\mathrm{MSE}_{\mathrm{tr}}=0.081667$ និង $J=4.6$។ Validation residual គឺ $18.3525-2(17.265)+17.78=1.6025$, ដូច្នេះ $\mathrm{MSE}_{\mathrm{val}}=1.6025/12=0.133542$។ រូបភាព~\ref{fig:lesson22-procedure} សង្ខេប flow ពី summary ដល់តម្លៃនេះ។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.0pt}
+  \renewcommand{\arraystretch}{1.02}
+  \begin{tabular}{@{}l l l c c c c c@{}}
+    \toprule
+    $\lambda$ & shrink $s_i/(s_i+\lambda)$ & $w(\lambda)$ & $\|w\|^2$ & $\lambda\|w\|^2$ & $\mathrm{MSE}_{\mathrm{tr}}$ & $J$ & $\mathrm{MSE}_{\mathrm{val}}$\\
+    \midrule
+    $0$   & $(1,1,1)$                   & $(1,2,1)$                   & $6.0000$ & $0.0000$ & $0.000000$ & $0.0000$ & $0.221042$\\
+    $0.5$ & $(0.9474,0.8889,0.6667)$    & $(0.9474,1.7778,0.6667)$    & $4.5024$ & $2.2512$ & $0.027798$ & $2.5848$ & $0.152982$\\
+    $\mathbf{1}$ & $\mathbf{(0.9000,0.8000,0.5000)}$ & $\mathbf{(0.9000,1.6000,0.5000)}$ & $\mathbf{3.6200}$ & $\mathbf{3.6200}$ & $\mathbf{0.081667}$ & $\mathbf{4.6000}$ & $\mathbf{0.133542}$\\
+    $2$   & $(0.8182,0.6667,0.3333)$    & $(0.8182,1.3333,0.3333)$    & $2.5583$ & $5.1166$ & $0.209979$ & $7.6364$ & $0.153748$\\
+    $3$   & $(0.7500,0.5714,0.2500)$    & $(0.7500,1.1429,0.2500)$    & $1.9311$ & $5.7934$ & $0.338648$ & $9.8571$ & $0.205225$\\
+    $9$   & $(0.5000,0.3077,0.1000)$    & $(0.5000,0.6154,0.1000)$    & $0.6387$ & $5.7483$ & $0.894053$ & $16.4769$ & $0.541056$\\
+    \bottomrule
+  \end{tabular}
+  \caption{រាល់តម្លៃ decay, penalty និង validation កណ្តាល; ជួរ $\lambda=1$ ដែលបានជ្រើសជា bold។ Training MSE កើន ខណៈ validation MSE ធ្លាក់ដល់អប្បបរមា បន្ទាប់មកឡើង៖ penalty ទិញ validation accuracy ដោយ training fit។}
+  \label{tab:lesson22-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson22-procedure.tex}
+  \caption{ការគណនាជា flow៖ summary និង ridge path បញ្ចូលស្ថានភាព $\lambda=1$ និងរូបមន្ត validation; grid ជ្រើស $\lambda=1$ (MSE $0.13354$; ការស្វែងរកល្អិតជាងផ្តល់ $\lambda\approx1.13$ នៅ $0.13284$)។ Check lane ផ្ទៀងផ្ទាត់ $(S+I)w=b$, $J=26-b^\top w$ និង $\mathrm{df}(1)=2.2$។}
+  \label{fig:lesson22-procedure}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson22-ridge.tex}
+  \caption{Ridge diagnostic សម្រាប់ design ដែលបានដោះស្រាយ។ (a)~Training MSE កើន monotonic តាម $\lambda$ ខណៈ validation MSE មានរាង U ជាមួយអប្បបរមានៅ $\lambda=1$។ (b)~Shrinkage $s_i/(s_i+\lambda)$៖ នៅ $\lambda=1$ ទិសរឹង ($s=9$) រក្សា $0.9$ ខណៈទិសខ្សោយ ($s=1$) រក្សា $0.5$។}
+  \label{fig:lesson22-ridge}
+\end{figure}
+
+\subsection*{ជំហានទី 3៖ អានតារាង ជ្រើស $\lambda$ និងផ្ទៀងផ្ទាត់}
+
+តារាង~\ref{tab:lesson22-worked} និងរូបភាព~\ref{fig:lesson22-ridge} បង្ហាញភាពផ្ទុយ៖ ពេល $\lambda$ កើនពី $0$ ដល់ $9$, training MSE កើនពី $0$ ដល់ $0.894053$, ខណៈ validation MSE ធ្លាក់ពី $0.221042$ ដល់អប្បបរមា grid $0.133542$ នៅ $\lambda=1$, បន្ទាប់មកឡើងដល់ $0.541056$ នៅ $\lambda=9$។ ការប្រសើរឡើង relative validation លើដំណោះស្រាយ interpolating គឺ $(0.221042-0.133542)/0.221042\approx39.6\%$, ចំណាយដោយ training MSE $0.081667$។ Shrinkage មិនស្មើគ្នា៖ នៅ $\lambda=1$ កត្តា $(0.9,0.8,0.5)$ បន្ថយទិសខ្សោយបំផុត ($s_3=1$) ពាក់កណ្តាល ខណៈទិសរឹងបំផុតបាត់តែមួយភាគដប់។
+
+\textbf{Checks។} (i)~$J=26-b^\top w=26-(9\cdot0.9+8\cdot1.6+1\cdot0.5)=26-21.4=4.6$, ស៊ីគ្នានឹង $0.98+3.62$។ (ii)~$(S+I)w=(10\cdot0.9,\,5\cdot1.6,\,2\cdot0.5)=(9,8,1)=b$។ (iii)~Validation residual គណនាឡើងវិញ $18.3525-34.53+17.78=1.6025$។ (iv)~$\mathrm{df}(1)=0.9+0.8+0.5=2.2$។ Grid ល្អិតជាងដាក់អប្បបរមានៅ $\lambda\approx1.133$ ជាមួយ MSE $0.132835$, ទាបជាង $\lambda=1$ តែ $0.0007$៖ បាតសំប៉ែតព្រមានកុំឱ្យ over-tune។ សម្គាល់ថា $J$ រួមមាន penalty ហើយមិនមែនជា selection criterion ទេ; validation MSE តែម្នាក់ឯងជ្រើស $\lambda$។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Weight decay៖ ជំហានដើមតែមួយ និងពេល decoupling សំខាន់}
+
+ជាមួយ $w=1$, $g_{\mathrm{data}}=2$ និង $\lambda=0.1$៖ ចំពោះ $J=L_{\mathrm{data}}+\frac{\lambda}{2}w^2$, gradient coupled គឺ $2.1$ (ធំជាង $5\%$) ហើយជាមួយ $\eta=0.1$, $w'=1-0.1(2.1)=0.79$។ Update decoupled $w-\eta g_{\mathrm{data}}-\eta\lambda w=0.79$ ដូចគ្នាសម្រាប់ SGD, ព្រោះ $(1-\eta\lambda)w-\eta g_{\mathrm{data}}=w-\eta(g_{\mathrm{data}}+\lambda w)$។ ចំពោះ penalty $\lambda w^2$ gradient គឺ $2.2$ ($10\%$), $w'=0.78$, ហើយ decay ដែលផ្គូផ្គងគឺ $w'=w-\eta g_{\mathrm{data}}-2\eta\lambda w=0.78$៖ coefficient និង penalty ត្រូវផ្គូផ្គង, ហើយការលាយ $2\lambda w$ ក្នុង gradient ជាមួយ $\lambda w$ ក្នុង decay ជាកំហុសកត្តាពីរ។ ភាពខុសគ្នាលេចឡើងជាមួយ update adaptive៖ ក្នុង Adam, $\lambda w$ ចូល moment ទាំងពីរ ហើយត្រូវ rescale តាម coordinate; AdamW គុណ weight នឹង $(1-\eta\lambda)$ ដោយឡែក។ ដូច្នេះភាពខុសគ្នាជាក់ស្តែងសម្រាប់ transformer, ទោះ «AdamW generalise ល្អជាង» ជាទំនោរពិសោធន៍ មិនមែនទ្រឹស្តីបទទេ។ ក្នុងរូបភាព~\ref{fig:lesson22-regularisers}(a) ($L_{\mathrm{data}}=\frac12(w+1)^2$, learning rate $0.05$)៖ នៅជំហាន $10$, Adam នៅ $0.505245$ និង AdamW នៅ $0.470013$; នៅជំហាន $40$, $-0.652153$ ធៀបនឹង $-0.668686$, ចូលជិត $-0.909$។
+
+\subsection{Dropout៖ ការគណនា $p=0.5$ ដើម និងដែនកំណត់ ensemble របស់វា}
+
+ជាមួយ $p=0.5$ និង activation $a$, plain training មានមធ្យម $0.5a$; unscaled inference ត្រឡប់ $a$, ធំពេកកត្តា $2$, ដូច្នេះ scaling inference ដោយ $1-p=0.5$ ស្តារមធ្យមឡើងវិញ។ Inverted training គុណ survivor នឹង $2$, ដូច្នេះមធ្យមទាំងពីរគឺ $a$។ Plain variance គឺ $a^2p(1-p)=0.25a^2$; inverted variance គឺ $a^2p/(1-p)=0.5a^2$។ ចំពោះ $p=0.2$, $a=5$, plain mean គឺ $4$ ជាមួយ variance $4$; មធ្យមនៃ $100$ unit ឯករាជ្យមាន variance $0.04$ (standard deviation $0.2$), ខណៈ inverted training មានមធ្យម $5$ និង variance $6.25$។
+
+រូបភាព~\ref{fig:lesson22-regularisers}(b,c) បង្ហាញ mean scaling ហើយសាកល្បងរឿង ensemble លើ toy network $\tanh$ ប្រាំបី unit នៅ $x=1$។ រាប់គ្រប់ mask $2^8$ នៅ $p=0.2,0.5,0.8$, scaled inference គឺ $0.929243$ ជានិច្ច, ខណៈមធ្យម mask ពិតប្រាកដគឺ $0.916083$, $0.876915$, $0.737082$; គម្លាតគឺ $0.013160$, $0.052328$, $0.192161$។ Scaling ល្អនៅ $p$ តូច, ខ្សោយនៅ $p$ ធំ។ ពេល $p\to0$ dropout រលាយ; ពេល $p\to1$ unit ត្រូវបានទម្លាក់ ឬ $1/(1-p)$ ផ្ទុះ។ Dropout ក៏អាចធ្វើទុក្ខពេល model underfitting ឬទិន្នន័យកម្រ ហើយ mask noise គ្របដណ្តប់។
+
+\subsection{Bias--variance តាម ridge path និងករណីដែនកំណត់}
+
+ចំពោះ design ដែលបានដោះស្រាយ, ឱ្យ $y=Xw^*+\varepsilon$ ជាមួយ $w^*=(1,2,1)^\top$, $\varepsilon\sim N(0,\sigma^2I)$, $\sigma^2=1.5$, យកមធ្យមលើ design ដដែលជាមួយ $m=12$ test point។ Ridge estimator មាន bias $-\lambda(S+\lambda I)^{-1}w^*$ និង covariance $\sigma^2(S+\lambda I)^{-1}S(S+\lambda I)^{-1}$, ដូច្នេះ
+\begin{equation}
+  \mathbb{E}[\text{test MSE}]
+  =\sigma^2
+  +\frac{1}{12}\sum_{i=1}^3 s_i\left(\frac{\lambda w_i^*}{s_i+\lambda}\right)^2
+  +\frac{\sigma^2}{12}\sum_{i=1}^3\frac{s_i^2}{(s_i+\lambda)^2}.
+  \label{eq:22-bv-ridge}
+\end{equation}
+នៅ $\lambda=0$ នេះគឺ $1.5+0+0.375=1.875$; នៅ $\lambda=1$ វាគឺ $1.5+0.081667+0.2125=1.794167$៖ variance ធ្លាក់ $0.1625$ ខណៈ squared bias កើន $0.0817$។ Optimum ជិត $\lambda\approx0.73$ ($1.7889$); $\lambda=2$ ផ្តល់ $1.799$។ រូបភាព~\ref{fig:lesson22-regularisers}(d) បង្ហាញវាជាមួយ seeded check $60{,}000$ draw ($\lambda=0$៖ variance $0.3767$ ធៀបនឹង $0.3750$; $\lambda=1$៖ squared bias $0.08142$ ធៀបនឹង $0.08167$, variance $0.21349$ ធៀបនឹង $0.21250$)។ ដែនកំណត់៖ $\lambda\to0$ ផ្តល់ least squares unbiased variance ខ្ពស់ (interpolation បើ $p>n$); $\lambda\to\infty$ ផ្តល់ $w_\lambda\to0$, variance សូន្យ និង bias ស្មើ signal។ L1 មានទំនោរទៅ least squares ពេល $\lambda\to0$, សូន្យទាំងអស់លើស threshold, និង sparse subset រវាងពីរ។ Early stopping រត់ពី $w_0=0$ នៅ $t=0$ ដល់ least squares ពេល $t\to\infty$, ជាមួយ $\lambda\approx1/(\eta t)$ តែប្រហែល។
+
+Double descent (រូបភាព~\ref{fig:lesson22-concept}(c)) ព្រមានថា complexity មានច្រើនវិមាត្រ៖ ចំនួន parameter, norm, $\mathrm{df}(\lambda)$, curvature និងពេល optimisation ខុសគ្នា, ហើយ risk អាច non-monotonic តាមអ័ក្សដែលជ្រើស, តាម epoch ឬតាមទំហំ sample។ Decomposition នៅតែពិតតាមចំណុច, តែតួរបស់វាមិនចាំបាច់ monotone ទេ។ មិនថា model ធំជាង ឬតូចជាង ធានាថា generalise ល្អជាងទេ៖ វាស់លើ validation និង test។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson22-regularisers.tex}
+  \caption{ភាពផ្ទុយបួននៅខាងក្រោយរូបមន្ត។ (a)~សម្រាប់ plain SGD, coupled L2 ដែលមាន coefficient ផ្គូផ្គង ស្មើនឹង decoupled decay; Adam និង AdamW ខុសគ្នា ($w_0=1$, data gradient $2$, $\lambda=0.1$, $\eta=0.05$)។ (b)~Dropout mean៖ plain training និង scaled inference ផ្តល់ $(1-p)a$; unscaled inference និង inverted training ផ្តល់ $a$។ (c)~ការរាប់ mask ពិតប្រាកដ ($2^8$)៖ scaled inference ($0.929243$) ប៉ាន់ស្មានលើស ensemble mean ដោយ $0.0132,0.0523,0.1922$ នៅ $p=0.2,0.5,0.8$។ (d)~Bias--variance decomposition ពិតប្រាកដ៖ នៅ $\lambda=1$, $1.5+0.0817+0.2125=1.7942$។}
+  \label{fig:lesson22-regularisers}
+\end{figure}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.06em]
+  \item \textbf{«Training loss សូន្យមានន័យថា model បានរៀនភារកិច្ចហើយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាជាចំនួនដែល optimiser បន្ថយ ហើយឈានសូន្យលើទិន្នន័យ separable។ \textcolor{misred}{\textbf{ការកែ៖}} វាជា in-sample fit; training loss សូន្យអាចមានជាមួយ validation loss ខ្សោយ, interpolation variance ខ្ពស់ (រូបភាព~\ref{fig:lesson22-concept}(c)) ឬ leakage។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប curve train និង validation និង test set ដែលមិនប៉ះជាមួយ baseline សាមញ្ញ។
+  \item \textbf{«L2 មិនដែលបំប្លែង coefficient ទៅសូន្យ; L1 sparse ជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $2\lambda w\to0$ នៅសូន្យ ខណៈ L1 មាន kink។ \textcolor{misred}{\textbf{ការកែ៖}} L2 សូន្យតែបើ data gradient របស់ coordinate រលាយនៅទីនោះ (ចៃដន្យ); L1 សូន្យតែ coefficient ក្នុង dead zone $|b_j|\le\lambda/2$ (orthonormal design, objective unhalved)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាប់សូន្យនៅ $\lambda$ តូច និងធំ; ផ្ទៀងផ្ទាត់ថា threshold ក្នុងកូដជា $\lambda/2$ ឬ $\lambda$។
+  \item \textbf{«Early stopping ជា ridge ពិតប្រាកដ ហើយចាប់ iterate ក្នុង ball បង្រួម។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរបន្ថយទិស variance ខ្ពស់ ហើយ $\lambda\propto1/t$ ដំណើរការសម្រាប់ជំហានតូច។ \textcolor{misred}{\textbf{ការកែ៖}} gradient descent អនុវត្ត $1-(1-\eta s_i)^t$, ស្មើនឹង ridge ដែលមាន $\lambda$ តែមួយ លុះត្រា $s_i$ មិនសូន្យស្មើគ្នា; iterate កើនឆ្ពោះ least squares។ ចំពោះ $s=(9,4,1)$, $\eta=0.05$, $t=20$ filter គឺ $(0.999994,0.988471,0.641514)$, មិនមែន $(0.9,0.8,0.5)$ របស់ ridge នៅ $\lambda=1$ ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} $\lambda_i=s_i(1-f_i)/f_i$ ដែលបង្កប់គួរជាចំនួនថេរសម្រាប់ ridge។
+  \item \textbf{«Inference scaling របស់ dropout ជាមធ្យមពិតប្រាកដនៃ subnetwork ស្គម។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} រឿង subnetwork ច្រើន និង first moment ដែលស៊ីគ្នា។ \textcolor{misred}{\textbf{ការកែ៖}} scaling រក្សាមធ្យម activation មិនមែនមធ្យម output នៃ network nonlinear ទេ៖ ក្នុងរូបភាព~\ref{fig:lesson22-regularisers}(c) នៅ $p=0.5$, $\mathbb{E}_m[f_m]=0.876915$ តែ scaled inference ផ្តល់ $0.929243$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបជាមួយ Monte Carlo mask average លើ validation; ពិនិត្យថា dropout បើកពេល training និងបិទដោយ scaling ត្រឹមត្រូវពេល inference។
+  \item \textbf{«Gap train--validation ធំតែងតែមានន័យ overfitting ដូច្នេះបន្ថែម regularisation។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} រូបភាពរាង U។ \textcolor{misred}{\textbf{ការកែ៖}} leakage, duplicate, temporal ឬ site shift, preprocessing មុន split, ឬ evaluation-mode bug អាចបង្កើត gap; regularisation អាចធ្វើឱ្យ underfitting កាន់តែអាក្រក់ ឬគ្មានប្រសិទ្ធភាពលើ shift។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ split, duplicate, preprocessing និងការចែកចាយជាមុន (តារាង~\ref{tab:lesson22-diagnostics}); បន្ទាប់មកប្រៀបធៀប learning curve ធៀបនឹងទំហំទិន្នន័យ។
+  \item \textbf{«Validation score ដែលជ្រើសជាការប៉ាន់ស្មាន test unbiased; អាចប្រើទិន្នន័យ test ឡើងវិញបាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} score នីមួយៗ unbiased ហើយអប្បបរមាមើលទៅល្អបំផុត។ \textcolor{misred}{\textbf{ការកែ៖}} អប្បបរមាលើការប៉ាន់ស្មានមាន noise ច្រើន មាន bias ល្អពេក (winner's curse); tuning លើ test បំប្លែងវាត្រឡប់ទៅ validation។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាប់ configuration ដែលបានសាក; បើ test error ជាប់លាប់លើសពី score ដែលជ្រើស, សង្ស័យ selection bias; ប្រើ nested cross-validation ឬ test set ថ្មី។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{Feature ដែល standardised មាន $x^\top x=9$។ (a)~ជាមួយ ridge $\lambda=3$, តើប៉ុន្មានភាគរយនៃ coefficient least-squares នៅសល់? (b)~បើ coefficient នោះគឺ $2$, ផ្តល់ ridge coefficient, penalty $\lambda w^2$, ហើយផ្ទៀងផ្ទាត់ normal equation។}{easy}
+  \exercise{Dropout មាន $p=0.2$ និង activation $a=5$។ (a)~ផ្តល់ expected activation ពេល plain training និង inference factor។ (b)~ផ្តល់ variance នៃ masked activation plain និង inverted។ (c)~ចំពោះ $100$ unit ឯករាជ្យ, ផ្តល់ variance នៃមធ្យម plain។}{easy}
+  \exercise{ចំពោះ orthonormal design ជាមួយ $b=X^\top y=(2,-0.3,0.3)^\top$៖ (a)~ដោះស្រាយ objective unhalved $\|Xw-y\|^2+0.8\|w\|_1$; (b)~thresholding នៅ $\lambda$ ផ្តល់អ្វី, ហើយវាបង្រួម objective អ្វី? (c)~ដោះស្រាយ objective halved ជាមួយ $\lambda=0.8$។}{medium}
+  \exercise{Classifier មួយមាន training loss $0.01$ និង validation loss $0.9$។ (a)~ផ្តល់ gap និង ratio។ (b)~បញ្ជាក់ការពិនិត្យប្រាំដែលត្រូវមានមុន regularise។ (c)~ផ្តល់ដំណោះស្រាយបី និងយន្តការរបស់វា; ពេលណា regularisation ជាការឆ្លើយតបខុស?}{medium}
+  \exercise{ចំពោះ $J=\frac12\|Xw-y\|^2$, $X^\top X=\operatorname{diag}(9,4,1)$, gradient descent ចាប់ផ្តើមនៅ $w_0=0$ ជាមួយ $\eta=0.05$។ (a)~ទាញយក filter ក្រោយ $t$ ជំហាន។ (b)~ប្រៀបធៀប filter នៅ $t=20$ ជាមួយ ridge $\lambda=1$។ (c)~បង្ហាញថា $s_i$ ស្មើគ្នាអនុញ្ញាត $\lambda$ ពិតប្រាកដតែមួយ។ (d)~ផ្តល់ដែនកំណត់ $t\to0$ និង $t\to\infty$។}{medium}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យ ដោយផ្តល់កំហុសដំបូង និងការកែ៖ (i)~«នៅ $\lambda=1$ ridge ផ្តល់ $w=(0.9,1.6,0.5)$ និង training MSE $0.98$; ដោយសារ validation MSE នៅ $\lambda=3$ គឺ $0.20>0.15$, ridge គ្មានប្រយោជន៍។» (ii)~«ចំពោះ objective L1 unhalved ជាមួយ $b=(2,-0.3,0.3)$, $\lambda=0.8$, thresholding នៅ $\lambda$ ផ្តល់ $w=(1.2,0,0)$។» (iii)~«Early stopping នៅ $20$ ជំហានជា ridge ពិតប្រាកដជាមួយ $\lambda=1$ ចំពោះគ្រប់ការេ។» (iv)~«នៅ $p=0.5$ training activation គឺ $0.5a$, ដូច្នេះពេល inference គុណនឹង $1/(1-p)=2$។» (v)~«Validation MSE នៅ $\lambda$ ដែលជ្រើស unbiased សម្រាប់ test MSE សូម្បីបានសាក $30$ តម្លៃ, ដូច្នេះ test set អាចជ្រើស model ចុងក្រោយបាន។»}{hard}
+  \exercise{ចំពោះ ridge ជាមួយ $n=100$, $p=1000$ និង full row rank៖ (a)~បង្ហាញ $w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y$ ហើយកំណត់ទីតាំងរបស់វា; (b)~បង្ហាញ $w_\lambda\to X^+y$ ពេល $\lambda\to0^+$ ហើយថាវាមាន norm អប្បបរមា; (c)~បើ singular value មិនសូន្យទាំងអស់ស្មើ $10$, ផ្តល់ shrinkage នៅ $\lambda=10$, $\|w_{10}\|^2/\|w_+\|^2$ និង $\mathrm{df}(10)$; (d)~គូសបញ្ជាក់ protocol សម្រាប់ជ្រើសរវាង ridge, L1 និង dropout នៅទីនេះ, រួមទាំងការរកឃើញ leakage និង shift។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item (a)~Shrinkage $9/(9+3)=0.75$។ (b)~$w=0.75\cdot2=1.5$; penalty $3(1.5)^2=6.75$។ Normal equation៖ $(9+3)(1.5)=18=x^\top y=9\cdot2$, ផ្ទៀងផ្ទាត់។ Data residual ធៀបនឹង least squares គឺ $9(0.5)^2=2.25$, ដូច្នេះ objective ខ្ពស់ជាង least-squares minimum $9$។
+
+  \item (a)~Keep probability $0.8$៖ plain training ផ្តល់ $\mathbb{E}[\tilde a]=4$; inference គុណនឹង $0.8$ (inverted training គុណនឹង $1.25$)។ (b)~Plain variance $25(0.2)(0.8)=4$ (standard deviation $2$); inverted variance $25(0.2)/0.8=6.25$ (standard deviation $2.5$)។ (c)~មធ្យមនៃ $100$ unit ឯករាជ្យមាន variance $4/100=0.04$ (standard deviation $0.2$); map nonlinear លំដាប់ក្រោយនៅតែអាចបង្ក bias លើ output។
+
+  \item (a)~ដោយសារ $X^\top X=I$, $\|Xw-y\|^2=\|w-b\|^2+\text{const}$។ Coordinate $j$ បង្រួម $(w_j-b_j)^2+\lambda|w_j|$ ជាមួយ subgradient $2(w_j-b_j)+\lambda\,\partial|w_j|$, ដូច្នេះ $w_j=\operatorname{sign}(b_j)\max(|b_j|-\lambda/2,0)$។ ជាមួយ $\lambda=0.8$ threshold គឺ $0.4$; មានតែ $|2|>0.4$, ដូច្នេះ $w=(1.6,0,0)$។ Data term $0.16+0.09+0.09=0.34$, penalty $0.8\cdot1.6=1.28$, ដូច្នេះ $J=1.62$ បូក constant។ (b)~Thresholding នៅ $\lambda=0.8$ ផ្តល់ $w=(1.2,0,0)$, data term $0.82$, penalty $0.96$, សរុប $1.78>1.62$៖ មិនមែន minimiser ទេ។ វាបង្រួម objective halved ជាមួយ $\lambda=0.8$, ដែលមានតម្លៃ $\frac12(0.82)+0.96=1.37$។ (c)~ចំពោះ objective halved ជាមួយ $\lambda=0.8$ threshold គឺ $0.8$, ផ្តល់ $w=(1.2,0,0)$; នេះស្មើនឹងដំណោះស្រាយ unhalved ជាមួយ coefficient $1.6$។ ការបង្កើន penalty ទ្វេធ្វើឱ្យ threshold ទ្វេ, ដូច្នេះ convention ត្រូវបានដាក់ឈ្មោះឱ្យច្បាស់។
+
+  \item (a)~Gap $0.9-0.01=0.89$; ratio $90$។ Model fit training តែ transfer បានខ្សោយ។ (b)~ការពិនិត្យ៖ ការចែកចាយដូចគ្នា និងគ្មាន duplicate ឬ near-duplicate; ភាពអាស្រ័យ group ឬ temporal (ប្រើ split តាម group ឬ time); scaler, imputer, feature selection និង augmentation fit លើទិន្នន័យ training តែប៉ុណ្ណោះ; validation loss ក្នុង evaluation mode ជាមួយ metric និង label ដដែល (dropout បិទ, averaging ត្រឹមត្រូវ); ទំហំ validation និងភាពមិនច្បាស់។ (c)~ចំពោះ variance gap ស្អាត៖ ទិន្នន័យច្រើនជាង ឬ label-preserving augmentation (variance ទាបជាង); weight decay (shrink weight, bias ច្រើនជាង); dropout (stochastic masking); early stopping; model តូចជាង ឬ L1។ បើការពិនិត្យបង្ហាញ shift, leakage ឬ metric bug, regularisation ជាការឆ្លើយតបខុស៖ កែ split ឬ preprocessing, ឬ reweight/adapt សម្រាប់ shift។ Weight decay មិនអាចធ្វើឱ្យ validation set ដែល shifted ក្លាយជាតំណាងបានទេ, ហើយជាមួយ training loss ទាបខ្លាំង វាអាចគ្រាន់តែលាក់ leakage។
+
+  \item (a)~$X=U\Sigma V^\top$, $s_i=\sigma_i^2$, $\hat w_i=v_i^\top X^\top y/s_i$។ Gradient descent ផ្តល់ $w_{t+1,i}=(1-\eta s_i)w_{t,i}+\eta s_i\hat w_i$; ពី $w_0=0$, ផលបូក geometric ផ្តល់ $w_{t,i}=[1-(1-\eta s_i)^t]\hat w_i$ (ករណីសូន្យ trivial)។ ស្ថិរភាពត្រូវការ $\eta s_i<2$។ (b)~$\eta=0.05$ ផ្តល់ $\eta s=(0.45,0.20,0.05)$; នៅ $t=20$ filter គឺ $(1-0.55^{20},1-0.8^{20},1-0.95^{20})=(0.999993584,0.988470785,0.641514078)$។ Ridge នៅ $\lambda=1$ ផ្តល់ $(0.9,0.8,0.5)$។ $\lambda_i=s_i(1-f_i)/f_i\approx(5.77\times10^{-5},0.04665,0.5588)$ ខុសគ្នាបួនលំដាប់។ (c)~បើ $s_i=s$, នោះ $f_i=f=1-(1-\eta s)^t$ រួមគ្នា ហើយ $\lambda=s(1-f)/f$ ផ្គូផ្គងគ្រប់ mode; ចំពោះ $s=9$, $\lambda\approx5.77\times10^{-5}$។ (d)~ពេល $t\to0$, $f_i\to0$ និង $w_t\to0$; ពេល $t\to\infty$ ជាមួយ $\eta s_i<2$, $f_i\to1$ និង $w_t\to\hat w$ (least squares)។ នេះជា spectral path monotone, មិនមែន ball បង្រួមទេ។
+
+  \item (i)~$0.98$ ជាផលបូកការេ training មិនមែន MSE ទេ៖ $\mathrm{MSE}_{\mathrm{tr}}=0.98/12=0.081667$; weight ត្រឹមត្រូវ។ Validation MSE គឺ $0.221042$ នៅ $\lambda=0$, $0.133542$ នៅ $\lambda=1$ និង $0.205225$ នៅ $\lambda=3$; ជ្រើសអប្បបរមាលើ grid, មិនមែនតម្លៃធំជាងមួយទេ។ (ii)~Threshold unhalved គឺ $\lambda/2=0.4$, ផ្តល់ $w=(1.6,0,0)$; threshold $0.8$ ជា objective halved ជាមួយ $\lambda=0.8$។ (iii)~Filter គឺ $1-(1-\eta s_i)^t$, មិនមែន $s_i/(s_i+1)$ ទេ; ចំពោះ $s=(9,4,1)$, $\eta=0.05$, $t=20$ វាផ្តល់ $(0.999994,0.988471,0.641514)$ ធៀបនឹង $(0.9,0.8,0.5)$ របស់ ridge; សមភាពកើតឡើងតែពេល $s_i$ មិនសូន្យស្មើគ្នា។ (iv)~Inference factor គឺ $1-p=0.5$, មិនមែន $1/(1-p)=2$ ទេ; កត្តា $2$ ជារបស់ inverted training។ (v)~អប្បបរមានៃ score មាន noise $30$ មាន bias ល្អពេក; tuning លើ test ធ្វើឱ្យវាក្លាយជា validation។ ប្រើ test set ថ្មី ឬ nested cross-validation ហើយរាយការណ៍ភាពមិនច្បាស់។
+
+  \item (a)~ដោយសារ $X^\top(XX^\top+\lambda I)=(X^\top X+\lambda I)X^\top$, គុណ $w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y$ ផ្តល់ $w_\lambda=X^\top(XX^\top+\lambda I)^{-1}y$។ នៅទីនេះ $XX^\top$ មានទំហំ $100\times100$ និង positive definite, ដូច្នេះ $w_\lambda$ ស្ថិតក្នុង row space វិមាត្រ $100$ របស់ $X$, ទោះ dense ក្នុង $1000$ coordinate។ (b)~ពេល $\lambda\to0^+$, $w_\lambda\to X^\top(XX^\top)^{-1}y=X^+y$, ដែល interpolate៖ $Xw_+=y$។ Interpolator ផ្សេងទៀតគឺ $w_++v$ ជាមួយ $Xv=0$, ហើយ $w_+\in\operatorname{row}(X)=\ker(X)^\perp$, ដូច្នេះ $\|w_++v\|^2=\|w_+\|^2+\|v\|^2$៖ norm អប្បបរមា។ (c)~Singular value មិនសូន្យ $100$ ស្មើ $10$, ដូច្នេះ $s_i=100$ លើ active subspace និង $0$ លើ complement វិមាត្រ $900$។ Filter គឺ $100/110=10/11\approx0.9091$, ដូច្នេះ $w_{10}=\frac{10}{11}w_+$ នៅទីនោះ និង $\|w_{10}\|^2/\|w_+\|^2=100/121\approx0.8264$; ទិស null នៅតែសូន្យ។ ផងដែរ $\mathrm{df}(10)=100\cdot100/110\approx90.91$។ (d)~Protocol៖ បែងចែកតាម unit សមស្រប (random, stratified, grouped ឬ temporal) ទៅ train/validation/test, បិទ test, ហើយពិនិត្យ near-duplicate; fit standardisation, imputation និង feature selection លើ training តែប៉ុណ្ណោះ; កំណត់ metric និង mean baseline; វាយតម្លៃ logarithmic ridge grid $\lambda\in[10^{-3},10^3]$ (រួម $\lambda=0$/pseudo-inverse) បូក L1 និង dropout លើ validation, ជាមួយ nested CV បើតូច; ជ្រើសដោយ one-standard-error ឬ flat-bottom rule; refit លើ train+validation ហើយ test ម្តង, រាយការណ៍ MSE ជាមួយភាពមិនច្បាស់; ធ្វើរោគវិនិច្ឆ័យ residual, calibration, learning curve, norm, $\mathrm{df}(\lambda)$ និង seed stability។ Leakage បង្ហាញជា validation loss ទាបខុសធម្មតា, near-duplicate match, ឬការធ្លាក់ធំក្រោយ deduplication។ Shift បង្ហាញជាការចែកចាយ input ឬ label ខុសគ្នា និង gap ដែលនៅតែមានជាមួយទិន្នន័យច្រើនជាង ហើយមិនពន្យល់ដោយ capacity។ នៅទីនេះ singular value ស្មើគ្នាផ្តល់ $\mathrm{df}(10)\approx91$, $\mathrm{df}(100)=50$, និង interpolation ពេល $\lambda\to0^+$; validation មិនមែនចំនួន parameter ជាអ្នកសម្រេច។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.80cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.86cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.80cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre] (lin)  at (1.7,1.16)  {SVD, singular value\\មេរៀនទី 05};
+  \node[pre] (samp) at (5.5,1.16)  {Sampling noise, SE\\មេរៀនទី 16};
+  \node[pre] (opt)  at (12.9,1.16) {Gradient descent, Adam\\មេរៀនទី 19--21};
+
+  \node[core] (risk) at (1.7,0) {\textbf{Risk និង gap}\\$R$, $\widehat R_S$, $R-\widehat R_S$};
+  \node[core] (bv)   at (5.5,0) {\textbf{Bias--variance}\\noise $+$ bias$^2$ $+$ variance};
+  \node[core] (l2)   at (9.2,0) {\textbf{Ridge / L2}\\$s_i/(s_i+\lambda)$\\$\mathrm{df}(\lambda)$};
+  \node[core] (l1)   at (12.9,0) {\textbf{L1 និង sparsity}\\soft-threshold $\lambda/2$\\ធរណីមាត្រ};
+
+  \draw[ar] (risk) -- (bv);
+  \draw[ar] (bv) -- (l2);
+  \draw[ar] (l2) -- (l1);
+  \draw[ar] (lin.south) -- (risk.north);
+  \draw[ar] (samp.south) -- (bv.north);
+  \draw[ar] (opt.south) -- (l1.north);
+
+  \node[core] (reg) at (5.0,-1.36) {\textbf{Regulariser ផ្សេងទៀត}\\dropout scaling, augmentation,\\early stopping spectral filter};
+  \node[core] (val) at (11.2,-1.36) {\textbf{Validation protocol}\\grid / nested CV / one-SE\\test ប៉ះម្តង};
+
+  \draw[ar] (l2.south) -- (reg.north);
+  \draw[ar] (l1.south) -- (val.north);
+  \draw[ar] (reg) -- (val);
+
+  \node[future, text width=15.6cm] (later) at (7.3,-2.65)
+    {\textbf{ទំនាក់ទំនងបន្តបន្ទាប់៖} ស្ថិរភាពលេខនៃ log-sum-exp និង penalty (មេរៀនទី 23) $\cdot$ evaluation metric, calibration និង threshold (មេរៀនទី 24) $\cdot$ training-loop diagnostic និង memory (មេរៀនទី 25) $\cdot$ weight decay, dropout និង held-out NLL ក្នុងការហ្វឹកហ្វឺន language model (មេរៀនទី 29--31)};
+  \foreach \n in {reg,val}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{ការត្រួតពិនិត្យមេរៀន។} Check ដើម \code{build/checks/s22.py} ត្រូវបានរក្សាទុក៖ seeded weight matrix $10\times10$ ដែល update ដោយ $W\leftarrow W-0.1\cdot0.01\,W$ សម្រាប់ $20$ ជំហាន បង្រួម norm ដោយ $0.999^{20}\approx0.980189<1$, ហើយ random mask ដែលមាន keep probability $0.5$ មាន shape ដូចគ្នា។ Figure script v2 បង្កើត check នេះឡើងវិញពិតប្រាកដ ហើយបន្ថែម assertion ខ្លាំងជាងខាងលើ; check ដើមសាកល្បងតែ shrinkage និង mask shape, មិនមែន generalisation ទេ។
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖\\
+$\mdlgwhtsquare$~\textbf{1.} ពន្យល់រូបភាព~\ref{fig:lesson22-concept} ហើយចែង bias--variance decomposition និងវិសាលភាពរបស់វា។\quad
+$\mdlgwhtsquare$~\textbf{2.} ទាញយក ridge shrinkage និង L1 soft-threshold រួមទាំង factor convention។\quad
+$\mdlgwhtsquare$~\textbf{3.} បង្កើតតារាង ridge ដែលបានដោះស្រាយពី summary ឡើងវិញ ហើយផ្ទៀងផ្ទាត់ពីរវិធី។\quad
+$\mdlgwhtsquare$~\textbf{4.} ពន្យល់ weight decay ធៀបនឹង AdamW, dropout scaling និង early stopping; ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំទាំងប្រាំមួយ។\quad
+$\mdlgwhtsquare$~\textbf{5.} ឆ្លងកាត់ check មេរៀនទី 22 ហើយដោះស្រាយលំហាត់~7 លើ design ថ្មី។
+\end{keybox}
+
+\end{document}

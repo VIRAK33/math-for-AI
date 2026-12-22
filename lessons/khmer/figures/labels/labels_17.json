@@ -1,0 +1,87 @@
+{
+  "translations": {
+    "(a) Probability: fix $\\theta$, vary the outcome": "(a) Probability៖ $\\theta$ ថេរ លទ្ធផលប្តូរ",
+    "probability $p_\\theta(y=k)$": "ប្រូបាប៊ីលីតេ $p_\\theta(y=k)$",
+    "class 1": "ថ្នាក់ទី 1",
+    "class 2\n(observed)": "ថ្នាក់ទី 2\\\\ (សង្កេតឃើញ)",
+    "class 3": "ថ្នាក់ទី 3",
+    "sum = 1": "ផលបូក = 1",
+    "observed outcome": "លទ្ធផលដែលបានសង្កេត",
+    "(b) Likelihood: fix the data, vary $\\theta$": "(b) Likelihood៖ ទិន្នន័យថេរ $\\theta$ ប្តូរ",
+    "parameter $\\theta$ (probability of heads)": "parameter $\\theta$ (ប្រូបាប៊ីលីតេមុខ)",
+    "likelihood $L(\\theta)\\;\\;[\\times 10^{-3}]$": "likelihood $L(\\theta)\\;\\;[\\times 10^{-3}]$",
+    "MLE $\\hat\\theta=7/10=0.7$": "MLE $\\hat\\theta=7/10=0.7$",
+    "data: 7 heads in 10 tosses\n$L(\\theta)\\propto\\theta^7(1-\\theta)^3$": "ទិន្នន័យ៖ ជាមុខ 7 ក្នុង 10 បោះ\\\\ $L(\\theta)\\propto\\theta^7(1-\\theta)^3$",
+    "area $=1/1320\\neq 1$:\nnot a density over $\\theta$": "ផ្ទៃ $=1/1320\\neq 1$៖\\\\ មិនមែនដង់ស៊ីតេលើ $\\theta$",
+    "1 $\\cdot$ Data": "1 $\\cdot$ ទិន្នន័យ",
+    "independent labels": "label ឯករាជ្យ",
+    "one-hot $y_i$": "one-hot $y_i$",
+    "2 $\\cdot$ Likelihood": "2 $\\cdot$ Likelihood",
+    "multiply terms": "គុណតួនីមួយៗ",
+    "3 $\\cdot$ Log-likelihood": "3 $\\cdot$ Log-likelihood",
+    "take logs (monotone)": "យកលោការីត (monotone)",
+    "$=-2.2256$ nats": "$=-2.2256$ nats",
+    "4 $\\cdot$ Loss": "4 $\\cdot$ Loss",
+    "negate, average": "ដាក់សញ្ញាអវិជ្ជមាន យកមធ្យម",
+    "$=0.7419$ nats": "$=0.7419$ nats",
+    "gradient: $p_i-y_i$": "gradient៖ $p_i-y_i$",
+    "product": "ផលគុណ",
+    "take ln": "យក $\\ln$",
+    "Each example adds its own penalty; the total is $\\sum_i(-\\ln p_i)=2.2256$ nats": "ឧទាហរណ៍នីមួយៗបន្ថែមទោសពិន័យរបស់ខ្លួន; សរុបគឺ $\\sum_i(-\\ln p_i)=2.2256$ nats",
+    "per-example NLL $-\\ln p_i$ (nats)": "NLL ក្នុងមួយឧទាហរណ៍ $-\\ln p_i$ (nats)",
+    "example 1  ($p=0.9$)": "ឧទាហរណ៍ 1  ($p=0.9$)",
+    "example 2  ($p=0.6$)": "ឧទាហរណ៍ 2  ($p=0.6$)",
+    "example 3  ($p=0.2$)": "ឧទាហរណ៍ 3  ($p=0.2$)",
+    "mean = 0.7419": "មធ្យម = 0.7419",
+    "(a) Penalty $-\\ln p$ for one example": "(a) ទោសពិន័យ $-\\ln p$ សម្រាប់ឧទាហរណ៍មួយ",
+    "probability assigned to the true class, $p$": "ប្រូបាប៊ីលីតេដែលផ្តល់ឱ្យថ្នាក់ពិត, $p$",
+    "NLL $-\\ln p$ (nats)": "NLL $-\\ln p$ (nats)",
+    "uniform 3-class baseline $\\ln 3=1.099$": "គោលស្មើគ្នាបីថ្នាក់ $\\ln 3=1.099$",
+    "worked example\n$p=0.9:\\ 0.1054$\n$p=0.6:\\ 0.5108$\n$p=0.2:\\ 1.6094$": "ឧទាហរណ៍ដែលបានដោះស្រាយ\\\\ $p=0.9:\\ 0.1054$\\\\ $p=0.6:\\ 0.5108$\\\\ $p=0.2:\\ 1.6094$",
+    "(b) True-class logit gradient $p-1$": "(b) Logit gradient ថ្នាក់ពិត $p-1$",
+    "true-class probability $p$, with one-hot $y=1$": "ប្រូបាប៊ីលីតេថ្នាក់ពិត $p$, ជាមួយ one-hot $y=1$",
+    "confidently wrong\n$p\\rightarrow 0$: gradient $\\rightarrow -1$": "ខុសដោយជឿជាក់ខ្លាំង\\\\ $p\\rightarrow 0$: gradient $\\rightarrow -1$",
+    "confidently correct\n$p\\rightarrow 1$: gradient $\\rightarrow 0$": "ត្រឹមត្រូវដោយជឿជាក់ខ្លាំង\\\\ $p\\rightarrow 1$: gradient $\\rightarrow 0$",
+    "(a) Balanced labels: floor $H(q)=\\ln 2=0.693$": "(a) Label ស្មើគ្នា៖ ជាន់ក្រោម $H(q)=\\ln 2=0.693$",
+    "cross-entropy (nats)": "cross-entropy (nats)",
+    "(0.5, 0.5)\ncalibrated": "(0.5, 0.5)\\\\ បាន calibrate",
+    "(0.9, 0.1)\noverconfident": "(0.9, 0.1)\\\\ ជឿជាក់លើស",
+    "(0.99, 0.01)\nvery overconfident": "(0.99, 0.01)\\\\ ជឿជាក់លើសខ្លាំង",
+    "$H(q)$ (fixed by labels)": "$H(q)$ (កំណត់ដោយ label)",
+    "$\\mathrm{KL}(q\\Vert p)$ (model mismatch)": "$\\mathrm{KL}(q\\Vert p)$ (model មិនស៊ីគ្នា)",
+    "(b) Empirical labels (5, 3, 2): floor $H(\\hat q)=1.030$": "(b) Label ជាក់ស្តែង (5, 3, 2)៖ ជាន់ក្រោម $H(\\hat q)=1.030$",
+    "uniform\n(1/3, 1/3, 1/3)": "ស្មើគ្នា\\\\ (1/3, 1/3, 1/3)",
+    "empirical\n(0.5, 0.3, 0.2)": "ជាក់ស្តែង\\\\ (0.5, 0.3, 0.2)",
+    "skewed\n(0.7, 0.2, 0.1)": "ផ្អៀង\\\\ (0.7, 0.2, 0.1)",
+    "(a) Smoothing raises the floor": "(a) Smoothing លើកជាន់ក្រោម",
+    "smoothing strength $\\epsilon$": "កម្រិត smoothing $\\epsilon$",
+    "minimum CE $H(q_\\epsilon)$ (nats)": "CE អប្បបរមា $H(q_\\epsilon)$ (nats)",
+    "(b) $K=5$, $\\epsilon=0.1$: cap at $r=0.92$": "(b) $K=5$, $\\epsilon=0.1$៖ កំណត់ត្រឹម $r=0.92$",
+    "probability on the true class, $r$ (others equal)": "ប្រូបាប៊ីលីតេលើថ្នាក់ពិត $r$ (ថ្នាក់ផ្សេងស្មើគ្នា)",
+    "minimum: $0.390$\nat $r=0.92$": "អប្បបរមា៖ $0.390$\\\\ នៅ $r=0.92$",
+    "smoothed target $q$ ($\\epsilon=0.1$)": "target ដែលបាន smoothing $q$ ($\\epsilon=0.1$)",
+    "one-hot target": "one-hot target"
+  },
+  "figures": {
+    "lesson17-conceptual": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson17-procedure": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson17-nll-curves": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson17-decomposition": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.78
+    },
+    "lesson17-smoothing": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

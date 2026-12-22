@@ -1,0 +1,80 @@
+{
+  "translations": {
+    "(a) A local step: direction and distance": "(a) ជំហានមូលដ្ឋាន៖ ទិស និងចម្ងាយ",
+    "parameter $w$": "parameter $w$",
+    "loss $f(w)=(w-3)^2$": "loss $f(w)=(w-3)^2$",
+    "tangent slope\n$g_0=-6$": "slope នៃ tangent\n$g_0=-6$",
+    "$f(w_0)=9.00$\n$f(w_1)=5.76$\ntangent: $9-3.60=5.40$": "$f(w_0)=9.00$\n$f(w_1)=5.76$\ntangent៖ $9-3.60=5.40$",
+    "(b) A curved valley: $-\\nabla f$ is not along $w-w^*$": "(b) ជ្រលងកោង៖ $-\\nabla f$ មិនស្ថិតតាម $w-w^*$ ទេ",
+    "$\\eta=0.1$, $w_0=(1,1)$\n$\\Delta w=(-0.10,-1.00)$\n$w_2$ killed; $w_1\\times0.9$": "$\\eta=0.1$, $w_0=(1,1)$\n$\\Delta w=(-0.10,-1.00)$\n$w_2$ ស្លាប់; $w_1\\times0.9$",
+    "One update at $\\eta=0.1$: from $w_0=0$ to $w_1=0.6$": "ការ update មួយនៅ $\\eta=0.1$៖ ពី $w_0=0$ ទៅ $w_1=0.6$",
+    "1 · State": "1 · ស្ថានភាព",
+    "start $w_0=0$": "ចាប់ផ្តើម $w_0=0$",
+    "target $w^*=3$": "គោលដៅ $w^*=3$",
+    "2 · Signed error": "2 · កំហុសមានសញ្ញា",
+    "signed gap": "គម្លាតមានសញ្ញា",
+    "3 · Gradient": "3 · Gradient",
+    "uphill direction": "ទិសឡើងភ្នំ",
+    "4 · Descent step": "4 · ជំហានចុះ",
+    "5 · Update": "5 · Update",
+    "subtract 3": "ដក 3",
+    "differentiate": "ដេរីវេ",
+    "multiply by $-\\eta$": "គុណនឹង $-\\eta$",
+    "add": "បូក",
+    "(b) Iterates approach $w^*=3$ geometrically: $w_k=3-3(0.8)^k$": "(b) Iterate ចូលជិត $w^*=3$ តាមធរណីមាត្រ៖ $w_k=3-3(0.8)^k$",
+    "iteration $k$": "iteration $k$",
+    "iterate $w_k$": "iterate $w_k$",
+    "gap $=3$": "គម្លាត $=3$",
+    "each step: gap $\\times0.8$; $w_{k+1}=3+0.8(w_k-3)$": "រាល់ជំហាន៖ គម្លាត $\\times0.8$; $w_{k+1}=3+0.8(w_k-3)$",
+    "(a) Loss trajectories from $w_0=0$": "(a) គន្លង loss ពី $w_0=0$",
+    "loss $f(w_k)$ (log scale)": "loss $f(w_k)$ (មាត្រដ្ឋាន log)",
+    "$\\eta=1.0$: constant $9$": "$\\eta=1.0$៖ ថេរ $9$",
+    "$\\eta=0.1$ (solid)\n$\\eta=0.9$ (dashed)": "$\\eta=0.1$ (បន្ទាត់រឹង)\n$\\eta=0.9$ (បន្ទាត់ដាច់)",
+    "(b) Per-step factor for $L=2$": "(b) កត្តាក្នុងមួយជំហានសម្រាប់ $L=2$",
+    "learning rate $\\eta$": "learning rate $\\eta$",
+    "error factor $r=1-\\eta L$": "កត្តាកំហុស $r=1-\\eta L$",
+    "stable:\n$|r|<1$": "stable៖\n$|r|<1$",
+    "$\\eta=0.5$: $r=0$\none-step exact": "$\\eta=0.5$៖ $r=0$\nជំហានមួយពិតប្រាកដ",
+    "$\\eta=1$: $r=-1$\nboundary: no decay": "$\\eta=1$៖ $r=-1$\nព្រំដែន៖ គ្មានការរលាយ",
+    "$\\eta=1.1$: $|r|=1.2$\ngrows": "$\\eta=1.1$៖ $|r|=1.2$\nរីកធំឡើង",
+    "(a) Orbits on $f=\\frac{1}{2}(w_1^2+10w_2^2)$": "(a) គន្លងលើ $f=\\frac{1}{2}(w_1^2+10w_2^2)$",
+    "start $(1,1)$\n$\\eta=0.10$: $\\rho=0.90$\n$\\eta=0.19$: $0.81,-0.90$\n$\\eta^*=2/11$: $\\pm0.818$": "ចាប់ផ្តើម $(1,1)$\n$\\eta=0.10$៖ $\\rho=0.90$\n$\\eta=0.19$៖ $0.81,-0.90$\n$\\eta^*=2/11$៖ $\\pm0.818$",
+    "(b) Minimax step balances both extremes": "(b) ជំហាន minimax ធ្វើឱ្យចុងទាំងពីរមានសមតុល្យ",
+    "worst-case factor $\\rho(\\eta)$": "កត្តាករណីអាក្រក់បំផុត $\\rho(\\eta)$",
+    "$\\eta=0.20$\nboundary": "$\\eta=0.20$\nព្រំដែន",
+    "stable: $0<\\eta<0.2$": "stable៖ $0<\\eta<0.2$",
+    "(c) Exact count grows linearly in $\\kappa$": "(c) ចំនួនពិតប្រាកដកើនលីនេអ៊ែរតាម $\\kappa$",
+    "condition number $\\kappa=L/\\mu$": "condition number $\\kappa=L/\\mu$",
+    "iterations to worst-case $10^{-3}$": "iteration ដល់ករណីអាក្រក់បំផុត $10^{-3}$",
+    "exact\n$\\lceil\\ln(10^{-3})/\\ln\\rho^*\\rceil$": "ពិតប្រាកដ\n$\\lceil\\ln(10^{-3})/\\ln\\rho^*\\rceil$",
+    "(a) Noise floor for $\\mu=\\sigma^2=1$": "(a) noise floor សម្រាប់ $\\mu=\\sigma^2=1$",
+    "stationary $\\mathbb{E}[f(w_\\infty)-f^*]$": "stationary $\\mathbb{E}[f(w_\\infty)-f^*]$",
+    "small-$\\eta$ ($B=1$): $\\eta\\sigma^2/4$": "small-$\\eta$ ($B=1$)៖ $\\eta\\sigma^2/4$",
+    "one-step ($B=1$): $\\eta^2\\sigma^2/(2\\mu)$": "ជំហានមួយ ($B=1$)៖ $\\eta^2\\sigma^2/(2\\mu)$",
+    "(b) Approach to the plateau ($\\eta=0.2$)": "(b) វិធីចូលដល់ plateau ($\\eta=0.2$)",
+    "ensemble mean $\\mathbb{E}[f(w_k)]$": "មធ្យម ensemble $\\mathbb{E}[f(w_k)]$",
+    "one-step heuristic: $\\eta^2\\sigma^2/(2\\mu)=0.020$": "heuristic ជំហានមួយ៖ $\\eta^2\\sigma^2/(2\\mu)=0.020$"
+  },
+  "figures": {
+    "lesson19-concept": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson19-procedure": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson19-regimes": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson19-conditioning": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson19-stochastic": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

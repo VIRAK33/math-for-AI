@@ -1,0 +1,396 @@
+% lesson-21-khmer.tex -- Khmer edition of Lesson 21, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson21-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{21}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 21 \textperiodcentered\ Convexity, Curvature, and Saddle Points}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.60em}{0.12em}
+\titlespacing*{\subsection}{0pt}{0.36em}{0.04em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.14}\selectfont
+\setlength{\parskip}{0.18em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{21}{Convexity និង Curvature និង Saddle Point}{ធរណីមាត្រមូលដ្ឋាន និងការធ្វើរោគវិនិច្ឆ័យ optimisation}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 04 (eigenvalue និង eigenvector របស់ matrix symmetric); មេរៀនទី 19 (gradient descent និងស្ថិរភាព learning rate); ការពង្រីក Taylor លំដាប់ទីពីរ។\\[
+0.1em]
+\textbf{គោលបំណង។} ប្រើដេរីវេទីពីរដើម្បីចាត់ថ្នាក់ stationary point, សាកល្បង convexity, ទាញយកជំហាន Newton ហើយពន្យល់ថាសមាមាត្រ curvature កំណត់ល្បឿន និងស្ថិរភាពរបស់ gradient descent ដូចម្តេច។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយក model Taylor លំដាប់ទីពីរ ហើយសរសេរ curvature របស់វាក្នុង eigenbasis របស់ Hessian។
+  \item គណនា Hessian ពេញលេញ, eigenvalue និង eigenvector របស់វា, ហើយចាត់ថ្នាក់ stationary point។
+  \item អនុវត្តការសាកល្បង convexity ហើយបែងចែកភាព positive definite មូលដ្ឋានពី convexity សកល។
+  \item ទាញយកជំហាន Newton និងអត្រា gradient descent ពី condition number, ហើយធ្វើរោគវិនិច្ឆ័យ training curve។
+\end{enumerate}
+\end{objectivesbox}
+\section{ការយល់ដឹងតាមរូបភាព}
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson21-concept.tex}
+  \caption{សញ្ញា curvature តាមទិសគោលកំណត់រូបរាងមូលដ្ឋាន។ ឆ្វេង៖ $f=w_1^2+2w_2^2$ (eigenvalue $2,4$), ចាន។ កណ្តាល៖ $f=w_1^2-w_2^2$ (eigenvalue $2,-2$), saddle។ ស្តាំ៖ $f=-w_1^2-2w_2^2$ (eigenvalue $-2,-4$), មួក។ ព្រួញសម្គាល់ eigenvector និង eigenvalue; contour បង្ហាញលំនាំដដែលដោយគ្មានផ្ទៃ។}
+  \label{fig:lesson21-concept}
+\end{figure}
+$f:\mathbb{R}^d\to\mathbb{R}$ ដែល differentiable គឺជា landscape លើលំហ parameter។ Gradient $\nabla f(w)$ ចង្អុលឡើងភ្នំ; \emph{Hessian} $H(w)$, matrix នៃដេរីវេផ្នែកទីពីរ, កត់ត្រារបៀបដែល gradient ប្រែប្រួលពេល $w$ ផ្លាស់ទី។ នៅ stationary point $\nabla f(w)=0$ តួ Taylor លីនេអ៊ែររលាយ, ដូច្នេះរូបរាងមូលដ្ឋានត្រូវបានសម្រេចដោយ $\tfrac12\delta^\top H(w)\delta$។ រូបភាព~\ref{fig:lesson21-concept} បង្ហាញលំនាំសញ្ញាបីជាផ្ទៃ (ខាងលើ) និង contour (ខាងក្រោម)។ \emph{សញ្ញា} នៃ eigenvalue សម្រេចប្រភេទ៖ វិជ្ជមានទាំងអស់ជាចានឆ្វេង (strict minimum), អវិជ្ជមានទាំងអស់ជាមួកស្តាំ (strict maximum), ហើយសញ្ញាលាយជា saddle កណ្តាល ដែលឡើងតាមអ័ក្សគោលមួយ ហើយចុះតាមអ័ក្សមួយទៀត។ \emph{Eigenvector} ជាអ័ក្សគោល; \emph{ទំហំ} កំណត់ anisotropy។ សមាមាត្ររបស់វា $\kappa=\lambda_{\max}/\lambda_{\min}$ ជា condition number; នៅ saddle សញ្ញា curvature សម្រេចថា descent ត្រូវបានទាញចូល ឬរុញចេញ។
+\section{គំនិត និងការទាញយក}
+\subsection{Model Taylor លំដាប់ទីពីរ}
+សូមឱ្យ $f:\mathbb{R}^d\to\mathbb{R}$ ជា twice continuously differentiable នៅជិត $w^*$, ហើយសរសេរ $\delta=w-w^*$។ ទ្រឹស្តីបទ Taylor ផ្តល់
+\begin{equation}
+  f(w^*+\delta)=f(w^*)+\nabla f(w^*)^\top\delta+\tfrac12\,\delta^\top H(w^*)\delta+o(\|\delta\|^2),
+  \qquad H_{ij}(w^*)=\frac{\partial^2 f}{\partial w_i\,\partial w_j}(w^*).
+  \label{eq:taylor}
+\end{equation}
+ភាពជាប់នៃ mixed partial ធ្វើឱ្យ $H$ symmetric, ដូច្នេះ $H$ មាន eigenvalue ពិត។ នៅ \emph{stationary point}, $\nabla f(w^*)=0$, ដូច្នេះ
+\[
+  f(w^*+\delta)-f(w^*)=\tfrac12\,\delta^\top H(w^*)\delta+o(\|\delta\|^2),
+\]
+ហើយសញ្ញានៃ quadratic form នេះចំពោះគ្រប់ $\delta$ តូច សម្រេចរូបរាងមូលដ្ឋាន។
+
+\subsection{Curvature គោលពី spectral theorem}
+
+ដោយសារ $H$ ជា real symmetric, spectral theorem ផ្តល់ eigenbasis orthonormal៖
+\[
+  H=\sum_{i=1}^d \lambda_i u_i u_i^\top=Q\Lambda Q^\top,\qquad
+  \langle u_i,u_j\rangle=\delta_{ij},\qquad H u_i=\lambda_i u_i,\qquad \lambda_i\in\mathbb{R}.
+\]
+សរសេរ $\delta=\sum_i c_i u_i$ ផ្តល់ $\delta^\top H\delta=\sum_i\lambda_i c_i^2$។ ចំពោះវ៉ិចទ័រ unit $u$,
+\[
+  \left.\frac{d^2}{dt^2}f(w^*+tu)\right|_{t=0}=u^\top H(w^*)u=\sum_i\lambda_i\langle u,u_i\rangle^2.
+\]
+Rayleigh quotient នេះស្ថិតរវាង $\lambda_{\min}$ និង $\lambda_{\max}$, ដោយសមភាពនៅ eigenvector ដែលឆ្លើយគ្នា៖ eigenvalue ជា \emph{curvature គោល}, eigenvector ជា \emph{ទិសគោល}។
+
+\subsection{ការសាកល្បង eigenvalue នៅ stationary point}
+
+សន្មត $\nabla f(w^*)=0$ ហើយឱ្យ $\lambda_1,\dots,\lambda_d$ ជា eigenvalue របស់ $H(w^*)$, រាប់តាម multiplicity។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{លំនាំ eigenvalue} & \textbf{លំនាំ quadratic form} & \textbf{សេចក្តីសន្និដ្ឋាននៅ $w^*$}\\
+\midrule
+គ្រប់ $\lambda_i>0$ & $H\succ0$ (positive definite) & strict local minimum\\
+គ្រប់ $\lambda_i<0$ & $H\prec0$ (negative definite) & strict local maximum\\
+$\lambda_{\min}<0<\lambda_{\max}$ & indefinite & saddle\\
+មាន $\lambda_i=0$ ខ្លះ & $H$ singular & degenerate; ការសាកល្បងមិនដាច់ស្រេច\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{ការចាត់ថ្នាក់លំដាប់ទីពីរនៅ stationary point។ Eigenvalue សូន្យទុកការសម្រេចទៅតួលំដាប់ខ្ពស់ជាង។}
+
+Hessian positive definite ធ្វើឱ្យ $f(w^*+\delta)>f(w^*)$ ចំពោះ $\delta\ne0$ តូច៖ strict local minimum; អវិជ្ជមានទាំងអស់ផ្តល់ strict local maximum។ សញ្ញាលាយផ្តល់ saddle៖ $\delta=tu_{\min}$ បន្ថយ $f$ ហើយ $\delta=tu_{\max}$ បង្កើនវា។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} នៅ stationary point eigenvalue របស់ Hessian ជា curvature តាម eigenvector របស់វា៖ វិជ្ជមានទាំងអស់ផ្តល់ strict local minimum, អវិជ្ជមានទាំងអស់ផ្តល់ strict local maximum, សញ្ញាលាយផ្តល់ saddle, ហើយ eigenvalue សូន្យណាមួយធ្វើឱ្យការសាកល្បងលំដាប់ទីពីរមិនដាច់ស្រេច។ Condition number $\kappa=\lambda_{\max}/\lambda_{\min}$ វាស់ anisotropy នៃ basin positive-definite។
+\end{keybox}
+
+\subsection{Convexity៖ ពី Hessian មូលដ្ឋាន ទៅការអះអាងសកល}
+
+អនុគមន៍ $f$ ជា \emph{convex} លើសំណុំ convex $C$ បើ $f((1-t)w+tz)\le(1-t)f(w)+tf(z)$ ចំពោះគ្រប់ $w,z\in C$ និង $t\in[0,1]$; នោះគ្រប់ local minimum ជា global។ ចំពោះ $f$ twice continuously differentiable លើ convex $C$,
+\[
+  f\text{ convex លើ }C \iff H(w)\succeq0\quad\text{ចំពោះគ្រប់ }w\in C.
+\]
+សម្រាប់ទិសថយក្រោយ, ទ្រឹស្តីបទ Taylor តាមអង្កត់ពី $w$ ទៅ stationary point $w^*$ ផ្តល់
+\[
+  f(w)=f(w^*)+\underbrace{\nabla f(w^*)^\top(w-w^*)}_{=0}
+  +\int_0^1(1-t)\,(w-w^*)^\top H\big(w^*+t(w-w^*)\big)(w-w^*)\,dt\;\ge\;f(w^*),
+\]
+ដោយប្រើ $H\succeq0$ នៅគ្រប់ចំណុចនៃអង្កត់។ បើ $H(w)\succ0$ គ្រប់ទីកន្លែងលើ $C$, $f$ ជា strictly convex ហើយ stationary point គឺតែមួយគត់។ លក្ខខណ្ឌនេះគឺ \emph{គ្រប់ទីកន្លែងលើ convex domain}៖ Hessian positive definite នៅចំណុចមួយបញ្ជាក់តែ local minimum ប៉ុណ្ណោះ, ហើយ neural-network loss ជាធម្មតាមិនមែន convex ទេ។
+
+\subsection{ជំហាន Newton}
+
+ការបង្រួម model លំដាប់ទីពីរ $m_w(\delta)=f(w)+\nabla f(w)^\top\delta+\tfrac12\delta^\top H(w)\delta$ ផ្តល់ \emph{ជំហាន Newton}
+\[
+  \delta_N=-H(w)^{-1}\nabla f(w),\qquad w_{\text{new}}=w-H(w)^{-1}\nabla f(w),
+\]
+លុះត្រា $H(w)$ invertible។ បើ $H(w)\succ0$, នោះ $\nabla f(w)^\top\delta_N=-\nabla f(w)^\top H(w)^{-1}\nabla f(w)<0$៖ ជាទិស descent, ហើយនៅជិត strict minimum Newton convergence បែប quadratic។ បើ $H$ indefinite, $\delta_N$ អាចឡើងភ្នំ, ចង្អុលទៅ saddle, ឬមិនមាន។ វិធីជាក់ស្តែងបន្ថែម line search, damping, trust region ឬ $H+\mu I$។
+
+\subsection{Gradient descent លើការេ៖ step size និង condition number}
+
+ចំពោះ $f(w)=\tfrac12(w-w^*)^\top A(w-w^*)$ ជាមួយ $A=A^\top\succ0$, gradient descent ជាមួយជំហាន $\eta>0$ ផ្តល់, ជាមួយ $e_k=w_k-w^*$,
+\[
+  e_{k+1}=e_k-\eta Ae_k=(I-\eta A)e_k.
+\]
+ឱ្យ $A u_i=\lambda_i u_i$ ជាមួយ $\|u_i\|=1$ ហើយសរសេរ $e_0=\sum_i c_i u_i$។ នោះ
+\[
+  e_k=\sum_{i=1}^d (1-\eta\lambda_i)^k c_i u_i.
+\]
+Convergence ចំពោះកំហុសដើមគ្រប់បែបត្រូវការ $|1-\eta\lambda_i|<1$ ចំពោះគ្រប់ $i$, គឺ $0<\eta<2/\lambda_{\max}$។ កត្តាករណីអាក្រក់បំផុត $\rho(\eta)=\max_i|1-\eta\lambda_i|$ ត្រូវបានធ្វើឱ្យអប្បបរមា ដោយធ្វើឱ្យចុងទាំងពីរសមតុល្យ, $1-\eta\lambda_{\min}=-(1-\eta\lambda_{\max})$, ផ្តល់
+\[
+  \eta^*=\frac{2}{\lambda_{\max}+\lambda_{\min}},\qquad
+  \rho^*=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1},\qquad
+  \kappa=\frac{\lambda_{\max}}{\lambda_{\min}}.
+\]
+ការបន្ថយកំហុសដោយកត្តា $\varepsilon\in(0,1)$ ត្រូវការ
+\[
+  k\ge\frac{\ln(1/\varepsilon)}{\ln(1/\rho^*)}\;\approx\;\frac{\kappa}{2}\ln\frac1\varepsilon\qquad(\kappa\gg1),
+\]
+នៅជិត strict minimum ការគណនាដដែលពិតជាមួយ $A=H(w^*)$; preconditioning, standardisation និងវិធី adaptive បន្ថយ $\kappa$។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} ចំពោះ $f(w_1,w_2)=w_1^2+4w_1w_2+w_2^2$, រក stationary point ទាំងអស់, គណនា Hessian, eigenvalue និង eigenvector របស់វា, ចាត់ថ្នាក់ stationary point នីមួយៗ, ផ្ទៀងផ្ទាត់លទ្ធផលដោយឯករាជ្យ, ហើយបញ្ជាក់ថាជំហាន Newton មួយធ្វើអ្វីពី $w=(1,0)$។
+
+\subsection*{ជំហានទី 1៖ Stationary point និង Hessian}
+
+\[
+  \nabla f(w)=\begin{pmatrix}2w_1+4w_2\\4w_1+2w_2\end{pmatrix}=Hw,\qquad
+  H=\begin{pmatrix}2&4\\4&2\end{pmatrix}.
+\]
+ដោយសារ $f$ ជាការេ, $H$ ថេរ។ ដោះស្រាយ $Hw=0$៖ ជួរទីមួយផ្តល់ $w_1=-2w_2$; ជួរទីពីរផ្តល់ $4(-2w_2)+2w_2=-6w_2=0$, ដូច្នេះ $w_1=w_2=0$។ Origin ជា stationary point តែមួយគត់។
+
+\subsection*{ជំហានទី 2៖ Eigenvalue និង eigenvector}
+
+\[
+  \det(H-\lambda I)=\begin{vmatrix}2-\lambda&4\\4&2-\lambda\end{vmatrix}
+  =(2-\lambda)^2-16=\lambda^2-4\lambda-12=(\lambda-6)(\lambda+2),
+\]
+ដូច្នេះ $\lambda_1=6$ និង $\lambda_2=-2$។ ចំពោះ $\lambda=6$, $(H-6I)u=0$ ផ្តល់ $-4u_1+4u_2=0$, ដូច្នេះ $u_+=(1,1)^\top/\sqrt2$។ ចំពោះ $\lambda=-2$, $(H+2I)u=0$ ផ្តល់ $4u_1+4u_2=0$, ដូច្នេះ $u_-=(1,-1)^\top/\sqrt2$។
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\small
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth} >{\raggedright\arraybackslash}p{0.45\linewidth} >{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{ការគណនា} & \textbf{លទ្ធផល}\\
+\midrule
+Hessian & $H_{ij}=\partial^2 f/\partial w_i\partial w_j$ & $\begin{pmatrix}2&4\\4&2\end{pmatrix}$\\
+Eigenvalue & $(\lambda-6)(\lambda+2)=0$ & $6,\;-2$\\
+Eigenvector សម្រាប់ $\lambda=6$ & $(H-6I)u=0\Rightarrow u_1=u_2$ & $u_+=(1,1)^\top/\sqrt2$\\
+Eigenvector សម្រាប់ $\lambda=-2$ & $(H+2I)u=0\Rightarrow u_2=-u_1$ & $u_-=(1,-1)^\top/\sqrt2$\\
+ការចាត់ថ្នាក់ & សញ្ញានៃ eigenvalue & លាយ $\Rightarrow$ saddle\\
+\bottomrule
+\end{tabular}
+\tabcap{2}{តម្លៃកណ្តាលសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ ជួរចាត់ថ្នាក់កើតចេញពី eigenvalue ទាំងពីរ។}
+\end{minipage}
+
+\subsection*{ជំហានទី 3៖ ការចាត់ថ្នាក់ និងធរណីមាត្រ}
+
+សញ្ញាលាយ ($6>0$, $-2<0$), ដូច្នេះ origin ជា saddle។ តាម $u_+$, $f(tu_+)=6t^2>0$; តាម $u_-$, $f(tu_-)=-2t^2<0$។ ក្នុង coordinate ដើម បន្ទាត់ទាំងនេះជា $w_2=\pm w_1$។ Zero level set បំបែកជា
+\[
+  w_1^2+4w_1w_2+w_2^2=\big(w_2+(2+\sqrt3)w_1\big)\big(w_2+(2-\sqrt3)w_1\big),
+\]
+ដូច្នេះវាមានបន្ទាត់ $w_2=(-2\pm\sqrt3)w_1$, ជា asymptote នៃ level hyperbola។ រូបភាព~\ref{fig:lesson21-worked} បង្ហាញផ្ទៃ និង contour ជាមួយទិស eigen។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson21-worked.tex}
+  \caption{Saddle ដែលបានដោះស្រាយ $f=w_1^2+4w_1w_2+w_2^2$។ ឆ្វេង៖ ផ្ទៃជាមួយ parabola គោល; តាម $u_+$ វាឡើងដូច $6t^2$, តាម $u_-$ វាចុះដូច $-2t^2$។ ស្តាំ៖ contour, eigenvector និង zero contour ដាច់ $w_2=(-2\pm\sqrt3)w_1$។ Determinant អវិជ្ជមានបង្ហាញសញ្ញាលាយរួចហើយ។}
+  \label{fig:lesson21-worked}
+\end{figure}
+
+\subsection*{ជំហានទី 4៖ ការត្រួតពិនិត្យឯករាជ្យ}
+
+Trace និង determinant គឺ $\operatorname{tr}H=4=6+(-2)$ និង $\det H=-12=6\cdot(-2)$; determinant អវិជ្ជមានបង្ខំឱ្យមាន eigenvalue វិជ្ជមានមួយ និងអវិជ្ជមានមួយ, ហើយ trace វិជ្ជមានធ្វើឱ្យមួយវិជ្ជមានធំជាង។ ការជំនួសផ្ទាល់ផ្តល់ $f(t,t)=6t^2>0$ និង $f(t,-t)=-2t^2<0$, ដូច្នេះ origin មិនមែន local minimum ឬ local maximum ទេ។
+
+\subsection*{ជំហានទី 5៖ ជំហាន Newton ធ្វើអ្វី}
+
+នៅទីនេះ $H^{-1}=\begin{pmatrix}-1/6&1/3\\1/3&-1/6\end{pmatrix}$។ នៅ $w=(1,0)$ gradient គឺ $(2,4)^\top$, ដូច្នេះ
+\[
+  H^{-1}\nabla f(w)=\begin{pmatrix}-1/6&1/3\\1/3&-1/6\end{pmatrix}\begin{pmatrix}2\\4\end{pmatrix}=\begin{pmatrix}1\\0\end{pmatrix},
+  \qquad w_{\text{new}}=w-H^{-1}\nabla f(w)=\begin{pmatrix}0\\0\end{pmatrix}.
+\]
+Newton លោតត្រង់ទៅ stationary point ព្រោះ $f$ ជាការេ, តែចំណុចនោះជា saddle ហើយ $H$ indefinite។ ជាមួយ Hessian indefinite ទិស Newton មិនចាំបាច់ជាទិស descent ទេ, ដូច្នេះវិធី Newton-type ត្រូវការ $H\succ0$, damping, line search ឬ trust region។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{គូដើម៖ gradient descent លើចាន និង saddle}
+
+ចំពោះ $f(w_1,w_2)=w_1^2+3w_2^2$ និង $g(w_1,w_2)=w_1^2-w_2^2$,
+\[
+  H_f=\begin{pmatrix}2&0\\0&6\end{pmatrix},\qquad H_g=\begin{pmatrix}2&0\\0&-2\end{pmatrix}.
+\]
+Eigenvalue គឺ $(2,6)$ សម្រាប់ $f$ និង $(2,-2)$ សម្រាប់ $g$។ ចំពោះ $f$ eigenvalue ទាំងអស់វិជ្ជមាន៖ origin ជា global minimum តែមួយគត់ ហើយ $\kappa=6/2=3$។ ចំពោះ $g$ សញ្ញាលាយ៖ origin ជា saddle។ Gradient descent ជាមួយជំហាន $\eta$ បែកចេញពីគ្នា៖
+\[
+  f:\; w_1\leftarrow(1-2\eta)w_1,\; w_2\leftarrow(1-6\eta)w_2;\qquad
+  g:\; w_1\leftarrow(1-2\eta)w_1,\; w_2\leftarrow(1+2\eta)w_2.
+\]
+ចំពោះ $f$ iteration មានស្ថិរភាពចំពោះ $0<\eta<\tfrac13$; ជំហានល្អបំផុត $\eta^*=2/(2+6)=\tfrac14$ ធ្វើឱ្យកត្តាទាំងពីរស្មើ $\tfrac12$, បន្ថយកំហុសដោយ $10^{-3}$ ក្នុង $10$ ជំហាន។ ចំពោះ $g$, $\eta>0$ ណាមួយផ្តល់កត្តា $w_2$ ជា $1+2\eta>1$៖ origin រុញចេញតាមទិស curvature អវិជ្ជមាន។ រូបភាព~\ref{fig:lesson21-orbits} បង្ហាញគន្លងទាំងពីរពី $w_0=(0.9,0.5)$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson21-orbits.tex}
+  \caption{ជំហានដដែល $\eta=0.1$ លើគូដើម។ ឆ្វេង៖ $f=w_1^2+3w_2^2$ មានកត្តា $0.8$ និង $0.4$; គ្រប់ទិសបង្រួម ហើយ iterate ឈានដល់ minimum។ ស្តាំ៖ $g=w_1^2-w_2^2$ មានកត្តា $0.8$ និង $1.2$; សមាសភាគ $w_2$ រីកធំ, ដូច្នេះ origin ជា saddle ហើយ iteration រត់ចេញ។}
+  \label{fig:lesson21-orbits}
+\end{figure}
+
+\subsection{សមាមាត្រ curvature និងអត្រា convergence}
+
+ចំពោះ curvature $1$ និង $100$,
+\[
+  \eta^*=\frac{2}{1+100}=\frac{2}{101}\approx0.019802,\qquad
+  \rho^*=\frac{100-1}{100+1}=\frac{99}{101}\approx0.980198.
+\]
+កត្តាទាំងពីរគឺ $1-\eta^*\approx0.980198$ (slow mode) និង $1-100\eta^*=-0.980198$ (fast mode, សញ្ញាឆ្លាស់គ្នា)។ ការបន្ថយកំហុសដោយ $1000$ ត្រូវការ
+\[
+  k\ge\frac{\ln1000}{\ln(101/99)}\approx\frac{6.9078}{0.020001}\approx345.4,
+\]
+ដូច្នេះ $346$ iteration។ $\kappa$ ធំជាបញ្ហា \emph{scaling}៖ standardising feature, normalising activation ឬ preconditioning អាចបន្ថយវាបានច្រើនលំដាប់ (នៅ $\kappa=1000$, ឈានដល់ $10^{-6}$ ត្រូវការ $6908$ iteration; នៅ $\kappa=10$, $69$)។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson21-convergence.tex}
+  \caption{ឆ្វេង៖ កំហុសដែលទាក់ទងករណីអាក្រក់បំផុត $\rho^{*k}$ នៅជំហានល្អបំផុតសម្រាប់ $\kappa=3,10,100,1000$ (មាត្រដ្ឋាន log), ជាមួយគោលដៅ $10^{-3}$ ជាបន្ទាត់ដាច់។ ស្តាំ៖ iteration ដល់ $10^{-3}$ ធៀបនឹង $\kappa$ លើអ័ក្ស log--log; បន្ទាត់ដាច់គឺ $\frac{\kappa}{2}\ln10^3$។ ការងារកើនលីនេអ៊ែរតាម $\kappa$ ហើយកើនតាមលោការីតប៉ុណ្ណោះតាមភាពត្រឹមត្រូវ។}
+  \label{fig:lesson21-convergence}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់៖ curvature សូន្យ}
+
+ចំពោះ $H=\operatorname{diag}(2,0)$ (ឧទាហរណ៍ $f(x,y)=x^2$), stationary set ជាបន្ទាត់នៃ global minimum, $H$ ជា positive \emph{semi}definite, ហើយការសាកល្បងលំដាប់ទីពីរមិនអាចបញ្ជាក់ភាព strict បានទេ។ តួលំដាប់ខ្ពស់ជាងជាមួយ Hessian ដដែលនៅ origin បង្ហាញលទ្ធភាពទាំងអស់៖
+\begin{gather*}
+  f_1(x,y)=x^2+y^4\quad\text{(strict minimum)},\qquad
+  f_2(x,y)=x^2-y^4\quad\text{(មិនមែន minimum)},\\
+  f_3(x,y)=x^2+y^3\quad\text{(មិនមែនទាំងពីរ)},\qquad
+  f_4(x,y)=x^3-3xy^2\quad\text{(monkey saddle, ក៏មិនមែនទាំងពីរ)}.
+\end{gather*}
+ទាំងអស់មាន $H(0)=\operatorname{diag}(2,0)$ (ឬ $H(0)=0$ សម្រាប់ $f_4$)។ ពេល $\lambda_i=0$, ពិនិត្យតួមិនសូន្យដំបូងនៃ $f(w^*+tu_i)$៖ តួគូវិជ្ជមានផ្តល់ minimum, តួគូអវិជ្ជមានផ្តល់ maximum, ហើយតួសេសមានន័យថា $w^*$ មិនមែន extremum ទេ។
+
+\subsection{ពី curvature ទៅ training curve}
+
+Loss curve ជាកំណត់ត្រាបង្ហាប់នៃធរណីមាត្រមូលដ្ឋាន និង step size; រូបភាព~\ref{fig:lesson21-diagnostics} បង្ហាញលំនាំបួនបែប ហើយតារាង 3 ភ្ជាប់រោគសញ្ញានីមួយៗទៅការអាន curvature, ការវាស់វែង និងដំណោះស្រាយ។ បន្ថែម gradient norm និងការប៉ាន់ស្មានថោកនៃ $\lambda_{\max}$ ទៅ training loop៖ $Hv\approx(\nabla f(w+\epsilon v)-\nabla f(w))/\epsilon$ អាចគណនាបានដោយមិនបង្កើត $H$; power iteration ផ្តល់ $\lambda_{\max}$, Lanczos ផ្តល់ចុងទាំងពីរ ហើយដូច្នេះ $\kappa$។ Validation loss ឡើងខណៈ training loss ធ្លាក់ គឺ generalisation gap, មិនមែនឥទ្ធិពល curvature ទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson21-diagnostics.tex}
+  \caption{Training-loss curve បែបស្ទីល និងការអាន curvature/step-size របស់វា។ ការរលាយរលូន៖ ជំហានស្ថិតក្នុងតំបន់ស្ថិរភាព។ Plateau៖ saddle, saturation ឬជំហានតូចពេក។ ការលោតញ័រជាប់លាប់៖ $\eta\lambda_{\max}$ ជិតឬលើស $2$។ ការផ្ទុះ៖ ជំហាននៅក្រៅចន្លោះស្ថិរភាព ឬលេខាធិការណ៍បាន overflow។ ខ្សែកោងទាំងនេះជាអនុគមន៍ស្ទីល deterministic ដែលជ្រើសដើម្បីញែកលំនាំនីមួយៗ។}
+  \label{fig:lesson21-diagnostics}
+\end{figure}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth} >{\raggedright\arraybackslash}p{0.26\linewidth} >{\raggedright\arraybackslash}p{0.25\linewidth} >{\raggedright\arraybackslash}p{0.23\linewidth}@{}}
+\toprule
+\textbf{រោគសញ្ញា} & \textbf{ការអាន curvature/step} & \textbf{ការវាស់វែង} & \textbf{ដំណោះស្រាយ}\\
+\midrule
+Loss ធ្លាក់រលូន តែយឺតខ្លាំង & $\kappa$ ធំ៖ mode ខ្លះមាន $\eta\lambda_i$ តូច & ប៉ាន់ស្មាន $\lambda_{\max}/\lambda_{\min}$; វឌ្ឍនភាពតាមទិស & standardise input, precondition, ប្រើជំហាន adaptive ឬ Newton-type\\
+Loss លោតញ័រ ឬ spike & $\eta\lambda_{\max}$ ជិត $2$ (គែមស្ថិរភាព) ឬលើសវា & power iteration សម្រាប់ $\lambda_{\max}$; learning-rate sweep; មើល loss & បន្ថយ $\eta$, warm up, clip gradient; ពិនិត្យភាពមិនប្រក្រតី batch\\
+Loss ធ្លាក់ បន្ទាប់មក plateau ជាមួយ gradient តូច & saddle ឬ plateau, saturation, ឬ $\eta$ តូចពេក & ប៉ាន់ស្មាន $\lambda_{\min}$; perturb តាមទិស curvature អវិជ្ជមាន; ពិនិត្យ gradient noise & momentum ឬ noise, $\eta$ ធំជាង, ប្តូរ activation ឬ architecture\\
+Training loss ធ្លាក់, validation loss ឡើង & មិនមែន curvature៖ generalisation gap & ប្រៀបធៀប train និង validation curve & regularise, early stop, បន្ថែមទិន្នន័យ\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{3}{តារាងរោគវិនិច្ឆ័យសម្រាប់ training curve។ រូបរាង loss ដដែលអាចមានមូលហេតុច្រើនជាងមួយ; ជួរការវាស់វែងបែងចែកវា។}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{«Diagonal entry វិជ្ជមានធ្វើឱ្យ $H$ positive definite។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} Hessian diagonal ជារឿងធម្មតា។ \textcolor{misred}{\textbf{ការកែ៖}} $H=\begin{pmatrix}1&2\\2&1\end{pmatrix}$ មាន diagonal វិជ្ជមាន តែ eigenvalue $3,-1$; ជាមួយ $\delta=(1,-1)^\top$, $\delta^\top H\delta=-2<0$។ ប្រើ Sylvester's criterion ឬ eigenvalue។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $\det H$ ឬ eigenvalue តូចបំផុត។
+  \item \textbf{«Gradient សូន្យមានន័យថា minimum, ហើយ saddle អន្ទាក់ descent ជារៀងរហូត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $f'=0$ រកឃើញ minimum ក្នុង calculus convex មួយវិមាត្រ, ហើយ update សូន្យនៅ saddle។ \textcolor{misred}{\textbf{ការកែ៖}} $g=w_1^2-w_2^2$ មាន $\nabla g(0)=0$ និង $H=\operatorname{diag}(2,-2)$៖ saddle។ Exact descent ឈានដល់ saddle តែពី stable manifold របស់វា, សំណុំ measure សូន្យ; noise និង round-off រត់ចេញតាមទិស curvature អវិជ្ជមានដោយកត្តា $1+\eta|\lambda_-|>1$។ រោគសញ្ញាគឺ plateau, មិនមែនការជាប់អន្ទាក់អចិន្ត្រៃយ៍ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ spectrum; perturb តាម eigenvector អវិជ្ជមាន។
+  \item \textbf{«Eigenvalue សូន្យមានន័យថា minimum សំប៉ែត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} eigenvalue មិនអវិជ្ជមានបង្ហាញ convexity។ \textcolor{misred}{\textbf{ការកែ៖}} quadratic form មិនដឹងអ្វីតាម null eigenvector; $x^2+y^4$ (minimum), $x^2-y^4$ (មិនមែន minimum) និង $x^2+y^3$ (មិនមែនទាំងពីរ) ទាំងអស់មាន $H(0)=\operatorname{diag}(2,0)$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពង្រីក $f(w^*+tu_i)$ ហើយពិនិត្យអំណាចមិនសូន្យដំបូងនៃ $t$, សាកល្បងទាំងសញ្ញាពីរ។
+  \item \textbf{«Hessian positive definite នៅចំណុចមួយបញ្ជាក់ global minimum (ឬ global convexity)។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការសាកល្បងដេរីវេទីពីរមួយវិមាត្រមានអារម្មណ៍ថាសកល។ \textcolor{misred}{\textbf{ការកែ៖}} $H(w^*)\succ0$ នៅ stationary point បញ្ជាក់តែ \emph{strict local} minimum; global convexity ត្រូវការ $H(w)\succeq0$ គ្រប់ទីកន្លែងលើ convex domain។ អនុគមន៍ $x^2+y^2-0.1(x^2+y^2)^2$ មាន $H(0)=2I\succ0$ តែ $f\to-\infty$ ពេល $\|(x,y)\|\to\infty$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} សាកល្បង $H$ តាមផ្លូវទៅ infinity; រត់ multi-start optimisation។
+  \item \textbf{«$\kappa$ ជាសមាមាត្រនៃ diagonal entry, ហើយ learning rate ធំជាងធ្វើឱ្យលឿនជាងជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} diagonal អានបានងាយ; ជំហានធំគ្របដណ្តប់បានច្រើន។ \textcolor{misred}{\textbf{ការកែ៖}} $\kappa=\lambda_{\max}/\lambda_{\min}$ មាន basis-invariance; diagonal មិនមាន។ Convergence ត្រូវការ $0<\eta<2/\lambda_{\max}$; នៅព្រំដែន steep mode មានកត្តា $-1$ ហើយមិនដែលរលាយ។ ជំហានល្អបំផុតគឺ $\eta^*=2/(\lambda_{\min}+\lambda_{\max})$, មិនមែន $2/\lambda_{\max}$ ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប៉ាន់ស្មាន $\lambda_{\max}$ ដោយ power iteration ឬ learning-rate sweep; មើលការលោតញ័រ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចាត់ថ្នាក់ $f(w)=w^2-4w+7$ នៅ stationary point របស់វា។ រកតម្លៃ minimum ហើយផ្ទៀងផ្ទាត់ដោយការបញ្ចប់ការេ។}{easy}
+  \exercise{ចាត់ថ្នាក់ origin សម្រាប់ $f(w_1,w_2,w_3)=w_1^2+w_2^2-w_3^2$។ បើ gradient descent ចាប់ផ្តើមនៅ $w_0=(1,1,1)$ ជាមួយជំហាន $\eta=0.1$, រក $w_k$ ហើយពណ៌នាជោគជ័យនៃ coordinate នីមួយៗ។}{easy}
+  \exercise{គណនា gradient និង Hessian នៃ $f(w_1,w_2)=w_1^2w_2$ នៅ $(1,1)$។ តើ $(1,1)$ ជា stationary point ឬទេ? តើសញ្ញា eigenvalue ប្រាប់អ្វីអំពីធរណីមាត្រមូលដ្ឋាន, ហើយវាមិនអាចប្រាប់អ្វី?}{medium}
+  \exercise{ពន្យល់ថាហេតុអ្វី saddle មិនអន្ទាក់ gradient descent ក្នុងការអនុវត្ត។ ពិភាក្សា exact gradient descent, perturbation និងអត្រារត់ចេញតាមទិស curvature អវិជ្ជមាន។}{medium}
+  \exercise{ទិសពីរមាន curvature $1$ និង $1000$។ (a)~រកជំហានល្អបំផុត $\eta^*$ និងកត្តាបង្រួមករណីអាក្រក់បំផុត $\rho^*$។ (b)~តើប៉ុន្មាន iteration បន្ថយកំហុសតាម slow direction ដោយ $10^6$? (c)~តើនេះមានន័យអ្វីអំពី feature normalisation? (d)~តើមានបញ្ហាអ្វីជាមួយជំហាន «stable ធំបំផុត» $\eta=2/\lambda_{\max}$?}{medium}
+  \exercise{(a)~បង្ហាញថាដេរីវេទិសទីពីរនៃ $f$ នៅ $w$ តាមវ៉ិចទ័រ unit $u$ គឺ $u^\top H(w)u$។ (b)~ចំពោះ $f(w)=\tfrac12(w-w^*)^\top A(w-w^*)$ ជាមួយ $A\succ0$, ទាញយកការបំបែកកំហុសរបស់ gradient descent, ចន្លោះស្ថិរភាពសម្រាប់ $\eta$, ជំហានល្អបំផុត និងកត្តាបង្រួម។}{medium}
+  \exercise{របាយការណ៍មួយចែងថា៖ «នៅ stationary point $w^*$ Hessian គឺ $H=\begin{pmatrix}4&2\\2&1\end{pmatrix}$។ Diagonal entry $4$ និង $1$ វិជ្ជមាន, ដូច្នេះ $w^*$ ជា strict local minimum។ Condition number គឺ $4$។ ដូច្នេះ gradient descent ជាមួយ $\eta=0.5$ convergence។» សម្គាល់កំហុសទាំងអស់, កែនីមួយៗ, ហើយផ្តល់ផែនការរោគវិនិច្ឆ័យត្រឹមត្រូវ។ បង្ហាញអនុគមន៍ពីរដែលមាន Hessian នេះនៅ origin, មួយដែល origin ជា strict minimum និងមួយទៀតដែលមិនមែន។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item $f'(w)=2w-4=0$ ផ្តល់ $w^*=2$។ Hessian ជា scalar $f''(w)=2>0$, ដូច្នេះ $H(w^*)=2\succ0$ ហើយ $w^*=2$ ជា strict local minimum; ដោយសារ $f$ ជាការេ convex វាជា global minimum តែមួយគត់។ តម្លៃគឺ $f(2)=3$, ហើយ $f(w)=(w-2)^2+3\ge3$ ផ្ទៀងផ្ទាត់នេះដោយសមភាពតែនៅ $w=2$។
+
+  \item $\nabla f=(2w_1,2w_2,-2w_3)^\top$ និង $H=\operatorname{diag}(2,2,-2)$៖ eigenvalue វិជ្ជមានពីរ និងអវិជ្ជមានមួយ, ដូច្នេះ origin ជា saddle។ Gradient descent ជាមួយ $\eta=0.1$ បែកចេញពីគ្នា៖ $w_1\mapsto0.8w_1$, $w_2\mapsto0.8w_2$, $w_3\mapsto1.2w_3$។ ពី $(1,1,1)$, $w_k=(0.8^k,0.8^k,1.2^k)$៖ coordinate ពីរដំបូងមានទំនោរទៅសូន្យ ហើយទីបីរីកធំគ្មានព្រំដែន។ Exact descent ស្ថិតនៅ origin តែបើ $w_3(0)=0$។
+
+  \item $f_{w_1}=2w_1w_2$, $f_{w_2}=w_1^2$, ដូច្នេះនៅ $(1,1)$ gradient គឺ $(2,1)^\top\ne0$៖ $(1,1)$ មិនមែន stationary point ទេ។ Hessian គឺ
+  \[
+  H(w)=\begin{pmatrix}2w_2&2w_1\\2w_1&0\end{pmatrix},\qquad H(1,1)=\begin{pmatrix}2&2\\2&0\end{pmatrix}.
+\]
+  Trace គឺ $2$, determinant $-4$ និង polynomial characteristic $\lambda^2-2\lambda-4=0$, ដូច្នេះ $\lambda=1\pm\sqrt5\approx3.236,-1.236$។ Hessian indefinite, ដូច្នេះ model ការេបត់ឡើងលើតាមទិសគោលមួយ ហើយចុះក្រោមតាមមួយទៀត។ ដោយសារ gradient មិនសូន្យ, $f$ កើនតាម $(2,1)$ ហើយគ្មាន local extremum នៅ $(1,1)$ ទេ។ ទោះយ៉ាងណា $(1,1)$ មិនមែន saddle point តាមន័យបច្ចេកទេសទេ (ត្រូវការ stationarity); eigenvalue ពណ៌នា curvature, មិនមែន critical point ទេ។
+
+  \item នៅ saddle $w_s$, $\nabla f(w_s)=0$, ដូច្នេះ exact gradient descent ដែលចាប់ផ្តើមនៅ $w_s$ នៅតែនៅទីនោះ។ តែសំណុំចំណុចដើមដែល iterate convergence ទៅ $w_s$ គឺ stable manifold របស់វា, ដែលមាន Lebesgue measure សូន្យ។ សមាសភាគណាមួយតាម eigenvector ដែលមាន $\lambda_-<0$ កើនតាមកត្តាលីនេអ៊ែរ $1+\eta|\lambda_-|>1$ ក្នុងមួយជំហាន, ដូច្នេះ perturbation ទំហំ $\varepsilon$ ឈានដល់ទំហំ $\delta$ ក្រោយប្រហែល $\ln(\delta/\varepsilon)/\ln(1+\eta|\lambda_-|)$ ជំហាន។ Noise, round-off និង momentum ផ្តល់សមាសភាគបែបនោះ។ រោគសញ្ញាដែលសង្កេតឃើញគឺ plateau ជាមួយ gradient norm តូច បន្ទាប់មករត់ចេញតាមទិស curvature អវិជ្ជមាន, មិនមែនការកកស្ទះអចិន្ត្រៃយ៍ទេ។
+
+  \item (a)~ជាមួយ $\lambda_{\min}=1$, $\lambda_{\max}=1000$៖ $\eta^*=2/(1+1000)=2/1001\approx0.0019980$។ Slow factor គឺ $1-\eta^*=999/1001$; steep factor គឺ $1-1000\eta^*=-999/1001$។ ដូច្នេះ $\rho^*=999/1001\approx0.998002$។
+  (b)~យើងត្រូវការ $(\rho^*)^k\le10^{-6}$, គឺ
+  \[
+  k\ge\frac{\ln10^{-6}}{\ln(999/1001)}=\frac{-13.8155}{-0.002000}=6907.7,
+\]
+  ដូច្នេះ $k=6908$។ ពិនិត្យ៖ $(999/1001)^{6908}\approx9.995\times10^{-7}<10^{-6}$, ខណៈ iterate មុននោះនៅខ្ពស់ជាង $10^{-6}$ បន្តិច។
+  (c)~ចំនួនកើនលីនេអ៊ែរតាម $\kappa$៖ $k\approx(\kappa/2)\ln(1/\varepsilon)$។ ការធ្វើ rescale feature ដើម្បីឱ្យ curvature ប្រៀបធៀបគ្នាបាន បន្ថយ $\kappa$ ឆ្ពោះ $1$; ជាមួយ $\kappa=1$ ជំហានមួយឈានដល់ minimum ពិតប្រាកដ។
+  (d)~ជាមួយ $\eta=2/1000=0.002$ slow factor គឺ $0.998$, តែ steep factor គឺ $1-2=-1$៖ សមាសភាគ steep លោតញ័រដោយ amplitude មិនថយចុះ ហើយមិនដែលរលាយ។ ជំហានស្ថិតលើព្រំដែនស្ថិរភាពពិតប្រាកដ, ដូច្នេះ rounding error ឬ noise ក្នុង mode នោះនៅតែឬកើនឡើង។
+
+  \item (a)~ឱ្យ $\phi(t)=f(w+tu)$។ នោះ $\phi'(t)=\nabla f(w+tu)^\top u$ និង $\phi''(t)=u^\top H(w+tu)u$, ដូច្នេះ $\phi''(0)=u^\top H(w)u$។ ចំពោះ eigenvector unit $u_i$ នេះស្មើ $\lambda_i$; Rayleigh quotient គោរព $\lambda_{\min}\le u^\top Hu\le\lambda_{\max}$។
+  (b)~ជាមួយ $e_k=w_k-w^*$, gradient descent ផ្តល់
+  \[
+  e_{k+1}=w_k-\eta\nabla f(w_k)-w^*=e_k-\eta Ae_k=(I-\eta A)e_k.
+\]
+  ពង្រីក $e_0=\sum_i c_i u_i$ ក្នុង eigenbasis orthonormal $Au_i=\lambda_i u_i$។ ដោយសារ $(I-\eta A)u_i=(1-\eta\lambda_i)u_i$, induction ផ្តល់ $e_k=\sum_i(1-\eta\lambda_i)^k c_i u_i$។ នេះមានទំនោរទៅសូន្យចំពោះកំហុសដើមគ្រប់បែប លុះត្រា $|1-\eta\lambda_i|<1$ ចំពោះគ្រប់ $i$, គឺ $0<\eta<2/\lambda_{\max}$។ កត្តាករណីអាក្រក់បំផុតគឺ $\rho(\eta)=\max_i|1-\eta\lambda_i|$, សម្រេចនៅ eigenvalue ចុង ព្រោះ $|1-\eta\lambda|$ convex ក្នុង $\lambda$។ លើចន្លោះស្ថិរភាព optimum ធ្វើឱ្យចុងទាំងពីរស្មើគ្នា, $1-\eta\lambda_{\min}=\eta\lambda_{\max}-1$, ផ្តល់
+  \[
+  \eta^*=\frac{2}{\lambda_{\min}+\lambda_{\max}},\qquad
+  \rho^*=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1}.
+\]
+  ដោយសារ $(\rho^*)^k\le\varepsilon$, $k\ge\ln(1/\varepsilon)/\ln(1/\rho^*)$។
+
+  \item របាយការណ៍មានកំហុសបួន។
+  \emph{Diagonal វិជ្ជមានមិនមានន័យថា positive definite។} Sylvester's criterion ត្រូវការគ្រប់ leading principal minor វិជ្ជមាន៖ $\Delta_1=4>0$ តែ $\Delta_2=\det H=4\cdot1-2\cdot2=0$, ដូច្នេះ $H$ ជា positive semidefinite។
+
+  \emph{ការសាកល្បងលំដាប់ទីពីរមិនដាច់ស្រេច។} Trace គឺ $5$ និង determinant $0$, ដូច្នេះ eigenvalue គឺ $5$ និង $0$, ជាមួយ eigenvector $(2,1)^\top/\sqrt5$ និង $u_0=(1,-2)^\top/\sqrt5$។ តួលំដាប់ខ្ពស់ជាងតាម $u_0$ សម្រេច។ អនុគមន៍ពីរដែលមាន Hessian នេះនៅ origin គឺ
+
+    \[
+    f_+(x,y)=\tfrac12(2x+y)^2+y^4,\qquad f_-(x,y)=\tfrac12(2x+y)^2-y^4.
+\]
+
+    ទាំងពីរមានតួការេ $2x^2+2xy+\tfrac12y^2$, ដែល Hessian របស់វាគឺ $H$, ហើយ $y^4$ រួមចំណែក Hessian សូន្យនៅ origin។ ចំពោះ $f_+$, អនុគមន៍មិនអវិជ្ជមាន ហើយសូន្យតែនៅ $(0,0)$៖ strict global minimum។ ចំពោះ $f_-$, តាម $u_0$ ជាមួយ $(x,y)=t(1,-2)$, $f_-=-16t^4<0$ ចំពោះ $t\ne0$, ខណៈតាមអ័ក្ស $x$ $f_-(t,0)=2t^2>0$៖ origin មិនមែន minimum ឬ maximum ទេ។
+
+  \emph{Condition number មិនមែន $4$ ទេ។} វាគឺ $\lambda_{\max}/\lambda_{\min}$; នៅទីនេះ $\lambda_{\min}=0$, ដូច្នេះ $H$ singular ហើយ model ការេសំប៉ែតតាម $u_0$។ អាចនិយាយថា $\kappa=\infty$; សមាមាត្រ diagonal entry $4/1$ អាស្រ័យ basis ហើយគ្មានន័យជា $\kappa$។
+
+  \emph{ជំហាន $\eta=0.5$ មិនស្ថិរភាព។} Eigenvalue ចោត $5$ មានកត្តា $1-\eta\lambda_1=1-2.5=-1.5$, ដូច្នេះសមាសភាគតាម $(2,1)$ កើន $50\%$ ក្នុងមួយជំហាន។ ស្ថិរភាពត្រូវការ $0<\eta<2/5=0.4$; ជំហានការេប្រកបដោយសុវត្ថិភាពគឺ $\eta=0.2$ (steep factor $0$) ឬតូចជាង។
+  ផែនការរោគវិនិច្ឆ័យត្រឹមត្រូវ៖ (1)~បញ្ជាក់ $\nabla f(w^*)=0$; (2)~ប្រើ Hessian ពេញលេញ និងគ្រប់ leading principal minor ឬ eigenvalue; (3)~បើ eigenvalue ស្ថិតនៅ tolerance, ពិនិត្យ $f(w^*+tu_i)$ ចំពោះសញ្ញាទាំងពីរនៃ $t$ តូច; (4)~ជ្រើស $\eta<2/\lambda_{\max}$, ផ្ទៀងផ្ទាត់ថា loss ថយចុះ, ហើយតាមដាន gradient norm និង loss។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\noindent\textbf{ផែនទីគំនិត។} មេរៀនទី 04 (eigenvalue, eigenvector) និងមេរៀនទី 19 (gradient descent) $\longrightarrow$ \textbf{Hessian និង spectrum} $\longrightarrow$ sign test, convexity, ជំហាន Newton និង condition number $\longrightarrow$ មេរៀនទី 20, 22, 25 និង 29 (optimiser, regularisation, training diagnostic, ការហ្វឹកហ្វឺន language model)។
+
+\noindent\textbf{ការត្រួតពិនិត្យមេរៀន។} $\operatorname{diag}(2,-2)$ មាន $\lambda_{\min}<0<\lambda_{\max}$; $\operatorname{diag}(2,0.5)$ មាន $\lambda_{\min}>0$ (check \code{s21.py} ដើម)។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson21-concept} ហើយចែង eigenvalue test រួមទាំងករណី degenerate។
+  \item ទាញយក Taylor model, Rayleigh quotient និងអត្រា gradient descent ជាមួយសម្មតិកម្ម។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់ដោយ trace, determinant និងការជំនួស។
+  \item ពន្យល់ជំហាន Newton, failure mode របស់វា និងចំនួន iteration តាម condition number។
+  \item ធ្វើរោគវិនិច្ឆ័យការភាន់ច្រឡំ និង training curve; ឆ្លងកាត់ check ដើម បូកនឹងករណីថ្មី។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

@@ -1,0 +1,402 @@
+% lesson-16-khmer.tex -- Khmer edition of Lesson 16, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson16-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{16}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 16 \textperiodcentered\ Expectation, Variance, and Sampling Distributions}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\SE}{\operatorname{SE}}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.55em}{0.10em}
+\titlespacing*{\subsection}{0pt}{0.30em}{0.03em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.08}\selectfont
+\setlength{\parskip}{0.10em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{16}{តម្លៃរំពឹងទុក Variance និងការចែកចាយគំរូ}{ភាពប្រែប្រួលនៃមធ្យមគំរូ និងការប៉ាន់ស្មានចន្លោះ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--15៖ អថេរចៃដន្យ និងស្ថិតិសង្ខេប; ការចែកចាយប្រូបាប៊ីលីតេ និង moments របស់វា; joint distributions, covariance និងភាពឯករាជ្យ។\\[0.16em]
+\textbf{គោលបំណង។} ដើម្បីទាញយកការចែកចាយគំរូនៃមធ្យមគំរូ បែងចែកគម្លាតស្តង់ដារនៃការសង្កេតចេញពី standard error នៃមធ្យមរបស់ពួកវា វាស់បរិមាណការខូចខាតដែលបង្កដោយការពឹងពាក់គ្នា ហើយសាងសង់ និងបកស្រាយចន្លោះទំនុកចិត្ត ជាមួយនឹងការប្រុងប្រយ័ត្ន finite-sample របស់វា។\\[0.16em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item ទាញយក $\mathbb E[\bar X]=\mu$ និង $\operatorname{Var}(\bar X)=\sigma^2/n$ ពីលក្ខណៈលីនេអ៊ែរ និងក្បួន covariance ដោយរៀបរាប់ថាភាពឯករាជ្យត្រូវបានប្រើនៅទីណា។
+  \item បែងចែក SD ពី SE ធ្វើ standardise មធ្យមគំរូ ហើយរៀបរាប់សម្មតិកម្ម និងសេចក្តីសន្និដ្ឋានរបស់ LLN និង CLT។
+  \item វាស់បរិមាណការពឹងពាក់គ្នាតាម $\frac{\sigma^2}{n}[1+(n-1)\rho]$ effective sample size និងជាន់ក្រោម common-shock។
+  \item សាងសង់ និងបកស្រាយចន្លោះទំនុកចិត្ត ប៉ាន់ស្មាន standard error ពន្យល់ $t$ ធៀបនឹង $z$ និង coverage ហើយផ្ទៀងផ្ទាត់ការអះអាងដោយ simulation។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson16-concept.tex}
+  \caption{ភាពខ្ចាត់ខ្ចាយពីរផ្សេងគ្នា។ (a)~Population នៃ loss បុគ្គល៖ មធ្យម $\mu=0.80$, SD $\sigma=0.50$, skewness $1.25$។ (b)~ការចែកចាយគំរូពិតប្រាកដនៃ $\bar L$ សម្រាប់ $n=5,25,100$ ពី population $\mathrm{Gamma}(2.56,0.3125)$ ដូចគ្នា៖ មជ្ឈមណ្ឌល $\mu=0.80$, standard errors $\sigma/\sqrt n=0.224,0.100,0.050$; រូបរាងកាន់តែស៊ីមេទ្រី។ ភាពត្រឹមត្រូវគឺជាភាពខ្ចាត់ខ្ចាយក្នុង (b) មិនមែនក្នុង (a) ទេ។}
+  \label{fig:lesson16-concept}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson16-concept} បែងចែកភាពខ្ចាត់ខ្ចាយពីរដែលជាទូទៅត្រូវបានភាន់ច្រឡំ។ Panel (a) ជា population នៃ loss បុគ្គល៖ មធ្យម $\mu=0.80$, SD $\sigma=0.50$, skew ទៅស្តាំ។ Panel (b) ជាការចែកចាយគំរូពិតប្រាកដនៃមធ្យម $\bar L$ ពី population ដូចគ្នា; លក្ខណៈ reproduction របស់ Gamma (បើ $L_i\sim\mathrm{Gamma}(k,\theta)$ ឯករាជ្យ នោះ $\bar L\sim\mathrm{Gamma}(nk,\theta/n)$) ធ្វើឱ្យខ្សែកោងទាំងនេះពិតប្រាកដ។ គ្រប់ការចែកចាយក្នុង (b) មានមជ្ឈមណ្ឌល $\mu=0.80$ តែទទឹងរបស់វាគឺ \emph{standard error} $\operatorname{SE}=\sigma/\sqrt n$៖ $0.224,0.100,0.050$ សម្រាប់ $n=5,25,100$។ SD របស់ population នៅតែ $0.50$។ skewness របស់ $\bar L$ គឺ $1.25/\sqrt n$ ក៏ថយចុះដែរ៖ ការចែកចាយគំរូកាន់តែស៊ីមេទ្រី ហើយបន្ទាប់ពី standardisation ខិតទៅរកខ្សែកោង normal ស្តង់ដារ។ ការយកមធ្យមប្រមូលផ្តុំ estimator ក្នុងអត្រា $1/\sqrt n$ (LLN ជាមួយអត្រា) ហើយធ្វើឱ្យរូបរាងរបស់វាក្លាយជា normal (CLT)។ ទាំងពីរមិនធ្វើឱ្យ loss បុគ្គលមានភាពប្រែប្រួលតិចជាងមុន ហើយក៏មិនធានាថា $n$ ណាមួយជាក់លាក់គឺគ្រប់គ្រាន់នោះទេ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Estimator តម្លៃរំពឹងទុក និងក្បួន covariance}
+
+ឱ្យ $X_1,\dots,X_n$ មានមធ្យមរួម $\mu$ និង variance $\sigma^2$។ មធ្យមគំរូ $\bar X=\frac1n\sum_{i=1}^nX_i$ គឺជា \emph{estimator} (ចៃដន្យមុនពេលយកគំរូ); $\bar x$ គឺជា \emph{estimate}។ តាមលក្ខណៈលីនេអ៊ែរនៃតម្លៃរំពឹងទុក ដោយមិនត្រូវការភាពឯករាជ្យទេ,
+\begin{equation}\label{eq:lesson16-mean}
+  \mathbb E[\bar X]=\frac1n\sum_{i=1}^n\mathbb E[X_i].
+\end{equation}
+ដូច្នេះ $\bar X$ គឺ unbiased ចំពោះ $\mu$ បើគ្រប់ $\mathbb E[X_i]=\mu$; unbiasedness កំណត់មជ្ឈមណ្ឌល តែមិននិយាយអ្វីអំពីភាពត្រឹមត្រូវទេ។
+
+សរសេរ $Y_i=X_i-\mathbb E[X_i]$។ ការពន្លាត $\mathbb E[(\sum_i a_iY_i)^2]$ ផ្តល់
+\begin{equation}\label{eq:lesson16-varsum}
+  \operatorname{Var}\!\Big(\sum_{i=1}^n a_iX_i\Big)
+  =\sum_{i=1}^n a_i^2\operatorname{Var}(X_i)
+   +2\sum_{1\le i<j\le n}a_i a_j\operatorname{Cov}(X_i,X_j),
+\end{equation}
+ដែល $\operatorname{Cov}(X_i,X_j)=\mathbb E[Y_iY_j]$។ ជាមួយ $a_i=1/n$ និង $\operatorname{Var}(X_i)=\sigma^2$,
+\begin{equation}\label{eq:lesson16-varmean}
+  \operatorname{Var}(\bar X)=\frac{\sigma^2}{n}+\frac{2}{n^2}\sum_{1\le i<j\le n}\operatorname{Cov}(X_i,X_j).
+\end{equation}
+ភាពឯករាជ្យលុបចោលគ្រប់ covariance ដូច្នេះ
+\begin{equation}\label{eq:lesson16-se}
+  \operatorname{Var}(\bar X)=\frac{1}{n^2}\sum_{i=1}^n\sigma^2=\frac{\sigma^2}{n},
+  \qquad
+  \operatorname{SE}(\bar X)=\frac{\sigma}{\sqrt n}.
+\end{equation}
+uncorrelatedness គឺគ្រប់គ្រាន់សម្រាប់ \eqref{eq:lesson16-se}; ភាពឯករាជ្យ ឬការពឹងពាក់គ្នាខ្សោយ គឺចាំបាច់សម្រាប់ CLT។ តួ $n$ ដែលមានទំហំ $\sigma^2$ ទទួលទម្ងន់ $1/n^2$ ដែលនៅសល់ $1/n$ ហើយឫសការេរបស់វាគឺ $1/\sqrt n$៖ ការបួនដង $n$ ធ្វើឱ្យ SE ថយជាពាក់កណ្តាល។ SD $\sigma$ វាស់សង្កេតមួយ; SE $\sigma/\sqrt n$ វាស់ estimator $\bar X$។ ពេល $n\to\infty$ SE ខិតទៅសូន្យ ខណៈ SD នៅថេរ។
+
+\subsection{ការពឹងពាក់គ្នា និង effective sample size}
+
+សម្រាប់សង្កេត exchangeable ដែលមាន variance រួម និង correlation pairwise $\rho$, $\operatorname{Cov}(X_i,X_j)=\rho\sigma^2$ ចំពោះ $i\ne j$ ហើយគូ $n(n-1)/2$ ក្នុង \eqref{eq:lesson16-varmean} ផ្តល់
+\begin{equation}\label{eq:lesson16-rho}
+  \operatorname{Var}(\bar X)=\frac{\sigma^2}{n}\bigl(1+(n-1)\rho\bigr),
+  \qquad
+  n_{\mathrm{eff}}=\frac{n}{1+(n-1)\rho}\quad(\rho\ge0).
+\end{equation}
+ចំពោះ $\rho>0$ ថេរ $\operatorname{Var}(\bar X)\to\rho\sigma^2$ និង $\operatorname{SE}(\bar X)\to\sigma\sqrt\rho$ ខណៈ $n_{\mathrm{eff}}\to1/\rho$៖ គ្មានទំហំគំរូណាមួយលុបសមាសធាតុរួមចេញបានទេ។ common-shock model $X_i=\mu+A+\varepsilon_i$ ជាមួយ $\operatorname{Var}(A)=\rho\sigma^2$ និង $\operatorname{Var}(\varepsilon_i)=(1-\rho)\sigma^2$ ឯករាជ្យ ផ្តល់ $\bar X=\mu+A+\bar\varepsilon$ និងរូបមន្តដូចគ្នា។ ចំពោះអថេរពីរ $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2$ ដូច្នេះ variance បូកគ្នាបានតែពេល $\rho=0$ ប៉ុណ្ណោះ។
+
+\subsection{Standardisation, LLN និង CLT}
+
+ដោយសារ $\mathbb E[aX+b]=a\mathbb E[X]+b$ និង $\operatorname{Var}(aX+b)=a^2\operatorname{Var}(X)$ standardisation ផ្តល់
+\begin{equation}\label{eq:lesson16-z}
+  Z_n=\frac{\bar X-\mu}{\sigma/\sqrt n}=\frac{\sqrt n\,(\bar X-\mu)}{\sigma},
+  \qquad \mathbb E[Z_n]=0,\quad \operatorname{Var}(Z_n)=1.
+\end{equation}
+\emph{ច្បាប់ខ្សោយនៃចំនួនធំ} (weak law of large numbers) ចែងថា អថេរ i.i.d.\ ដែលមធ្យមកំណត់ផ្ទៀងផ្ទាត់ $\bar X\to\mu$ ក្នុងប្រូបាប៊ីលីតេ។ variance កំណត់ផ្តល់វិសមភាព Chebyshev៖
+\begin{equation}\label{eq:lesson16-cheb}
+  \Pr(|\bar X-\mu|\ge\varepsilon)\le\frac{\sigma^2}{n\varepsilon^2},
+\end{equation}
+ដែលស្មើ $0.25$ សម្រាប់លេខក្នុងឧទាហរណ៍ ($\varepsilon=0.1$) ធៀបនឹង $4.55\%$ ខាងក្រៅសម្រាប់ normal; វាបញ្ជាក់ការបញ្ចូលគ្នា តែមិនមែនជាតម្លៃមុតស្រួចទេ។ \emph{ទ្រឹស្តីបទលីមីតកណ្តាល} (central limit theorem, Lindeberg--Lévy) បន្ថែមរូបរាង៖ អថេរ i.i.d.\ ដែលមាន $\mu$ កំណត់ និង $\sigma^2>0$ ផ្ទៀងផ្ទាត់
+\begin{equation}\label{eq:lesson16-clt}
+  \Pr(Z_n\le z)\longrightarrow \Phi(z),
+  \qquad\text{ពោលគឺ}\qquad
+  \frac{\sqrt n\,(\bar X-\mu)}{\sigma}\ \xrightarrow{\ d\ }\ N(0,1).
+\end{equation}
+ដូច្នេះ $\bar X$ ប្រហែល $N(\mu,\sigma^2/n)$ សម្រាប់ $n$ ធំ។ នេះជាការប៉ាន់ស្មាន មិនមែនជាអត្តសញ្ញាណទេ ហើយវាមិនសន្មត ថែមទាំងមិនបញ្ជាក់ថា population ជា normal នោះទេ។ variance កំណត់គឺចាំបាច់៖ មធ្យមគំរូ Cauchy នៅតែមានច្បាប់ Cauchy ហើយច្បាប់ Pareto ដែលមាន $1<\alpha<2$ យោលលឿនជាង $n^{-1/2}$។ ក្រោមការពឹងពាក់គ្នា $\sigma/\sqrt n$ គឺជាមាត្រដ្ឋានខុស។
+
+\subsection{ចន្លោះទំនុកចិត្ត standard error ប៉ាន់ស្មាន និង bias}
+
+សន្មតថា $\sigma$ ដឹង ហើយទិន្នន័យជា normal ឬ $n$ ធំ។ ជាមួយ $z_{1-\alpha/2}$ ជា quantile normal ដែលផ្ទៀងផ្ទាត់ $\Pr(|Z|\le z_{1-\alpha/2})=1-\alpha$,
+\begin{equation}\label{eq:lesson16-ci}
+  1-\alpha
+  =\Pr\!\left(\bar X-z_{1-\alpha/2}\frac{\sigma}{\sqrt n}\le\mu\le
+  \bar X+z_{1-\alpha/2}\frac{\sigma}{\sqrt n}\right).
+\end{equation}
+ចន្លោះចៃដន្យគ្របដណ្តប់ $\mu$ ថេរ ដោយប្រូបាប៊ីលីតេ $1-\alpha$ លើគំរូដដែលៗ។ ចំពោះ $95\%$, $z_{0.975}=1.959964\approx1.960$; តម្លៃ $2$ ផ្តល់ coverage normal $0.9545$ មិនមែន $0.9500$ ទេ ហើយ Chebyshev ធានាបានតែ $0.75$។ coverage គឺជាលក្ខណៈរបស់នីតិវិធី៖ ចន្លោះដែលបានដឹងពិតមាន $\mu$ ឬអត់; ហើយវាមិនមែនជាចន្លោះ $95\%$ សម្រាប់ loss បុគ្គលទេ ($\mu\pm1.96\sigma$ ធំទូលាយជាងប្រហែល $\sqrt n$ ដង)។
+
+ពេល $\sigma$ មិនដឹង $s^2=(n-1)^{-1}\sum_i(X_i-\bar X)^2$ គឺ unbiased ព្រោះ
+\begin{equation}\label{eq:lesson16-s}
+  \sum_{i=1}^n(X_i-\bar X)^2=\sum_{i=1}^n(X_i-\mu)^2-n(\bar X-\mu)^2
+\end{equation}
+មានតម្លៃរំពឹងទុក $n\sigma^2-n(\sigma^2/n)=(n-1)\sigma^2$។ ជាមួយ $\widehat{\operatorname{SE}}=s/\sqrt n$ និងទិន្នន័យ normal $T=(\bar X-\mu)/(s/\sqrt n)\sim t_{n-1}$ ដូច្នេះ
+\begin{equation}\label{eq:lesson16-t}
+  \bar X\pm t_{n-1,1-\alpha/2}\,\frac{s}{\sqrt n}
+\end{equation}
+មាន coverage ពិតប្រាកដ $1-\alpha$ ចំពោះគ្រប់ $n\ge2$។ ចំពោះទិន្នន័យមិន normal $T$ មិនមែនជា $t$-distributed ទេ; ចន្លោះ $z$ ជាមួយ $s$ គឺអាស្រ័យតែ asymptotic (CLT បូក Slutsky)។ ចំពោះមធ្យមឯករាជ្យពីរ variance នៃផលដកគឺ $\sigma_1^2/n_1+\sigma_2^2/n_2$; ចំពោះទិន្នន័យ paired អនុវត្តរូបមន្តមួយគំរូលើផលដក។
+
+unbiasedness មិនធានាកំហុសតូចបំផុតទេ៖ ចំពោះ estimator ណាមួយដែលមាន second moment កំណត់,
+\begin{equation}\label{eq:lesson16-mse}
+  \operatorname{MSE}(\hat\theta)=\operatorname{Var}(\hat\theta)+\bigl(\mathbb E[\hat\theta]-\theta\bigr)^2.
+\end{equation}
+ឧទាហរណ៍ $c\bar X$ មាន bias $(c-1)\mu$ និង variance $c^2\sigma^2/n$ ដោយ MSE អប្បបរមានៅ $c^*=\mu^2/(\mu^2+\sigma^2/n)$; តាមលេខរបស់យើង $c^*=0.9961$ ហើយការទទួលបានមានតែ $0.39\%$។ $s_n^2=n^{-1}\sum_i(X_i-\bar X)^2$ ដើមមានតម្លៃរំពឹងទុក $(n-1)\sigma^2/n$ (ទាបជាងមធ្យម $100/n$ ភាគរយ); ភាគបែង $n-1$ លុប bias នោះចោល។ ទោះជា $s$ ក៏មាន bias ចុះក្រោមចំពោះ $\sigma$ ក្រោម normality (ដោយសារ concavity នៃ $\sqrt{\cdot}$) ទោះជាវា consistent ក៏ដោយ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះសង្កេត uncorrelated ដែលមានមធ្យមរួម $\mu$ និង variance $\sigma^2$, $\mathbb E[\bar X]=\mu$, $\operatorname{Var}(\bar X)=\sigma^2/n$ និង $\operatorname{SE}(\bar X)=\sigma/\sqrt n$។ ជាមួយទិន្នន័យ i.i.d.\ ដែលមាន variance កំណត់ CLT ផ្តល់ $Z_n=\sqrt n(\bar X-\mu)/\sigma\Rightarrow N(0,1)$; ដូច្នេះ $\bar X\pm1.96\,\sigma/\sqrt n$ គឺជាចន្លោះ $95\%$ ប្រហែល ឬ $\bar X\pm t_{n-1,0.975}s/\sqrt n$ ពេល $\sigma$ ត្រូវបានប៉ាន់ស្មានពីទិន្នន័យ normal។ ការពឹងពាក់គ្នាជំនួស $\sigma^2/n$ ដោយ $\frac{\sigma^2}{n}[1+(n-1)\rho]$ ជាមួយជាន់ក្រោម $\sigma\sqrt\rho$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} loss របស់ model មួយត្រូវបានវាស់លើឧទាហរណ៍ចៃដន្យ $n=100$។ loss $L_i$ របស់ឧទាហរណ៍នីមួយៗមានមធ្យម $\mu=0.8$ និងគម្លាតស្តង់ដារ $\sigma=0.5$។ សន្មតថា loss ទាំងនេះ i.i.d.\ (ឬយ៉ាងតិច uncorrelated) ជាមួយ variance កំណត់ ហើយមធ្យមដែលបានរាយការណ៍គឺ $0.800$។ ចូរកំណត់ variance និង standard error នៃ $\bar L$ ផ្តល់ចន្លោះទំនុកចិត្ត $95\%$ ប្រហែល វាស់បរិមាណឥទ្ធិពលនៃ $n=400$ ហើយរៀបរាប់អ្វីដែលត្រូវការដើម្បីប្រៀបធៀបការរត់ពីរ។
+
+\subsection*{ជំហានទី 1៖ គោលដៅ និងសម្មតិកម្ម}
+
+គោលដៅគឺ $\mu=\mathbb E[L_i]$ ដែលប៉ាន់ស្មានដោយ $\bar L=100^{-1}\sum_{i=1}^{100}L_i$; $0.800$ ជាការសម្រេចបានតែមួយ ហើយ $\sigma^2=0.25$។ ភាពឯករាជ្យ (ឬ covariance សូន្យ) លុបចោលតួ covariance $4{,}950$ តួក្នុង \eqref{eq:lesson16-varmean}; variance កំណត់ធ្វើឱ្យ standard error កំណត់ ហើយទ្រទ្រង់ CLT។ normality មិនត្រូវការសម្រាប់រូបមន្តតម្លៃរំពឹងទុក និង variance ទេ តែវាយុត្តិកម្មមេគុណ $1.96$; បើ $\sigma$ មិនដឹង $1.96$ នឹងត្រូវជំនួសដោយ $t_{99,0.975}$ ហើយ $\sigma$ ប៉ាន់ស្មានដោយ $s$។
+
+\subsection*{ជំហានទី 2៖ តម្លៃរំពឹងទុក និង variance}
+
+លក្ខណៈលីនេអ៊ែរផ្តល់ $\mathbb E[\bar L]=100^{-1}\sum_i\mathbb E[L_i]=100(0.8)/100=0.800$។ ជាមួយ covariance សូន្យ \eqref{eq:lesson16-se} ផ្តល់
+\[
+  \operatorname{Var}(\bar L)=\frac{\sigma^2}{n}=\frac{0.25}{100}=0.0025,
+  \qquad
+  \operatorname{SE}(\bar L)=\sqrt{0.0025}=0.050=\frac{0.5}{\sqrt{100}}.
+\]
+standard error $0.05$ គឺមួយភាគដប់នៃ SD $0.5$៖ ការយកមធ្យមលើឧទាហរណ៍ $100$ បង្រួមភាពខ្ចាត់ខ្ចាយរបស់ estimator ដោយ $\sqrt{100}=10$ ដង។
+
+\subsection*{ជំហានទី 3៖ មេគុណ និងចន្លោះ}
+
+ជាមួយ $z_{0.975}=1.959964$ កន្លះទទឹងគឺ $1.959964(0.050)=0.097998\approx0.098$ ដូច្នេះ
+\[
+  0.800\pm0.098=[0.702,\ 0.898].
+\]
+ច្បាប់ $\pm2\,\operatorname{SE}$ ផ្តល់ $[0.700,0.900]$ ដែល coverage normal គឺ $0.9545$ មិនមែន $0.9500$ ទេ; របាយការណ៍ nominal $95\%$ គួររៀបរាប់មេគុណ $1.96$។ ប្រើ $s$ ពីទិន្នន័យ normal, $t_{99,0.975}=1.9842$ ផ្តល់ $0.800\pm1.9842(0.050)=[0.701,0.899]$។
+
+\subsection*{ជំហានទី 4៖ តម្លៃកម្រិតកណ្តាល ទំហំគំរូ និងការផ្ទៀងផ្ទាត់}
+
+តារាង~\ref{tab:lesson16-worked} កត់ត្រាគ្រប់ដំណាក់កាល ហើយរូបភាព~\ref{fig:lesson16-procedure} បង្ហាញការគណនាជាលំហូរបួនជំហាន។ នៅ $n=400$, $\operatorname{Var}(\bar L)=0.25/400=0.000625$, $\operatorname{SE}=0.025$ ហើយចន្លោះគឺ $0.800\pm0.049=[0.751,0.849]$; នៅ $n=25$ SE គឺ $0.100$ ហើយកន្លះទទឹង $0.196$។ របាយការណ៍ចង្អៀតតែតាម $1/\sqrt n$ ប៉ុណ្ណោះ៖ ភាពត្រឹមត្រូវដប់ដងចំណាយទិន្នន័យមួយរយដង។ ការផ្ទៀងផ្ទាត់ឯករាជ្យគឺ
+\[
+  \operatorname{Var}\!\Big(\sum_{i=1}^{100}L_i\Big)=100(0.25)=25,
+  \qquad
+  \operatorname{Var}(\bar L)=\frac{25}{100^2}=0.0025,
+\]
+ហើយទទឹងចន្លោះ $2(0.098)=0.196$ ស្របគ្នា។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth} >{\raggedright\arraybackslash}p{0.30\linewidth} >{\raggedright\arraybackslash}p{0.43\linewidth}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{រូបមន្ត} & \textbf{ការជំនួស និងតម្លៃ}\\
+\midrule
+តម្លៃរំពឹងទុក & $\mathbb E[\bar L]=n^{-1}\sum_i\mathbb E[L_i]$ & $100(0.80)/100=0.800$\\
+Variance នៃមធ្យម & $\operatorname{Var}(\bar L)=\sigma^2/n$ & $0.25/100=0.0025$\\
+Standard error & $\operatorname{SE}=\sqrt{\operatorname{Var}(\bar L)}$ & $\sqrt{0.0025}=0.050$\\
+កន្លះទទឹង $95\%$ & $z_{0.975}\,\operatorname{SE}$ & $1.95996\times0.050=0.097998\approx0.098$\\
+ចន្លោះ $95\%$ & $\bar L\pm$ កន្លះទទឹង & $0.800\pm0.098=[0.702,\ 0.898]$\\
+$n=400$ & $\sigma^2/n$ និង $\sqrt{\cdot}$ & $0.25/400=0.000625$; $\operatorname{SE}=0.025$; កន្លះទទឹង $0.0490$; ចន្លោះ $[0.751,\ 0.849]$\\
+\bottomrule
+\end{tabular}
+\caption{តម្លៃកម្រិតកណ្តាលសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ ការបួនដងទំហំគំរូធ្វើឱ្យ standard error និងកន្លះទទឹងចន្លោះទំនុកចិត្តថយជាពាក់កណ្តាល។}
+\label{tab:lesson16-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson16-procedure.tex}
+  \caption{ឧទាហរណ៍ដែលបានដោះស្រាយជានីតិវិធីមានស្លាក៖ model និងសម្មតិកម្ម $\to$ variance និង standard error $\to$ មេគុណ normal $\to$ ចន្លោះ។ Panel ខាងក្រោមប្រៀបធៀបចន្លោះ $95\%$ នៅ $n=25,100,400$ ជុំវិញមជ្ឈមណ្ឌលដូចគ្នា $0.80$; កន្លះទទឹងគឺ $0.196$, $0.098$ និង $0.049$។ ការបួនដង $n$ ធ្វើឱ្យ standard error និងទទឹងចន្លោះថយជាពាក់កណ្តាល។}
+  \label{fig:lesson16-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ ការបកស្រាយ និងការប្រៀបធៀបការរត់ពីរ}
+
+ចន្លោះ $[0.702,0.898]$ សំដៅលើនីតិវិធី៖ លើគំរូឯករាជ្យដដែលៗ ចន្លោះចៃដន្យបែបនេះប្រហែល $95\%$ មាន $\mu$ ថេរ។ វាមិននិយាយថា $95\%$ នៃ loss បុគ្គលស្ថិតនៅក្នុងវាទេ; ចន្លោះ normal $95\%$ សម្រាប់ loss មួយគឺប្រហែល $0.8\pm1.96(0.5)=[-0.18,1.78]$ ដែលធំទូលាយជាងប្រហែលដប់ដង។ ចំពោះការរត់ឯករាជ្យពីរដែលមាន $n=100$ និង $\sigma$ ដូចគ្នា,
+\[
+  \operatorname{SE}(\bar L_1-\bar L_2)=\sqrt{0.0025+0.0025}=0.07071,
+\]
+ដូច្នេះកន្លះទទឹង $95\%$ សម្រាប់ផលដកគឺ $1.96(0.07071)=0.1386$ មិនមែន $0.098$ ទេ។ ផលដក $0.10$ មាន $z=0.10/0.07071=1.41$ និង $p$ ពីរសងខាង $\approx0.16$៖ វាគ្មានសារៈសំខាន់នៅ $5\%$ តែចន្លោះ $0.10\pm0.139=[-0.039,0.239]$ នៅតែអនុញ្ញាតផលដករហូតដល់ $0.24$ ដូច្នេះនេះមិនមែនជាភស្តុតាងនៃភាពស្មើគ្នាទេ។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{ការពឹងពាក់គ្នា៖ ស្រទាប់ពីរ common shock និង effective sample size}
+
+\textbf{បញ្ហា (ឧទាហរណ៍ពីរស្រទាប់ v1)។} ស្រទាប់ពីរនីមួយៗបន្ថែម noise ដែលមានគម្លាតស្តង់ដារ $0.1$។ បើ noise ទាំងពីរឯករាជ្យ $\operatorname{Var}(X+Y)=0.01+0.01=0.02$ ហើយ SD នៃផលបូកគឺ $0.1414$ មិនមែន $0.2$ ទេ៖ variance បូកគ្នា SD មិនបូកគ្នា ដូច្នេះ noise លុបគ្នាខ្លះៗ។ បើ correlation របស់ពួកវាគឺ $\rho=0.5$ នោះ $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2=0.01+0.01+2(0.5)(0.1)(0.1)=0.03$ ដូច្នេះ SD គឺ $0.1732$។
+
+ចំពោះ $n=100$, $\sigma=0.5$ និង equicorrelation $\rho$, \eqref{eq:lesson16-rho} ផ្តល់នៅ $\rho=0.1$៖ $\operatorname{SE}=0.165$ (ច្រើនជាង $0.050$ របស់ i.i.d.\ បីដង) និង $n_{\mathrm{eff}}=9.17$; នៅ $\rho=0.5$៖ $\operatorname{SE}=0.355$ និង $n_{\mathrm{eff}}=1.98$។ ពេល $n\to\infty$, $\operatorname{SE}\to\sigma\sqrt\rho$ ($0.158$ នៅ $\rho=0.1$, $0.354$ នៅ $\rho=0.5$) ដូច្នេះគ្មានទំហំគំរូណាមួយលុបសមាសធាតុរួមបានទេ។ រូបភាព~\ref{fig:lesson16-dependence} គូរខ្សែកោងទាំងនេះ ហើយផ្ទៀងផ្ទាត់រូបមន្ត variance ដោយ simulation ក្នុងកំហុស $0.0047$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson16-dependence.tex}
+  \caption{ការពឹងពាក់គ្នាផ្លាស់ប្តូរខ្សែកោង និងលីមីតរបស់វា។ (a)~SE នៃ $\bar X$ ធៀបនឹង $n$ សម្រាប់ $\sigma=0.5$ និង $\rho=0,0.1,0.5,0.9$; $\rho$ វិជ្ជមានបង្កើតជាន់ក្រោម $\sigma\sqrt\rho$ (បន្ទាត់ចុចៗ) ខណៈខ្សែកោង i.i.d.\ ខិតទៅសូន្យដូច $1/\sqrt n$។ (b)~$\operatorname{Var}(\bar X)$ សាកល្បងនៅ $n=100$ ($40{,}000$ equicorrelated normal draws ក្នុងមួយ $\rho$) ធៀបនឹងទ្រឹស្តី $\rho+(1-\rho)/n$; គម្លាតអតិបរមា $0.0047$។}
+  \label{fig:lesson16-dependence}
+\end{figure}
+
+\subsection{អថេរ indicator៖ តម្លៃរំពឹងទុកដោយគ្មានឯករាជ្យភាព}
+
+\textbf{បញ្ហា (ឧទាហរណ៍ indicator v1)។} ក្នុងចំណោម $T=128$ token មួយ token ពិសេសលេចឡើងដោយប្រូបាប៊ីលីតេ $p=0.05$ នៅទីតាំងនីមួយៗ។ ជាមួយ $I_t$ ជា indicator និង $N=\sum_tI_t$ លក្ខណៈលីនេអ៊ែរផ្តល់
+\[
+  \mathbb E[N]=128(0.05)=6.4
+\]
+ដោយមិនត្រូវការភាពឯករាជ្យ៖ indicator នីមួយៗត្រូវការតែមធ្យម marginal របស់វា។ variance ត្រូវការអាកប្បកម្មរួម។ ចំពោះទីតាំង exchangeable,
+\[
+  \operatorname{Var}(N)=Tp(1-p)+T(T-1)\operatorname{Cov}(I_1,I_2),
+\]
+ជាមួយ $p(1-p)=0.05(0.95)=0.0475$។ ភាពឯករាជ្យផ្តល់ $128(0.0475)=6.08$ (SD $2.466$)។ បើគ្រប់គូ indicator មាន correlation $\rho$ នោះ $\operatorname{Cov}(I_s,I_t)=\rho p(1-p)$ និង $\operatorname{Var}(N)=6.08(1+127\rho)$៖ នៅ $\rho=0.01$ វាគឺ $13.80$ (SD $3.72$), នៅ $\rho=0.1$ វាគឺ $83.30$ (SD $9.13$)។ តម្លៃរំពឹងទុកនៅថេរ $6.4$៖ លក្ខណៈលីនេអ៊ែរដោះស្រាយតម្លៃរំពឹងទុក; variance ត្រូវការ covariance។
+
+\subsection{ករណីដែនកំណត់៖ CLT លើ population ដែល skew}
+
+Population Gamma ក្នុងរូបភាព~\ref{fig:lesson16-concept} មាន skewness $1.25$ និង variance កំណត់។ រូបភាព~\ref{fig:lesson16-sampling} សាកល្បងមធ្យមគំរូ $200{,}000$ នៅ $n=2,10,50$ នីមួយៗ ធៀបនឹង $N(\mu,\sigma^2/n)$។ skewness របស់ $\bar X$ ថយពី $0.88$ ទៅ $0.40$ ទៅ $0.18$៖ នៅ $n=2$ ខ្សែកោង normal ដាក់ម៉ាសកន្ទុយខុស, នៅ $n=10$ ការផ្គូផ្គងល្អ ហើយនៅ $n=50$ ល្អណាស់។ SD សាកល្បងស៊ីគ្នានឹង $\sigma/\sqrt n$ ក្នុងកំហុស $0.3\%$ ហើយមធ្យមស៊ីគ្នានឹង $0.80$។ នៅ $n=100$ ការប៉ាន់ស្មាន normal ផ្តល់ $\Pr(|\bar L-0.8|\le0.1)\approx0.9545$ ខណៈ Chebyshev \eqref{eq:lesson16-cheb} ផ្តល់តែ $0.25$ ខាងក្រៅ។ loss បុគ្គលនៅតែ skew៖ CLT និយាយអំពីមធ្យម មិនមែន population ទេ ហើយបរាជ័យពេល variance គ្មានកំណត់។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson16-sampling.tex}
+  \caption{ការចែកចាយគំរូនៃ $\bar X$ សម្រាប់ $n=2,10,50$ ពី population $\mathrm{Gamma}(2.56,0.3125)$ ដែល skew ក្នុងរូបភាព~\ref{fig:lesson16-concept}។ histogram នីមួយៗប្រើមធ្យមសាកល្បង $200{,}000$; ខ្សែកោង coral គឺ $N(\mu,\sigma^2/n)$។ SE ថយដូច $\sigma/\sqrt n$ ហើយ skewness ថយដូច $1.25/\sqrt n$៖ $0.88$, $0.40$, $0.18$។ ការប៉ាន់ស្មាន normal មិនល្អនៅ $n=2$ ហើយគ្រប់គ្រាន់នៅ $n=10$--$50$។}
+  \label{fig:lesson16-sampling}
+\end{figure}
+
+\subsection{Standard error ប៉ាន់ស្មាន និង coverage}
+
+បើ $\sigma$ ត្រូវបានប៉ាន់ស្មានដោយ $s$ ចន្លោះ $t$ \eqref{eq:lesson16-t} ពិតប្រាកដចំពោះទិន្នន័យ normal; ការប្រើ $z_{0.975}=1.96$ ជាមួយ $s$ មិនខ្វល់ពីភាពប្រែប្រួលរបស់ $s$ ហើយផ្តល់ coverage ទាបជាង។ រូបភាព~\ref{fig:lesson16-coverage} រាយការណ៍ $R=50{,}000$ គំរូដដែលៗ ក្នុងមួយ $n$។ ចំពោះ loss normal, $z$ ជាមួយ $\sigma$ ដឹង និង $t$ ជាមួយ $s$ តាមដាន $0.950$ ខណៈ $z$ ជាមួយ $s$ ផ្តល់ coverage ទាបជាង ($0.879$ នៅ $n=5$, $0.946$ នៅ $n=100$)។ ចំពោះ loss Gamma ដែល skew, $z$ ជាមួយ $\sigma$ ដឹង នៅជិត $0.95$ ទោះនៅ $n=3$ ក៏ដោយ តែ $t$ ជាមួយ $s$ គ្របដណ្តប់តែ $0.921$ នៅ $n=5$ និង $0.945$ នៅ $n=100$។ ដូច្នេះ $t$ ពិតប្រាកដតែក្រោម normality ប៉ុណ្ណោះ; ចំពោះគំរូតូចមិន normal សូមប្រើ bootstrap ឬទិន្នន័យបន្ថែម។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson16-coverage.tex}
+  \caption{coverage ជាក់ស្តែងនៃចន្លោះ $95\%$ nominal លើ $R=50{,}000$ គំរូដដែលៗ ក្នុងមួយ $n$។ (a)~loss normal៖ $z$ ជាមួយ $\sigma$ ដឹង និង $t$ ជាមួយ $s$ មានការក្រិតត្រឹម $0.950$; ចន្លោះ $z$ ដែលដាក់ $s$ ចូល ផ្តល់ coverage ទាបជាង ($0.879$ នៅ $n=5$, $0.919$ នៅ $n=10$, $0.946$ នៅ $n=100$)។ (b)~loss Gamma ដែល skew៖ $z$ ជាមួយ $\sigma$ ដឹង ជិត $0.95$ ទោះនៅ $n=3$ ក៏ដោយ តែ $t$ ជាមួយ $s$ គ្របដណ្តប់តែ $0.921$ នៅ $n=5$ និង $0.945$ នៅ $n=100$; $z$ ជាមួយ $s$ អាក្រក់ជាង។ $t$ ពិតប្រាកដតែក្រោម normality ប៉ុណ្ណោះ។}
+  \label{fig:lesson16-coverage}
+\end{figure}
+
+\subsection{Temperature sampling៖ ការត្រួតពិនិត្យមេរៀន 16 ដើម}
+
+កិច្ចការ implementation ដែលបានផ្តល់ជារបស់ការចែកចាយ categorical នៃមេរៀនទី 13 និង 30។ ជាមួយ logits $z=(2,1,0)$ និង
+\[
+  p_k(T)=\frac{e^{z_k/T}}{\sum_{j=1}^{3}e^{z_j/T}},\qquad k\in\{0,1,2\},
+  \qquad Y\sim\mathrm{Categorical}\big(p(T)\big),
+\]
+យើងមាន $\mathbb E[Y]=\sum_k k\,p_k$, $\mathbb E[Y^2]=\sum_k k^2p_k$, $\operatorname{Var}(Y)=\mathbb E[Y^2]-\mathbb E[Y]^2$ និង $H(p)=-\sum_kp_k\ln p_k$។ តារាង~\ref{tab:lesson16-temperature} រាយតម្លៃវិភាគ និង simulation ដែលមាន seed ថេរនៃ $200{,}000$ draws ក្នុងមួយ temperature។ នៅ $T=1$, $p=(0.6652,0.2447,0.0900)$, $\mathbb E[Y]=0.4248$ និង $\operatorname{Var}(Y)=0.4244$។ នៅ $T=2$, $p=(0.5065,0.3072,0.1863)$; entropy កើនពី $0.8324$ ទៅ $1.0202$ nats ហើយ variance កើនដល់ $0.5903$ (កត្តា $1.391$) តែមធ្យមកើនដល់ $0.6798$៖ វា \emph{មិន} ថេរទេ ព្រោះ label ដែលមានលំដាប់ត្រូវបានផ្តល់ទម្ងន់ឡើងវិញមិនស្មើគ្នា។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+$T$ & $p(T)=(p_0,p_1,p_2)$ & $\mathbb E[Y]$ & $\mathbb E[Y^2]$ & $\operatorname{Var}(Y)$ & $H(p)$ (nats) & $\bar y_{\mathrm{sim}}$ & $s_{\mathrm{sim}}^2$\\
+\midrule
+$0.5$ & $(0.8668,\,0.1173,\,0.0159)$ & $0.1491$ & $0.1808$ & $0.1586$ & $0.4411$ & $0.1488$ & $0.1588$\\
+$1$   & $(0.6652,\,0.2447,\,0.0900)$ & $0.4248$ & $0.6049$ & $0.4244$ & $0.8324$ & $0.4242$ & $0.4233$\\
+$2$   & $(0.5065,\,0.3072,\,0.1863)$ & $0.6798$ & $1.0525$ & $0.5903$ & $1.0202$ & $0.6788$ & $0.5893$\\
+\bottomrule
+\end{tabular}
+\caption{Temperature sampling ជាមួយ logits $(2,1,0)$៖ moments វិភាគ និង entropy ធៀបនឹង $200{,}000$ draws ដែលមាន seed ថេរ ក្នុងមួយ temperature (seed $1603,1601,1602$); simulation ស៊ីគ្នាក្នុងកំហុស $0.0012$។}
+\label{tab:lesson16-temperature}
+\end{table}
+
+ការត្រួតពិនិត្យ \code{s16.py} ដើមជាប់ដដែល៖ វាទាញ $200{,}000$ គំរូនៅ $T=1$ និង $T=2$ assert ថាមធ្យមគំរូ $T=1$ ស្ថិតក្នុងចន្លោះ $0.02$ ពីមធ្យមគំរូ $T=1$ ឯករាជ្យ ហើយ assert ថា variance គំរូ $T=2$ លើសពី variance $T=1$។ វាមិនដែល assert សមភាពមធ្យមឆ្លងកាត់ $T$ ទេ ហើយសេចក្តីសង្ខេប «temperature ផ្លាស់ប្តូរ variance មិនមែនមធ្យម» គឺខុសសម្រាប់ label ដែលមានលំដាប់ និងមិនស៊ីមេទ្រីទាំងនេះ។ ចំពោះ $T$ ថេរនីមួយៗ មធ្យមជាក់ស្តែងបញ្ចូលគ្នាទៅ $\mathbb E_T[Y]$; ការបង្កើន $T$ បង្កើន entropy ហើយនៅទីនេះ variance។ កំណត់ចំណាំបរាជ័យ v1 ក៏ខុសដែរ៖ ការចែកប្រូបាប៊ីលីតេ normalised ដោយ $T$ ហើយ renormalise លុប $T$ ចោល (គ្មានការផ្លាស់ប្តូរ មិនមែន variance ដប់ដងទេ); ការគុណ logits ដោយ $T=2$ ផ្តល់ជួរ $T=0.5$ ដែលមុតជាង ($\operatorname{Var}=0.1586$)។ ផ្ទៀងផ្ទាត់ $T=1$ ធៀបនឹង softmax និង $T$ នីមួយៗ ធៀបនឹង moments វិភាគរបស់វា។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{«standard error គឺជាគម្លាតស្តង់ដារនៃទិន្នន័យ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរជាភាពខ្ចាត់ខ្ចាយក្នុងឯកតា loss។ \textcolor{misred}{\textbf{ការកែ៖}} SD $\sigma$ បរិយាយ loss បុគ្គល; SE $\sigma/\sqrt n$ បរិយាយភាពប្រែប្រួលរបស់មធ្យម ហើយថយតាម $n$ ($\sigma=0.5$, $n=100$: $0.50$ ធៀបនឹង $0.05$)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} សួរថាតើភាពខ្ចាត់ខ្ចាយនោះនឹងផ្លាស់ប្តូរតាម $n$ ឬអត់; បើមិន វាជា SD។
+
+  \item \textbf{«ចន្លោះ $95\%$ គឺ $\pm2$ standard errors ដោយគ្មានសម្មតិកម្ម ហើយមានប្រូបាប៊ីលីតេ $95\%$ នៃការមាន $\mu$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $2\approx1.96$ ហើយកម្រិតទំនុកចិត្តត្រូវបានភ្ជាប់ទៅនឹងចន្លោះដែលបានបង្ហាញ។ \textcolor{misred}{\textbf{ការកែ៖}} $2$ SE ផ្តល់ coverage normal $0.9545$ មិនមែន $0.9500$ ទេ; $1.96$ ផ្តល់ $0.9500$ ហើយ Chebyshev ផ្តល់តែ $0.75$។ ចន្លោះត្រូវការ normality ជាមួយ $\sigma$ ដឹង ឬការប៉ាន់ស្មាន CLT ជាមួយ SE ត្រឹមត្រូវ។ coverage ជារយៈពេលវែង៖ $\mu$ ថេរ ហើយចន្លោះដែលបានដឹងពិតមានវា ឬអត់។ វាមិនមែនជាចន្លោះ $95\%$ សម្រាប់ loss បុគ្គលទេ (នោះគឺ $\mu\pm1.96\sigma$ ធំទូលាយជាងប្រហែល $\sqrt n$ ដង)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រើ $1.96$ រៀបរាប់សម្មតិកម្ម ហើយសួរថាអ្វីជាចៃដន្យ។
+
+  \item \textbf{«ការរត់ពីរខុសគ្នាតិចជាងពីរ standard errors មិនខុសគ្នា; ចន្លោះត្រួតគ្នាបញ្ជាក់វា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាមើលទៅដូចជាការសាកល្បងដោយភ្នែក។ \textcolor{misred}{\textbf{ការកែ៖}} ប្រៀបធៀបជាមួយ SE នៃ \emph{ផលដក}។ ចំពោះមធ្យមឯករាជ្យដែលមាន SE ស្មើគ្នា វាគឺ $\sqrt2\,s$ ដូច្នេះកន្លះទទឹង $95\%$ គឺ $2.77s$ មិនមែន $1.96s$ ទេ; ក្នុងឧទាហរណ៍ដែលបានដោះស្រាយ $\operatorname{SE}_{\mathrm{diff}}=0.0707$ ហើយគែមគឺ $0.139$។ ការបរាជ័យក្នុងការបដិសេធមិនមែនជាភាពស្មើគ្នាទេ ហើយចន្លោះត្រួតគ្នាអាចនៅជាមួយភាពមានសារៈសំខាន់បាន។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា contrast និងចន្លោះ ឬការសាកល្បងរបស់វាផ្ទាល់; ចំពោះទិន្នន័យ paired ប្រើ SE នៃផលដក។
+
+  \item \textbf{«variance បូកគ្នាជានិច្ច ឬ SD បូកគ្នា; ការពឹងពាក់គ្នាជាការបន្ទាប់បន្សំ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\operatorname{Var}(X+Y)=\operatorname{Var}X+\operatorname{Var}Y$ ជារឿងស្គាល់ ហើយទិន្នន័យត្រូវបានចាត់ទុកជា i.i.d.។ \textcolor{misred}{\textbf{ការកែ៖}} $\operatorname{Var}(X+Y)=\sigma_1^2+\sigma_2^2+2\rho\sigma_1\sigma_2$; SD មិនដែលបូកគ្នាទេ។ គំរូ equicorrelated មាន $\operatorname{Var}(\bar X)=\sigma^2[1+(n-1)\rho]/n$ ឡើងដល់ការកើន $n$ ដង និងជាន់ក្រោម $\sigma\sqrt\rho$ ($n=100$, $\rho=0.5$: SE $0.355$ ធៀបនឹង $0.050$)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រកមើលការស្ទួន បង្អួចត្រួតគ្នា seed រួម ឬ common shock; ប្រៀបធៀប variance នៃ replication ជាមួយ $\sigma^2/n$ ហើយរាយការណ៍ $n_{\mathrm{eff}}$។
+
+  \item \textbf{«CLT ធ្វើឱ្យទិន្នន័យ normal, $n>30$ គ្រប់គ្រាន់, ហើយ $t$ ជាមួយ $s$ កែ skewness។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} CLT ត្រូវបានសង្ខេបថា «មធ្យម normal ពេល $n$ ធំ» ហើយ $30$ ជា threshold ក្នុងសៀវភៅ។ \textcolor{misred}{\textbf{ការកែ៖}} CLT និយាយអំពី $\bar X$ ត្រូវការ variance កំណត់ និងឯករាជ្យភាព ឬការពឹងពាក់ខ្សោយ ហើយគុណភាពរបស់វាអាស្រ័យលើ skewness និងកន្ទុយ។ $t$ pivot ពិតប្រាកដតែចំពោះទិន្នន័យ normal៖ coverage Gamma ដែល skew គឺ $0.921$ នៅ $n=5$ និង $0.945$ នៅ $n=100$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ skewness និងកន្ទុយ, សាកល្បង coverage សម្រាប់ design ជាក់ស្តែង, ហើយប្រើ $t$ bootstrap ឬទិន្នន័យបន្ថែមតាមសមរម្យ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{loss មានមធ្យម $1.2$ និងគម្លាតស្តង់ដារ $0.6$ លើឧទាហរណ៍ឯករាជ្យ $n=36$។ (a)~ផ្តល់ $\operatorname{Var}(\bar L)$ និង standard error។ (b)~យកមធ្យមដែលបានរាយការណ៍ជា $1.2$ និង $\sigma$ ជាតម្លៃដឹង ផ្តល់ចន្លោះ $95\%$ ប្រហែលដោយប្រើ $1.96$។ (c)~រៀបរាប់ក្នុងមួយប្រយោគថាចន្លោះនោះគ្របដណ្តប់អ្វី។}{easy}
+
+  \exercise{ត្រូវការឧទាហរណ៍ប៉ុន្មានដើម្បីថយ standard error នៃលំហាត់~1 ជាពាក់កណ្តាល? ប៉ុន្មានដើម្បីបន្ថយវាដល់មួយភាគបួននៃតម្លៃដើម? យុត្តិកម្មពីអត្រា $1/\sqrt n$។}{easy}
+
+  \exercise{model ពីរទទួលពិន្ទុ $0.812$ និង $0.818$ លើឧទាហរណ៍ $1000$ ជាមួយ $\sigma=0.5$។ (a)~ផ្តល់ standard error និងគែម $95\%$ របស់មធ្យមនីមួយៗ។ (b)~សន្មត loss ឯករាជ្យ ផ្តល់ standard error នៃផលដក ចន្លោះ $95\%$ និង $z$ statistic; តើគម្លាត $0.006$ មានន័យឬទេ? (c)~បើ model ទាំងពីរត្រូវបានដាក់ពិន្ទុលើឧទាហរណ៍ $1000$ ដដែល ជាមួយ loss correlation $\rho=0.5$ ផ្តល់ standard error នៃផលដក និងចន្លោះ $95\%$; តើសេចក្តីសន្និដ្ឋានផ្លាស់ប្តូរឬទេ? (d)~ហេតុអ្វី «ចន្លោះរបស់ពួកវាត្រួតគ្នា ដូច្នេះគ្មានភាពខុសគ្នា» មិនមែនជាការសាកល្បងត្រឹមត្រូវ?}{medium}
+
+  \exercise{ពីក្បួន covariance ចូរបង្ហាញ $\operatorname{Var}(\bar X)=\sigma^2/n$ សម្រាប់ (a)~សង្កេត i.i.d.\ និង (b)~សង្កេត uncorrelated ដែលមាន variance រួម $\sigma^2$។ (c)~ទាញយក $\operatorname{Var}(\bar X)=\frac{\sigma^2}{n}[1+(n-1)\rho]$ សម្រាប់សង្កេត exchangeable ដែលមាន correlation រួម $\rho$។ (d)~កំណត់ឱ្យច្បាស់ថាជំហានណាប្រើភាពឯករាជ្យ។}{medium}
+
+  \exercise{validation set មានឧទាហរណ៍ $n=100$ ជាមួយ $\sigma=0.5$ និង correlation pairwise រួម $\rho=0.1$។ (a)~គណនា $\operatorname{Var}(\bar L)$ standard error និង effective sample size។ (b)~រកលីមីតនៃ standard error ពេល $n\to\infty$ នៅ $\rho$ នេះ។ (c)~តើមាន $n$ កំណត់ណាមួយអាចបន្ថយវាដល់ $0.05$ ជាតម្លៃ i.i.d.\ បានឬទេ? ពន្យល់។ (d)~ប្រៀបធៀបការបន្ថែមឧទាហរណ៍ថ្មី $100$ ប្រភេទដូចគ្នា ($n=200$, $\rho$ ដដែល) ជាមួយការស្ទួនឧទាហរណ៍ដើមនីមួយៗម្តង។}{hard}
+
+  \exercise{គំរូ normal នៃ loss $n=16$ មាន $\bar x=0.86$ និង $s=0.8$។ (a)~គណនា $\widehat{\operatorname{SE}}$ និងចន្លោះ $95\%$ ដោយប្រើ $t_{15,0.975}=2.13145$; ប្រៀបធៀបជាមួយចន្លោះដោយប្រើ $1.96$ និង $s$។ (b)~ពន្យល់ហេតុអ្វីចន្លោះ $t$ ពិតប្រាកដសម្រាប់ទិន្នន័យ normal ជាមួយ $\sigma$ មិនដឹង ខណៈកំណែបែប $z$ ផ្តល់ coverage ទាបជាង ហើយផ្តល់ coverage នៃកំណែ $z$។ (c)~សម្រាប់ $s_n^2=n^{-1}\sum_i(X_i-\bar X)^2$ បង្ហាញ $\mathbb E[s_n^2]=(n-1)\sigma^2/n$; ពន្យល់ការកែ $n-1$ និងហេតុអ្វី $s$ ដែលបានកែហើយក៏មាន bias ចំពោះ $\sigma$។ (d)~រៀបរាប់ការពិតនៃការចែកចាយដែលធ្វើឱ្យ $t$ ratio ពិតប្រាកដ។}{medium}
+
+  \exercise{របាយការណ៍មួយចែងថា៖ «លើឧទាហរណ៍ $n=100$ loss មធ្យមគឺ $0.80$ ជាមួយគម្លាតស្តង់ដារ $s=0.50$ ដូច្នេះ standard error គឺ $0.50$ ហើយចន្លោះ $95\%$ គឺ $0.80\pm2(0.50)=[-0.20,1.80]$។ ការរត់ទីពីរទទួលពិន្ទុ $0.70$ ស្ថិតក្នុងចន្លោះនេះ ដូច្នេះការរត់ទាំងពីរមិនអាចបែងចែកបាន។ ដោយសារ $n=100>30$ CLT ធ្វើឱ្យ loss បុគ្គល normal។ ចំពោះ categorical sampling ពី logits $(2,1,0)$ នៅ $T=2$ មធ្យមនៅថេរ $0.425$ ខណៈ variance កើនពីរដង។» (a)~កំណត់សេចក្តីថ្លែងខុសនីមួយៗ ហើយផ្តល់តម្លៃ ឬសេចក្តីថ្លែងកែតម្រូវ។ (b)~ផ្តល់ផែនការ simulation ដែលមាន seed ថេរសម្រាប់ផ្ទៀងផ្ទាត់ coverage $95\%$ និងការអះអាង temperature sampling ដោយរាយ assertion សម្រាប់នីមួយៗ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{Standard error និងចន្លោះ។} $\operatorname{Var}(\bar L)=0.36/36=0.01$ ដូច្នេះ $\operatorname{SE}=0.6/6=0.10$។ កន្លះទទឹងគឺ $1.96(0.10)=0.196$ ដែលផ្តល់ $[1.004,1.396]$។ លើគំរូឯករាជ្យដដែលៗ ចន្លោះដែលសាងសង់តាមវិធីនេះប្រហែល $95\%$ មាន $\mu=1.2$ ថេរ; នេះជាសេចក្តីថ្លែងអំពីនីតិវិធី និងមធ្យម មិនមែនអំពី $95\%$ នៃ loss បុគ្គល (SD $0.6$) ទេ។
+
+  \item \textbf{ទំហំគំរូ។} ដំបូង $\operatorname{SE}=0.6/\sqrt{36}=0.10$។ ការថយជាពាក់កណ្តាលត្រូវការ $0.6/\sqrt n=0.05$ ដូច្នេះ $n=144=4\times36$; ការថយដល់មួយភាគបួនត្រូវការ $0.6/\sqrt n=0.025$ ដូច្នេះ $n=576=16\times36$។ ជាទូទៅ $n=(\sigma/\operatorname{SE})^2$៖ ការចែក SE ដោយ $k$ គុណ $n$ នឹង $k^2$។
+
+  \item \textbf{ការប្រៀបធៀប model ពីរ។} (a)~នីមួយៗ $\operatorname{SE}=0.5/\sqrt{1000}=0.015811$ និងគែម $95\%$ $0.030990$។ (b)~ចំពោះ loss ឯករាជ្យ $\operatorname{SE}_{\mathrm{diff}}=\sqrt{2(0.25)/1000}=0.022361$; ចន្លោះ $95\%$ គឺ $0.006\pm0.043827=[-0.0378,0.0498]$ ជាមួយ $z=0.268$ និង $p=0.788$។ គ្មានភស្តុតាងនៃភាពខុសគ្នាទេ; ចន្លោះនៅតែអនុញ្ញាតផលដករហូតដល់ $0.05$ តាមទិសណាមួយ ដូច្នេះនេះមិនមែនភាពស្មើគ្នាទេ។ (c)~ចំពោះ loss paired $\operatorname{Var}(\bar D)=2\sigma^2(1-\rho)/1000=0.00025$ ដូច្នេះ $\operatorname{SE}_{\mathrm{diff}}=0.015811$ និង $0.006\pm0.030990=[-0.0250,0.0370]$ ជាមួយ $z=0.379$ និង $p=0.704$។ pairing បន្ថយ SE ដោយ $\sqrt{1-\rho}=0.707$ តែផលដកនៅតែគ្មានសារៈសំខាន់។ (d)~ចន្លោះ marginal ដែលត្រួតគ្នាមិនមែនជាការសាកល្បងទេ។ ជាមួយ SE ឯករាជ្យស្មើគ្នា $s$ ការសាកល្បងបដិសេធនៅ $5\%$ ពេល $|\Delta|>1.96\sqrt2\,s=2.77s$ ខណៈចន្លោះបរាជ័យក្នុងការត្រួតគ្នាតែពេល $|\Delta|>3.92s$; ការត្រួតគ្នាអាចនៅជាមួយភាពមានសារៈសំខាន់បាន ហើយភាពគ្មានសារៈសំខាន់មិនមែនភាពស្មើគ្នាទេ។
+
+  \item \textbf{Variance នៃមធ្យមគំរូ។} ជាមួយ $a_i=1/n$ និងសមីការ~\eqref{eq:lesson16-varsum} យើងបាន $\operatorname{Var}(\bar X)=\sigma^2/n+2n^{-2}\sum_{i<j}\operatorname{Cov}(X_i,X_j)$។ (a)~ចំពោះសង្កេត i.i.d.\ covariance ទាំងអស់រលាយ ផ្តល់ $\sigma^2/n$។ (b)~ដូចគ្នាពេលសង្កេតគ្រាន់តែ uncorrelated; ភាពឯករាជ្យគ្រប់គ្រាន់ តែមិនចាំបាច់ទេ។ (c)~បើគ្រប់ variance គឺ $\sigma^2$ និងគ្រប់ correlation pairwise $\rho$ នោះ $\operatorname{Cov}(X_i,X_j)=\rho\sigma^2$ ហើយគូ $n(n-1)/2$ ផ្តល់ $\sigma^2/n+2n^{-2}\cdot n(n-1)\rho\sigma^2/2=\sigma^2[1+(n-1)\rho]/n$។ (d)~ភាពឯករាជ្យត្រូវប្រើតែដើម្បីកំណត់ covariance ទៅសូន្យ (និងក្រោយមកសម្រាប់ CLT) មិនមែនសម្រាប់លក្ខណៈលីនេអ៊ែរ ឬទម្ងន់មធ្យមទេ។
+
+  \item \textbf{validation set ដែល correlated។} (a)~កត្តាគឺ $1+99(0.1)=10.9$; $\operatorname{Var}=0.25(10.9)/100=0.02725$, $\operatorname{SE}=0.165076$ និង $n_{\mathrm{eff}}=100/10.9=9.174$។ (b)~$\operatorname{Var}=0.25[1+0.1(n-1)]/n=0.25(0.1+0.9/n)\to0.025$ ដូច្នេះ $\operatorname{SE}\to0.158114=\sigma\sqrt{0.1}$។ (c)~គ្មាន $n$ កំណត់ណាមួយឈានដល់ $0.05$ ទេ៖ variance គោលដៅ $0.0025$ ស្ថិតចុះក្រោមជាន់ក្រោម $0.025$ ដប់ដង។ (d)~ការកើនទ្វេជាមួយ $\rho$ ដដែល៖ កត្តា $20.9$, $\operatorname{Var}=0.25(20.9)/200=0.026125$, $\operatorname{SE}=0.161633$ ទាបជាង $0.1651$ តែ $2.1\%$ ប៉ុណ្ណោះ។ ការស្ទួនឧទាហរណ៍ដើមនីមួយៗម្តងទុក $\bar L$ មិនផ្លាស់ប្តូរ ហើយផ្តល់ SE ដដែល $0.1651$៖ ការស្ទួនមិនបន្ថែមព័ត៌មាន ហើយបង្កើន correlation។ ចំនួនជួរដើមមិនមែនជា effective sample size ទេ។
+
+  \item \textbf{ចន្លោះ $t$ finite-sample និង variance bias។} (a)~$\widehat{\operatorname{SE}}=0.8/4=0.2$។ កន្លះទទឹង $t$ គឺ $2.13145(0.2)=0.42629$ ដូច្នេះចន្លោះគឺ $[0.4337,1.2863]$; ចន្លោះ $z$ ជាមួយ $s$ គឺ $0.86\pm0.392=[0.468,1.252]$ ចង្អៀតជាងដោយ $2.13145/1.96=1.0875$ ($8.7\%$)។ (b)~ចំពោះទិន្នន័យ normal $T=(\bar X-\mu)/(s/\sqrt n)\sim t_{n-1}$ ដូច្នេះ \eqref{eq:lesson16-t} ពិតប្រាកដ; ការជំនួស $t_{15}$ ដោយ $1.96$ ផ្តល់ coverage $\Pr(|t_{15}|\le1.96)=0.9312$ ព្រោះ $t$ មានកន្ទុយធ្ងន់ជាង។ (c)~ការយកតម្លៃរំពឹងទុកក្នុង \eqref{eq:lesson16-s} ផ្តល់ $n\sigma^2-n(\sigma^2/n)=(n-1)\sigma^2$ ដូច្នេះ $\mathbb E[s_n^2]=(n-1)\sigma^2/n$; នៅ $n=16$ នេះគឺ $15\sigma^2/16$ bias $-\sigma^2/16$។ ការចែកនឹង $n-1$ ជំនួស $n$ គុណនឹង $16/15$ ហើយលុប bias នោះ។ ទោះយ៉ាងណា $s$ គឺ concave ក្នុង $s^2$ ដូច្នេះ Jensen ផ្តល់ $\mathbb E[s]<\sigma$; នៅ $n=16$, $\mathbb E[s]/\sigma\approx0.9835$។ bias រលាយពេល $n\to\infty$ ដូច្នេះ $s$ គឺ consistent ចំពោះ $\sigma$។ (d)~ចំពោះគំរូ normal $\bar X$ និង $s^2$ ឯករាជ្យ, $(n-1)s^2/\sigma^2\sim\chi^2_{n-1}$ ហើយ standard normal ចែកនឹងឫសការេនៃ $\chi^2_{n-1}/(n-1)$ ឯករាជ្យ គឺ $t_{n-1}$; ratio នេះគឺ $T$។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យ និងផែនការ simulation។} (a)~(i)~SD ត្រូវបានប្រើជា SE៖ $\operatorname{SE}=0.50/\sqrt{100}=0.050$ មិនមែន $0.50$ ទេ។ (ii)~$0.80\pm2(0.50)$ ជាចន្លោះសម្រាប់ loss មួយ មិនមែនមធ្យមទេ។ ចន្លោះរបស់មធ្យមគឺ $0.80\pm1.96(0.050)=[0.702,0.898]$ (ឬ $t_{99,0.975}=1.9842$ ជាមួយ $s$: $[0.701,0.899]$); $\pm2$ SE ផ្តល់ $[0.70,0.90]$ ជាមួយ coverage normal $0.9545$ មិនមែន $0.95$ ទេ។ (iii)~ផលដក $0.10$ ត្រូវការ SE នៃផលដក៖ ចំពោះការរត់ឯករាជ្យ $\sqrt{2(0.050)^2}=0.07071$ ដូច្នេះចន្លោះ $95\%$ គឺ $0.10\pm0.1386=[-0.0386,0.2386]$ ជាមួយ $z=1.414$ និង $p\approx0.157$; គ្មានសារៈសំខាន់នៅ $5\%$ តែមិនមែនជាភស្តុតាងនៃភាពស្មើគ្នាទេ។ (iv)~CLT ធ្វើឱ្យ $\bar X$ ប្រហែល normal ពេល $n$ កើន ក្រោម variance កំណត់ និងឯករាជ្យភាព ឬការពឹងពាក់ខ្សោយ; វាមិនធ្វើឱ្យ loss បុគ្គល normal ទេ ហើយ $n>30$ ជាក្បួនមេធ្មៃ មិនមែនទ្រឹស្តីបទទេ។ (v)~នៅ $T=2$, $p=(0.50648,0.307196,0.186324)$, $\mathbb E[Y]=0.679843$, $\mathbb E[Y^2]=1.052491$ និង $\operatorname{Var}(Y)=0.590304$; នៅ $T=1$, $\mathbb E[Y]=0.424790$ និង $\operatorname{Var}(Y)=0.424405$។ មធ្យមផ្លាស់ប្តូរដោយ $0.255$ ហើយ variance កើនដោយកត្តា $1.391$ មិនមែន $2$ ទេ; entropy កើនពី $0.832396$ ទៅ $1.020191$ nats។
+
+  (b)~\emph{Coverage៖} កំណត់ការចែកចាយ និង $n$; ជាមួយ generator ដែលមាន seed ធ្វើម្តងទៀត $R=50{,}000$ ដង៖ ទាញ $X_1,\dots,X_n$, គណនា $\bar X$ និង $s$, បង្កើតចន្លោះ $z$ ជាមួយ $\sigma$ ដឹង និងចន្លោះ $t$ ជាមួយ $s$, ហើយរាប់ចំនួនដែលមាន $\mu$។ standard error Monte Carlo នៃ coverage ជិត $0.95$ គឺ $\sqrt{0.95(0.05)/50{,}000}\approx0.0010$។ Assert៖ coverage $t$ សម្រាប់ទិន្នន័យ normal ក្នុងចន្លោះ $0.005$ ពី $0.95$; coverage $z$-with-$s$ ជិត $0.879$ នៅ $n=5$ និង $0.946$ នៅ $n=100$; coverage $t$ របស់ Gamma នៅ $n=5$ ទាបជាង $0.93$។ \emph{Temperature៖} គណនា $p(T)$, $\mathbb E[Y]$, $\mathbb E[Y^2]$ និង $\operatorname{Var}(Y)$ វិភាគសម្រាប់ $T=1,2$; ទាញគំរូ $200{,}000$ នៅ seed ថេរ; assert ថាមធ្យម និង variance ជាក់ស្តែងស៊ីគ្នានឹងតម្លៃវិភាគក្នុង $0.003$, ថា $\operatorname{Var}_{T=2}>\operatorname{Var}_{T=1}$, ថា $H(p(2))>H(p(1))$, និងថា $\mathbb E_{T=2}[Y]\ne\mathbb E_{T=1}[Y]$; ពិនិត្យថា $T=1$ ស៊ីគ្នានឹង softmax។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.66cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=2.5pt, text=navy, minimum height=0.80cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=navy, minimum height=0.70cm},
+  ar/.style={-{Stealth[length=1.5mm]}, draw=linegray, line width=0.65pt}
+]
+  \node[pre, text width=14.2cm] (pre) at (7.6,1.02)
+    {\textbf{តម្រូវការជាមុន៖} អថេរចៃដន្យ និង moments (12) $\cdot$ distributions (13) $\cdot$ joint laws, covariance និងឯករាជ្យភាព (14--15)};
+
+  \node[core, text width=2.95cm] (mean) at (1.95,0)  {\textbf{មធ្យមគំរូ}\\$\mathbb E[\bar X]=\mu$};
+  \node[core, text width=3.55cm] (var)  at (5.95,0)  {\textbf{ក្បួន covariance}\\$\operatorname{Var}(\bar X)=\frac{\sigma^2}{n}[1+(n-1)\rho]$};
+  \node[core, text width=2.85cm] (clt)  at (9.85,0) {\textbf{Standardise}\\$Z_n\Rightarrow N(0,1)$};
+  \node[core, text width=3.00cm] (ci)   at (13.75,0) {\textbf{ចន្លោះ}\\$\bar X\pm z\,\mathrm{SE}$ ឬ $t_{n-1}$};
+
+  \draw[ar] (pre.south) -- (mean.north);
+  \draw[ar] (mean) -- (var);
+  \draw[ar] (var) -- (clt);
+  \draw[ar] (clt) -- (ci);
+
+  \node[future, text width=15.1cm] (later) at (7.85,-1.34)
+    {\textbf{ក្រោយមក៖} maximum likelihood (17) $\cdot$ mini-batch noise (20) $\cdot$ evaluation metrics (24) $\cdot$ LM evaluation និង bootstrap intervals (29, 31) $\cdot$ temperature sampling និងការត្រួតពិនិត្យ \code{s16.py} (ផ្នែក~4.5)};
+  \foreach \n in {mean,var,clt,ci}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{បញ្ជីត្រួតពិនិត្យការរាយការណ៍។} រាយការណ៍ estimate, $n$ និង SE (ឬ CI) ដោយរៀបរាប់ថាភាពខ្ចាត់ខ្ចាយនោះជា SD ឬ SE តើ $\sigma$ ដឹង ឬត្រូវបានប៉ាន់ស្មាន និងមេគុណណា ($z$, $t$, bootstrap) ត្រូវបានប្រើ។ ចំពោះការប្រៀបធៀប រាយការណ៍ SE នៃ contrast និងចន្លោះរបស់វា ($\sqrt{\operatorname{SE}_1^2+\operatorname{SE}_2^2}$ ឯករាជ្យ; ផលដក paired ពេលផ្សេងទៀត) ពិនិត្យការស្ទួន ឬ common shock ហើយរាយការណ៍ $n_{\mathrm{eff}}$ ក្រោមការពឹងពាក់គ្នា; ការមិនបដិសេធមិនមែនភាពស្មើគ្នាទេ។
+
+\textbf{ការត្រួតពិនិត្យមេរៀន។} ការត្រួតពិនិត្យដើម \code{build/checks/s16.py} ជាប់ដដែល៖ ជាមួយ $200{,}000$ draws នៅ $T=1,2$, variance $T=2$ លើសពី $T=1$ ($0.5875$ ធៀបនឹង $0.4216$ ក្នុងទម្រង់ population) ហើយមធ្យម $T=1$ ស៊ីគ្នានឹងគំរូ $T=1$ ឯករាជ្យក្នុង $0.02$។ វាមិនដែល assert សមភាពមធ្យមឆ្លងកាត់ $T$ ទេ៖ ដូចផ្នែក~4.5 បង្ហាញ មធ្យមផ្លាស់ប្តូរពី $0.4248$ ទៅ $0.6798$ ដូច្នេះ «មធ្យមថេរ» គឺខុសសម្រាប់ label ដែលមានលំដាប់ទាំងនេះ។ \code{make\_lesson16.py} assert គ្រប់លេខដែលបានស្រង់។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson16-concept} ហើយបែងចែក SD ពី SE។
+  \item ទាញយករូបមន្តមធ្យម variance និង equicorrelated ជាមួយសម្មតិកម្មរបស់វា។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ចន្លោះរបស់វា ការផ្ទៀងផ្ទាត់របស់វា និងការប្រៀបធៀបការរត់ពីរ។
+  \item បកស្រាយ coverage ប្រើ $t$ ពេល $\sigma$ ត្រូវបានប៉ាន់ស្មាន ហើយពន្យល់ការប្រុងប្រយ័ត្នអំពីការពឹងពាក់គ្នា។
+  \item កែការភាន់ច្រឡំ ឆ្លងកាត់ការត្រួតពិនិត្យដើម និងដោះស្រាយលំហាត់~7។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

@@ -1,0 +1,49 @@
+{
+  "translations": {
+    "(a) Unmasked softmax(S)": "(a) softmax(S) គ្មាន mask",
+    "key / value position $j$": "key / value position $j$",
+    "query position $t$": "query position $t$",
+    "row sums all 1; future included": "ជួរបូកស្មើ 1 ទាំងអស់; រួម future",
+    "(b) Mask, then softmax": "(b) Mask, បន្ទាប់មក softmax",
+    "row sums all 1; future excluded": "ជួរបូកស្មើ 1 ទាំងអស់; មិនរួម future",
+    "(c) Zeroing after softmax": "(c) បំប្លែងសូន្យក្រោយ softmax",
+    "row sums 1/3, 2/3, 1": "ជួរបូក 1/3, 2/3, 1",
+    "(a) Default model: 135,808 parameters": "(a) model default: 135,808 parameter",
+    "trainable parameters": "parameter អាចហ្វឹកហ្វឺន",
+    "Token embedding": "Token embedding",
+    "Position embedding": "Position embedding",
+    "Attention projections\n(2 blocks)": "Attention projection\n(2 block)",
+    "MLP matrices\n(2 blocks)": "MLP matrix\n(2 block)",
+    "LayerNorm weights + biases\n(5 layers)": "LayerNorm weight + bias\n(5 layer)",
+    "Untied output head": "Untied output head",
+    "(b) Default vs compact": "(b) Default ធៀបនឹង compact",
+    "parameters (shared scale)": "parameter (មាត្រដ្ឋានរួម)",
+    "default": "default",
+    "compact": "compact",
+    "(a) A future edit must not move earlier outputs": "(a) ការកែ future មិនត្រូវផ្លាស់ទី output មុនៗ",
+    "max $|\\Delta$ output$_t|$": "max $|\\Delta$ output$_t|$",
+    "positions 1–3: must stay exactly 0": "ទីតាំង 1–3៖ ត្រូវនៅសូន្យពិតប្រាកដ",
+    "correct: mask before softmax": "ត្រឹមត្រូវ៖ mask មុន softmax",
+    "wrong: zero weights after softmax": "ខុស៖ បំប្លែង weight សូន្យក្រោយ softmax",
+    "(b) Late-mask rows are unnormalised": "(b) ជួរ late-mask មិន normalised",
+    "row sum of attention weights": "ផលបូកជួរនៃ attention weight",
+    "all 1": "ទាំងអស់ 1",
+    "correct (before and after edit)": "ត្រឹមត្រូវ (មុន និងក្រោយ edit)",
+    "late mask, before edit": "late mask, មុន edit",
+    "late mask, after edit": "late mask, ក្រោយ edit"
+  },
+  "figures": {
+    "lesson28-mask-heatmaps": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson28-parameter-budget": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    },
+    "lesson28-causal-invariance": {
+      "target_width_cm": 14.4,
+      "font_scale": 0.78
+    }
+  }
+}

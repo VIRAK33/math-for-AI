@@ -1,0 +1,57 @@
+{
+  "translations": {
+    "Minimum: all $\\lambda_i>0$": "អប្បបរមា៖ គ្រប់ $\\lambda_i>0$",
+    "Saddle: mixed signs": "Saddle៖ សញ្ញាលាយ",
+    "Maximum: all $\\lambda_i<0$": "អតិបរមា៖ គ្រប់ $\\lambda_i<0$",
+    "(a) Surface and principal parabolas": "(a) ផ្ទៃ និង parabola គោល",
+    "up along $u_+$: $6t^2$": "ឡើងតាម $u_+$៖ $6t^2$",
+    "down along $u_-$: $-2t^2$": "ចុះតាម $u_-$៖ $-2t^2$",
+    "(b) Contours, eigenvectors and asymptotes": "(b) Contour, eigenvector និង asymptote",
+    "$\\det H=-12<0$\n$\\lambda_+=6,\\ \\lambda_-=-2$\nzero set: $w_2=(-2\\pm\\sqrt{3})\\,w_1$": "$\\det H=-12<0$\n$\\lambda_+=6,\\ \\lambda_-=-2$\nសំណុំសូន្យ៖ $w_2=(-2\\pm\\sqrt{3})\\,w_1$",
+    "(a) $f=w_1^2+3w_2^2$: factors $0.8,\\ 0.4$": "(a) $f=w_1^2+3w_2^2$៖ កត្តា $0.8,\\ 0.4$",
+    "minimum": "អប្បបរមា",
+    "both $|1-\\eta\\lambda_i|<1$\nconverges to the origin": "ទាំងពីរ $|1-\\eta\\lambda_i|<1$\nconvergence ទៅ origin",
+    "(b) $g=w_1^2-w_2^2$: factors $0.8,\\ 1.2$": "(b) $g=w_1^2-w_2^2$៖ កត្តា $0.8,\\ 1.2$",
+    "saddle": "saddle",
+    "$1.2>1$: escapes along $w_2$\n(negative curvature)": "$1.2>1$៖ រត់ចេញតាម $w_2$\n(negative curvature)",
+    "(a) Worst-case error at the optimal step": "(a) កំហុសករណីអាក្រក់បំផុតនៅជំហានល្អបំផុត",
+    "iteration $k$": "iteration $k$",
+    "relative error $\\rho^{*k}$": "កំហុសដែលទាក់ទង $\\rho^{*k}$",
+    "(b) Iterations grow linearly with $\\kappa$": "(b) Iteration កើនលីនេអ៊ែរតាម $\\kappa$",
+    "condition number $\\kappa$": "condition number $\\kappa$",
+    "iterations to reach $10^{-3}$": "iteration ដល់ $10^{-3}$",
+    "exact count": "ចំនួនពិតប្រាកដ",
+    "(a) Smooth descent": "(a) Descent រលូន",
+    "loss": "loss",
+    "keep the schedule": "រក្សា schedule",
+    "(b) Plateau": "(b) Plateau",
+    "check LR, capacity, saddle": "ពិនិត្យ LR, capacity, saddle",
+    "(c) Oscillation": "(c) ការលោតញ័រ",
+    "training step": "training step",
+    "reduce LR, warm up, clip": "បន្ថយ LR, warm up, clip",
+    "(d) Divergence": "(d) ការផ្ទុះ",
+    "reduce LR, normalise": "បន្ថយ LR, normalise"
+  },
+  "figures": {
+    "lesson21-concept": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson21-worked": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson21-orbits": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson21-convergence": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson21-diagnostics": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

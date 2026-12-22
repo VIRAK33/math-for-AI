@@ -1,0 +1,398 @@
+% lesson-17-khmer.tex -- Khmer edition of Lesson 17, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson17-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{17}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 17 \textperiodcentered\ Maximum Likelihood and Cross-Entropy}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.65em}{0.15em}
+\titlespacing*{\subsection}{0pt}{0.40em}{0.05em}
+\setlength{\textfloatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{3pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.26}\selectfont
+\setlength{\parskip}{0.22em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{17}{Maximum Likelihood និង Cross-Entropy}{ការទាញយក objective នៃការហ្វឹកហ្វឺនចេញពី likelihood}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--14 (អនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ ប្រូបាប៊ីលីតេតាមលក្ខខណ្ឌ ភាពឯករាជ្យ), មេរៀនទី 8--9 (លោការីត chain rule និង gradient descent) និងមេរៀនទី 11 (softmax និង Jacobian របស់វា)។\\[0.2em]
+\textbf{គោលបំណង។} ដើម្បីទាញយក objective ស្តង់ដារនៃការចាត់ថ្នាក់ចេញពី model ប្រូបាប៊ីលីតេរបស់ classifier ដោយបែងចែកឱ្យដាច់ពីគ្នានូវសម្មតិកម្ម (ភាពឯករាជ្យតាមលក្ខខណ្ឌ និង likelihood), ពិជគណិត (លោការីត ការដាក់សញ្ញាអវិជ្ជមាន និងការយកមធ្យម) និងផលវិបាក (ជាន់ក្រោម entropy ទោសពិន័យ KL និង gradient $p-y$)។\\[0.2em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item បែងចែក likelihood ចេញពី probability និងចែងសម្មតិកម្មឯករាជ្យដែលនៅខាងក្រោយ product likelihood។
+  \item ទាញយក product $\to$ log-likelihood $\to$ mean NLL $\to$ cross-entropy ជាមួយហេតុផល shape និងឯកតានៅជំហាននីមួយៗ។
+  \item បំបែក cross-entropy ជា entropy បូក KL divergence ចែងជាន់ក្រោមរបស់វា ហើយទាញយក $\partial L/\partial z=p-y$ សម្រាប់ softmax និង sigmoid output។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ($\mathcal{L}=0.108$, $\ell=-2.2256$, $\bar L=0.7419$) ជាមួយ gradient និងការផ្ទៀងផ្ទាត់ឯករាជ្យ។
+  \item អនុវត្ត empirical-frequency target និង label-smoothing target ហើយធ្វើរោគវិនិច្ឆ័យកំហុសស្តង់ដារទាំងប្រាំដោយការគណនាបញ្ច្រាសច្បាស់លាស់។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson17-conceptual.tex}
+  \caption{model តែមួយ ការអានពីរផ្សេងគ្នា៖ $\theta$ ថេរផ្តល់ការចែកចាយប្រូបាប៊ីលីតេលើលទ្ធផល (ឆ្វេង); ទិន្នន័យថេរផ្តល់ likelihood ដែលចាត់ថ្នាក់ $\theta$ ហើយមានកំពូលនៅ $\hat\theta=7/10$ ជាមួយផ្ទៃ $1/1320\ne1$ (ស្តាំ)។}
+  \label{fig:lesson17-concept}
+\end{figure}
+
+ផ្ទាំងទាំងពីរនៃរូបភាព~\ref{fig:lesson17-concept} ធ្វើឱ្យអាគុយម៉ង់ផ្សេងគ្នាក្លាយជាថេរ។ ក្នុង (a) $\theta$ ថេរ ហើយលទ្ធផលប្រែប្រួល៖ វាជាអនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ មិនអវិជ្ជមាន ហើយបូកស្មើមួយ។ ក្នុង (b) ទិន្នន័យថេរ (ការបោះកាក់ដប់ដងបានជាមុខប្រាំពីរ) ហើយ $\theta$ ប្រែប្រួល៖ $L(\theta)\propto\theta^7(1-\theta)^3$ ចាត់ថ្នាក់ parameter ហើយមានកំពូលនៅ $\hat\theta=7/10$។ ផ្ទៃរបស់វាលើ $\theta$ គឺ $1/1320$ មិនមែនមួយទេ ដូច្នេះវាមិនមែនជាការចែកចាយលើ parameter ទេ។ ការហ្វឹកហ្វឺនឃើញតែ (b) ប៉ុណ្ណោះ៖ ទិន្នន័យថេរ ហើយ parameter ជាអ្វីដែលត្រូវជ្រើសរើស។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Model, likelihood និង probability}
+ឱ្យ input $x$ និង parameter $\theta$ ជាថេរ។ classifier មាន $K$ ថ្នាក់បញ្ចេញ logits $z(x;\theta)\in\mathbb{R}^K$ និងប្រូបាប៊ីលីតេ $p_\theta(k\mid x)=\operatorname{softmax}(z)_k=e^{z_k}/\sum_je^{z_j}$ លើ simplex $\Delta^{K-1}$។ ចំពោះឧទាហរណ៍មាន label $(x_i,y_i)$ ដែល $y_i$ ជា one-hot នោះ $p_\theta(y_i\mid x_i)$ គឺជាសមាសធាតុនៃថ្នាក់ពិត។ ចំពោះ $\theta$ ថេរ $y\mapsto p_\theta(y\mid x)$ ជាអនុគមន៍ម៉ាសប្រូបាប៊ីលីតេលើលទ្ធផល; ចំពោះទិន្នន័យថេរ $D=((x_1,y_1),\dots,(x_n,y_n))$ នោះ $\theta\mapsto\mathcal{L}(\theta;D)=p_\theta(D)$ គឺជា \emph{likelihood} ដែលមិនត្រូវបានធ្វើ normalisation លើ $\theta$ ទេ។ ប្រូបាប៊ីលីតេលើ $\theta$ ត្រូវការ prior និង Bayes' rule, $p(\theta\mid D)\propto p(\theta)\mathcal{L}(\theta;D)$ (មេរៀនទី 15)។
+
+\subsection{ភាពឯករាជ្យផ្តល់ផលគុណ; លោការីតផ្តល់ផលបូក}
+សន្មតថាឧទាហរណ៍ទាំងនោះឯករាជ្យតាមលក្ខខណ្ឌឱ្យ $\theta$ និងមានការចែកចាយដូចគ្នា (i.i.d.); input ត្រូវបានដាក់លក្ខខណ្ឌ មិនមែនយកមកធ្វើ model ទេ។ នោះ
+\begin{equation}\label{eq:17-likelihood}
+  \mathcal{L}(\theta)=\prod_{i=1}^{n}p_\theta(y_i\mid x_i),
+  \qquad
+  \hat\theta_{\mathrm{MLE}}=\arg\max_{\theta}\mathcal{L}(\theta).
+\end{equation}
+កត្តានីមួយៗស្ថិតក្នុង $[0,1]$ ដូច្នេះ $\mathcal{L}\in[0,1]$ ចំពោះ label discrete; ភាពអាស្រ័យ (window ជាន់គ្នា ទិន្នន័យស្ទួន token អាស្រ័យគ្នា) បំបែកផលគុណនេះ។ log-likelihood គឺ
+\begin{equation}\label{eq:17-loglik}
+  \ell(\theta)=\ln\mathcal{L}(\theta)=\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i).
+\end{equation}
+ដោយសារ $\ln$ ជាអនុគមន៍កើនជាត្រឹមត្រូវលើ $(0,\infty)$ នោះ $\ell$ និង $\mathcal{L}$ មាន maximiser ដូចគ្នា។ លោការីតក៏ធ្វើឱ្យឧទាហរណ៍នីមួយៗក្លាយជាតួបូក ហើយជៀសវាង underflow៖ $0.5^{2000}\approx10^{-602}$ បាត់ក្នុង double precision ខណៈ $\sum_{i=1}^{2000}\ln0.5\approx-1386.3$ នៅមានកំណត់។ ដោយសារ $p_\theta(y_i\mid x_i)\le1$ នោះ $\ell\le0$។ លោការីតមូលដ្ឋានធម្មជាតិផ្តល់ឯកតា \emph{nats}; លោការីតមូលដ្ឋានពីរផ្តល់ \emph{bits} ដោយ $1$ nat $=1/\ln2\approx1.4427$ bits។ ការប្តូរមូលដ្ឋានគ្រាន់តែធ្វើមាត្រដ្ឋាន $\ell$ ឡើងវិញដោយថេរវិជ្ជមានប៉ុណ្ណោះ។
+
+\subsection{Negative log-likelihood និង cross-entropy}
+ដោយសារ optimiser ធ្វើការអប្បបរមា យើងយកមធ្យមនៃ log-likelihood ដែលដាក់សញ្ញាអវិជ្ជមាន៖
+\begin{equation}\label{eq:17-ce}
+  \bar L(\theta)=-\frac{1}{n}\ell(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i)\ge0,
+  \qquad
+  H(q,p)=-\sum_{k=1}^{K}q_k\ln p_k.
+\end{equation}
+ចំពោះ $q=y$ one-hot មានតែ $k=y$ ទេដែលនៅសល់៖ $H(y,p)=-\ln p_y$ ដែលជា NLL របស់ label ដូច្នេះ mean NLL គឺជាមធ្យមនៃ cross-entropy ក្នុងមួយឧទាហរណ៍។ ចំពោះ $q$ ទូទៅ $H(q,p)$ គឺជា NLL រំពឹងទុកក្រោម $q$ (soft-target cross-entropy) មិនមែន NLL នៃ label សង្កេតមួយទេ។ ក្នុងករណី binary $q=(y,1-y)$, $p=(p,1-p)$ ផ្តល់ $\mathrm{BCE}(y,p)=-[y\ln p+(1-y)\ln(1-p)]$។ ការបូក NLL ផ្តល់ batch log-likelihood ហើយការយកមធ្យមធ្វើឱ្យ loss ជាក្នុងមួយឧទាហរណ៍; minimiser គឺដូចគ្នា តែ gradient ខុសគ្នាដោយកត្តា $n$ (លំហាត់ទី 6)។
+
+\subsection{Entropy, KL divergence និងជាន់ក្រោម}
+ឱ្យ $H(q)=-\sum_kq_k\ln q_k$ និង $\mathrm{KL}(q\Vert p)=\sum_kq_k\ln(q_k/p_k)$ ដោយ $0\ln0=0$ ហើយ $\mathrm{KL}=+\infty$ បើ $q_k>0=p_k$។ ការបូកនិងដក $\sum_kq_k\ln q_k$ ផ្តល់
+\begin{equation}\label{eq:17-floor}
+  H(q,p)=-\sum_kq_k\ln p_k=H(q)+\mathrm{KL}(q\Vert p)\ \ge\ H(q),
+\end{equation}
+ដោយសមភាពកើតឡើងបើនិងតែបើ $p_k=q_k$ ចំពោះគ្រប់ $q_k>0$។ វាកើតចេញពី $\ln t\le t-1$៖ $-\mathrm{KL}(q\Vert p)=\sum_kq_k\ln(p_k/q_k)\le\sum_kq_k(p_k/q_k-1)=0$។ ដោយសារ $H(q)$ ត្រូវបានកំណត់ដោយ label នោះការធ្វើឱ្យ cross-entropy អប្បបរមាគឺជាការធ្វើឱ្យ $\mathrm{KL}(q\Vert p)$ អប្បបរមាជាក់ស្តែង ដែលជាតម្លៃ coding នៃការប្រើ $p$ ពេលការពិតជា $q$ (មេរៀនទី 18)។ ចំពោះ label one-hot $H(y)=0$ ដូច្នេះ $H(y,p)=-\ln p_y=\mathrm{KL}(y\Vert p)$៖ loss ទាំងមូលគឺជា divergence ពី point mass នៅថ្នាក់ពិត។ soft target មាន $H(q)>0$ ដូច្នេះជាន់ក្រោមរបស់វាវិជ្ជមាន។
+
+ព្រំដែននេះគឺជាការប្រៀបធៀបចំណុចៗសម្រាប់ target $q$ និងការទស្សន៍ទាយ $p$ នៅ input មួយ ឬសម្រាប់ predictor ដែលមិនពិចារណា input។ ជាមួយប្រេកង់ជាក់ស្តែង $\hat q_k=n_k/n$ predictor ថេរបែបនេះមាន
+\begin{equation}\label{eq:17-empirical}
+  H(\hat q,p)=H(\hat q)+\mathrm{KL}(\hat q\Vert p)\ \ge\ H(\hat q),
+\end{equation}
+ដោយសមភាពនៅ $p=\hat q$។ classifier ដែលដឹងពី feature មិនត្រូវបានចងដោយ $H(\hat q)$ ទេ៖ វាអាចប្រើ $x$ ដើម្បីទស្សន៍ទាយថ្នាក់ ហើយយកមធ្យមទាបជាង marginal entropy បាន។ label smoothing ខុសគ្នា ព្រោះ target របស់វាថេរចំពោះឧទាហរណ៍នីមួយៗ។
+
+\subsection{Gradient ធៀបនឹង logits}
+ចំពោះឧទាហរណ៍មួយ ឱ្យ $L=-\sum_ky_k\ln p_k$ ដោយ target $y$ ផ្ទៀងផ្ទាត់ $\sum_ky_k=1$ (one-hot ឬ soft) និង $p=\operatorname{softmax}(z)$។ គ្រឿងផ្សំគឺ $\partial L/\partial p_k=-y_k/p_k$ និង softmax Jacobian $\partial p_k/\partial z_j=p_k(\delta_{kj}-p_j)$ (មេរៀនទី 11)។ តាម chain rule,
+\begin{align}
+  \frac{\partial L}{\partial z_j}
+  &=\sum_{k=1}^{K}\frac{\partial L}{\partial p_k}\frac{\partial p_k}{\partial z_j}
+  =-\sum_{k=1}^{K}\frac{y_k}{p_k}\,p_k(\delta_{kj}-p_j)\notag\\
+  &=-\sum_{k=1}^{K}y_k(\delta_{kj}-p_j)
+  =-y_j+p_j\sum_{k=1}^{K}y_k
+  =p_j-y_j. \label{eq:17-gradient}
+\end{align}
+កត្តា $p_k$ បាត់ ហើយផលបូក normalisation ក៏បាត់ដែរ៖ លោការីត និង softmax ជាគូគ្នា។ ចំពោះ mean loss លើ $n$ ឧទាហរណ៍ ជាមួយ logits $Z$, target $Y$ និង $P=\operatorname{softmax}(Z)$ តាមជួរក្នុង $\mathbb{R}^{n\times K}$ នោះ
+\begin{equation}\label{eq:17-batch-gradient}
+  \frac{\partial\bar L}{\partial z_{ij}}=\frac{1}{n}(p_{ij}-y_{ij}),
+  \qquad\text{ដូចគ្នានឹង}\qquad
+  \frac{\partial\bar L}{\partial Z}=\frac{1}{n}(P-Y).
+\end{equation}
+ចំពោះ binary sigmoid output $p=\sigma(z)$ binary cross-entropy ស្មើនឹង $\operatorname{softplus}(z)-yz=\ln(1+e^z)-yz$ ដែលដេរីវេរបស់វាគឺ $\sigma(z)-y=p-y$។
+
+\textbf{អ្វីដែលវាប្រាប់។} ចំពោះ one-hot target $p_j-y_j\in[-1,1]$៖ ធាតុថ្នាក់ពិត $\le0$ ធាតុផ្សេងទៀត $\ge0$ ហើយធាតុទាំងអស់បូកស្មើសូន្យ។ កំហុសដែលជឿជាក់ខ្លាំងមិនបាត់ទេ៖ $p_y=10^{-6}$ ផ្តល់ $\partial L/\partial z_y\approx-1$ និង $L\approx13.8$ nats; មានតែ $p_y\to1$ ដែល loss តូចស្រាប់ ទេដែលបញ្ជូន gradient ទៅសូន្យ។ code ដែលមានលំនឹងប្រើ log-sum-exp (មេរៀនទី 23); តារាង~\ref{tab:lesson17-shapes} ប្រមូល shape និងឯកតា។
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.235\linewidth}>{\raggedright\arraybackslash}p{0.205\linewidth}>{\raggedright\arraybackslash}p{0.175\linewidth}>{\raggedright\arraybackslash}p{0.245\linewidth}@{}}
+    \toprule
+    \textbf{វត្ថុ} & \textbf{Shape} & \textbf{ឯកតា / ជួរ} & \textbf{និយមន័យ} \\
+    \midrule
+    logits $z$ មួយឧទាហរណ៍ ប្រូបាប៊ីលីតេ $p$ & $\mathbb{R}^{K}$, $\Delta^{K-1}$ & គ្មានវិមាត្រ, $\sum_kp_k=1$ & $p=\operatorname{softmax}(z)$ \\
+    Target $y$ ឬ $q$ & $\Delta^{K-1}$ (one-hot ឬ soft) & គ្មានវិមាត្រ, $\sum_ky_k=1$ & label សង្កេត ឬ label ដែលបាន smoothing \\
+    Loss $L$ (ក្នុងមួយឧទាហរណ៍), មធ្យម $\bar L$ & scalar $[0,\infty)$ & nats (bits បើមូលដ្ឋាន 2) & $L=-\sum_ky_k\ln p_k$; $\bar L=\tfrac1n\sum_iL_i$ \\
+    Batch logits / ប្រូបាប៊ីលីតេ $Z,P,Y$ & $\mathbb{R}^{n\times K}$ & គ្មានវិមាត្រ, ជួរបូកស្មើ $1$ & $P=\operatorname{softmax}(Z)$ តាមជួរ \\
+    Gradient $\partial\bar L/\partial Z$ & $\mathbb{R}^{n\times K}$ (ដូច $Z$) & nats ក្នុងមួយឯកតា logit & $\tfrac1n(P-Y)$ \\
+    Likelihood / log-likelihood & scalar $[0,1]$ និង $(-\infty,0]$ & គ្មានវិមាត្រ / nats & $\prod_ip_\theta(y_i\mid x_i)$ និង $\ln$ របស់វា \\
+    \bottomrule
+  \end{tabular}
+  \caption{Shape ឯកតា និងនិយមន័យ។ gradient មាន shape ដូច logits; ការយកមធ្យមចែករាល់ធាតុនីមួយៗនឹង $n$។}
+  \label{tab:lesson17-shapes}
+\end{table}
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះឧទាហរណ៍ឯករាជ្យតាមលក្ខខណ្ឌ ដែលមាន label one-hot និង softmax output ការធ្វើឱ្យ mean cross-entropy
+\[
+\bar L(\theta)=-\frac{1}{n}\sum_{i=1}^{n}\ln p_\theta(y_i\mid x_i)
+\]
+អប្បបរមា គឺជាការធ្វើឱ្យ likelihood $\prod_i p_\theta(y_i\mid x_i)$ អតិបរមាជាក់ស្តែង៖ $\ln$ កើន ហើយ $-1/n$ ជាការធ្វើមាត្រដ្ឋានវិជ្ជមាន។ loss ស្មើនឹង data entropy បូកទោសពិន័យ KL ហើយ logit gradient របស់វាគឺ $p-y$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} classifier មានបីថ្នាក់ដំណើរការឧទាហរណ៍ឯករាជ្យតាមលក្ខខណ្ឌចំនួនបី។ លើឧទាហរណ៍ $i=1,2,3$ វាផ្តល់ប្រូបាប៊ីលីតេថ្នាក់ពិត $p_1=0.9$, $p_2=0.6$, $p_3=0.2$; label ទាំងអស់ជា one-hot។ (a)~គណនា likelihood, log-likelihood, NLL ក្នុងមួយឧទាហរណ៍ និង mean cross-entropy។ (b)~គណនាសមាសធាតុ gradient ថ្នាក់ពិតសម្រាប់ឧទាហរណ៍នីមួយៗ និងសម្រាប់ batch mean។ (c)~ផ្ទៀងផ្ទាត់ឯករាជ្យ ហើយបកស្រាយថាឧទាហរណ៍ណាដែលជំរុញការហ្វឹកហ្វឺន។
+
+\subsection*{ជំហានទី 1៖ វត្ថុ}
+នៅទីនេះ $n=K=3$។ ជាមួយ label one-hot មានតែប្រូបាប៊ីលីតេថ្នាក់ពិតទេដែលចូល៖ $H(y_i,p_i)=-\ln p_i$។ ប្រើ~\eqref{eq:17-likelihood}, \eqref{eq:17-loglik} និង~\eqref{eq:17-ce}។
+
+\subsection*{ជំហានទី 2៖ Likelihood (គុណ)}
+\[
+\mathcal{L}=p_1p_2p_3=0.9\times0.6\times0.2=0.54\times0.2=0.108.
+\]
+ផលគុណរត់ $0.9$, $0.54$, $0.108$ បង្ហាញការផ្គុំគ្នាបន្តបន្ទាប់៖ នេះជាប្រូបាប៊ីលីតេរបស់ model សម្រាប់ label តាមលំដាប់ដែលបានសង្កេត ក្រោមភាពឯករាជ្យ។
+
+\subsection*{ជំហានទី 3៖ Log-likelihood (បូក)}
+\[
+\ln0.9=-0.1053605,\quad \ln0.6=-0.5108256,\quad \ln0.2=-1.6094379,
+\]
+\[
+\ell=\ln0.9+\ln0.6+\ln0.2=-0.1053605-0.5108256-1.6094379=-2.2256241\ \mathrm{nats}.
+\]
+
+\subsection*{ជំហានទី 4៖ Loss (ដាក់សញ្ញាអវិជ្ជមាន យកមធ្យម)}
+\[
+\bar L=-\frac{\ell}{3}=\frac{2.2256241}{3}=0.7418747\ \mathrm{nats\ per\ example}=1.0703\ \mathrm{bits}.
+\]
+តារាង~\ref{tab:lesson17-worked} បញ្ជីតម្លៃកម្រិតកណ្តាលទាំងអស់ ហើយរូបភាព~\ref{fig:lesson17-procedure} សង្ខេបលំហូរ។
+
+\subsection*{ជំហានទី 5៖ Gradient (ដេរីវេ)}
+ដោយ~\eqref{eq:17-gradient} សមាសធាតុថ្នាក់ពិតគឺ $p_i-1$៖
+\[
+\frac{\partial L_1}{\partial z_{1,y_1}}=-0.1000,\qquad
+\frac{\partial L_2}{\partial z_{2,y_2}}=-0.4000,\qquad
+\frac{\partial L_3}{\partial z_{3,y_3}}=-0.8000,
+\qquad\text{batch mean }-0.4333.
+\]
+សមាសធាតុថ្នាក់ផ្សេងទៀតគឺ $p_{ij}\ge0$ ហើយបូកស្មើ $1-p_i$ ($0.1$, $0.4$, $0.8$) ដូច្នេះ gradient ពេញលេញនីមួយៗបូកស្មើសូន្យ; រូបភាព~\ref{fig:lesson17-nll} គូរទោសពិន័យ និង gradient ទាំងនេះ។
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{ឧទាហរណ៍ / សេចក្តីសង្ខេប} & \textbf{$p_i$} & \textbf{$\prod_{j\le i}p_j$} & \textbf{$-\ln p_i$} & \textbf{$\sum_{j\le i}-\ln p_j$} & \textbf{$p_i-1$} \\
+    \midrule
+    1 & 0.9 & 0.9000 & 0.1053605 & 0.1053605 & $-0.1000$ \\
+    2 & 0.6 & 0.5400 & 0.5108256 & 0.6161861 & $-0.4000$ \\
+    3 & 0.2 & 0.1080 & 1.6094379 & 2.2256241 & $-0.8000$ \\
+    \midrule
+    \textbf{សរុប / មធ្យម} & --- & $\mathcal{L}=0.1080$ & $\bar L=0.7418747$ & $\ell=-2.2256241$ & $-0.4333$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{ស្ថានភាពកម្រិតកណ្តាលទាំងអស់។ ជួរឈរទីបីជា likelihood រត់ ជួរឈរទីប្រាំជា negative log-likelihood រត់; ជួរសេចក្តីសង្ខេបចែកសរុបនឹង $3$ នៅកន្លែងដែលសមស្រប។}
+  \label{tab:lesson17-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson17-procedure.tex}
+  \caption{ពីប្រូបាប៊ីលីតេបីទៅ loss តែមួយ៖ ផលគុណ (ភាពឯករាជ្យ) ផលបូក (លោការីត) mean NLL (ដាក់សញ្ញាអវិជ្ជមាន និងយកមធ្យម) បន្ទាប់មក gradient $p-y$។ ឧទាហរណ៍ទីបីរួមចំណែក $1.6094/2.2256\approx72\%$ នៃទោសពិន័យ។}
+  \label{fig:lesson17-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 6៖ ផ្ទៀងផ្ទាត់ និងបកស្រាយ}
+\textbf{ការផ្ទៀងផ្ទាត់។} (i)~$e^{-2.2256241}=0.108$ រហូតដល់ខ្ទង់ទសភាគទីប្រាំមួយ ដែលស៊ីគ្នានឹងជំហានទី 2។ (ii)~$e^{-0.7418747}=0.4762203=(0.9\times0.6\times0.2)^{1/3}$ ដែលជាសមភាព $\bar L=-\ln(\mathcal{L}^{1/n})$។ (iii)~predictor ស្មើគ្នាមានបីថ្នាក់មាន likelihood $(1/3)^3\approx0.03704$ និង mean NLL $\ln3=1.098612$ nats ដូច្នេះ model ធ្វើឱ្យប្រសើរឡើង $0.356738$ nats។
+
+\textbf{ការបកស្រាយ។} likelihood $0.108$ គឺជាប្រូបាប៊ីលីតេរួមនៃ label ដែលបានសង្កេត មិនមែនប្រូបាប៊ីលីតេរបស់ parameter ទេ។ ឧទាហរណ៍ទីបីរួមចំណែក $1.6094379/2.2256241=72.3\%$ នៃ NLL ហើយមាន gradient ថ្នាក់ពិត $-0.8$ ដែលធំជាង $-0.1$ របស់ឧទាហរណ៍ទីមួយប្រាំបីដង៖ ក្រោម mean loss វាទាញ logit របស់ខ្លួនខ្លាំងបំផុត។ លោការីតបានបំប្លែងកត្តាអាក្រក់មួយទៅជាទោសពិន័យបូកបញ្ចូលដែលអាចសន្មតឱ្យឧទាហរណ៍មួយ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson17-nll-curves.tex}
+  \caption{ចំណុច coral សម្គាល់ឧទាហរណ៍ដែលបានដោះស្រាយ៖ $p=0.9,0.6,0.2$ ផ្តល់ NLL $0.1054,0.5108,1.6094$ និង gradient ថ្នាក់ពិត $-0.1,-0.4,-0.8$។ ឆ្វេង៖ $-\ln p$ ខ្វែងទៅរកអនន្តពេល $p\to0$ (បន្ទាត់ដាច់៖ ស្មើគ្នា $\ln3=1.099$)។ ស្តាំ៖ gradient $p-1$ មានទំនោរទៅ $-1$ ចំពោះកំហុសដែលជឿជាក់ខ្លាំង ហើយទៅ $0$ តែចំពោះការទស្សន៍ទាយត្រឹមត្រូវដែលជឿជាក់ខ្លាំងប៉ុណ្ណោះ។}
+  \label{fig:lesson17-nll}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយរក្សា target ជា one-hot ហើយប្តូរការទស្សន៍ទាយ។ ឥឡូវយើងប្តូរ target ហើយរុញ model និង parameter នៃការធ្វើ smoothing ទៅដែនកំណត់របស់វា។
+
+\subsection{Label ស្មើគ្នា៖ entropy បូក KL divergence}
+\textbf{បញ្ហា។} លើកិច្ចការ binary ដែលមាន label ស្មើគ្នា target គឺ $q=(0.5,0.5)$ ហើយ model បញ្ចេញ $p=(0.9,0.1)$ ចំពោះឧទាហរណ៍ទាំងអស់។ បំបែក cross-entropy របស់វា ហើយបកស្រាយតួនីមួយៗ។
+
+\textbf{Entropy។} $H(q)=-\tfrac12\ln\tfrac12-\tfrac12\ln\tfrac12=\ln2=0.693147$ nats ($1$ bit)៖ ភាពមិនច្បាស់លាស់ដែលមិនអាចកាត់បន្ថយបាននៃកាក់យុត្តិធម៌ ដែលកំណត់ដោយ label។
+
+\textbf{Cross-entropy។} $H(q,p)=-\tfrac12\ln0.9-\tfrac12\ln0.1=0.0526803+1.1512925=1.2039728$ nats។
+
+\textbf{KL divergence។} $\mathrm{KL}(q\Vert p)=H(q,p)-H(q)=1.2039728-0.6931472=0.5108256$ nats។ ដោយផ្ទាល់ $\tfrac12\ln(0.5/0.9)+\tfrac12\ln(0.5/0.1)=-0.2938933+0.8047190=0.5108256=\ln(5/3)$។
+
+$p=(0.5,0.5)$ ដែលបាន calibrate ទទួលបានជាន់ក្រោម $0.693147$; $p=(0.9,0.1)$ បង់ $0.510826$ nats សម្រាប់ម៉ាសលើសលើថ្នាក់ទី 1។ ចំពោះ $p=(0.99,0.01)$ entropy មិនប្រែប្រួល ខណៈ KL កើនដល់ $1.614463$ ដែលផ្តល់ $2.307610$ nats។ ក្នុងរូបភាព~\ref{fig:lesson17-decomposition}(a) ផ្នែក entropy ពណ៌ដែកដូចគ្នាក្នុង bar ទាំងបី; មានតែផ្នែក KL ពណ៌ coral ប៉ុណ្ណោះដែលឆ្លើយតបនឹង model។ ដោយសារ $H(q)$ ថេរធៀបនឹង $\theta$ ការធ្វើឱ្យ cross-entropy អប្បបរមាគឺជាការធ្វើឱ្យ $\mathrm{KL}(q\Vert p)$ អប្បបរមា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson17-decomposition.tex}
+  \caption{ពណ៌ដែកគឺ $H(q)$ ដែលកំណត់ដោយ label; ពណ៌ coral គឺ $\mathrm{KL}(q\Vert p)$ ដែលឆ្លើយតបនឹង model។ (a)~Label ស្មើគ្នា៖ ជាន់ក្រោម $\ln2=0.693$; $(0.9,0.1)$ និង $(0.99,0.01)$ បន្ថែម $0.511$ និង $1.614$។ (b)~ចំនួនរាប់ $(5,3,2)$៖ ជាន់ក្រោម $1.030$; model ជាក់ស្តែងទទួលបានវា uniform បង់ $0.069$ ហើយ $(0.7,0.2,0.1)$ បង់ $0.092$។}
+  \label{fig:lesson17-decomposition}
+\end{figure}
+
+\subsection{ប្រេកង់ជាក់ស្តែង និងការផ្ទៀងផ្ទាត់ឯករាជ្យ}
+ចំពោះចំនួនរាប់ $n_1,\dots,n_K$ ជាមួយ $n=\sum_kn_k$ និង $\hat q_k=n_k/n$ predictor ថេរ $p$ មាន
+\[
+\frac1n\sum_{i=1}^{n}(-\ln p_{y_i})=-\sum_{k=1}^{K}\hat q_k\ln p_k=H(\hat q)+\mathrm{KL}(\hat q\Vert p),
+\]
+ដែលអប្បបរមានៅ $p=\hat q$ ជាមួយតម្លៃ $H(\hat q)$។ ចំពោះចំនួនរាប់ $(5,3,2)$ $\hat q=(0.5,0.3,0.2)$ និង
+\[
+H(\hat q)=-(0.5\ln0.5+0.3\ln0.3+0.2\ln0.2)=1.029653\ \mathrm{nats}.
+\]
+predictor ស្មើគ្នាទទួលបាន $\ln3=1.098612$ nats ដោយបង់ $0.068959$ លើសជាន់ក្រោម; ការទស្សន៍ទាយផ្អៀង $(0.7,0.2,0.1)$ ទទួលបាន $1.121686$ nats (រូបភាព~\ref{fig:lesson17-decomposition}(b))។
+
+ការបង្កើនប្រសិទ្ធភាពឈានដល់ចំណុចដូចគ្នា។ ចំពោះ logits ថេរ $z\in\mathbb{R}^3$, $p(z)=\operatorname{softmax}(z)$ និង $\bar L(z)=-\sum_k\hat q_k\ln p_k(z)$ សមីការ~\eqref{eq:17-gradient} ជាមួយ soft target $\hat q$ ផ្តល់ $\partial\bar L/\partial z_j=p_j-\hat q_j$ ដែលសូន្យជាក់ស្តែងនៅ $p=\hat q$។ នេះជាអប្បបរមាសកល ដោយសារ $\bar L=H(\hat q)+\mathrm{KL}(\hat q\Vert p)\ge H(\hat q)$ ហើយ softmax តំណាងឱ្យគ្រប់ការចែកចាយវិជ្ជមាន។ ជាការផ្ទៀងផ្ទាត់ ជំហាន gradient $4000$ ពី $z=0$ ជាមួយអត្រា $0.5$ នាំ $p$ ទៅ $(0.5,0.3,0.2)$ និង loss ទៅ $1.029653$ nats ដែលស៊ីគ្នានឹងការរាប់ (លំហាត់ទី 5)។ ចំពោះ vocabulary $65$ token គោលស្មើគ្នាគឺ $\ln65=4.174387$ nats $=6.022368$ bits។ loss ដែលជាប់នៅ $4.17$ ជាមួយ logits ស្មើគ្នាមានន័យថាគ្មានចលនា; ដោយសារ gradient one-hot $u-y\ne0$ សូមសង្ស័យ learning rate សូន្យ ការគណនាដែលដាច់ចេញ ឬ logits ចាស់។
+
+\subsection{Label smoothing៖ ជាន់ក្រោមវិជ្ជមាន និងដែនកំណត់ភាពជឿជាក់}
+label smoothing ជំនួស one-hot target ដោយ soft target $q^{(\epsilon)}$ ដែលមានម៉ាសតិចជាង $1$ លើថ្នាក់ពិត និងម៉ាសវិជ្ជមាននៅថ្នាក់ផ្សេង; loss នៅតែជា~\eqref{eq:17-ce} ជាមួយ logit gradient $p-q^{(\epsilon)}$។ មានអនុសញ្ញាទូទៅពីរ៖
+\[
+\text{inclusive:}\quad q^{(\epsilon)}_k=(1-\epsilon)y_k+\frac{\epsilon}{K};
+\qquad
+\text{exclusive:}\quad q^{(\epsilon)}_y=1-\epsilon,\ \ q^{(\epsilon)}_k=\frac{\epsilon}{K-1}\ (k\ne y).
+\]
+ទាំងពីរបូកស្មើមួយ ហើយផ្តល់ one-hot target នៅ $\epsilon=0$។ អប្បបរមាគឺ $H(q^{(\epsilon)})$ ដែលទទួលបាននៅ $p=q^{(\epsilon)}$; ចំពោះ $K=10$, $\epsilon=0.1$៖
+\[
+\begin{aligned}
+\text{inclusive:}\quad H(q^{(\epsilon)})&=-0.91\ln0.91-9(0.01\ln0.01)\\
+&=0.085823+0.414465=0.500288,\\
+\text{exclusive:}\quad H(q^{(\epsilon)})&=-0.90\ln0.90-9(0.0111\ldots\ln0.0111\ldots)\\
+&=0.094824+0.449981=0.544805
+\end{aligned}
+\]
+ជា nats។ ចំពោះ $K=5$, $\epsilon=0.1$ inclusive target $(0.92,0.02,0.02,0.02,0.02)$ ផ្តល់
+\[
+\begin{aligned}
+H(q^{(\epsilon)})&=-0.92\ln0.92-4(0.02\ln0.02)\\
+&=0.076711+0.312962=0.389673\approx0.390\ \mathrm{nats},
+\end{aligned}
+\]
+ខណៈ exclusive target $(0.90,0.025,0.025,0.025,0.025)$ ផ្តល់ $0.094824+0.368888=0.463712$ nats។ គម្លាត $0.074$ nat គឺជាឥទ្ធិពលនៃអនុសញ្ញា មិនមែនជាលក្ខណៈរបស់ទិន្នន័យទេ។
+
+នៅអុបទីម model បញ្ចេញ $q^{(\epsilon)}$ ដូច្នេះ inclusive smoothing កំណត់ភាពជឿជាក់លើថ្នាក់ពិតត្រឹម $0.92$ សម្រាប់ $K=5$ (ឬ $0.91$ សម្រាប់ $K=10$) ដោយម៉ាសនៅសល់ចែកស្មើគ្នា; exclusive កំណត់វាត្រឹម $0.90$។ ការព្យាយាមធ្វើឱ្យជឿជាក់ខ្លាំងជាងនេះធ្វើឱ្យ loss កើនឡើងវិញ (រូបភាព~\ref{fig:lesson17-smoothing}(b))៖ ចំពោះ model symmetric $K=5$ ដែល $p=(r,(1-r)/4,\dots,(1-r)/4)$ loss ដែលបាន smoothing មានអប្បបរមានៅ $r=0.92$ ជាមួយតម្លៃ $0.390$ ខណៈ one-hot loss $-\ln r$ ធ្លាក់ដល់សូន្យនៅ $r=1$។ ជាន់ក្រោមដែលត្រូវបានលើកឡើងគឺជាការចេតនា---វាដាក់ទោសពិន័យលើ logits ធំ ហើយដើរតួជា regulariser---ដូច្នេះ $0.390$ គឺជា model ដែលបាន smoothing ហើយសមប្រកបយ៉ាងត្រឹមត្រូវ មិនមែន underfitting ទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson17-smoothing.tex}
+  \caption{label smoothing លើកជាន់ក្រោម ហើយកំណត់ភាពជឿជាក់។ (a)~អប្បបរមា $H(q^{(\epsilon)})$ (inclusive) សម្រាប់ $K=5,10,65$; នៅ $\epsilon=0.1$, $K=5$ ផ្តល់ $0.390$ ហើយ $K=10$ ផ្តល់ $0.500$ nats។ (b)~$K=5$, $\epsilon=0.1$៖ model symmetric $p=(r,(1-r)/4,\dots)$ ល្អបំផុតនៅ $r=0.92$ ជាមួយ loss $0.390$; one-hot ឈានដល់សូន្យនៅ $r=1$ ខណៈការរុញ $r$ ឱ្យលើស $0.92$ ធ្វើឱ្យ loss ដែលបាន smoothing កើនឡើង។}
+  \label{fig:lesson17-smoothing}
+\end{figure}
+
+\textbf{ឥរិយាបថដែនកំណត់។} ពេល $\epsilon\to0$, $q^{(\epsilon)}\to y$ ហើយជាន់ក្រោមត្រឡប់ទៅសូន្យវិញ។ ពេល $\epsilon\to1$ inclusive target មានទំនោរទៅការចែកចាយស្មើគ្នា ហើយជាន់ក្រោមទៅ $\ln K$៖ ពេលនោះ smoothing គ្មានព័ត៌មានអំពីថ្នាក់ទេ។ ចំពោះ one-hot target $p_y\to0$ ផ្តល់ $-\ln p_y\to\infty$ តែ gradient ថ្នាក់ពិត $p_y-1\to-1$; $p_y\to1$ បញ្ជូនទាំង loss និង gradient ទៅសូន្យ។ មានតែដែនកំណត់ចុងក្រោយប៉ុណ្ណោះដែលគ្មានគ្រោះថ្នាក់; ដែនកំណត់ទីមួយគឺជាហេតុដែល cross-entropy បន្តរៀនពីឧទាហរណ៍លំបាក។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{«Likelihood គឺជាប្រូបាប៊ីលីតេរបស់ parameter។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំពោះ $\theta$ ថេរ $\mathcal{L}$ ជាប្រូបាប៊ីលីតេ (ឬដង់ស៊ីតេ) របស់ទិន្នន័យ ហើយ $p(D\mid\theta)$ អានបញ្ច្រាស។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ចំពោះទិន្នន័យថេរ $\mathcal{L}(\theta;D)$ មិនត្រូវបានធ្វើ normalisation លើ $\theta$ ទេ (ផ្ទៃ $1/1320$ ក្នុងរូបភាព~\ref{fig:lesson17-concept}(b)) ហើយដង់ស៊ីតេអាចលើស $1$ បាន។ ប្រូបាប៊ីលីតេរបស់ $\theta$ ត្រូវការ prior, $p(\theta\mid D)\propto p(\theta)\mathcal{L}(\theta;D)$។ សូមសួរថាអាគុយម៉ង់ណាដែលប្រែប្រួល៖ $\theta$ ប្រែប្រួលដោយគ្មាន prior មានន័យថា likelihood។
+
+  \item \textbf{«Cross-entropy គឺ $-\sum_k\ln p_k$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} implementation បូក log ហើយពេលខ្លះបំភ្លេចទម្ងន់។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} $H(q,p)=-\sum_kq_k\ln p_k$ មានទម្ងន់តាម target; one-hot រក្សាទុកតែ $-\ln p_y$ ហើយ $q$ ទូទៅផ្តល់ NLL រំពឹងទុកក្រោម $q$។ ការបូកលើថ្នាក់ដែលមានទម្ងន់សូន្យដាក់ទោសពិន័យលើថ្នាក់ដែលមិនមាន ហើយមិនមែនជា likelihood ទេ។ សូមជំនួស $y=(1,0,\dots,0)$៖ មានតែតួមួយទេដែលនៅសល់។
+
+  \item \textbf{«Marginal label entropy ជាជាន់ក្រោមសម្រាប់ classifier ទាំងអស់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$ ចំពោះ $q$ ថេរ ហើយ predictor ថេរលើ label $50/50$ មិនអាចឈ្នះ $\ln2$ បានទេ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ព្រំដែននេះគឺចំណុចៗ ឬសម្រាប់ predictor ដែលមិនពិចារណា input; classifier ដែលប្រើ $x$ អាចយកមធ្យមទាបជាង $H(\hat q)$ ហើយ classifier ដែលល្អឥតខ្ចោះលើទិន្នន័យ $50/50$ មាន loss $0$។ ជាន់ក្រោមរបស់ smoothing គឺពិតប្រាកដ ព្រោះ $q^{(\epsilon)}$ ថេរ។ សូមសួរថាតើ $p$ អាស្រ័យលើ $x$ ឬអត់៖ ជាន់ក្រោមគឺ $0$ ក្នុងមួយឧទាហរណ៍ one-hot $H(q)$ សម្រាប់ soft target ថេរ ហើយ $H(\hat q)$ តែសម្រាប់ marginal predictor ប៉ុណ្ណោះ។
+
+  \item \textbf{«Softmax saturation ធ្វើឱ្យ gradient សូន្យចំពោះកំហុសដែលជឿជាក់ខ្លាំង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} softmax saturate ហើយដេរីវេ sigmoid $p(1-p)\to0$; squared error លើប្រូបាប៊ីលីតេរងគ្រោះនេះ។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} ចំពោះ cross-entropy លោការីតលុប Jacobian របស់ softmax៖ $\partial L/\partial z=p-y$។ ជាមួយ $p_y=10^{-6}$, $\partial L/\partial z_y\approx-1$ ខណៈ $L\approx13.8$ nats។ សូមគណនា $p-y$ (ធាតុបូកស្មើសូន្យ) ហើយធ្វើ finite difference; gradient ដែលរលាយបាត់នៅ $p_y\approx0$ បង្ហាញថា loss មិនស៊ីគ្នា ឬ graph ដាច់ចេញ។
+
+  \item \textbf{«Smoothing កំណត់ target ពិតទៅ $1-\epsilon$ ហើយនៅតែអនុញ្ញាត loss សូន្យ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ការពិពណ៌នាញយកតែទម្ងន់ថ្នាក់ពិត។ \textcolor{misred}{\textbf{ការកែតម្រូវ និងការរកឃើញ៖}} inclusive ផ្តល់ $q_y=1-\epsilon+\epsilon/K=0.92$ ($K=5$, $\epsilon=0.1$) និង $0.02$ នៅថ្នាក់ផ្សេង; exclusive ផ្តល់ $q_y=0.90$ និង $0.025$ នៅថ្នាក់ផ្សេង។ ទាំងពីរបូកស្មើមួយ; គ្មានមួយណាអនុញ្ញាតឱ្យមាន one-hot optimum ទេ; ជាន់ក្រោមគឺ $H(q)=0.390$ ឬ $0.464$។ សូមបូកធាតុ target ហើយប្រៀបធៀប loss ដែលបានរាយការណ៍ណាមួយជាមួយ $H(q)$; ការទាបជាងវាបង្ហាញពីកំហុស ឬការលេចធ្លោ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចំពោះឧទាហរណ៍ឯករាជ្យតាមលក្ខខណ្ឌបី model មួយផ្តល់ប្រូបាប៊ីលីតេថ្នាក់ពិត $(0.5,0.5,0.5)$។ គណនា likelihood, log-likelihood និង mean NLL; ធ្វើម្តងទៀតចំពោះ $(0.99,0.99,0.99)$។ ប្រៀបធៀប ហើយចែងថាអ្វីប្រែប្រួលចំពោះ logit gradient ថ្នាក់ពិតនីមួយៗ។}{easy}
+
+  \exercise{Model sigmoid binary មួយបញ្ចេញ $p=0.8$ ចំពោះឧទាហរណ៍ដែល $y=1$ និង $p=0.3$ ចំពោះឧទាហរណ៍ឯករាជ្យដែល $y=0$។ គណនា BCE នីមួយៗ mean loss និង logit gradient នីមួយៗ។ ឧទាហរណ៍ណាដែលរួមចំណែកច្រើនជាងគេលើ mean gradient ហើយដោយកត្តាប៉ុន្មាន? ផ្ទៀងផ្ទាត់ loss មួយតាមរយៈ softplus។}{easy}
+
+  \exercise{ដោយប្រើ $\mathrm{CE}=H+\mathrm{KL}$ និងដោយឯករាជ្យ Lagrange multiplier បង្ហាញថា $H(q,p)=-\sum_kq_k\ln p_k$ លើ $p_k>0$, $\sum_kp_k=1$ មានអប្បបរមាតែមួយគត់នៅ $p=q$ (គ្រប់ $q_k>0$) ជាមួយតម្លៃ $H(q)$; ផ្ទៀងផ្ទាត់ថាវាជាអប្បបរមា។}{medium}
+
+  \exercise{ចំពោះ $K=5$, $\epsilon=0.1$៖ (a)~inclusive $q_k=(1-\epsilon)y_k+\epsilon/K$; ចូរឱ្យ target និង loss ល្អបំផុត។ (b)~exclusive $q_y=1-\epsilon$, $q_k=\epsilon/(K-1)$ សម្រាប់ $k\ne y$; ធ្វើម្តងទៀត។ (c)~ហេតុអ្វីបានជាគ្មាន optimum ណាមួយស្មើសូន្យ ហើយ target នីមួយៗអនុញ្ញាតប្រូបាប៊ីលីតេថ្នាក់ពិតអតិបរមាប៉ុន្មាន?}{medium}
+
+  \exercise{ចំនួនរាប់ $(5,3,2)$ ក្នុងបញ្ហាបីថ្នាក់។ (a)~គណនា $\hat q$, $H(\hat q)$ និង mean cross-entropy របស់ predictor ស្មើគ្នា; ផ្ទៀងផ្ទាត់ $H(\hat q,p)=H(\hat q)+\mathrm{KL}(\hat q\Vert p)$។ (b)~បង្ហាញថា descent លើ logits ថេរ ជាមួយ loss $-\sum_k\hat q_k\ln\operatorname{softmax}(z)_k$ មាន stationary point $\operatorname{softmax}(z)=\hat q$ ហើយឱ្យ loss នៅទីនោះ។ (c)~ឱ្យគោលស្មើគ្នា $65$ ថ្នាក់ជា nats និង bits; ខ្សែកោងដែលជាប់នៅទីនោះបង្ហាញអ្វី?}{medium}
+
+  \exercise{Batch នៃ $B=32$ ឧទាហរណ៍មាន loss $\ell_i$ និង gradient $g_i$។ (a)~summed loss $\sum_i\ell_i$ ត្រូវបានហ្វឹកហ្វឺនដោយ SGD ជាមួយអត្រា $\eta_{\mathrm{sum}}=10^{-3}$; ទាញយកអត្រា mean-loss $\eta_{\mathrm{mean}}$ ដែលផ្តល់ជំហានដូចគ្នា។ (b)~ពីអត្រា mean-loss $0.01$ តើអត្រា summed ប៉ុន្មានស៊ីគ្នា? (c)~ចំពោះ $g_i$ ដែលមានមធ្យម $\mu$ និង covariance $\Sigma_g$ ចូរប្រៀបធៀប bias និង covariance នៃ gradient បូកសរុប និង gradient យកមធ្យម ហើយពន្យល់ការធ្វើមាត្រដ្ឋានតាម batch size ចំពោះអនុសញ្ញានីមួយៗ។}{hard}
+
+  \exercise{ធ្វើរោគវិនិច្ឆ័យ៖ ចំពោះបីថ្នាក់ $z=(\ln8,0,0)$, $p=(0.8,0.1,0.1)$, $y=(1,0,0)$។ (i)~និស្សិតម្នាក់គណនា $\mathrm{CE}=-(\ln0.8+\ln0.1+\ln0.1)=4.828$។ (ii)~អះអាងថា softmax saturation ធ្វើឱ្យ $\partial L/\partial z=0$ ចំពោះកំហុសដែលជឿជាក់ខ្លាំង។ ចំពោះ $K=10$, $\epsilon=0.1$៖ (iii)~ប្រើ target $(0.9,0.01,\ldots,0.01)$ ហើយរំពឹង loss សូន្យ; (iv)~ចែងថាការធ្វើឱ្យ likelihood អតិបរមាមានន័យថាធ្វើឱ្យគ្រប់ $p_k$ ធំ។ (a)~កំណត់កំហុសទីមួយក្នុងករណីនីមួយៗ កែវា ហើយឱ្យតម្លៃត្រឹមត្រូវ។ (b)~ឱ្យ diagnostic ជាលេខបួនចំណុចសម្រាប់ logits ទូទៅ និង label one-hot។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{Batch ពីរនៃឧទាហរណ៍បី។} ចំពោះ $(0.5,0.5,0.5)$៖ $\mathcal{L}=0.125$; $\ell=3\ln0.5=-2.0794415$ nats; mean NLL $=\ln2=0.6931472$ nats ($1$ bit); gradient ថ្នាក់ពិតនីមួយៗគឺ $0.5-1=-0.5$។ ចំពោះ $(0.99,0.99,0.99)$៖ $\mathcal{L}=0.970299$; $\ell=3\ln0.99=-0.0301510$ nats; mean NLL $=0.0100503$ nats (ប្រហែល $0.0145$ bits); gradient នីមួយៗគឺ $-0.01$។ likelihood ទីពីរធំជាង $7.7624$ ដង ទោសពិន័យមធ្យមតូចជាងប្រហែល $69.0$ ដង ហើយ gradient នីមួយៗតូចជាង $50$ ដង៖ ការទស្សន៍ទាយត្រឹមត្រូវដែលជឿជាក់ខ្លាំងបង្រៀនតិចតួច ដោយ gradient មានមាត្រដ្ឋានដូច $1-p_i$។ ផលគុណដើមត្រូវការឫសទី $n$ (mean NLL) ដើម្បីប្រៀបធៀបឆ្លងកាត់ batch size។
+
+  \item \textbf{Binary cross-entropy និង gradient។} ចំពោះ $y=1$, $p=0.8$៖ $\mathrm{BCE}_1=-\ln0.8=0.2231436$ nats និង $\partial\ell_1/\partial z_1=0.8-1=-0.2$។ ចំពោះ $y=0$, $p=0.3$៖ $\mathrm{BCE}_2=-\ln0.7=0.3566749$ nats និង $\partial\ell_2/\partial z_2=0.3-0=+0.3$។ mean loss $=(0.2231436+0.3566749)/2=0.2899092$ nats; សមាសធាតុ mean-gradient គឺ $(-0.1,+0.15)$។ ឧទាហរណ៍ទី 2 រួមចំណែកច្រើនជាង ដោយកត្តា $0.3/0.2=1.5$។ Softplus៖ $z_1=\ln(0.8/0.2)=\ln4=1.386294$ និង $\ln(1+e^{z_1})-z_1=\ln5-\ln4=\ln1.25=0.2231436$; $z_2=\ln(0.3/0.7)=-0.847298$ និង $\ln(1+e^{z_2})=\ln(10/7)=0.3566749$។ gradient វិជ្ជមានលើឧទាហរណ៍ទី 2 បញ្ចុះ $z_2$ ហើយដូច្នេះ $p$ ឆ្ពោះទៅ $0$; gradient អវិជ្ជមានលើឧទាហរណ៍ទី 1 ដំឡើង $z_1$។
+
+  \item \textbf{Cross-entropy អប្បបរមា។} តាម~\eqref{eq:17-floor}, $H(q,p)=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$ ដោយសមភាពកើតឡើងបើនិងតែបើ $p=q$; ភាពវិជ្ជមាននៃគ្រប់ $q_k$ ធ្វើឱ្យ minimiser មានតែមួយគត់។ ដោយឯករាជ្យ សូមធ្វើឱ្យ $f(p)=-\sum_kq_k\ln p_k$ អប្បបរមា ក្រោមលក្ខខណ្ឌ $\sum_kp_k=1$, $p_k>0$។ Stationarity នៃ $\Lambda=-\sum_kq_k\ln p_k+\lambda(\sum_kp_k-1)$ ផ្តល់ $-q_k/p_k+\lambda=0$ ដូច្នេះ $p_k=q_k/\lambda$; ការបូកផ្តល់ $\lambda=1$ និង $p=q$ ជាមួយ $f=H(q)$។ Hessian នៅ $p=q$ ជា diagonal មានធាតុ $q_k/p_k^2=1/q_k>0$ ដូច្នេះវាជា positive definite លើ $\sum_kv_k=0$; ដោយសារ convexity នៃ $-\ln$ នេះជាអប្បបរមាសកល។ ចំណុចព្រំដែនដែល $p_k=0<q_k$ ផ្តល់ $+\infty$។
+
+  \item \textbf{Label smoothing, $K=5$, $\epsilon=0.1$។} (a)~Inclusive៖ ថ្នាក់ពិត $1-\epsilon+\epsilon/K=0.9+0.02=0.92$ ថ្នាក់ផ្សេងនីមួយៗ $0.02$; target $(0.92,0.02,0.02,0.02,0.02)$ បូកស្មើ $1$។ អប្បបរមា $H(q)=-(0.92\ln0.92+4\times0.02\ln0.02)=0.076711+0.312962=0.389673$ nats នៅ $p=q$; ប្រូបាប៊ីលីតេថ្នាក់ពិតអតិបរមា $0.92$។ (b)~Exclusive៖ ថ្នាក់ពិត $0.90$ ថ្នាក់ផ្សេងនីមួយៗ $0.1/4=0.025$; target $(0.90,0.025,0.025,0.025,0.025)$ បូកស្មើ $1$។ អប្បបរមា $H(q)=-(0.90\ln0.90+4\times0.025\ln0.025)=0.094824+0.368888=0.463712$ nats; អតិបរមា $0.90$។ (c)~ធាតុ target ទាំងអស់វិជ្ជមាន ដូច្នេះ $H(q)>0$ ហើយ~\eqref{eq:17-floor} ហាម loss ក្រោម $H(q)$។ loss សូន្យនឹងត្រូវការ $p$ one-hot លើថ្នាក់ពិត ដែលផ្តល់ $-\ln p_k$ អនន្តប្រឆាំងនឹងម៉ាស target វិជ្ជមានរបស់ថ្នាក់ផ្សេង។ inclusive smoothing ដកតែ $\epsilon/K$ ពីថ្នាក់ពិត ហើយកំណត់ភាពជឿជាក់ត្រឹម $1-\epsilon+\epsilon/K$; exclusive ដក $\epsilon$ ទាំងមូល ហើយចែកវាលើថ្នាក់ $K-1$។ ជាន់ក្រោមខុសគ្នា $0.074039$ nats លើទិន្នន័យដូចគ្នា៖ អនុសញ្ញា មិនមែនគុណភាព model ទេ។
+
+  \item \textbf{ប្រេកង់ជាក់ស្តែង និងគោល។} (a)~$\hat q=(0.5,0.3,0.2)$ និង $H(\hat q)=-(0.5\ln0.5+0.3\ln0.3+0.2\ln0.2)=0.3465736+0.3611918+0.3218876=1.0296530$ nats។ $p$ ស្មើគ្នា៖ $H(\hat q,p)=-\sum_k\hat q_k\ln(1/3)=\ln3=1.0986123$ nats។ ដោយផ្ទាល់ $\mathrm{KL}(\hat q\Vert p)=\sum_k\hat q_k\ln(3\hat q_k)=0.5\ln1.5+0.3\ln0.9+0.2\ln0.6=0.2027326-0.0316085-0.1021651=0.0689593$ nats ហើយ $1.0296530+0.0689593=1.0986123$។ (b)~ជាមួយ $p_j(z)=\operatorname{softmax}(z)_j$ សមីការ~\eqref{eq:17-gradient} ជាមួយ soft target $\hat q$ ផ្តល់ $\partial\bar L/\partial z_j=p_j(z)-\hat q_j$ សូន្យជាក់ស្តែងពេល $p(z)=\hat q$។ logits បែបនេះមាន៖ $z=(\ln0.5,\ln0.3,\ln0.2)$ រហូតដល់ការប្តូរស្មើគ្នា។ នៅទីនោះ $\bar L=H(\hat q)=1.0296530$ nats ដែលជាអប្បបរមាសកលតាម~\eqref{eq:17-empirical}។ Descent ពី $z=0$ ជាមួយអត្រា $0.5$ សម្រាប់ $4000$ ជំហានផ្តល់ $p\approx(0.5,0.3,0.2)$ និង $\bar L=1.0296530$ nats ដែលស៊ីគ្នានឹងការរាប់; logits ចុងក្រោយ $(0.4757,-0.0351,-0.4406)$ ខុសពី $(\ln0.5,\ln0.3,\ln0.2)$ ដោយការប្តូរ $1.1688$ ដែល softmax មិនពិចារណា។ (c)~ចំពោះ $p$ ស្មើគ្នា $65$ ផ្លូវ $H(q,p)=-\sum_kq_k\ln(1/65)=\ln65=4.174387$ nats $=4.174387/\ln2=6.022368$ bits។ loss ដែលជាប់នៅ $4.17$ ជាមួយ logits ស្មើគ្នាមានន័យថាគ្មានចលនា; gradient one-hot $u-y\ne0$ ដូច្នេះសូមពិនិត្យ learning rate, gradient ដែលដាច់ចេញ ឬ logits ចាស់ ជាជាងហៅវាថា convergence។
+
+  \item \textbf{Loss បូកសរុប ធៀបនឹង loss យកមធ្យម។} (a)~ឱ្យ $G_{\mathrm{sum}}=\sum_{i=1}^{B}g_i$ និង $G_{\mathrm{mean}}=G_{\mathrm{sum}}/B$។ ជំហាននៃ summed loss ផ្តល់ $\Delta\theta=-\eta_{\mathrm{sum}}G_{\mathrm{sum}}$; ជំហាននៃ averaged loss ផ្តល់ $\Delta\theta=-\eta_{\mathrm{mean}}G_{\mathrm{sum}}/B$។ ភាពស្មើគ្នាចំពោះ gradient ទាំងអស់ត្រូវការ $\eta_{\mathrm{mean}}=B\eta_{\mathrm{sum}}$។ ជាមួយ $B=32$, $\eta_{\mathrm{sum}}=10^{-3}$ ផ្តល់ $\eta_{\mathrm{mean}}=0.032$។ (b)~$\eta_{\mathrm{sum}}=\eta_{\mathrm{mean}}/B=0.01/32=3.125\times10^{-4}$។ (c)~បើ $g_i$ ឯករាជ្យ មានមធ្យម $\mu$ និង covariance $\Sigma_g$ នោះ $\mathbb{E}[G_{\mathrm{sum}}]=B\mu$, $\mathrm{Cov}(G_{\mathrm{sum}})=B\Sigma_g$ ខណៈ $\mathbb{E}[G_{\mathrm{mean}}]=\mu$, $\mathrm{Cov}(G_{\mathrm{mean}})=\Sigma_g/B$។ gradient យកមធ្យមគ្មាន bias ជាមួយគម្លាតស្តង់ដារធ្លាក់ចុះដូច $1/\sqrt B$; gradient បូកសរុបមានមធ្យមធំជាង $B$ ដង និងគម្លាតស្តង់ដារធំជាង $\sqrt B$ ដង។ ដើម្បីរក្សាជំហានឱ្យថេរជាមួយ summed loss ត្រូវចែកអត្រានឹង $B$ ធៀបនឹងអត្រា mean-loss។ ជាមួយ mean loss ការធ្វើមាត្រដ្ឋានលីនេអ៊ែរគុណអត្រានឹង $B/B_0$ ពេល batch កើនពី $B_0$ ទៅ $B$ (ជាមួយ warm-up); ជាមួយ summed loss អត្រាដែលស៊ីគ្នានៅតែជា $\eta_{\mathrm{mean},0}/B_0$។ ជាមួយ $g_i$ ទាំងអស់មាន norm $0.5$ ក្នុងទិសតែមួយ អត្រា mean-loss $0.01$ ផ្តល់ជំហាន $0.005$; $\|G_{\mathrm{sum}}\|=16$ ធ្វើឱ្យអត្រា summed-loss $0.01$ ផ្តល់ $0.16$ ហើយ $3.125\times10^{-4}$ ស្តារវាទៅ $0.005$ វិញ។ សន្មតថាជា SGD ធម្មតា។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យ និង diagnostic បួនចំណុច។} (i)~កំហុសទីមួយ៖ ការបញ្ចូលថ្នាក់ដែលមានទម្ងន់សូន្យ។ one-hot $\mathrm{CE}=-\sum_ky_k\ln p_k=-\ln p_1=-\ln0.8=0.223144$ nats មិនមែន $4.828314$ ទេ; ជាការពិត $e^z=(8,1,1)$ ដូច្នេះ $p=(0.8,0.1,0.1)$។ (ii)~កំហុសទីមួយ៖ ការសន្មតថា saturation ធ្វើឱ្យ gradient សូន្យ។ នៅទីនេះ $\partial L/\partial z=p-y=(-0.2,0.1,0.1)\ne0$ (ផលបូកសូន្យ norm $\sqrt{0.06}\approx0.245$)។ ចំពោះកំហុសដែលជឿជាក់ខ្លាំង $p_y=10^{-6}$ ជាមួយអ្វីៗនៅសល់ចែកស្មើគ្នា $L=-\ln10^{-6}=13.8155$ nats និង $\partial L/\partial z=(-0.999999,0.4999995,0.4999995)$៖ សមាសធាតុថ្នាក់ពិតមានទំនោរទៅ $-1$ ព្រោះលោការីតលុប Jacobian របស់ softmax។ (iii)~កំហុសទីមួយ៖ $(0.9,0.01,\dots,0.01)$ បូកស្មើ $0.99$ មិនមែន $1$ ទេ; inclusive smoothing ត្រូវការ $0.91$ ជាមួយ $0.01$ លើប្រាំបួនថ្នាក់ផ្សេងទៀត exclusive $0.90$ ជាមួយ $0.1/9=0.0111\ldots$ លើថ្នាក់នីមួយៗ។ កំហុសទីពីរ៖ ការរំពឹង loss សូន្យ; ធាតុ target ទាំងអស់វិជ្ជមាន ដូច្នេះអប្បបរមាគឺ $H(q^{(\epsilon)})$៖ $0.085823+0.414465=0.500288$ nats inclusive, $0.094824+0.449981=0.544805$ nats exclusive។ (iv)~កំហុសទីមួយ៖ ការចាត់ទុក one-hot likelihood ថាពាក់ព័ន្ធនឹងប្រូបាប៊ីលីតេគ្រប់ថ្នាក់; កត្តាគឺសមាសធាតុតែមួយ $p_\theta(y\mid x)=p_{\theta,y}(x)$ ហើយចំពោះ dataset គឺ $\prod_ip_{\theta,y_i}(x_i)$។ ដោយសារ $\sum_kp_k=1$ ការដំឡើង $p_k$ ដែលមិនបានសង្កេតបញ្ចុះប្រូបាប៊ីលីតេថ្នាក់ពិត និង likelihood។ សូមធ្វើឱ្យ $p_{\theta,y}(x)$ អតិបរមា; gradient $p-y$ ដំឡើង true logit ធៀបនឹងពួកផ្សេង។
+
+  \emph{Diagnostic បួនចំណុច។} (1)~\emph{Normalisation៖} គណនា $p=\operatorname{softmax}(z)$ ដែលមានលំនឹង ផ្ទៀងផ្ទាត់ $p_k>0$ និង $\sum_kp_k=1$។ (2)~\emph{Loss៖} ដាក់ mask លើថ្នាក់ដែលមានទម្ងន់សូន្យ វាយតម្លៃ $L=-\sum_ky_k\ln p_k$ ($-\ln p_y$ ចំពោះ one-hot) ពិនិត្យ $L\ge0$ និង $e^{-L}=p_y$។ (3)~\emph{Gradient៖} $g=p-y$; ពិនិត្យ $\sum_jg_j=0$ និង $|g_j|\le1$ ចំពោះ one-hot; ប្រៀបធៀបនឹង central difference $[L(z+he_j)-L(z-he_j)]/(2h)$ នៅ $h=10^{-5}$ (ចំពោះ soft target $q$ ប្រើ $g=p-q$)។ (4)~\emph{ជាន់ក្រោម៖} គណនា $H(q)$ សម្រាប់ target ដែលប្រើ---$0$ one-hot, $H(q^{(\epsilon)})$ smoothing, $H(\hat q)$ តែចំពោះ predictor marginal ថេរ---ហើយបង្ហាញក្រុងការណ៍ចំពោះ loss ក្រោមវា ឬ target ណាដែលមានធាតុអវិជ្ជមាន ឬផលបូកមិនមែនមួយ។ ចំពោះ $K=10$, $\epsilon=0.1$ inclusive ជាន់ក្រោមគឺ $0.500288$ nats ដូច្នេះការអះអាងថាសូន្យបរាជ័យនៅ (4)។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+ផែនទីនេះដាក់មេរៀននៅរវាងតម្រូវការជាមុន និងគំនិតក្រោយៗ។ ដើម្បីទាញយក loss សម្រាប់ output ថ្មី សូមសួរ៖ output space, ការចែកចាយដែលស៊ីគ្នា, likelihood ក្នុងមួយឧទាហរណ៍, ភាពឯករាជ្យ, និងថាតើ gradient នៃ negative log មានទម្រង់សាមញ្ញឬអត់។
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.82cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.82cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (prob) at (1.9,1.12)  {Probability និងភាពឯករាជ្យ\\មេរៀនទី 12--14};
+  \node[pre]  (log)  at (5.55,1.12) {លោការីត និងដេរីវេ\\មេរៀនទី 8--9};
+  \node[pre]  (soft) at (13.25,1.12){Softmax និង Jacobian\\មេរៀនទី 11};
+
+  \node[core] (lik)  at (1.9,0)   {\textbf{Likelihood}\\$\prod_i p_\theta(y_i\mid x_i)$};
+  \node[core] (ell)  at (5.55,0)  {\textbf{Log-likelihood}\\$\sum_i\ln p_\theta(y_i\mid x_i)$};
+  \node[core] (ce)   at (9.35,0)  {\textbf{Mean NLL $=$ CE}\\$-\ell/n$};
+  \node[core] (cons) at (13.25,0) {\textbf{ផលវិបាក}\\$H(q,p)=H(q)+\mathrm{KL}(q\Vert p)$\\$\partial L/\partial z=p-y$};
+
+  \draw[ar] (lik) -- (ell);
+  \draw[ar] (ell) -- (ce);
+  \draw[ar] (ce) -- (cons);
+  \draw[ar] (prob.south) -- (lik.north);
+  \draw[ar] (log.south) -- (ell.north);
+  \draw[ar] (soft.south) -- (cons.north);
+
+  \node[future, text width=15.0cm] (later) at (7.75,-1.38)
+    {\textbf{ការភ្ជាប់ទៅមុខ៖} entropy, KL និង perplexity (មេរៀនទី 18) $\cdot$ gradient descent និង batch scaling (មេរៀនទី 19; លំហាត់ទី 6) $\cdot$ log-softmax និង log-sum-exp ដែលមានលំនឹង (មេរៀនទី 23) $\cdot$ ការហ្វឹកហ្វឺន transformer និងការវាយតម្លៃ NLL លើទិន្នន័យ held-out (មេរៀនទី 28--31)};
+  \foreach \n in {lik,ell,ce,cons}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖\\
+$\mdlgwhtsquare$~\textbf{1.} ពន្យល់រូបភាព~\ref{fig:lesson17-concept} ហើយបែងចែក likelihood ចេញពី probability។\quad
+$\mdlgwhtsquare$~\textbf{2.} ផលិតឡើងវិញនូវ product $\to$ log-likelihood $\to$ mean NLL $\to$ cross-entropy ជាមួយឯកតា។\quad
+$\mdlgwhtsquare$~\textbf{3.} ទាញយក $\partial L/\partial z=p-y$ ហើយធ្វើម្តងទៀតនូវឧទាហរណ៍ដែលបានដោះស្រាយជាមួយការផ្ទៀងផ្ទាត់របស់វា។\quad
+$\mdlgwhtsquare$~\textbf{4.} ស្គាល់ និងកែការភាន់ច្រឡំទាំងប្រាំ។\quad
+$\mdlgwhtsquare$~\textbf{5.} ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀនទី 17 ហើយដោះស្រាយលំហាត់ទី 7 លើ logits ថ្មី។
+\end{keybox}
+
+\end{document}

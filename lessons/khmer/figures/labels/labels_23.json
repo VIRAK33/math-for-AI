@@ -1,0 +1,73 @@
+{
+  "translations": {
+    "(a) Finite exponent window": "(a) បង្អូច exponent មានកំណត់",
+    "magnitude $10^{x}$ (log scale)": "ទំហំ $10^{x}$ (មាត្រដ្ឋាន log)",
+    "float64\n($\\ln\\Omega=709.8$)": "float64\n($\\ln\\Omega=709.8$)",
+    "float32\n($\\ln\\Omega=88.7$)": "float32\n($\\ln\\Omega=88.7$)",
+    "underflow $\\to0$": "underflow $\\to0$",
+    "diamonds: largest finite value": "diamond៖ តម្លៃកំណត់ធំបំផុត",
+    "(b) Shifted by $m=1001$": "(b) បន្លាស់ដោយ $m=1001$",
+    "value": "តម្លៃ",
+    "(a) $\\sigma(x)$: the complement form cancels": "(a) $\\sigma(x)$៖ ទម្រង់ complement រលាយ",
+    "logit $x$": "logit $x$",
+    "relative error in float32": "relative error ក្នុង float32",
+    "$x=-20$: true $2.06\\times10^{-9}$;\ncomplement returns $0$": "$x=-20$៖ ពិត $2.06\\times10^{-9}$;\ncomplement ត្រឡប់ $0$",
+    "$1/(1+e^{-x})$ (and the branch form)": "$1/(1+e^{-x})$ (និង branch form)",
+    "(b) softplus tail: $\\log1p$ preserves small terms": "(b) softplus tail៖ $\\log1p$ រក្សាតួតូច",
+    "relative error of $\\log(1+e^{-t})$": "relative error នៃ $\\log(1+e^{-t})$",
+    "float32: 0": "float32: 0",
+    "float64: 0": "float64: 0",
+    "$\\log(1+t)$, float32": "$\\log(1+t)$, float32",
+    "$\\log1p(t)$, float32": "$\\log1p(t)$, float32",
+    "$\\log(1+t)$, float64": "$\\log(1+t)$, float64",
+    "$\\log1p(t)$, float64": "$\\log1p(t)$, float64",
+    "(a) Naive $E[X^2]-\\mu^2$ versus two-pass": "(a) Naive $E[X^2]-\\mu^2$ ធៀបនឹង two-pass",
+    "offset $M$ in $x_i=M+(1,2,3,4)$": "offset $M$ ក្នុង $x_i=M+(1,2,3,4)$",
+    "relative error of variance": "relative error នៃ variance",
+    "dashed: $uM^2/\\mathrm{Var}$": "ដាច់៖ $uM^2/\\mathrm{Var}$",
+    "$u_{32}$: two-pass floor": "$u_{32}$៖ floor two-pass",
+    "$u_{64}$: two-pass floor": "$u_{64}$៖ floor two-pass",
+    "$M=10^4$: $-8.0$ vs $1.25$": "$M=10^4$៖ $-8.0$ ធៀបនឹង $1.25$",
+    "$M=10^8$: $2.0$ vs $1.25$": "$M=10^8$៖ $2.0$ ធៀបនឹង $1.25$",
+    "naive, float32": "naive, float32",
+    "naive, float64": "naive, float64",
+    "(b) float16: two-pass survives at 1.25": "(b) float16៖ two-pass រស់រាននៅ 1.25",
+    "offset $M$": "offset $M$",
+    "variance estimate (float16)": "variance estimate (float16)",
+    "true variance $1.25$": "variance ពិត $1.25$",
+    "naive $=\\infty$: the float16 sum\nof squares exceeds 65504": "naive $=\\infty$៖ ផលបូកការេ float16\nលើស 65504",
+    "naive $=0$ for $M=50\\ldots120$": "naive $=0$ សម្រាប់ $M=50\\ldots120$",
+    "naive $E[X^2]-\\mu^2$": "naive $E[X^2]-\\mu^2$",
+    "two-pass": "two-pass",
+    "(a) $f(w)=w^3$ at $w=2$: $h\\approx(8u)^{1/3}$": "(a) $f(w)=w^3$ នៅ $w=2$៖ $h\\approx(8u)^{1/3}$",
+    "step $h$": "step $h$",
+    "truncation $\\propto h^2$": "truncation $\\propto h^2$",
+    "rounding $\\propto u/h$": "rounding $\\propto u/h$",
+    "central, float64": "central, float64",
+    "central, float32": "central, float32",
+    "forward, float64": "forward, float64",
+    "(b) global norm clipping: scale $=\\min(1,c/\\|g\\|)$": "(b) global norm clipping៖ scale $=\\min(1,c/\\|g\\|)$",
+    "unclipped norm $\\|g\\|_2$": "norm មិន clipped $\\|g\\|_2$",
+    "clipped norm $\\|\\mathrm{clip}_c(g)\\|_2$": "norm clipped $\\|\\mathrm{clip}_c(g)\\|_2$",
+    "unclipped $(50)$": "unclipped $(50)$",
+    "no clipping": "no clipping"
+  },
+  "figures": {
+    "lesson23-concept": {
+      "target_width_cm": 14.0,
+      "font_scale": 0.78
+    },
+    "lesson23-activations": {
+      "target_width_cm": 14.0,
+      "font_scale": 0.78
+    },
+    "lesson23-variance": {
+      "target_width_cm": 14.0,
+      "font_scale": 0.78
+    },
+    "lesson23-numerics": {
+      "target_width_cm": 14.0,
+      "font_scale": 0.78
+    }
+  }
+}

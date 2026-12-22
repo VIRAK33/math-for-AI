@@ -1,0 +1,509 @@
+% lesson-18-khmer.tex -- Khmer edition of Lesson 18, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson18-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{18}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 18 \textperiodcentered\ Entropy and Kullback--Leibler Divergence}
+\newcommand{\KL}{\mathrm{KL}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.60em}{0.12em}
+\titlespacing*{\subsection}{0pt}{0.36em}{0.04em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.16}\selectfont
+\setlength{\parskip}{0.16em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{18}{Entropy និង Kullback--Leibler Divergence}{មាតិកាព័ត៌មាន និងភាពខុសគ្នានៃការចែកចាយ}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--14 (អនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ, តម្លៃរំពឹងទុក, conditioning); មេរៀនទី 8 (លោការីត, ដេរីវេ); មេរៀនទី 17 (likelihood និង cross-entropy); មេរៀនទី 21 (ភាព concave)។\\[0.1em]
+\textbf{គោលបំណង។} វាស់បរិមាណភាពភ្ញាក់ផ្អើល, យកមធ្យមរបស់វាទៅជា entropy, និងវាស់ការចំណាយលើសនៃការទស្សន៍ទាយ ឬការសរសេរ code ដោយការចែកចាយខុស; ទាំងនេះផ្តល់ floor នៃ loss, mutual information, perplexity និងតួ KL បែប variational។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item កំណត់ surprisal និង entropy, បម្លែង nats និង bits, ហើយទាញយក binary entropy និងភាព concave របស់វា។
+  \item បញ្ជាក់វិសមភាព Gibbs, ទាញយក $H(p,q)=H(p)+\KL(p\Vert q)$, ហើយចែងលក្ខខណ្ឌ support សម្រាប់ភាពមានកំណត់។
+  \item គណនា ledger ពេញលេញសម្រាប់ entropies, ទិស KL ទាំងពីរ និង perplexity ជាមួយការត្រួតពិនិត្យឯករាជ្យ។
+  \item ទាញយក conditional entropy និង mutual information ពីតារាង joint, ហើយបកស្រាយ ELBO បែប variational។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុសទូទៅ រួមទាំងកំហុសសញ្ញាតាមតួ, floor ខុស និងការប្រៀបធៀប perplexity មិនត្រឹមត្រូវ។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson18-conceptual.tex}
+  \caption{(a)~Surprisal $-\ln p$ ធ្លាក់ពី $4.605$ nats នៅ $p=0.01$ ដល់ $0$ នៅ $p=1$; កាក់យុត្តិធម៌មានតម្លៃ $\ln2=0.693$ nats ($1$ bit)។ (b)~ចំពោះ $p=(0.5,0.25,0.125,0.125)$, bar ស្រាលជា surprisal តាមលទ្ធផលនីមួយៗ ហើយ bar ចាស់ជាការរួមចំណែកថ្លឹងទម្ងន់ដោយ $p$ របស់វា; entropy ជាមធ្យមថ្លឹងទម្ងន់ $1.213$ nats ($1.75$ bits) ទាបជាងអតិបរមាសម្រាប់លទ្ធផលបួន $\ln4=1.386$ nats។}
+  \label{fig:lesson18-concept}
+\end{figure}
+
+ព័ត៌មានគឺភាពភ្ញាក់ផ្អើល៖ ការសង្កេតលទ្ធផលដែលមានប្រូបាប៊ីលីតេ $p$ ផ្តល់ $I(p)=-\ln p$---គ្មានភាពភ្ញាក់ផ្អើលសម្រាប់ព្រឹត្តិការណ៍ប្រាកដ, គឺ $\ln2\approx0.693$ nats សម្រាប់កាក់យុត្តិធម៌, $\ln100\approx4.605$ nats សម្រាប់ព្រឹត្តិការណ៍មួយក្នុងមួយរយ។ លោការីតត្រូវបានកំណត់ដោយលក្ខណៈបូកសម្រាប់ព្រឹត្តិការណ៍ឯករាជ្យ។ \emph{Entropy} ជាមធ្យមនៃភាពភ្ញាក់ផ្អើលនេះ \emph{មុន}ពេលលទ្ធផលត្រូវបានឃើញគឺ $H(p)=\sum_kp_kI(p_k)$ (រូបភាព~\ref{fig:lesson18-concept}(b)); ច្បាប់ uniform លើលទ្ធផល $K$ ធ្វើឱ្យវាអតិបរមានៅ $\ln K$។
+
+បើទិន្នន័យមកពី $p$ តែយើងគិតតម្លៃវាដោយ $q$ នោះភាពភ្ញាក់ផ្អើលរំពឹងទុកគឺ cross-entropy $H(p,q)=-\sum_kp_k\ln q_k$៖ ទម្ងន់ $p_k$, កម្ពស់ $-\ln q_k$។ ផ្នែកលើសពី $H(p)$ គឺ Kullback--Leibler divergence $\KL(p\Vert q)=H(p,q)-H(p)$ ដែលរលាយនៅពេលកម្ពស់ទាំងពីរស៊ីគ្នា, មិនស៊ីមេទ្រី, ហើយគ្មានកំណត់នៅពេល $p$ មានម៉ាសនៅកន្លែងដែល $q$ គ្មាន។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Surprisal, entropy និងភាព concave}
+សម្រាប់អនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ $p=(p_1,\dots,p_K)$ លើសំណុំកំណត់ \emph{surprisal} (មាតិកាព័ត៌មាន) នៃលទ្ធផល $k$ គឺ
+\begin{equation}\label{eq:18-surprisal}
+  I(k)=-\ln p_k\ \ge\ 0,\qquad I(k)=0\iff p_k=1,
+\end{equation}
+លោការីតមូលដ្ឋាន $e$ ផ្តល់ \emph{nats}; លោការីតមូលដ្ឋាន $2$ ផ្តល់ \emph{bits} ដោយ $1$ nat $=1/\ln2\approx1.442695$ bits និង $1$ bit $=\ln2\approx0.693147$ nats។
+
+\emph{Entropy} គឺជាភាពភ្ញាក់ផ្អើលរំពឹងទុកក្រោម $p$៖
+\begin{equation}\label{eq:18-entropy}
+  H(p)=\mathbb{E}_{K\sim p}\bigl[-\ln p_K\bigr]=-\sum_{k=1}^{K}p_k\ln p_k=\sum_{k=1}^{K}p_k\ln\frac1{p_k}\ \ge\ 0.
+\end{equation}
+ដូច្នេះ $H(p)\ge0$ ដោយសមភាពកើតឡើងលុះត្រា $p$ ជា point mass។ ភាព concave នៃ $\ln$ ផ្តល់
+\[
+  H(p)=\sum_kp_k\ln\frac1{p_k}\ \le\ \ln\!\left(\sum_kp_k\cdot\frac1{p_k}\right)=\ln K,
+\]
+ដោយសមភាពកើតឡើងលុះត្រា $p$ uniform។ ចំពោះអថេរគោលពីរដែលមាន $P(X=1)=t$,
+\begin{equation}\label{eq:18-binary}
+\begin{aligned}
+  h(t)&=-t\ln t-(1-t)\ln(1-t),\qquad h(0)=h(1)=0,\\
+  h'(t)&=\ln\frac{1-t}{t},\qquad h''(t)=-\frac{1}{t(1-t)}<0.
+\end{aligned}
+\end{equation}
+ដូច្នេះ $h$ ជា strictly concave, ស៊ីមេទ្រីជុំវិញ $t=\tfrac12$, ហើយមានអតិបរមាតែមួយគត់នៅទីនោះគឺ $h(\tfrac12)=\ln2=0.693147$ nats; $h(0.1)=h(0.9)=0.325083$។ ជាទូទៅ $\varphi(x)=-x\ln x$ មាន $\varphi''(x)=-1/x<0$ ដូច្នេះ $H$ concave៖ សម្រាប់ $m=\lambda p+(1-\lambda)r$,
+\begin{equation}\label{eq:18-jensen-gap}
+  H(m)-\lambda H(p)-(1-\lambda)H(r)=\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)\ \ge\ 0.
+\end{equation}
+
+\subsection{Joint entropy, conditional entropy និង mutual information}
+ចំពោះ joint mass $p(x,y)$,
+\begin{equation}\label{eq:18-cond}
+\begin{aligned}
+  H(X,Y)&=-\sum_{x,y}p(x,y)\ln p(x,y),\\
+  H(Y\mid X)&=-\sum_{x,y}p(x,y)\ln p(y\mid x)=H(X,Y)-H(X).
+\end{aligned}
+\end{equation}
+អត្តសញ្ញាណទីពីរជាមធ្យមនៃ chain rule $\ln p(x,y)=\ln p(x)+\ln p(y\mid x)$ ក្រោម $p(x,y)$។ តាមស៊ីមេទ្រី $H(X,Y)=H(Y)+H(X\mid Y)$ ហើយ $H(Y\mid X)\le H(Y)$។ បរិមាណនៃភាពមិនច្បាស់លាស់ដែលត្រូវបានលុបបំបាត់គឺ \emph{mutual information}៖
+\begin{equation}\label{eq:18-mi}
+\begin{aligned}
+  I(X;Y)&=\sum_{x,y}p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}
+  =\KL\bigl(p_{XY}\Vert p_Xp_Y\bigr)\\
+  &=H(X)+H(Y)-H(X,Y)=H(Y)-H(Y\mid X).
+\end{aligned}
+\end{equation}
+វិសមភាព Gibbs ខាងក្រោមផ្តល់ $I(X;Y)\ge0$។ វាស៊ីមេទ្រី, $I(X;X)=H(X)$, សូន្យជាក់លាក់នៅពេល $p(x,y)=p(x)p(y)$ (ភាពឯករាជ្យ), និង $0\le I(X;Y)\le\min\{H(X),H(Y)\}$។
+
+\subsection{Cross-entropy និង KL divergence}
+ដោយមាន $q_k>0$ គ្រប់កន្លែងដែល $p_k>0$, \emph{cross-entropy} គឺជាភាពភ្ញាក់ផ្អើលរំពឹងទុកដែល $q$ ចាត់ឱ្យទិន្នន័យមកពី $p$៖
+\begin{equation}\label{eq:18-ce}
+  H(p,q)=-\sum_{k=1}^{K}p_k\ln q_k=\mathbb{E}_{K\sim p}\bigl[-\ln q_K\bigr].
+\end{equation}
+ការបូក និងដក $\sum_kp_k\ln p_k$ ផ្តល់
+\begin{equation}\label{eq:18-decomp}
+  H(p,q)=\underbrace{-\sum_kp_k\ln p_k}_{H(p)}+\underbrace{\sum_kp_k\ln\frac{p_k}{q_k}}_{\KL(p\Vert q)}.
+\end{equation}
+\emph{Kullback--Leibler divergence} (relative entropy) គឺ
+\begin{equation}\label{eq:18-kl}
+  \KL(p\Vert q)=\sum_{k=1}^{K}p_k\ln\frac{p_k}{q_k}=\mathbb{E}_{K\sim p}\!\left[\ln\frac{p_K}{q_K}\right]=H(p,q)-H(p).
+\end{equation}
+
+\subsection{វិសមភាព Gibbs និងភាពមិនអវិជ្ជមាន}
+\begin{keybox}[top=3pt,bottom=3pt]
+\textbf{វិសមភាព Gibbs។} បើ $p_k=0$ គ្រប់ពេល $q_k=0$ នោះ
+$\KL(p\Vert q)=\sum_kp_k\ln(p_k/q_k)\ \ge\ 0$, ដោយសមភាពកើតឡើងលុះត្រា $p=q$។ សមមូលនឹង $H(p,q)\ge H(p)$ ដោយសមភាពកើតឡើងលុះត្រា $p=q$។
+\end{keybox}
+\emph{បញ្ជាក់តាម $\ln t\le t-1$។} ចំពោះ $t>0$, $\ln t\le t-1$ ដោយសមភាពលុះត្រា $t=1$។ ជាមួយ $t=q_k/p_k$ លើ support របស់ $p$,
+\[
+  \KL(p\Vert q)=-\sum_{k:p_k>0}p_k\ln\frac{q_k}{p_k}
+  \ \ge\ -\sum_{k:p_k>0}p_k\left(\frac{q_k}{p_k}-1\right)
+  =-\sum_{k:p_k>0}q_k+\sum_{k:p_k>0}p_k
+  \ \ge\ -\sum_kq_k+1=0.
+\]
+សមភាពត្រូវការ $q_k=p_k$ លើ support របស់ $p$ និង $q_k=0$ ក្រៅពីនោះ; ជាមួយ $\sum_kq_k=1$ យើងបាន $q=p$។ \emph{ផ្លូវ Jensen។} ភាព convex នៃ $-\ln$ ផ្តល់ព្រំដែន និងលក្ខខណ្ឌសមភាពដូចគ្នាក្នុងបន្ទាត់តែមួយ៖ $\KL(p\Vert q)=\mathbb{E}_p[-\ln(q_K/p_K)]\ge-\ln\mathbb{E}_p[q_K/p_K]\ge0$, ដោយសមភាពលុះត្រា $q=p$។ ដូច្នេះ $H(p,q)=H(p)+\KL(p\Vert q)\ge H(p)$; ចំពោះ $p=e_y$, $H(p)=0$ និង $H(e_y,q)=-\ln q_y$។
+
+\subsection{Support, សូន្យ និងទិសនៃការស៊ី}
+ប្រើការបង្គ្រប់ជាចំនួនពិតពង្រីក
+\[
+  0\ln0=0,\qquad 0\ln\frac{0}{q_k}=0,\qquad p_k\ln\frac{p_k}{0}=+\infty\quad(p_k>0).
+\]
+ដូច្នេះ $\KL(p\Vert q)<\infty$ លុះត្រា $p_k=0$ គ្រប់ពេល $q_k=0$ សរសេរថា $p\ll q$។ បើ $p_k>0=q_k$ សម្រាប់ $k$ ណាមួយ នោះទាំង $\KL(p\Vert q)$ និង $H(p,q)$ គឺ $+\infty$។ ក្រឡាដែលមាន $p_k=0<q_k$ រួមចំណែកសូន្យ៖ $q$ អាចខ្ជះខ្ជាប់ម៉ាសនៅកន្លែងដែល $p$ គ្មាន ដោយគ្មាន penalty ក្នុង $\KL(p\Vert q)$។ ចំពោះ $p=(0.5,0.5,0)$ និង $q=(0.5,0.25,0.25)$, $\KL(p\Vert q)=0.346574<\infty$ ខណៈ $\KL(q\Vert p)=+\infty$ ហើយការធ្វើឱ្យ $q$ smooth មិនអាចកែវាបានទេ (ផ្នែក~\ref{sec:18-support})។ ដោយសារ $\lim_{\epsilon\to0^+}\epsilon\ln\epsilon=0$, $H$ ជាបន្តនៅសូន្យ; ក្នុង code ត្រូវ mask តួដែលមាន $p_k=0$។
+
+KL មិនអវិជ្ជមាន និងសូន្យតែនៅ $p=q$ តែវាមិនមែនជាចម្ងាយទេ៖ វាមិនស៊ីមេទ្រី និងរំលោភវិសមភាពត្រីកោណ (ផ្នែក~\ref{sec:18-kl})។ ទិសគឺជាផ្នែកនៃ model៖ $\KL(p\Vert q)$ ជា \emph{mass-covering} (mean-seeking៖ $q$ ត្រូវគ្របដណ្តប់ mode ទាំងអស់របស់ $p$ ហើយមានទំនោរប៉ាន់ស្មានភាពខ្ចាត់ខ្ចាយលើស) ខណៈ $\KL(q\Vert p)$ ជា \emph{zero-forcing} (mode-seeking៖ $q$ អាចមិនខ្វល់ពី mode ខ្លះ ហើយមានទំនោរប៉ាន់ស្មានភាពខ្ចាត់ខ្ចាយក្រោម)។ Variational inference បង្រួម $\KL(q\Vert p_{\text{posterior}})$ ដូច្នេះវាទទួលបានលក្ខណៈ mode-seeking។
+
+\subsection{Perplexity ជានិទស្សន្តនៃ cross-entropy}
+\emph{Perplexity} គឺ
+\begin{equation}\label{eq:18-ppl}
+  \mathrm{PPL}(p,q)=\exp\bigl(H(p,q)\bigr)=2^{H_2(p,q)},
+\end{equation}
+ដែល $H_2$ ជា cross-entropy ជា bits។ សម្រាប់គំរូដែលមានមធ្យម cross-entropy $\bar L=-\frac1n\sum_i\ln q(y_i)$, $\mathrm{PPL}=e^{\bar L}=(\prod_iq(y_i))^{-1/n}$ ជាមធ្យមធរណីមាត្រនៃប្រូបាប៊ីលីតេច្រាសដែលបានចាត់ឱ្យ token ដែលបានកើតឡើង។ ដោយសារ $H(p,q)\ge0$, $\mathrm{PPL}\ge1$; model deterministic ល្អឥតខ្ចោះមាន $\mathrm{PPL}=1$។ ចំពោះ model uniform លើលទ្ធផល $V$, $H(p,q)=\ln V$ ចំពោះគ្រប់ $p$ ដូច្នេះ $\mathrm{PPL}=V$៖ perplexity គឺជាចំនួនជម្រើសដែលមានលទ្ធភាពស្មើគ្នាប្រកបដោយប្រសិទ្ធភាព។
+
+\subsection{គោលបំណង variational និងគម្លាត ELBO}
+សូមឱ្យ $p(x,z)$ ជា joint model និង $q(z)$ ជាការចែកចាយណាមួយលើអថេរ latent។ ភាព concave នៃ $\ln$ ផ្តល់
+\begin{align}
+  \ln p(x)&=\ln\int q(z)\frac{p(x,z)}{q(z)}\,dz
+  \ \ge\ \int q(z)\ln\frac{p(x,z)}{q(z)}\,dz\notag\\
+  &=\mathbb{E}_{q(z)}\bigl[\ln p(x,z)-\ln q(z)\bigr]\ =:\ \mathrm{ELBO}(q).\label{eq:18-elbo}
+\end{align}
+ដោយសារ $p(z\mid x)=p(x,z)/p(x)$,
+\begin{equation}\label{eq:18-elbo-gap}
+  \ln p(x)-\mathrm{ELBO}(q)=\KL\bigl(q(z)\Vert p(z\mid x)\bigr)\ \ge\ 0.
+\end{equation}
+ការធ្វើឱ្យ ELBO អតិបរមាលើ $q$ គឺជាការបង្រួម $\KL(q\Vert p(\cdot\mid x))$ យ៉ាងជាក់លាក់ ដែលជាទិស mode-seeking។ ជាមួយ $p(x,z)=p(x\mid z)p(z)$,
+\[
+  \mathrm{ELBO}(q)=\mathbb{E}_{q(z)}\bigl[\ln p(x\mid z)\bigr]-\KL\bigl(q(z)\Vert p(z)\bigr).
+\]
+តួទីពីរគឺជា regulariser prior របស់ VAE លើការចែកចាយ \emph{latent} មិនមែនជា weight decay ទេ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} Surprisal $I(k)=-\ln p_k$; entropy $H(p)=\mathbb{E}_p[I]$។ Cross-entropy $H(p,q)=\mathbb{E}_p[-\ln q_K]$ បំបែកជា $H(p)+\KL(p\Vert q)$។ វិសមភាព Gibbs (ឬ Jensen សម្រាប់ $-\ln$) ផ្តល់ $\KL\ge0$ ដោយសមភាពលុះត្រា $p=q$; KL មិនស៊ីមេទ្រី និងរំលោះវិសមភាពត្រីកោណ។ Mutual information គឺជា KL រវាង joint law និងផលគុណនៃ marginal របស់វា; perplexity គឺ $e^{H(p,q)}$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} ចំពោះ $p=(0.5,0.5)$ និង $q=(0.9,0.1)$ គណនា $H(p)$, $H(q)$, $H(p,q)$, $H(q,p)$, KL ទាំងពីរ និង perplexity ទាំងពីរ; បំបែក cross-entropy នីមួយៗ; ផ្ទៀងផ្ទាត់ដោយឯករាជ្យ។
+
+ដោយ $K=2$ និង support ពេញលេញ ប្រើលោការីតមូលដ្ឋាន $e$ (nats; bits តាមការចែកនឹង $\ln2=0.693147$)។ រាល់តម្លៃរំពឹងទុកត្រូវបានថ្លឹងទម្ងន់ដោយ $p_k$ ពិត៖
+\[
+  H(p)=-0.5\ln0.5-0.5\ln0.5=0.346574+0.346574=0.693147=\ln2\ (1\ \text{bit}),
+\]
+\[
+  H(q)=-0.9\ln0.9-0.1\ln0.1=0.094824+0.230259=0.325083\ \text{nats}\ (0.468996\ \text{bits}).
+\]
+Cross-entropy គឺ
+\begin{align*}
+  H(p,q)&=-0.5\ln0.9-0.5\ln0.1=0.052680+1.151293\\
+  &=1.203973\ \text{nats}=1.736966\ \text{bits}=\ln(10/3).
+\end{align*}
+ដោយផ្ទាល់ពី~\eqref{eq:18-kl},
+\[
+  \KL(p\Vert q)=0.5\ln\frac{0.5}{0.9}+0.5\ln\frac{0.5}{0.1}=-0.293893+0.804719=0.510826=\ln\frac53,
+\]
+ដែលតួទីមួយអវិជ្ជមានព្រោះ $q_1=0.9>p_1=0.5$; ដកគ្នាបាន $H(p,q)-H(p)=1.203973-0.693147=0.510826$។ បញ្ច្រាស argument,
+\[
+  \KL(q\Vert p)=0.9\ln\frac{0.9}{0.5}+0.1\ln\frac{0.1}{0.5}=0.529008-0.160944=0.368064,
+\]
+ត្រួតពិនិត្យដោយ $H(q,p)-H(q)=\ln2-0.325083=0.368064$។ តម្លៃ KL ទាំងពីរខុសគ្នា៖ KL មិនស៊ីមេទ្រី។ ចុងក្រោយ,
+\[
+  \mathrm{PPL}(p,q)=e^{1.203973}=\frac{10}{3}=3.333333,\qquad \mathrm{PPL}(q,p)=e^{\ln2}=2.
+\]
+ការត្រួតពិនិត្យ៖ $0.693147+0.510826=1.203973$; $e^{1.203973}=10/3$; $H(q)+\KL(q\Vert p)=0.693147=H(q,p)$; KL ទាំងពីរមិនអវិជ្ជមាន ហើយ cross-entropy ទាំងពីរលើសពី floor របស់វា។ ដូច្នេះ $q$ មានភាពជឿជាក់លើសលុបលើលទ្ធផល~1 និងជឿជាក់មិនគ្រប់លើលទ្ធផល~2; ប្រវែង code រំពឹងទុកកើនឡើង $0.510826$ nats ក្នុងមួយលទ្ធផល។ តារាង~\ref{tab:lesson18-ledger} ជា ledger, តារាង~\ref{tab:lesson18-summary} ប្រមូលបរិមាណទាំងអស់ ហើយរូបភាព~\ref{fig:lesson18-procedure} បង្ហាញលំហូរ។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}cccccccc@{}}
+    \toprule
+    $k$ & $p_k$ & $q_k$ & $-\ln p_k$ & $-\ln q_k$ & $p_k(-\ln p_k)$ & $p_k(-\ln q_k)$ & $p_k\ln(p_k/q_k)$ \\
+    \midrule
+    1 & 0.5 & 0.9 & 0.693147 & 0.105361 & 0.346574 & 0.052680 & $-0.293893$ \\
+    2 & 0.5 & 0.1 & 0.693147 & 2.302585 & 0.346574 & 1.151293 & $+0.804719$ \\
+    \midrule
+    សរុប & 1 & 1 & --- & --- & 0.693147 & 1.203973 & $+0.510826$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Ledger តាមលទ្ធផលសម្រាប់ $p=(0.5,0.5)$, $q=(0.9,0.1)$។ ជួរឈរទីប្រាំមួយបូកស្មើ $H(p)$, ជួរឈរទីប្រាំពីរបូកស្មើ $H(p,q)$, ជួរឈរទីប្រាំបីបូកស្មើ $\KL(p\Vert q)$។ តួ KL ទីមួយអវិជ្ជមាន; មានតែផលបូកទាំងមូលទេដែលមិនអវិជ្ជមាន។}
+  \label{tab:lesson18-ledger}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.115\linewidth}>{\raggedright\arraybackslash}p{0.235\linewidth}rr>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+    \toprule
+    \textbf{បរិមាណ} & \textbf{រូបមន្ត / ផ្លូវ} & \textbf{Nats} & \textbf{Bits} & \textbf{ការត្រួតពិនិត្យឯករាជ្យ} \\
+    \midrule
+    $H(p)$ & $-\sum_kp_k\ln p_k$ & 0.693147 & 1.000000 & $=\ln2$ \\
+    $H(q)$ & $-\sum_kq_k\ln q_k$ & 0.325083 & 0.468996 & $=\ln10-1.8\ln3$ \\
+    $H(p,q)$ & $-\sum_kp_k\ln q_k$ & 1.203973 & 1.736966 & $=\ln(10/3)=H(p)+\KL(p\Vert q)$ \\
+    $H(q,p)$ & $-\sum_kq_k\ln p_k$ & 0.693147 & 1.000000 & $=\ln2$ ព្រោះ $p$ uniform \\
+    $\KL(p\Vert q)$ & $\sum_kp_k\ln(p_k/q_k)$ & 0.510826 & 0.736966 & $=\ln(5/3)=H(p,q)-H(p)$ \\
+    $\KL(q\Vert p)$ & $\sum_kq_k\ln(q_k/p_k)$ & 0.368064 & 0.531004 & $=H(q,p)-H(q)$ \\
+    $\mathrm{PPL}(p,q)$ & $e^{H(p,q)}$ & 3.333333 & --- & $=10/3$ \\
+    $\mathrm{PPL}(q,p)$ & $e^{H(q,p)}$ & 2.000000 & --- & $=2$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{សង្ខេបនៃឧទាហរណ៍ដែលបានដោះស្រាយ។ Entropies និង divergences មានឯកតា nats លុះត្រាប្រើជួរឈរ bits; perplexities គ្មានវិមាត្រ។ ទិស KL ទាំងពីរខុសគ្នា $0.142761$ nats។}
+  \label{tab:lesson18-summary}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson18-procedure.tex}
+  \caption{នីតិវិធីដែលបានកត់សម្គាល់សម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ៖ entropy បូក KL ស្មើ cross-entropy ហើយនិទស្សន្តផ្តល់ perplexity។ បន្ទះខាងក្រោមបង្ហាញ ledger តាមលទ្ធផល និងការត្រួតពិនិត្យឯករាជ្យ ($0.693147+0.510826=1.203973$; តម្លៃទិសបញ្ច្រាស $0.368064$)។}
+  \label{fig:lesson18-procedure}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយរក្សាការចែកចាយទាំងពីរលើ support ពីរចំណុចដូចគ្នា។ ឥឡូវយើងប្តូររូបរាង, ទិស, support, គ្រួសារប៉ាន់ស្មាន និងចំនួនអថេរ។
+
+\subsection{Binary entropy, ភាព concave និងគម្លាត Jensen}
+ចំពោះ $h$ ក្នុង~\eqref{eq:18-binary}, $h''<0$ ដោយមានអតិបរមា $h(\tfrac12)=\ln2=0.693147$។ Chord ពី $t=0.1$ ដល់ $0.9$ ស្ថិតនៅ $0.325083$ ដែលទាបជាងខ្សែកោង $0.368064$ nats នៅ $t=0.5$ (រូបភាព~\ref{fig:lesson18-binary}(a))។ ចំពោះ $m=\lambda p+(1-\lambda)r$ ជាមួយ $p=(0.9,0.1)$ និង $r=(0.1,0.9)$, \eqref{eq:18-jensen-gap} ផ្តល់
+\[
+  h(m)-\bigl[\lambda h(p)+(1-\lambda)h(r)\bigr]
+  =\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)\ \ge\ 0.
+\]
+នៅ $\lambda=\tfrac12$, $m=(0.5,0.5)$ ហើយគម្លាតគឺ $0.368064$ nats។ តាមស៊ីមេទ្រី តួ KL ទាំងពីរស្មើគ្នាគឺ
+\[
+  \KL((0.9,0.1)\Vert(0.5,0.5))=0.9\ln1.8+0.1\ln0.2=0.368064
+\]
+(រូបភាព~\ref{fig:lesson18-binary}(b))។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson18-binary-entropy.tex}
+  \caption{(a)~Binary entropy $h(p)$ ជា nats (ឆ្វេង) និង bits (ស្តាំ)៖ chord នៅ $0.325083$ nats ទាបជាងកំពូល $\ln2=0.693147$ ចំនួន $0.368064$ nats។ (b)~ការលាយ $(0.9,0.1)$ និង $(0.1,0.9)$ ដោយទម្ងន់ $\lambda$៖ entropy នៃ mixture (navy) លើសពីមធ្យមថ្លឹងទម្ងន់ (coral) ចំនួន $0.368064$ nats នៅ $\lambda=\tfrac12$។}
+  \label{fig:lesson18-binary}
+\end{figure}
+
+\subsection{ភាពមិនស៊ីមេទ្រី, វិសមភាពត្រីកោណ និងទិសនៃការស៊ី}\label{sec:18-kl}
+គ្រប់គ្រង $q=(0.9,0.1)$ ហើយឱ្យ $p_t=(t,1-t)$ ប្រែប្រួល (រូបភាព~\ref{fig:lesson18-kl}(a))។ នៅ $t=0.5$,
+\[
+  \KL(p_{0.5}\Vert q)=0.510826\ \ne\ 0.368064=\KL(q\Vert p_{0.5}).
+\]
+KL មិនមែនជាចម្ងាយទេ៖ ជាមួយ $P=(0.99,0.01)$, $R=(0.01,0.99)$, $Q=(0.5,0.5)$,
+\[
+  \KL(P\Vert R)=4.503217>0.637146+1.614463=2.251609=\KL(P\Vert Q)+\KL(Q\Vert R),
+\]
+
+រូបភាព~\ref{fig:lesson18-kl}(b) បង្ហាញពីរបៀបដែលទិសផ្លាស់ប្តូរតួទាំងពីរ។ ចំពោះ $p=(0.5,0.5)$, $q=(0.9,0.1)$, $r=(0.99,0.01)$ cross-entropy តាមទិសគឺ $H(p,q)=1.203973$, $H(q,p)=0.693147$, $H(p,r)=2.307610$ និង $H(r,p)=0.693147$។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson18-kl-asymmetry.tex}
+  \caption{(a)~ចំពោះ $q=(0.9,0.1)$ និង $p_t=(t,1-t)$, $\KL(p_t\Vert q)$ (steel) និង $\KL(q\Vert p_t)$ (coral) ទាំងពីររលាយនៅ $t=0.9$ តែនៅ $t=0.5$ គឺ $0.510826$ និង $0.368064$។ (b)~ការបំបែកតាមទិសសម្រាប់ $p=(0.5,0.5)$, $q=(0.9,0.1)$, $r=(0.99,0.01)$។}
+  \label{fig:lesson18-kl}
+\end{figure}
+
+\subsection{ប្រូបាប៊ីលីតេសូន្យ និង support៖ ទិសមួយអាចគ្មានកំណត់}\label{sec:18-support}
+សូមឱ្យ $p=(0.5,0.5,0)$ និង $q=(0.5,0.25,0.25)$។ នោះ $H(p)=\ln2=0.693147$,
+\[
+  H(p,q)=-0.5\ln0.5-0.5\ln0.25=1.039721,\quad \KL(p\Vert q)=H(p,q)-H(p)=0.346574=\tfrac12\ln2,
+\]
+ព្រោះក្រឡាទីបីសូន្យ៖ $0\cdot\ln(0/0.25)=0$។ តាមទិសបញ្ច្រាស ក្រឡាទីបីគឺ $0.25\ln(0.25/0)=+\infty$ ដូច្នេះ $\KL(q\Vert p)=+\infty$ ហើយ $H(q,p)=+\infty$ ដែរ។
+
+ការធ្វើឱ្យ model smooth, $q_\epsilon=(1-\epsilon)q+\epsilon u$ ជាមួយ $u=(1/3,1/3,1/3)$ ផ្តល់
+\[
+  q_{0.1}=(0.483333,0.258333,0.258333)
+\]
+និង
+\begin{align*}
+  \KL(p\Vert q_{0.1})&=0.347129,\qquad \KL(p\Vert q_{0.01})=0.346579,\\
+  \KL(p\Vert q_\epsilon)&\to0.346574=\KL(p\Vert q).
+\end{align*}
+តែ $\KL(q_\epsilon\Vert p)=+\infty$ ចំពោះគ្រប់ $\epsilon>0$ ដោយសារ $p_3=0<q_{\epsilon,3}$៖ ការធ្វើឱ្យ model smooth មិនអាចកែសូន្យក្នុង target បានទេ។ ការធ្វើឱ្យ target smooth អាច។ ជាមួយ
+\[
+  p_\delta=(0.5(1-\delta),0.5(1-\delta),\delta),
+\]
+យើងបាន $\KL(q\Vert p_{0.01})=0.638970$ ដែលមានកំណត់ ហើយផ្ទុះឡើងពេល $\delta\to0^+$។
+
+\subsection{គោលបំណង variational៖ Gaussian KL និងអ្វីដែលវាដាក់ penalty}
+ចំពោះ $q=\mathcal{N}(\mu,\sigma^2)$ និង $p=\mathcal{N}(0,1)$,
+\begin{align}
+  \KL(q\Vert p)
+  &=\mathbb{E}_q\bigl[\ln q(z)-\ln p(z)\bigr]\notag\\
+  &=\mathbb{E}_q\!\left[-\tfrac12\ln(2\pi\sigma^2)-\frac{(z-\mu)^2}{2\sigma^2}
+    +\tfrac12\ln(2\pi)+\frac{z^2}{2}\right]\notag\\
+  &=\tfrac12\Bigl(\mu^2+\sigma^2-1-\ln\sigma^2\Bigr),\label{eq:18-gauss-kl}
+\end{align}
+ដោយប្រើ $\mathbb{E}_q[(z-\mu)^2]=\sigma^2$ និង $\mathbb{E}_q[z^2]=\mu^2+\sigma^2$។ Gradient $\partial_\mu\KL=\mu$ និង $\partial_\sigma\KL=\sigma-1/\sigma$ ទាញ $\mu$ ទៅ $0$ និង $\sigma$ ទៅ $1$; អប្បបរមាតែមួយគត់គឺ $0$ នៅ $(0,1)$ ដោយសារ $\mu^2\ge0$ និង $x-1-\ln x\ge0$ ចំពោះ $x=\sigma^2>0$ ដោយសមភាពតែនៅ $x=1$។ នៅពេល $\sigma$ ថេរនៅ $1$ តួនេះគឺ $\mu^2/2$ (ដូច្នេះនៅ $\mu=2$ វាជា $2$ nats ហើយនៅ $\mu=0.5$ វាជា $0.125$) ជា penalty $L_2$ លើ \emph{មធ្យម variational} $\mu$ មិនមែនលើ weight របស់ network ទេ; នៅពេល $\sigma$ សេរី វាក៏ដាក់ penalty លើ posterior ដែលរួមចូល ($\sigma\to0$, $+\infty$) ឬរាលដាលលើស (quadratic) ដែរ។
+
+\subsection{Mutual information ពីតារាង spam នៃមេរៀនទី 15}
+មេរៀនទី~15 បានរាប់អ៊ីមែល $100$៖ spam $30$; ពាក្យ ``free'' លេចឡើងក្នុង $25$ ក្នុងនោះ $21$ ជា spam។ សមាមាត្រគឺ
+\[
+  \begin{array}{c|cc|c}
+    & \text{spam} & \text{មិនមែន spam} & \text{marginal}\\ \hline
+    \text{free} & 0.21 & 0.04 & 0.25\\
+    \text{មិនមែន free} & 0.09 & 0.66 & 0.75\\ \hline
+    \text{marginal} & 0.30 & 0.70 & 1
+  \end{array}
+\]
+Marginal គឺ $P(\text{spam})=0.30$, $P(\text{free})=0.25$; $H(\text{spam})=0.610864$, $H(\text{free})=0.562335$, $H(\text{free},\text{spam})=0.947446$ nats។ តាម~\eqref{eq:18-mi}, MI គឺ KL រវាង joint និងផលគុណ marginal; តារាង~\ref{tab:lesson18-spam} គណនាវាតាមក្រឡា៖
+\[
+  I(\text{free};\text{spam})=0.216220-0.059036-0.082466+0.151035=0.225753\ \text{nats}=0.325693\ \text{bits}.
+\]
+ប្រើ~\eqref{eq:18-cond},
+\[
+  H(\text{spam}\mid\text{free})=0.947446-0.562335=0.385111,
+\]
+\[
+  H(\text{free}\mid\text{spam})=0.947446-0.610864=0.336582\ \text{nats}.
+\]
+ការត្រួតពិនិត្យ៖ $I=H(\text{spam})-H(\text{spam}\mid\text{free})=0.610864-0.385111=0.225753$ ហើយអត្តសញ្ញាណពីរផ្សេងទៀតក៏ស៊ីគ្នា។ ព្រំដែនគឺ
+\[
+  I(\text{free};\text{spam})\le\min\{H(\text{free}),H(\text{spam})\}=\min\{0.562335,0.610864\}=0.562335\ \text{nats}.
+\]
+ពាក្យ ``free'' លុបបំបាត់ $0.225753$ nats គឺ $36.96\%$ នៃ $H(\text{spam})$ និង $40.15\%$ នៃ $H(\text{free})$។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{ក្រឡា} & \textbf{ចំនួន} & $p(x,y)$ & $p(x)p(y)$ & $p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}$ & \textbf{សមាមាត្រ} \\
+    \midrule
+    free, spam & 21 & 0.21 & 0.075 & $+0.216220$ & $2.8$ \\
+    free, មិនមែន spam & 4 & 0.04 & 0.175 & $-0.059036$ & $0.228571$ \\
+    គ្មាន free, spam & 9 & 0.09 & 0.225 & $-0.082466$ & $0.4$ \\
+    គ្មាន free, មិនមែន spam & 66 & 0.66 & 0.525 & $+0.151035$ & $1.257143$ \\
+    \midrule
+    សរុប & 100 & 1 & 1 & $+0.225753$ & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mutual information ពីតារាង spam នៃមេរៀនទី 15៖ ក្រឡានីមួយៗរួមចំណែកប្រូបាប៊ីលីតេរបស់វាគុណនឹងលោការីតសមាមាត្រនៃ joint ទៅនឹងផលគុណ marginal។ ផលបូកគឺ $I(\text{free};\text{spam})=0.225753$ nats។}
+  \label{tab:lesson18-spam}
+\end{table}
+
+\subsection{Perplexity៖ ពី nats ក្នុងមួយ token ទៅជម្រើសមានប្រសិទ្ធភាព}
+Model ដែលរាយការណ៍ $2.30$ nats ក្នុងមួយ token លើ vocabulary ទំហំ $50{,}000$ token មាន $\mathrm{PPL}=e^{2.30}=9.974182$ និង $2.30/\ln2=3.318199$ bits ក្នុងមួយ token។ Model uniform មាន $H=\ln50{,}000=10.819778$ nats $=15.609640$ bits និង $\mathrm{PPL}=50{,}000$; model នេះល្អជាងវា $50{,}000/9.974182=5012.94$ ដង ($8.519778$ nats)។ Perplexity គឺក្នុងមួយ token ហើយអាស្រ័យលើ tokeniser; សម្រាប់ការប្រៀបធៀបឆ្លង tokeniser សូមប្រើ bits ក្នុងមួយអក្សរ ឬ byte លើអត្ថបទដូចគ្នា។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Entropy គឺជាភាពភ្ញាក់ផ្អើលនៃលទ្ធផលដែលបានសង្កេត។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} loss ត្រឡប់មកវិញនូវ negative log-probability នៃលទ្ធផលមួយ។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $-\ln p_k$ គឺ surprisal; entropy ជាមធ្យមរបស់វាក្រោម $p$ មុនពេលបោះ។
+
+  \item \textbf{«KL ស៊ីមេទ្រី និងមិនអវិជ្ជមានតាមតួ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាមិនអវិជ្ជមាន និងសូន្យនៅលើអង្កត់ទ្រូង។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ចំពោះ $p=(0.5,0.5)$, $q=(0.6,0.4)$ តួ KL គឺ $-0.091161$ និង $+0.111572$ បូកគ្នាបាន $0.020411$; ភាពមិនអវិជ្ជមានគឺជាលក្ខណៈសកលតាមរយៈ Gibbs។ ផងដែរ $\KL(p\Vert q)=0.510826\ne0.368064=\KL(q\Vert p)$ ចំពោះ $p=(0.5,0.5)$, $q=(0.9,0.1)$, និង $\KL(P\Vert R)=4.503217>2.251609=\KL(P\Vert Q)+\KL(Q\Vert R)$ ចំពោះ $P=(0.99,0.01)$, $Q=(0.5,0.5)$, $R=(0.01,0.99)$។
+
+  \item \textbf{«Cross-entropy និង KL គឺដូចគ្នា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំពោះ label one-hot $H(p)=0$ ដូច្នេះ $\KL(p\Vert q)=H(p,q)=-\ln q_y$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $H(p,q)=H(p)+\KL(p\Vert q)$៖ cross-entropy ជាប្រវែង code រំពឹងទុកពេញលេញ ហើយ KL ជាផ្នែកលើស។ ចំពោះ $p=(0.5,0.5)$, $q=(0.9,0.1)$, $1.203973=0.693147+0.510826$។
+
+  \item \textbf{«Entropy ជា floor សម្រាប់ classifier គ្រប់ពីរ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $H(p,q)\ge H(p)$ ហើយកាក់យុត្តិធម៌មាន entropy $\ln2$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ព្រំដែននេះគឺសម្រាប់ target ថេរ ឬ predictor ដែលមិនអាស្រ័យលើ input។ loss របស់ model ដែលមើលឃើញ feature គឺ $H(Y\mid X)=H(Y)-I(X;Y)$ ដែលអាចទាបជាង $H(Y)$ ហើយសូន្យសម្រាប់ label deterministic; target one-hot ក្នុងមួយឧទាហរណ៍មាន floor $0$។ loss ទាបជាង marginal entropy មិនមែនជា leakage ទេ។
+
+  \item \textbf{«ទិស KL អាចប្តូរគ្នាបាន; Gaussian KL ជា weight decay។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីររលាយនៅ $p=q$ ហើយ $\KL(\mathcal{N}(\mu,1)\Vert\mathcal{N}(0,1))=\mu^2/2$ មើលទៅដូចជា penalty $L_2$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $\KL(p\Vert q)$ ជា mass-covering (គ្មានកំណត់បើ $p$ មានម៉ាសនៅកន្លែងដែល $q$ សូន្យ); $\KL(q\Vert p)$ ជា zero-forcing ហើយអាចមិនខ្វល់ពី mode។ លើសពីនេះ $\KL(\mathcal{N}(\mu,\sigma^2)\Vert\mathcal{N}(0,1))=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2)$ ដាក់ penalty លើ variance; មានតែនៅ $\sigma=1$ ទេដែលវាជា penalty $L_2$ លើមធ្យម latent។
+
+  \item \textbf{«Perplexity ជា accuracy ឬប្រៀបធៀបបានឆ្លង tokeniser។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «perplexity $10$» ស្តាប់ទៅដូចជាអត្រាកំហុស $10\%$។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $\mathrm{PPL}=e^{H(p,q)}=(\prod_iq(y_i))^{-1/n}$ ជាមធ្យមធរណីមាត្រនៃប្រូបាប៊ីលីតេច្រាសក្នុងមួយ token; វាយ៉ាងតិច $1$, ស្មើ $V$ សម្រាប់ model uniform លើ $V$ ជម្រើស, ហើយអាស្រ័យលើ tokeniser។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{Surprisal និង entropy មូលដ្ឋាន។ (a)~គណនា surprisal ជា nats និង bits សម្រាប់ប្រូបាប៊ីលីតេ $0.01$ និង $0.5$។ (b)~គណនា $H(1,0,0)$ និង $H(0.25,0.25,0.25,0.25)$ ជា nats និង bits។ (c)~បញ្ជាក់ $H(p)\le\ln K$ ហើយចែងលក្ខខណ្ឌសមភាព។}{easy}
+
+  \exercise{Ledger តាមទិស។ ចំពោះ $p=(0.5,0.5)$ និង $q=(0.6,0.4)$ គណនា $H(p)$, $H(q)$, $H(p,q)$, $H(q,p)$, $\KL(p\Vert q)$, $\KL(q\Vert p)$, $\mathrm{PPL}(p,q)$ និង $\mathrm{PPL}(q,p)$។ ផ្ទៀងផ្ទាត់ការបំបែកទាំងពីរ ហើយបង្ហាញថាតួ KL មួយសម្រាប់ $\KL(p\Vert q)$ អវិជ្ជមាន។}{easy}
+
+  \exercise{Binary entropy និង Jensen។ (a)~ដេរីវេ $h(t)=-t\ln t-(1-t)\ln(1-t)$ ពីរដង; បង្ហាញភាព strict concave និងអតិបរមាតែមួយគត់នៅ $t=\tfrac12$ (តម្លៃ $\ln2$)។ (b)~ចំពោះ $p=(0.9,0.1)$, $r=(0.1,0.9)$ និង $\lambda=\tfrac12$ គណនា $m=\lambda p+(1-\lambda)r$, $h(m)$, $\lambda h(p)+(1-\lambda)h(r)$ និងគម្លាត Jensen។ (c)~បង្ហាញថាគម្លាតស្មើ $\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)$ ហើយវាយតម្លៃតួទាំងពីរ។}{medium}
+
+  \exercise{ប្រូបាប៊ីលីតេសូន្យ និង support។ សូមឱ្យ $p=(0.5,0.5,0)$ និង $q=(0.5,0.25,0.25)$។ (a)~គណនា $H(p)$, $H(p,q)$ និង $\KL(p\Vert q)$; ពន្យល់ថាហេតុអ្វីក្រឡាដែលមានម៉ាសសូន្យរួមចំណែកគ្មានអ្វី។ (b)~គណនា $\KL(q\Vert p)$ និង $H(q,p)$។ (c)~ចំពោះ $q_\epsilon=(1-\epsilon)q+\epsilon u$ ជាមួយ $u=(1/3,1/3,1/3)$ គណនា $q_{0.1}$ និង $\KL(p\Vert q_{0.1})$; តើ $\KL(q_{0.1}\Vert p)$ មានកំណត់ឬទេ? (d)~ចំពោះ $p_\delta=(0.5(1-\delta),0.5(1-\delta),\delta)$ គណនា $\KL(q\Vert p_{0.01})$។}{medium}
+
+  \exercise{Mutual information ពីតារាង spam។ ដោយប្រើ $P(\text{free},\text{spam})=0.21$, $P(\text{free},\text{not spam})=0.04$, $P(\text{not free},\text{spam})=0.09$, $P(\text{not free},\text{not spam})=0.66$៖ (a)~គណនា marginal និង $H(\text{free})$, $H(\text{spam})$, $H(\text{free},\text{spam})$; (b)~គណនា $H(\text{spam}\mid\text{free})$, $H(\text{free}\mid\text{spam})$ និង $I(\text{free};\text{spam})$; (c)~ផ្ទៀងផ្ទាត់ $I=H(\text{spam})-H(\text{spam}\mid\text{free})=H(\text{free})-H(\text{free}\mid\text{spam})=H(\text{free})+H(\text{spam})-H(\text{free},\text{spam})$; (d)~ពិនិត្យ $I\le\min\{H(\text{free}),H(\text{spam})\}$ ហើយគណនា $I/H(\text{spam})$។}{medium}
+
+  \exercise{Gaussian KL បែប variational។ (a)~ទាញយក $\KL(\mathcal{N}(\mu,\sigma^2)\Vert\mathcal{N}(0,1))=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2)$។ (b)~វាយតម្លៃវានៅ $(\mu,\sigma)=(0,1),(2,1),(0.5,1),(0,0.5),(0,2),(1,2)$ ហើយផ្តល់ gradient ធៀបនឹង $\mu$ និង $\sigma$។ (c)~បង្ហាញថាអប្បបរមាស្ថិតនៅ $(0,1)$។ (d)~ទាញយក $\ln p(x)-\mathrm{ELBO}(q)=\KL(q\Vert p(\cdot\mid x))$ ហើយពន្យល់ថាហេតុអ្វីការបង្រួម $\KL(q\Vert p)$ ជា mode-seeking ខណៈការបង្រួម $\KL(p\Vert q)$ ជា mass-covering។}{hard}
+
+  \exercise{Ledger perplexity និងការធ្វើរោគវិនិច្ឆ័យ។ Language model មួយរាយការណ៍មធ្យម cross-entropy $2.30$ nats ក្នុងមួយ token លើ vocabulary ទំហំ $50{,}000$ token។ (a)~គណនា perplexity របស់វា, bits ក្នុងមួយ token, cross-entropy និង perplexity របស់ model uniform, និងកត្តាដែលវាល្អជាង uniform។ (b)~Model ទំហំ $32{,}000$ token មួយរាយការណ៍ $2.25$ nats ក្នុងមួយ token។ តើវាល្អជាងឬទេ? ត្រូវការអ្វីបន្ថែម? (c)~ធ្វើរោគវិនិច្ឆ័យ៖ (i)~«perplexity $10$ មានន័យថាកំហុស $10\%$»; (ii)~«រាល់តួ $p_k\ln(p_k/q_k)$ មិនអវិជ្ជមាន»; (iii)~«loss ទាបជាង $\ln2$ លើ label សមតុល្យបញ្ជាក់ leakage»; (iv)~«ការប្តូរ $p$ និង $q$ ធ្វើឱ្យ KL អវិជ្ជមាន»។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item \textbf{Surprisal និង entropy មូលដ្ឋាន។} (a)~$-\ln0.01=4.605170$ nats $=6.643856$ bits; $-\ln0.5=0.693147$ nats $=1$ bit។ (b)~$H(1,0,0)=0$; $H(0.25,0.25,0.25,0.25)=-4(0.25\ln0.25)=\ln4=1.386294$ nats $=2$ bits។ (c)~ភាព concave នៃ $\ln$ ផ្តល់ $H(p)=\sum_kp_k\ln(1/p_k)\le\ln(\sum_kp_k/p_k)=\ln K$ ដោយសមភាពលុះត្រា $1/p_k$ ថេរលើ support ពោលគឺ $p$ uniform។
+
+  \item \textbf{Ledger តាមទិស។} $H(p)=\ln2=0.693147$។ $H(q)=-0.6\ln0.6-0.4\ln0.4=0.673012$ nats $=0.971$ bits។ $H(p,q)=-\tfrac12\ln0.6-\tfrac12\ln0.4=0.713558$ nats $=\ln(5/\sqrt6)$។ $H(q,p)=\ln2$ ព្រោះ $p$ uniform។ $\KL(p\Vert q)=\tfrac12\ln(0.5/0.6)+\tfrac12\ln(0.5/0.4)=-0.091161+0.111572=0.020411$ nats $=\tfrac12\ln(25/24)$៖ តួទីមួយអវិជ្ជមានព្រោះ $q_1=0.6>0.5$។ $\KL(q\Vert p)=0.6\ln(0.6/0.5)+0.4\ln(0.4/0.5)=0.020136$ nats។ $\mathrm{PPL}(p,q)=e^{0.713558}=2.041241=5/\sqrt6$; $\mathrm{PPL}(q,p)=2$។
+
+  \item \textbf{Binary entropy និង Jensen។} (a)~$h'(t)=\ln((1-t)/t)$; $h''(t)=-1/[t(1-t)]<0$ ដូច្នេះ $h$ ជា strictly concave លើ $(0,1)$។ $h'(t)=0\iff t=\tfrac12$ ជាអតិបរមាតែមួយគត់ ដោយ $h(\tfrac12)=\ln2$។ (b)~$m=(0.5,0.5)$, $h(m)=\ln2=0.693147$; ដោយសារ $h(0.9)=h(0.1)=0.325083$ គម្លាតគឺ $0.368064$ nats។ (c)~ការពង្រីក $\lambda\KL(p\Vert m)+(1-\lambda)\KL(r\Vert m)$ ផ្តល់ $\lambda\sum p_k\ln p_k+(1-\lambda)\sum r_k\ln r_k-\sum m_k\ln m_k=H(m)-\lambda H(p)-(1-\lambda)H(r)$ ដែលនៅ $\lambda=\tfrac12$ គឺ $0.693147-0.325083=0.368064$។ តួ KL ទាំងពីរស្មើ $0.368064$ ដូច្នេះមធ្យមស៊ីគ្នា។
+
+  \item \textbf{ប្រូបាប៊ីលីតេសូន្យ និង support។} (a)~$H(p)=\ln2=0.693147$; $H(p,q)=-\tfrac12\ln0.5-\tfrac12\ln0.25=1.039721$; $\KL(p\Vert q)=1.039721-0.693147=0.346574=\tfrac12\ln2$។ តួទីបីសូន្យព្រោះ $p_3=0$ ទោះបី $q_3=0.25>0$ ក៏ដោយ។ (b)~$\KL(q\Vert p)$ មានតួទីបី $0.25\ln(0.25/0)=+\infty$ ដូច្នេះ $\KL(q\Vert p)=H(q,p)=+\infty$៖ argument ទីពីរ $p$ មានសូន្យនៅកន្លែងដែលទីមួយមានម៉ាស។ (c)~$q_{0.1}=(0.483333,0.258333,0.258333)$ និង $\KL(p\Vert q_{0.1})=\tfrac12\ln(0.5/0.483333)+\tfrac12\ln(0.5/0.258333)=0.016951+0.330179=0.347129$។ តែ $\KL(q_{0.1}\Vert p)=+\infty$ ដោយសារតួទីបីរបស់វាគឺ $0.258333\ln(0.258333/0)=+\infty$៖ $p_3=0$ និង $q_{\epsilon,3}>0$ ចំពោះគ្រប់ $\epsilon>0$។ ការធ្វើឱ្យ model smooth មិនអាចកែសូន្យក្នុង target បានទេ។ (d)~$p_{0.01}=(0.495,0.495,0.01)$ និង $\KL(q\Vert p_{0.01})=0.5\ln(0.5/0.495)+0.25\ln(0.25/0.495)+0.25\ln(0.25/0.01)=0.005025-0.170774+0.804719=0.638970$ ដែលមានកំណត់ ហើយផ្ទុះឡើងពេល $\delta\to0^+$។
+
+  \item \textbf{Mutual information ពីតារាង spam។} (a)~$P(\text{free})=0.25$, $P(\text{spam})=0.30$; $H(\text{free})=0.562335$, $H(\text{spam})=0.610864$, $H(\text{free},\text{spam})=-[0.21\ln0.21+0.04\ln0.04+0.09\ln0.09+0.66\ln0.66]=0.327736+0.128755+0.216715+0.274240=0.947446$។ (b)~$H(\text{spam}\mid\text{free})=0.947446-0.562335=0.385111$ និង $H(\text{free}\mid\text{spam})=0.947446-0.610864=0.336582$។ MI គឺ
+  \begin{align*}
+    I&=0.21\ln(0.21/0.075)+0.04\ln(0.04/0.175)\\
+    &\quad+0.09\ln(0.09/0.225)+0.66\ln(0.66/0.525)\\
+    &=0.216220-0.059036-0.082466+0.151035=0.225753.
+  \end{align*}
+  nats $=0.325693$ bits។ (c)~$H(\text{spam})-H(\text{spam}\mid\text{free})=H(\text{free})-H(\text{free}\mid\text{spam})=H(\text{free})+H(\text{spam})-H(\text{free},\text{spam})=0.225753$។ (d)~$\min\{0.562335,0.610864\}=0.562335\ge0.225753$ ដូច្នេះ $I\le H(\text{free}),H(\text{spam})$។ $I/H(\text{spam})=0.3696$៖ ប្រហែល $37\%$ នៃភាពមិនច្បាស់លាស់អំពី spam ត្រូវបានលុបបំបាត់។ ($0.673$ nats ដែលគេយោងខ្លះៗសម្រាប់ $P(\text{spam})=0.3$ គឺ $H(0.4)$។)
+
+  \item \textbf{Gaussian KL បែប variational។} (a)~ជាមួយ $q=\mathcal{N}(\mu,\sigma^2)$ និង $p=\mathcal{N}(0,1)$,
+  \[
+    \KL(q\Vert p)=\mathbb{E}_q[\ln q(z)-\ln p(z)]
+    =\mathbb{E}_q\!\left[-\tfrac12\ln(2\pi\sigma^2)-\frac{(z-\mu)^2}{2\sigma^2}+\tfrac12\ln(2\pi)+\frac{z^2}{2}\right].
+  \]
+  ដោយប្រើ $\mathbb{E}_q[(z-\mu)^2]=\sigma^2$ និង $\mathbb{E}_q[z^2]=\mu^2+\sigma^2$ ផ្តល់
+  \[
+    \KL=-\tfrac12\ln\sigma^2-\tfrac12+\tfrac12(\mu^2+\sigma^2)=\tfrac12(\mu^2+\sigma^2-1-\ln\sigma^2).
+  \]
+  (b)~នៅចំណុចទាំងប្រាំមួយ តម្លៃគឺ
+  \[
+    0,\ 2,\ 0.125,\ 0.318147,\ 0.806853,\ 1.306853,
+  \]
+  ហើយ gradient $(\partial_\mu\KL,\partial_\sigma\KL)$ គឺ
+  \[
+    (0,0),\ (2,0),\ (0.5,0),\ (0,-1.5),\ (0,1.5),\ (1,1.5).
+  \]
+  (c)~$\mu^2\ge0$ ដោយសមភាពលុះត្រា $\mu=0$។ ចំពោះ $x=\sigma^2>0$, $g(x)=x-1-\ln x$ ជា strictly convex ដោយមានអប្បបរមាតែមួយគត់នៅ $x=1$ ដែល $g(1)=0$; ដូច្នេះ $\KL\ge0$ ដោយសមភាពលុះត្រា $\mu=0$, $\sigma=1$។ (d)~ពី~\eqref{eq:18-elbo}, $\ln p(x)-\mathrm{ELBO}(q)=\mathbb{E}_q[\ln(q(z)/p(z\mid x))]=\KL(q\Vert p(\cdot\mid x))\ge0$។ ការធ្វើឱ្យ ELBO អតិបរមាបង្រួម $\KL(q\Vert p(\cdot\mid x))$៖ $q$ នៅទីមួយ ដូច្នេះការស៊ីគឺ zero-forcing ហើយមានទំនោរជាប់នឹង mode មួយ និងប៉ាន់ស្មានភាពខ្ចាត់ខ្ចាយក្រោម។ ការបង្រួម $\KL(p\Vert q)$ ដាក់ target នៅទីមួយ៖ mode ទាំងអស់ដែលមានម៉ាសវិជ្ជមានត្រូវគ្របដណ្តប់ ដូច្នេះការស៊ីគឺ mass-covering ហើយមានទំនោរប៉ាន់ស្មានភាពខ្ចាត់ខ្ចាយលើស។
+
+  \item \textbf{Ledger perplexity និងការធ្វើរោគវិនិច្ឆ័យ។} (a)~$\mathrm{PPL}=e^{2.30}=9.974182$; bits per token $=2.30/\ln2=3.318199$។ Uniform៖ $H=\ln50{,}000=10.819778$ nats $=15.609640$ bits, $\mathrm{PPL}=50{,}000$។ Model នេះល្អជាង uniform $50{,}000/9.974182=5012.94$ ដង ($8.519778$ nats)។ (b)~ទេ៖ perplexity ជាមធ្យមធរណីមាត្រក្នុងមួយ token ដែលអាស្រ័យលើ tokeniser និង vocabulary ដូច្នេះ $2.25$ nats លើ vocabulary $32$k និង $2.30$ លើ vocabulary $50$k មិនអាចប្រៀបធៀបគ្នាបានទេ។ ត្រូវការអត្ថបទ held-out និង preprocessing ដូចគ្នា ព្រមទាំងឯកតារួម (bits ក្នុងមួយអក្សរ ឬ byte) ឬ tokenisation រួម។ (c)~(i)~មិនពិត៖ perplexity គឺ $e^{H(p,q)}=(\prod_iq(y_i))^{-1/n}$ មិនមែនអត្រាកំហុសទេ; PPL $10$ មានន័យថាប្រហែល $10$ ជម្រើសមានប្រសិទ្ធភាព។ (ii)~មិនពិត៖ ចំពោះ $p=(0.5,0.5)$, $q=(0.6,0.4)$ តួគឺ $-0.091161$ និង $+0.111572$ បូកគ្នាបាន $0.020411\ge0$; ភាពមិនអវិជ្ជមានគឺសកលតាមរយៈ Gibbs។ (iii)~មិនពិត៖ $\ln2$ ជា floor សម្រាប់តែ predictor ដែលមិនអាស្រ័យលើ input ប៉ុណ្ណោះ; model ដែលមើលឃើញ feature មាន loss $H(Y\mid X)=H(Y)-I(X;Y)$ ដែលអាចទាបជាង $\ln2$ ហើយសូន្យនៅពេល $x$ កំណត់ $y$ (floor one-hot ក្នុងមួយឧទាហរណ៍គឺ $0$)។ សូមពិនិត្យថាតើការទស្សន៍ទាយអាស្រ័យលើ $x$ ឬទេ ហើយផ្ទៀងផ្ទាត់ការបែងចែក។ (iv)~មិនពិត៖ ការប្តូរ argument ទាំងពីរផ្តល់ $\KL(q\Vert p)\ge0$; $\KL(p\Vert q)=0.510826$ ធៀបនឹង $\KL(q\Vert p)=0.368064$។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.82cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.82cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (prob) at (1.9,1.12)  {ប្រូបាប៊ីលីតេ និងតម្លៃរំពឹងទុក\\មេរៀនទី 12--14};
+  \node[pre]  (log)  at (5.55,1.12) {លោការីត និងភាព concave\\មេរៀនទី 8, 21};
+  \node[pre]  (ce)   at (13.25,1.12){Cross-entropy និង MLE\\មេរៀនទី 17};
+
+  \node[core] (surp) at (1.9,0)   {\textbf{Surprisal}\\$I(k)=-\ln p_k$};
+  \node[core] (ent)  at (5.55,0)  {\textbf{Entropy}\\$H(p)=\mathbb{E}_p[I]$};
+  \node[core] (cross)at (9.35,0)  {\textbf{Cross-entropy}\\$H(p,q)=\mathbb{E}_p[-\ln q_K]$};
+  \node[core] (kl)   at (13.25,0) {\textbf{KL divergence}\\$\KL(p\Vert q)=H(p,q)-H(p)$};
+
+  \node[core] (mi)   at (5.55,-1.28) {\textbf{Mutual information}\\$I(X;Y)=\KL(p_{XY}\Vert p_Xp_Y)$};
+  \node[core] (ppl)  at (13.25,-1.28) {\textbf{Perplexity}\\$\mathrm{PPL}=e^{H(p,q)}$};
+
+  \draw[ar] (surp) -- (ent);
+  \draw[ar] (ent) -- (cross);
+  \draw[ar] (cross) -- (kl);
+  \draw[ar] (prob.south) -- (surp.north);
+  \draw[ar] (log.south) -- (ent.north);
+  \draw[ar] (ce.south) -- (kl.north);
+  \draw[ar] (ent.south) -- (mi.north);
+  \draw[ar] (kl.south) -- (ppl.north);
+
+  \node[future, text width=15.0cm] (later) at (7.75,-2.62)
+    {\textbf{ទំនាក់ទំនងបន្តបន្ទាប់៖} variational inference និង ELBO (ផ្នែក~2.7) $\cdot$ Gaussian priors (មេរៀនទី 22) $\cdot$ log-sum-exp និង log-softmax (មេរៀនទី 23) $\cdot$ calibration និង perplexity (មេរៀនទី 24) $\cdot$ ឯកតា tokenisation (មេរៀនទី 27) $\cdot$ validation cross-entropy និង held-out perplexity (មេរៀនទី 29--31)};
+  \foreach \n in {mi,ppl}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.8em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson18-concept} ហើយកំណត់ surprisal, entropy និង cross-entropy។
+  \item ទាញយក $H(p,q)=H(p)+\KL(p\Vert q)$, បញ្ជាក់ Gibbs, ហើយចែងលក្ខខណ្ឌសមភាព និង support។
+  \item ធ្វើ ledger ដែលបានដោះស្រាយឡើងវិញ៖ $\KL(p\Vert q)=\ln(5/3)=0.510826$, $\KL(q\Vert p)=0.368064$, $\mathrm{PPL}=10/3$។
+  \item គណនា mutual information និង conditional entropy ពីតារាង $2\times2$។
+  \item ឆ្លងកាត់ការត្រួតពិនិត្យមេរៀនទី 18 ($\KL(p\Vert p)=0$, $\KL\ge0$, ភាពមិនស៊ីមេទ្រី, $H(p,q)-H(p)=\KL(p\Vert q)$) ហើយដោះស្រាយលំហាត់~7។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

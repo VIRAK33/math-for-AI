@@ -1,0 +1,78 @@
+{
+  "translations": {
+    "(a) Population: individual losses": "(a) Population៖ loss បុគ្គល",
+    "loss of one example": "loss របស់ឧទាហរណ៍មួយ",
+    "density": "ដង់ស៊ីតេ",
+    "mean $\\mu=0.80$": "មធ្យម $\\mu=0.80$",
+    "SD $\\sigma=0.50$": "SD $\\sigma=0.50$",
+    "one observation\nGamma$(2.56,\\ 0.3125)$": "សង្កេតមួយ\\\\Gamma$(2.56,\\ 0.3125)$",
+    "(b) Sampling distribution of the mean": "(b) ការចែកចាយគំរូនៃមធ្យម",
+    "sample mean loss $\\bar L$": "loss មធ្យមគំរូ $\\bar L$",
+    "density of $\\bar L$": "ដង់ស៊ីតេនៃ $\\bar L$",
+    "spread $=$ SE $=\\sigma/\\sqrt{n}$": "ភាពខ្ចាត់ខ្ចាយ $=$ SE $=\\sigma/\\sqrt{n}$",
+    "$n=5$: SE $=0.224$": "$n=5$៖ SE $=0.224$",
+    "$n=25$: SE $=0.100$": "$n=25$៖ SE $=0.100$",
+    "$n=100$: SE $=0.050$": "$n=100$៖ SE $=0.050$",
+    "1 $\\cdot$ Model": "1 $\\cdot$ Model",
+    "i.i.d.; finite $\\sigma$": "i.i.d.; $\\sigma$ កំណត់",
+    "2 $\\cdot$ Standard error": "2 $\\cdot$ Standard error",
+    "3 $\\cdot$ Multiplier": "3 $\\cdot$ មេគុណ",
+    "4 $\\cdot$ Interval": "4 $\\cdot$ ចន្លោះ",
+    "$\\pm2\\,$SE: $95.45\\%$": "$\\pm2\\,$SE៖ $95.45\\%$",
+    "variance": "variance",
+    "multiply": "គុណ",
+    "centre $\\pm$ half-width": "កណ្តាល $\\pm$ កន្លះទទឹង",
+    "Four times the data halves the standard error and the half-width": "ទិន្នន័យបួនដង ធ្វើឱ្យ standard error និងកន្លះទទឹងថយជាពាក់កណ្តាល",
+    "95% confidence interval for the mean loss (centred at 0.80)": "ចន្លោះទំនុកចិត្ត 95\\% សម្រាប់ loss មធ្យម (មជ្ឈមណ្ឌល 0.80)",
+    "$n=25$  (SE 0.100)": "$n=25$  (SE 0.100)",
+    "$n=100$  (SE 0.050)": "$n=100$  (SE 0.050)",
+    "$n=400$  (SE 0.025)": "$n=400$  (SE 0.025)",
+    "sample mean $\\bar X$": "មធ្យមគំរូ $\\bar X$",
+    "SE = 0.354\nsim SD = 0.355\nskew = 0.88": "SE = 0.354\\\\sim SD = 0.355\\\\skew = 0.88",
+    "simulated $\\bar X$": "$\\bar X$ សាកល្បង",
+    "SE = 0.158\nsim SD = 0.158\nskew = 0.40": "SE = 0.158\\\\sim SD = 0.158\\\\skew = 0.40",
+    "SE = 0.071\nsim SD = 0.071\nskew = 0.18": "SE = 0.071\\\\sim SD = 0.071\\\\skew = 0.18",
+    "(a) Dependence puts a floor under the SE": "(a) ការពឹងពាក់គ្នាដាក់ជាន់ក្រោមឱ្យ SE",
+    "sample size $n$ (log scale)": "ទំហំគំរូ $n$ (មាត្រដ្ឋាន log)",
+    "SE of $\\bar X$": "SE នៃ $\\bar X$",
+    "limit 0.158": "លីមីត 0.158",
+    "limit 0.354": "លីមីត 0.354",
+    "limit 0.474": "លីមីត 0.474",
+    "$\\rho=0$ (i.i.d.)": "$\\rho=0$ (i.i.d.)",
+    "(b) Monte Carlo check at $n=100$": "(b) ការត្រួតពិនិត្យ Monte Carlo នៅ $n=100$",
+    "within-sample correlation $\\rho$": "correlation ក្នុងគំរូ $\\rho$",
+    "$\\operatorname{Var}(\\bar X)$ in units of $\\sigma^2$": "$\\operatorname{Var}(\\bar X)$ ក្នុងឯកតា $\\sigma^2$",
+    "theory $\\rho+(1-\\rho)/n$": "ទ្រឹស្តី $\\rho+(1-\\rho)/n$",
+    "Monte Carlo": "Monte Carlo",
+    "(a) Normal losses: $t$ is exact": "(a) loss normal៖ $t$ ពិតប្រាកដ",
+    "empirical coverage of 95% interval": "coverage ជាក់ស្តែងនៃចន្លោះ 95\\%",
+    "nominal 0.95": "nominal 0.95",
+    "$z$ with known $\\sigma$": "$z$ ជាមួយ $\\sigma$ ដឹង",
+    "$t$ with $\\hat\\sigma=s$": "$t$ ជាមួយ $\\hat\\sigma=s$",
+    "$z$ with $\\hat\\sigma=s$": "$z$ ជាមួយ $\\hat\\sigma=s$",
+    "(b) Skewed Gamma losses": "(b) loss Gamma ដែល skew",
+    "$t$ with $s$: 0.921 at $n=5$\nstill 0.945 at $n=100$": "$t$ ជាមួយ $s$៖ 0.921 នៅ $n=5$\\\\គឺ 0.945 នៅ $n=100$"
+  },
+  "figures": {
+    "lesson16-concept": {
+      "target_width_cm": 15.2,
+      "font_scale": 0.8
+    },
+    "lesson16-procedure": {
+      "target_width_cm": 15.0,
+      "font_scale": 0.8
+    },
+    "lesson16-dependence": {
+      "target_width_cm": 15.2,
+      "font_scale": 0.8
+    },
+    "lesson16-sampling": {
+      "target_width_cm": 15.2,
+      "font_scale": 0.8
+    },
+    "lesson16-coverage": {
+      "target_width_cm": 15.2,
+      "font_scale": 0.8
+    }
+  }
+}

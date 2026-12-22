@@ -1,0 +1,429 @@
+% lesson-24-khmer.tex -- Khmer edition of Lesson 24, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson24-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{24}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 24 \textperiodcentered\ Evaluation Metrics}
+\newcommand{\TP}{\mathrm{TP}}
+\newcommand{\FP}{\mathrm{FP}}
+\newcommand{\FN}{\mathrm{FN}}
+\newcommand{\TN}{\mathrm{TN}}
+\newcommand{\TPR}{\mathrm{TPR}}
+\newcommand{\FPR}{\mathrm{FPR}}
+\newcommand{\TNR}{\mathrm{TNR}}
+\newcommand{\PPV}{\mathrm{PPV}}
+\newcommand{\NPV}{\mathrm{NPV}}
+\newcommand{\Acc}{\mathrm{Acc}}
+\newcommand{\ECE}{\mathrm{ECE}}
+\newcommand{\BS}{\mathrm{BS}}
+\newcommand{\LL}{\mathrm{LL}}
+\DeclareMathOperator{\logit}{logit}
+\DeclareMathOperator{\softmax}{softmax}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.50em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.05}\selectfont
+\setlength{\parskip}{0.08em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{24}{Evaluation Metrics}{Classification metric, calibration និងលក្ខណៈវិនិច្ឆ័យសម្រេច}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--16 (ប្រូបាប៊ីលីតេ, តម្លៃរំពឹងទុក, sampling variability) និងមេរៀនទី 17--18 (cross-entropy, negative log-likelihood, KL divergence)។\\[0.1em]
+\textbf{គោលបំណង។} បែងចែកសំណួរបីដែលចំនួន accuracy តែមួយលាយចូលគ្នា៖ តើ score \emph{រៀបចំលំដាប់} ថ្នាក់បានល្អយ៉ាងណា, តើប្រូបាប៊ីលីតេដែលបានចែងជា \emph{calibrated} ឬទេ, ហើយ \emph{ការសម្រេច} ណាល្អបំផុតពេលកំហុសមានថ្លៃខុសគ្នា។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item បង្កើត confusion matrix ហើយទាញយក accuracy, recall, precision, specificity, NPV, balanced accuracy និង $F_1$, ដោយចែងអ្វីដែលនីមួយៗមិនយកចិត្តទុកដាក់។
+  \item វិភាគការផ្លាស់ប្តូរ threshold និងការអាស្រ័យលើ prevalence, ហើយគណនា ROC-AUC និង average precision ពីបញ្ជីលំដាប់។
+  \item កំណត់ calibration, គណនា ECE, Brier score និង log loss, បញ្ជាក់ថា Brier និង log loss ជា proper, ហើយពន្យល់ temperature scaling។
+  \item ជ្រើស threshold ដែលបន្ថយថ្លៃចំណាយអប្បបរមា ហើយភ្ជាប់ bootstrap interval ទៅ metric របស់ test set។
+  \item បង្កើតឧទាហរណ៍ដែលបានដោះស្រាយឡើងវិញ ហើយធ្វើរោគវិនិច្ឆ័យ standard error ដោយគណនាបញ្ច្រាស។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson24-concept.tex}
+  \caption{តារាងមួយ ការអានពីរ និង threshold ដែលអាចផ្លាស់បាន។ (a)~ការពិតកំណត់ជួរ ហើយការសម្រេចកំណត់ជួរឈរ។ (b)~Score លើស $t=0.60$ ត្រូវបាន flag; ជាមួយ positive និង negative ដប់ពីរដែលបង្ហាញ, $\TP=7$, $\FN=5$, $\FP=4$, $\TN=8$។ ការបន្ថយ $t$ ផ្លាស់ឧទាហរណ៍ពី $\FN$ ទៅ $\TP$ និងពី $\TN$ ទៅ $\FP$៖ recall កើន, ខណៈ precision អាស្រ័យលើការលាយដែលចូល។}
+  \label{fig:lesson24-concept}
+\end{figure}
+
+Classifier គឺ score $s(x)$ បូក threshold $t$; ទស្សន៍ទាយ positive ពេល $s(x)\ge t$។ ការកំណត់ $t$ ផ្តល់តារាង $2\times2$ ដែលថ្នាក់ពិតជាជួរ និងថ្នាក់ដែលទស្សន៍ទាយជាជួរឈរ។ ការអានតាមជួរកំណត់ការពិត ហើយវាស់ថាថ្នាក់នោះត្រូវបានគ្រប់គ្រងបានល្អប៉ុណ្ណា៖ ជួរ actual-positive ផ្តល់ recall, ជួរ actual-negative ផ្តល់ specificity។ ការអានតាមជួរឈរកំណត់ការសម្រេច៖ ជួរឈរ predicted-positive ផ្តល់ precision, ជួរឈរ predicted-negative ផ្តល់ NPV។ Accuracy លាយក្រឡាទាំងបួន ហើយថ្លឹងទម្ងន់ជួរតាមទំហំរបស់វា។
+
+រូបភាព~\ref{fig:lesson24-concept}(b) ធ្វើឱ្យ threshold ច្បាស់លាស់។ ការរំកិល $t$ ទៅឆ្វេងបំប្លែង false negative ទៅ true positive និង true negative ទៅ false positive, ដូច្នេះ recall មិនអាចធ្លាក់បានទេ; precision អាស្រ័យលើថាតើឧទាហរណ៍ដែលចូលមានភាព positive ច្រើនជាង flag ដែលមានស្រាប់ឬទេ។ សំណួរបីនៃមេរៀននេះគឺ \emph{ranking} (positive ស្ថិតខាងលើ negative ឬទេ?), \emph{calibration} (តម្លៃ $0.8$ ដែលបានចែងមានន័យថាប្រេកង់សង្កេត $0.8$ ឬទេ?) និង \emph{decision} (តើ $t$ គួរស្ថិតនៅឯណាពេលដឹងថ្លៃចំណាយ?)។ Model អាច rank បានល្អ តែ calibrate ខ្សោយ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Confusion matrix និង marginal របស់វា}
+
+ឱ្យ $y_i\in\{0,1\}$ ជា label ពិត និង $\hat y_i\in\{0,1\}$ ជាការទស្សន៍ទាយលើ $i=1,\dots,n$។
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & \textbf{ទស្សន៍ទាយ $+$} & \textbf{ទស្សន៍ទាយ $-$}\\
+\midrule
+ពិត $+$ & $\TP$ & $\FN$\\
+ពិត $-$ & $\FP$ & $\TN$\\
+\bottomrule
+\end{tabular}
+\end{center}
+សរសេរ $P=\TP+\FN$, $N=\FP+\TN$, $n=P+N$, $\pi=P/n$ និង $Q=\TP+\FP$ ជាចំនួនទស្សន៍ទាយ positive។ អត្រាក្រឡាគឺ
+\begin{equation}\label{eq:24-rates}
+  \TPR=\frac{\TP}{P},\quad
+  \TNR=\frac{\TN}{N},\quad
+  \FPR=1-\TNR=\frac{\FP}{N},\quad
+  \PPV=\frac{\TP}{Q},\quad
+  \NPV=\frac{\TN}{\TN+\FN}.
+\end{equation}
+$\TPR$ គឺ recall ឬ sensitivity, $\TNR$ specificity, $\PPV$ precision។ សមាមាត្រ $0/0$ (precision ពេល $Q=0$, recall ពេល $P=0$) គ្មាននិយមន័យ; រាយការណ៍ព្រឹត្តិការណ៍ ឬ convention ច្បាស់លាស់។
+
+Accuracy បំបែកតាមថ្នាក់៖
+\begin{equation}\label{eq:24-accuracy}
+  \Acc=\frac{\TP+\TN}{n}=\pi\,\TPR+(1-\pi)\,\TNR.
+\end{equation}
+សមភាពទីមួយជាការរាប់; ទីពីរប្រើ $\TP/n=\pi\,\TPR$ និង $\TN/n=(1-\pi)\TNR$។ Classifier all-negative ទទួលបាន $1-\pi$, ដូច្នេះការកើនពី \eqref{eq:24-accuracy} គឺ
+\begin{equation}\label{eq:24-gain}
+  \Acc-(1-\pi)=\pi\,\TPR-(1-\pi)\,\FPR=\frac{\TP-\FP}{n}.
+\end{equation}
+Balanced accuracy យកមធ្យម recall ពីរថ្នាក់៖
+\begin{equation}\label{eq:24-balanced}
+  \Acc_{\mathrm{bal}}=\tfrac12(\TPR+\TNR)=\tfrac12(1+\TPR-\FPR).
+\end{equation}
+វាជា accuracy ដែល $\TPR$ និង $\TNR$ ដដែលនឹងផ្តល់លើ test set សមតុល្យ; ចៃដន្យគឺ $0.5$។
+
+Precision ជាសមាមាត្រជួរឈរ ហើយអាស្រ័យលើ prevalence។ ជំនួស $\TP/n=\pi\TPR$ និង $\FP/n=(1-\pi)\FPR$ ផ្តល់ក្បួន Bayes សម្រាប់ជួរឈរ predicted-positive៖
+\begin{equation}\label{eq:24-ppv}
+  \PPV=\frac{\pi\,\TPR}{\pi\,\TPR+(1-\pi)\,\FPR},\qquad
+  \NPV=\frac{(1-\pi)\,\TNR}{(1-\pi)\,\TNR+\pi(1-\TPR)}.
+\end{equation}
+ដូច្នេះ specificity ខ្ពស់អាចរួមជាមួយ precision ខ្សោយនៅ prevalence ទាប៖ false-positive rate ត្រូវគុណនឹងកត្តាធំជាង $1-\pi$។ $F_1$ ជាមធ្យម harmonic នៃ precision និង recall៖
+\begin{equation}\label{eq:24-f1}
+  F_1=\frac{2\,\PPV\,\TPR}{\PPV+\TPR}
+  =\frac{2\,\TP}{2\,\TP+\FP+\FN}
+  =\frac{2}{\PPV^{-1}+\TPR^{-1}}.
+\end{equation}
+$F_1$ អានតែ $\TP,\FP,\FN$៖ វាមិនយកចិត្តទុកដាក់ $\TN$ ហើយសូន្យពេល precision ឬ recall សូន្យ។
+
+\subsection{Threshold, ROC និង precision--recall}
+
+ការ flag ពេល $s_i\ge t$, ការបន្ថយ $t$ ពង្រីកសំណុំ flagged៖ $\TP$ និង $\FP$ មិនអាចធ្លាក់ ហើយ $\FN$ និង $\TN$ មិនអាចកើន, ដូច្នេះ recall nondecreasing និង specificity nonincreasing។ Precision មិន monotone ជាទូទៅទេ។ បើការរាប់បច្ចុប្បន្នគឺ $(\TP,\FP)$ ហើយ band ដែលចូលមាន positive $a$ និង negative $b$, នោះ
+\begin{equation}\label{eq:24-band}
+  \frac{\TP+a}{\TP+\FP+a+b}\ \ge\ \frac{\TP}{\TP+\FP}
+  \quad\Longleftrightarrow\quad
+  \frac{a}{a+b}\ \ge\ \frac{\TP}{\TP+\FP}.
+\end{equation}
+Precision ធ្លាក់លុះត្រា band ដែលចូលមានភាពបរិសុទ្ធតិចជាង flag បច្ចុប្បន្នយ៉ាងតឹងរ៉ឹង។ បើ $p(s)=\Pr(Y=1\mid S=s)$ nondecreasing, score ទាបដែលចូលមាន $p(s)$ មិនធំជាងមធ្យមចាស់, ដូច្នេះ precision nonincreasing៖ monotonicity នេះ, មិនមែន identity ទេ, ធ្វើឱ្យ «lower threshold, lower precision» ពិត។
+
+ROC curve គូរ $\TPR(t)$ ធៀបនឹង $\FPR(t)$ ពី $(0,0)$ ដល់ $(1,1)$។ ផ្ទៃរបស់វាជាប្រូបាប៊ីលីតេនៃ ranking ជាគូ
+\begin{equation}\label{eq:24-auc}
+  \mathrm{AUC}=\Pr(S_+>S_-)+\tfrac12\Pr(S_+=S_-)
+  =\frac{\#\{(i,j):y_i=1,y_j=0,s_i>s_j\}+\tfrac12\#\{s_i=s_j\}}{PN}.
+\end{equation}
+ការ conditioning លើ score negative បំប្លែងការរាប់គូទៅជាអាំងតេក្រាលនៃ $\TPR$ លើការចែកចាយ negative។ AUC មាន invariance ចំពោះការបំប្លែង score កើនយ៉ាងតឹងរ៉ឹង; ranking ចៃដន្យមាន $\mathrm{AUC}=0.5$ ហើយការបែងចែកឥតខ្ចោះមាន $1$។
+
+Curve precision--recall (PR) គូរ precision ធៀបនឹង recall ពេល $t$ ធ្លាក់។ មធ្យមថ្លឹងទម្ងន់តាមជំហានរបស់វាជា average precision (AP)៖ នៅ positive ទី $k$ ក្នុងលំដាប់ score ថយចុះ, ឱ្យ $\PPV@k$ និង $R@k$ ជា precision និង recall; នោះ
+\begin{equation}\label{eq:24-ap}
+  \mathrm{AP}=\frac{1}{P}\sum_{k:\,y_{(k)}=1}\PPV@k
+  =\sum_j (R_j-R_{j-1})\,P_j .
+\end{equation}
+ជាទូទៅវាមិនមែនជាផ្ទៃ trapezoidal ក្រោម PR point ដែលភ្ជាប់ជាបន្ទាត់ត្រង់ទេ។ Ranking ចៃដន្យមាន expected $\mathrm{AP}=\pi$, មិនមែន $0.5$ ទេ៖ ខ្សែ PR គ្មានសមត្ថភាពគឺ prevalence។ PR អាស្រ័យលើ prevalence តាមរយៈ $1-\pi$; ROC មិនប្រែប្រួលតាម class balance សម្រាប់ class-conditional score distribution ថេរ។
+
+\subsection{ប្រូបាប៊ីលីតេ, calibration និង proper scoring rule}
+
+Classifier probabilistic បញ្ចេញ $\hat p_i\in[0,1]$។ វា calibrated បើ $\Pr(Y=1\mid \hat p=p)=p$ ចំពោះគ្រប់ $p$ ក្នុងជួររបស់វា។ Reliability diagram គូរប្រេកង់សង្កេតធៀបនឹងមធ្យមប្រូបាប៊ីលីតេទស្សន៍ទាយក្នុង bin; calibration ឥតខ្ចោះជាអង្កត់ទ្រូង។ ជាមួយ bin $B_m$, ចំនួន $n_m$, មធ្យម confidence $\mathrm{conf}_m$ និងប្រេកង់សង្កេត $\mathrm{acc}_m$,
+\begin{equation}\label{eq:24-ece}
+  \ECE=\sum_m\frac{n_m}{n}\,\bigl|\mathrm{acc}_m-\mathrm{conf}_m\bigr|.
+\end{equation}
+ECE ជា absolute gap តាម bin; វាអាស្រ័យលើ bin, មិនយកចិត្តទុកដាក់ resolution និងលំដាប់ក្នុង bin, ហើយមិនមែន proper score ទេ។ ជម្រើស proper ពីរគឺ Brier score និង log loss (មធ្យម binary cross-entropy)៖
+\begin{equation}\label{eq:24-scores}
+  \BS=\frac1n\sum_{i=1}^n(\hat p_i-y_i)^2,\qquad
+  \LL=-\frac1n\sum_{i=1}^n\Bigl[y_i\ln\hat p_i+(1-y_i)\ln(1-\hat p_i)\Bigr].
+\end{equation}
+Score $S(p,y)$ ជា proper បើ $\mathbb E_Y[S(p,Y)]$ ជាមួយ $Y\sim\mathrm{Bernoulli}(q)$ ត្រូវបានធ្វើឱ្យអប្បបរមានៅ $p=q$, ហើយ strict proper បើ minimiser តែមួយគត់។ ចំពោះ Brier score,
+\begin{equation}\label{eq:24-proper}
+  q(1-p)^2+(1-q)p^2=q(1-q)+(p-q)^2,
+\end{equation}
+ដែលមានអប្បបរមាតែមួយគត់នៅ $p=q$។ ចំពោះ log loss, $g(p)=-q\ln p-(1-q)\ln(1-p)$ មាន
+\begin{equation}\label{eq:24-ll}
+  g'(p)=\frac{p-q}{p(1-p)},\qquad
+  g''(p)=\frac{q}{p^2}+\frac{1-q}{(1-p)^2}>0\quad(0<p<1),
+\end{equation}
+ដូច្នេះ $p=q$ ជា minimum តែមួយគត់។ Brier ស្ថិតក្នុង $[0,1]$ ហើយ log loss គ្មានព្រំដែន; នៅ forecast ថេរ $\pi$ តម្លៃគ្មានសមត្ថភាពរបស់ពួកវាគឺ $\pi(1-\pi)$ និង $H(\pi)$។
+
+Calibration និង discrimination ឯករាជ្យគ្នា៖ $\hat p=\pi$ ថេរគឺ calibrated (ECE $0$) តែមាន AUC $0.5$, ខណៈការបង្ខូច monotone នៃ ranking ឥតខ្ចោះបំផ្លាញ calibration។ Temperature scaling សម $T$ scalar មួយលើ held-out validation set៖
+\begin{equation}\label{eq:24-temp}
+  \hat p_T(x)=\sigma\!\left(\frac{z(x)}{T}\right),\qquad T>0,
+\end{equation}
+ដែល $z$ ជា logit (ចែក multiclass logit ដោយ $T$ មុន softmax)។ $T>1$ ធ្វើឱ្យការទស្សន៍ទាយទន់ជាង, $T<1$ ធ្វើឱ្យវាមុតជាង។ ដោយសារ $z\mapsto z/T$ កើនយ៉ាងតឹងរ៉ឹង, ranking, ROC-AUC និង AP មិនប្រែប្រួល។ Scalar មួយអាចលុបការលើសឬខ្វះ confidence បែប monotone តែមិនអាចជួសជុល miscalibration តាម class-conditional ឬមិន monotone បានទេ ហើយក៏មិនបង្កើត discrimination ដែរ។ $T$ ត្រូវសមដោយបន្ថយ validation log loss, មិនដែល test loss ទេ។
+
+\subsection{ការសម្រេចដែលដឹងថ្លៃចំណាយ}
+
+ឱ្យ $p$ ជាប្រូបាប៊ីលីតេ calibrated; false positive ចំណាយ $c_{\FP}>0$, false negative ចំណាយ $c_{\FN}>0$, ការសម្រេចខ្ចីចំណាយសូន្យ។ ការទស្សន៍ទាយ positive ចំណាយ $(1-p)c_{\FP}$ ជាមធ្យម, ការទស្សន៍ទាយ negative ចំណាយ $p\,c_{\FN}$។ ទស្សន៍ទាយ positive ពេល
+\begin{equation}\label{eq:24-threshold}
+  p\,c_{\FN}\ge(1-p)c_{\FP}
+  \quad\Longleftrightarrow\quad
+  p\ge\tau^*=\frac{c_{\FP}}{c_{\FP}+c_{\FN}}.
+\end{equation}
+ជាមួយ $c_{\FP}=1,c_{\FN}=9$, flag ពេល $p\ge0.1$។ ចំពោះច្បាប់រឹងនៅ threshold $t$, ថ្លៃរំពឹងទុកក្នុងមួយឧទាហរណ៍គឺ
+\begin{equation}\label{eq:24-cost}
+  C(t)=\frac{c_{\FN}\FN(t)+c_{\FP}\FP(t)}{n}
+  =c_{\FN}\pi\bigl(1-\TPR(t)\bigr)+c_{\FP}(1-\pi)\,\FPR(t).
+\end{equation}
+ចំពោះ score មិន calibrated, ជំនួស $p$ ដោយការប៉ាន់ស្មាន $\Pr(Y=1\mid S=s)$, ឬជ្រើស $t$ ដើម្បីបន្ថយ \eqref{eq:24-cost} លើ validation data។ Threshold ជាអថេរសម្រេច, មិនមែនជាលក្ខណៈរបស់ model ដែលបានសមទេ។
+
+\subsection{Test set មានកំណត់ និង bootstrap interval}
+
+Metric ខាងលើទាំងអស់ជាការប៉ាន់ស្មានពី sample មានកំណត់។ Accuracy មាន standard error $\sqrt{\theta(1-\theta)/n}$; នៅ $\hat\theta=0.97$ និង $n=1000$ នេះគឺ $0.00539$, ផ្តល់ Wald interval $0.970\pm0.0106$, ខណៈ recall $40/60$ មាន $\mathrm{SE}=\sqrt{(2/3)(1/3)/60}=0.0609$, ប្រហែល $[0.55,0.79]$។ ចំពោះ metric nonlinear ប្រើ nonparametric bootstrap៖ resample $n$ index ដោយមាន replacement $B$ ដង ហើយយក percentile $2.5\%$ និង $97.5\%$។ Interval ពណ៌នាការប្រែប្រួលនៃការយកគំរូពី test set ដែលបានផ្តល់; វាមិនអាចជួសជុល test set មាន bias, leakage ឬការផ្លាស់ប្តូរ prevalence បានទេ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} រាយការណ៍ confusion matrix នៅ threshold ដែលបានចែង, សង្ខេប ranking (ROC-AUC, និង AP ជាមួយ prevalence baseline របស់វា) និងសង្ខេបប្រូបាប៊ីលីតេ (reliability ឬ ECE បូក proper score ដូច Brier ឬ log loss)។ ចំពោះប្រូបាប៊ីលីតេ calibrated ជាមួយថ្លៃ $c_{\FP},c_{\FN}$, ទស្សន៍ទាយ positive ពិតប្រាកដពេល $p\ge c_{\FP}/(c_{\FP}+c_{\FN})$។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Detector មួយ flag $50$ ក្នុង $1000$ ឧទាហរណ៍, ក្នុងនោះ $40$ ត្រឹមត្រូវ; $60$ ឧទាហរណ៍ពិតជា positive។ (a)~បង្កើត confusion matrix។ (b)~គណនា accuracy, recall, precision, specificity, NPV, balanced accuracy និង $F_1$, ប្រៀបធៀប accuracy ជាមួយ all-negative baseline, ហើយបកស្រាយ។
+
+\subsection*{ជំហានទី 1៖ Confusion matrix}
+
+$\TP=40$; ដោយសារ $50$ ឧទាហរណ៍ត្រូវបាន flag, $\FP=50-40=10$; ក្នុងចំណោម positive ពិត $60$, $\FN=60-40=20$; ដែលនៅសល់ជា true negative, $\TN=1000-50-20=930$។ Margin គឺ $P=60$, $N=940$, $n=1000$ និង $Q=50$; ចំនួនទស្សន៍ទាយ negative គឺ $950$ (រូបភាព~\ref{fig:lesson24-worked}(a))។
+
+\subsection*{ជំហានទី 2៖ Accuracy និង class-imbalance baseline}
+
+\[
+  \Acc=\frac{40+930}{1000}=0.970,\qquad
+  \Acc=0.06\cdot\frac{40}{60}+0.94\cdot\frac{930}{940}=0.04+0.93=0.970.
+\]
+Classifier all-negative ទទួលបាន $940/1000=0.940$, ដូច្នេះការកើនគឺបីភាគរយ, ស៊ីគ្នានឹង $(40-10)/1000=0.030$ ពី \eqref{eq:24-gain}។ វាឈានដល់ $930$ ក្នុង $940$ negative តែរកឃើញតែ $40$ ក្នុង $60$ positive។
+
+\subsection*{ជំហានទី 3៖ អត្រាជួរ និងជួរឈរ}
+
+ពី \eqref{eq:24-rates},
+\[
+  \TPR=\frac{40}{60}=\frac23=0.6667,\qquad
+  \TNR=\frac{930}{940}=\frac{93}{94}=0.9894,\qquad
+  \FPR=\frac{10}{940}=\frac1{94}=0.01064,
+\]
+\[
+  \PPV=\frac{40}{50}=\frac45=0.800,\qquad
+  \NPV=\frac{930}{950}=\frac{93}{95}=0.9789.
+\]
+សមីការ~\eqref{eq:24-ppv} ផ្ទៀងផ្ទាត់ precision ដោយឯករាជ្យ៖ $\PPV=0.06(2/3)/[0.06(2/3)+0.94(1/94)]=0.04/(0.04+0.01)=0.800$, ខណៈ
+\[
+  \Acc_{\mathrm{bal}}=\frac12\left(\frac23+\frac{93}{94}\right)=\frac{467}{564}=0.8280.
+\]
+Accuracy សម្រាប់ថ្នាក់ស្មើគ្នាគឺ $0.828$, មិនមែន $0.970$ ទេ៖ positive មួយក្នុងបីត្រូវបានខកខាន ខណៈ $93$ ក្នុង $94$ negative ត្រូវបានឈានដល់។
+
+\subsection*{ជំហានទី 4៖ មធ្យម harmonic $F_1$}
+
+\[
+  F_1=\frac{2\TP}{2\TP+\FP+\FN}=\frac{80}{110}=\frac8{11}=0.7273,
+  \qquad
+  \frac1{F_1}=\frac12\left(\frac1{0.8}+\frac1{2/3}\right)=\frac{11}{8}.
+\]
+មធ្យមនព្វន្តនឹងជា $(0.8+0.6667)/2=0.7333$, លើស $F_1$ ដោយ $0.0061$; មធ្យម harmonic ដាក់ទោសភាពខុសគ្នារវាងអត្រាទាំងពីរ។ តារាង~\ref{tab:lesson24-worked} ប្រមូល intermediate ហើយរូបភាព~\ref{fig:lesson24-worked} បង្ហាញពួកវា។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth} >{\raggedright\arraybackslash}p{0.23\linewidth} >{\raggedright\arraybackslash}p{0.14\linewidth} >{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+    \toprule
+    \textbf{Metric} & \textbf{ប្រភាគ} & \textbf{ទសភាគ} & \textbf{ការអាន}\\
+    \midrule
+    Accuracy & $970/1000$ & $0.9700$ & លើស all-negative $0.940$ ដោយ $0.030$\\
+    Recall (TPR) & $40/60=2/3$ & $0.6667$ & ខកខាន $20$ ក្នុង $60$ positive\\
+    Precision (PPV) & $40/50$ & $0.8000$ & false alarm $10$ ក្នុង $50$ flag\\
+    Specificity (TNR) & $930/940=93/94$ & $0.9894$ & ឈានដល់ $930$ ក្នុង $940$ negative\\
+    NPV & $930/950=93/95$ & $0.9789$ & positive ខកខាន $20$ ក្នុង $950$ negative call\\
+    Balanced acc. & $467/564$ & $0.8280$ & ទម្ងន់ស្មើគ្នាដល់ recall ទាំងពីរ\\
+    $F_1$ & $80/110=8/11$ & $0.7273$ & មធ្យម harmonic, ទាបជាងនព្វន្ត $0.7333$ ដោយ $0.0061$\\
+    \bottomrule
+  \end{tabular}
+  \caption{រាល់តម្លៃកណ្តាលសម្រាប់ឧទាហរណ៍ដែលបានដោះស្រាយ។ អត្រាទាំងអស់កើតចេញពីក្រឡាបួន $40,10,20,930$។}
+  \label{tab:lesson24-worked}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson24-worked.tex}
+  \caption{ឧទាហរណ៍ដែលបានដោះស្រាយ។ (a)~ក្រឡា និង margin៖ positive $60$, negative $940$, flag $50$ និង negative call $950$។ (b)~សង្ខេបប្រាំមួយ៖ specificity $0.989$ តែ recall $0.667$; balanced accuracy $0.828$ ធ្លាក់ចុះឆ្ងាយក្រោម accuracy $0.970$, ដែលស្ថិតលើស all-negative baseline $0.940$ (ដាច់) ដោយ $0.030$។}
+  \label{fig:lesson24-worked}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ ផ្ទៀងផ្ទាត់ និងបកស្រាយ}
+
+\textbf{Checks។} ក្រឡាបូកស្មើ $1000$ ហើយ margin ទាំងពីរស៊ីគ្នា; \eqref{eq:24-accuracy} និង \eqref{eq:24-ppv} បង្កើត accuracy និង precision ពីអត្រា; $F_1$ ស៊ីគ្នាជា $80/110$, ជាមធ្យម harmonic និងជា reciprocal identity។ \textbf{ការបកស្រាយ។} Detector flag $50$ ឧទាហរណ៍, បួនក្នុងប្រាំត្រឹមត្រូវ, តែខកខានមួយភាគបីនៃ positive; accuracy $0.970$ របស់វាខ្ពស់ជាងច្បាប់ all-negative តឹមតឹងតែបីភាគរយ ព្រោះ positive កម្រ។ តើ operating point ល្អឬទេ អាស្រ័យលើថ្លៃនៃ positive ដែលខកខាន, ដែលផ្នែកបន្ទាប់ធ្វើឱ្យច្បាស់។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Operating point ពីរនៃ ranking តែមួយ}
+
+ឧទាហរណ៍ដែលបានដោះស្រាយកំណត់ threshold តែមួយ; ការសាកលើគ្រប់ threshold ត្រូវការ score។ លើ $n=1000$ ជាមួយ $P=60$, $N=940$, ដាក់ $(40\text{ positive},10\text{ negative})$ ក្នុង $(0.5,1]$, $(17,133)$ ក្នុង $(0.2,0.5]$, និង $(3,797)$ ក្នុង $(0,0.2]$។ ក្នុង band $(a,b)$ ដែលមាន score $k$, កំណត់
+\begin{equation}\label{eq:24-scoresconstruct}
+  s_j=a+\left(j-\tfrac12\right)\frac{b-a}{k},\qquad j=1,\dots,k .
+\end{equation}
+ការសាងសង់នេះជ្រើសដើម្បីឱ្យ ranking មួយមានតារាងពីររបស់មេរៀនជា cut៖ $t=0.5$ ផ្តល់ $(40,10,20,930)$ ដូចមុន ហើយ $t=0.2$ ផ្តល់ $(57,143,3,797)$។ ការបន្ថយ cut លើក recall ពី $0.667$ ទៅ $0.950$ ដោយបន្ថែម positive $17$ និង negative $133$៖ flag rate ក្រោយមក $200$ និង precision $57/200=0.285$។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.02}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{បរិមាណ} & \textbf{$t=0.50$} & \textbf{$t=0.20$} & \textbf{ប្រែប្រួល}\\
+    \midrule
+    $\TP,\ \FP,\ \FN,\ \TN$ & $40,\ 10,\ 20,\ 930$ & $57,\ 143,\ 3,\ 797$ & $+17,\ +133,\ -17,\ -133$\\
+    Accuracy & $0.970$ & $0.854$ & $-0.116$\\
+    Precision & $0.800$ & $0.285$ & $-0.515$\\
+    Recall & $0.667$ & $0.950$ & $+0.283$\\
+    Specificity & $0.9894$ & $0.8479$ & $-0.1415$\\
+    $F_1$ & $0.7273$ & $0.4385$ & $-0.2888$\\
+    Balanced accuracy & $0.8280$ & $0.8989$ & $+0.0709$\\
+    Cost $(c_{\FN}=9,c_{\FP}=1)$ & $0.190$ & $0.170$ & $-0.020$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Cut ពីរនៃ ranking តែមួយ។ Cut ទាបជាងដោះដូរ precision, $F_1$ និង accuracy យក recall និង balanced accuracy; cost ប្រើ $(9\FN+\FP)/1000$ ហើយប្រសើរពី $0.190$ ទៅ $0.170$។}
+  \label{tab:lesson24-threshold}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson24-threshold.tex}
+  \caption{Score band និងการ sweep threshold។ (a)~Class-conditional density ក្នុង band បីនៃ \eqref{eq:24-scoresconstruct}។ (b)~Precision, recall និង $F_1$ ធៀបនឹង threshold; ខ្សែចុចជា prevalence $0.06$។ Cut ដែលសម្គាល់៖ $(0.800,0.667)$ នៅ $t=0.5$ និង $(0.285,0.950)$ នៅ $t=0.2$។ Recall មិនអាចធ្លាក់; precision ធ្លាក់ពេល band ដែលចូលមានភាពបរិសុទ្ធតិចជាង flag បច្ចុប្បន្ន។}
+  \label{fig:lesson24-threshold}
+\end{figure}
+
+តារាង~\ref{tab:lesson24-threshold} បង្ហាញផលវិបាក។ ពី $t=0.5$ ទៅ $0.2$, precision ធ្លាក់ $0.515$, $F_1$ ធ្លាក់ $0.289$ និង accuracy ធ្លាក់ $0.116$, ខណៈ recall កើន $0.283$ និង balanced accuracy កើន $0.071$; តើសង្ខេបណាមើលទៅល្អបំផុត អាស្រ័យលើក្រឡាណាដែលវាថ្លឹងទម្ងន់។ ជាមួយ $c_{\FN}=9,c_{\FP}=1$, \eqref{eq:24-cost} ផ្តល់ $(9\cdot20+10)/1000=0.190$ នៅ $t=0.5$ និង $(9\cdot3+143)/1000=0.170$ នៅ $t=0.2$; ច្បាប់តឹមតឹងចំណាយ $0.540$ និង $0.940$។ នេះប្រៀបធៀបតែ cut ពីរ៖ ជ្រើស threshold ដោយសាកលើ validation data ហើយបន្ថយ \eqref{eq:24-cost}។
+
+\subsection{ROC-AUC ធៀបនឹង average precision ក្រោម imbalance}
+
+សមីការ \eqref{eq:24-auc} និង \eqref{eq:24-ap} ផ្តល់ $\mathrm{ROC}\text{-}\mathrm{AUC}=0.944592$ និង $\mathrm{AP}=0.670902$ សម្រាប់ score ដដែល, ធៀបនឹងតម្លៃគ្មានសមត្ថភាព $0.5$ និង $\pi=0.06$។ ការរាប់ជាគូគឺពិតប្រាកដ; PR area trapezoidal គឺ $0.6494$, ដូច្នេះ «area under the PR curve» មិនមែន AP ឬ ROC-AUC ទេ។ នៅ $t=0.2$, $\TPR=0.950$ និង $\FPR=0.152$ ដាក់ ROC point ជិតជ្រុងខាងលើឆ្វេង, តែ
+\[
+  \PPV=\frac{0.06\cdot0.950}{0.06\cdot0.950+0.94\cdot0.152}=0.285.
+\]
+False-positive rate ចែក $143$ ដោយ $940$; precision ចែក $143$ ដដែលដោយ flag $200$។ ពេល positive កម្រ, FPR តូចបង្កើត false alarm ច្រើនជាង true detection ច្រើន។ ROC-AUC យកមធ្យមលើគូទាំង $56{,}400$ ហើយគ្របដណ្តប់ដោយគូងាយៗ; AP វិញកត់ត្រាការដួលរលំ, ដោយ positive $40$ ក្នុង high band រួមចំណែក $0.543$, positive $17$ ក្នុង middle band រួមចំណែក $0.123$ និង positive $3$ ក្នុង low band រួមចំណែក $0.006$។ ROC ឆ្លើយសំណួរ ranking; PR នៅ recall ដែលអាចប្រើបាន ឆ្លើយសំណួរ flag budget។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson24-roc-pr.tex}
+  \caption{Score ដដែល, សង្ខេប ranking ពីរ។ ROC-AUC $=0.945$ (ចៃដន្យ $0.5$); AP $=0.671$ (prevalence គ្មានសមត្ថភាព $0.060$)។ ក្រោម $t=0.5$, false positive $143$ លេបយក true positive $57$, ដូច្នេះ precision ដួលរលំ ខណៈ ROC-AUC នៅខ្ពស់។}
+  \label{fig:lesson24-roc-pr}
+\end{figure}
+
+\subsection{Calibration៖ មាត្រដ្ឋានប្រូបាប៊ីលីតេបង្ខូច តែ rank បានល្អ}
+
+សង្ខេប ranking មិនប្រាប់អ្វីអំពីភាពស្មោះត្រង់នៃប្រូបាប៊ីលីតេទេ។ យក stratum ដប់ $q=0.05,0.15,\dots,0.95$ ជាមួយ $100$ ឧទាហរណ៍នីមួយៗ, stratum $q$ មាន positive $100q$ ពិតប្រាកដ ($5,15,\dots,95$)។ Model លើស confidence រាយការណ៍ $p_A=\sigma(2\logit q)$, ដូច្នេះ $\logit p_A=2\logit q$៖ $q=0.15$ ក្លាយជា $0.0302$ ហើយ $q=0.95$ ក្លាយជា $0.9972$។ Version temperature-scaled $T=2$ របស់វាគឺ $q$ ខ្លួនឯង។ ជាមួយ bin ទទឹងស្មើៗគ្នាប្រាំ $[0,0.2),[0.2,0.4),\dots,[0.8,1]$, ចំនួនគឺ $300,100,200,100,300$, មធ្យម confidence $0.04432,0.22477,0.50000,0.77523,0.95568$ និងប្រេកង់សង្កេត $0.15,0.35,0.50,0.65,0.85$។ ដូច្នេះ
+\[
+  \ECE(p_A)=0.3(0.10568)+0.1(0.12523)+0.2(0)+0.1(0.12523)+0.3(0.10568)=0.08845,
+\]
+ខណៈ $q$ ផ្តល់ $0$; bin ដប់ផ្តល់ $0.09826$, ដូច្នេះតម្លៃជាផ្នែកមួយនៃជម្រើសរាយការណ៍។ Proper score ច្បាស់លាស់៖ $\BS(p_A)=0.178933$, $\BS(q)=0.167500$; $\LL(p_A)=0.576786$, $\LL(q)=0.503829$ nats។ Score $p_A$ និង $q$ បង្កើតលំដាប់ដដែល, ដូច្នេះ ROC-AUC និង AP ស៊ីគ្នា; មានតែ calibration ខុសគ្នា។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson24-calibration.tex}
+  \caption{Calibration និង temperature scaling។ (a)~Reliability diagram៖ model raw $p_A=\sigma(2\logit q)$ (កោរ) លើសខ្លាំង; version $T=2$ (ពណ៌បៃតង) ស្មើ $q$។ ECE ធ្លាក់ពី $0.088$ ទៅ $0$។ (b)~Brier និង log loss ត្រូវបានធ្វើឱ្យអប្បបរមាទាំងពីរនៅ $T=2$។}
+  \label{fig:lesson24-calibration}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់ និងភាពមិនច្បាស់នៃការយកគំរូ}
+
+\textbf{Prevalence។} នៅ $\TPR$ និង $\FPR>0$ ថេរ, $\pi\to0$ ផ្តល់ $\PPV\to0$, accuracy $\to\TNR$ និង all-negative baseline $\to1$; balanced accuracy និង ROC-AUC មិនប្រែប្រួល, ខណៈ AP គ្មានសមត្ថភាព $=\pi\to0$។
+
+\textbf{Threshold ខ្លាំង។} ការ flag ទាំងអស់ផ្តល់ $\TPR=1$, $\TNR=0$, precision $=$ accuracy $=\pi$ និង $F_1=2\pi/(1+\pi)$; ការមិន flag ណាមួយផ្តល់ accuracy $1-\pi$, balanced accuracy $0.5$, $F_1=0$ និង precision គ្មាននិយមន័យ។ នៅ $\pi=0.06$ ទាំងនេះគឺ $0.06,0.1132$ និង $0.94,0$។
+
+\textbf{ភាពមិនច្បាស់។} Recall $40/60$ មាន Wald interval $[0.547,0.786]$, ធំទូលាយជាង accuracy $0.970\pm0.0106$ ច្រើន។ ចំពោះ score synthetic, percentile bootstrap ($B=2000$, seed $2401$) ផ្តល់
+\[
+  \begin{aligned}
+    \text{accuracy }0.970 &: [0.960,0.980], &\qquad
+    F_1\ 0.727 &: [0.630,0.815],\\
+    \text{ROC-AUC }0.945 &: [0.906,0.975], &\qquad
+    \mathrm{AP}\ 0.671 &: [0.544,0.794].
+  \end{aligned}
+\]
+AUC ប្រើគូ $56{,}400$ ខណៈ AP ប្រើតែ rank positive $60$, ដូច្នេះ interval AP ធំទូលាយជាង។ Interval ទាំងនេះ condition លើ test set នេះ ហើយមិនអាចជួសជុល bias, leakage ឬការផ្លាស់ប្តូរ prevalence បានទេ។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Accuracy គ្រប់គ្រាន់ហើយ; $97\%$ ជា model ល្អ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} លេខខ្ពស់មួយ។ \textcolor{misred}{\textbf{ការកែ៖}} all-negative baseline គឺ $94\%$, ដូច្នេះការកើនគឺបីភាគរយ; balanced accuracy គឺ $0.828$ និង recall $0.667$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាយការណ៍ matrix, ទំហំថ្នាក់, majority-class baseline និង recall ទាំងពីរ។
+  \item \textbf{«PR area គឺ ROC-AUC; AUC $0.5$ មានន័យថាគ្មានសមត្ថភាពលើគ្រប់ metric។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរហៅថា area។ \textcolor{misred}{\textbf{ការកែ៖}} AP ជាមធ្យម precision ថ្លឹងទម្ងន់តាមជំហាន \eqref{eq:24-ap}; PR curve គ្មានសមត្ថភាពស្ថិតនៅ prevalence $\pi$, មិនមែន $0.5$ ទេ។ ក្នុងរូបភាព~\ref{fig:lesson24-roc-pr}, ROC-AUC គឺ $0.945$ ខណៈ AP គឺ $0.671$, ហើយ PR area trapezoidal គឺ $0.649$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ដាក់ឈ្មោះសង្ខេប ហើយរាយការណ៍តម្លៃគ្មានសមត្ថភាពរបស់វា។
+  \item \textbf{«ការបន្ថយ threshold ធ្វើឱ្យ precision ធ្លាក់ជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\FP$ មិនអាចធ្លាក់ពេល flag ឧទាហរណ៍ច្រើនជាង។ \textcolor{misred}{\textbf{ការកែ៖}} recall nondecreasing ជានិច្ច, តែ precision ធ្លាក់តែបើ band ដែលចូលមានភាពបរិសុទ្ធតិចជាង flag បច្ចុប្បន្ន, ដូចក្នុង \eqref{eq:24-band}។ ពី $(\TP,\FP)=(1,9)$ (precision $0.10$), បន្ថែម positive $100$ និងគ្មាន negative ផ្តល់ $(101,9)$ និង precision $0.918$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀបប្រភាគ positive នៃ band ដែលចូលជាមួយ precision បច្ចុប្បន្ន។
+  \item \textbf{«AUC ខ្ពស់បង្ហាញថាប្រូបាប៊ីលីតេគួរទុកចិត្ត; temperature scaling ជួសជុល calibration។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរស្តាប់ទៅដូច model ល្អ។ \textcolor{misred}{\textbf{ការកែ៖}} AUC មាន invariance ចំពោះការបំប្លែង score កើនយ៉ាងតឹងរ៉ឹង ហើយមិនប្រាប់អ្វីអំពីមាត្រដ្ឋានប្រូបាប៊ីលីតេ; temperature scaling ជា monotone, ដូច្នេះវាប្តូរ ECE, Brier និង log loss ខណៈទុក ROC-AUC និង AP ថេរ (រូបភាព~\ref{fig:lesson24-calibration})។ Parameter មួយមិនអាចជួសជុល miscalibration តាម class-conditional ឬមិន monotone បានទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គូរ reliability diagram ហើយគណនា ECE មុន និងក្រោយលើ held-out data, មិនមែនលើ test set ទេ។
+  \item \textbf{«ECE ជា proper score, ដូច្នេះ ECE សូន្យមានន័យថា model ល្អ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} calibration error សូន្យស្តាប់ទៅដូចជាល្អឥតខ្ចោះ។ \textcolor{misred}{\textbf{ការកែ៖}} ECE ជា absolute gap តាម bin; វាប្រែប្រួលតាម bin ($0.088$ ជាមួយប្រាំ, $0.098$ ជាមួយដប់សម្រាប់ $p_A$ ដដែល), មិនយកចិត្តទុកដាក់ resolution និងលំដាប់ក្នុង bin, ហើយមិនមែន proper ទេ។ Predictor ថេរ $\pi$ មាន ECE $0$ និង AUC $0.5$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាយការណ៍ reliability diagram, proper score (Brier ឬ log loss) ព្រមទាំង ranking metric ធៀបនឹងតម្លៃគ្មានសមត្ថភាព $\pi(1-\pi)$ និង $H(\pi)$។
+  \item \textbf{«$F_1$ ជាមធ្យមនៃ precision និង recall ហើយជាលេខតែមួយល្អបំផុតជានិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} វាស្ថិតរវាងអត្រាទាំងពីរ ហើយជាចំណងជើងធម្មតា។ \textcolor{misred}{\textbf{ការកែ៖}} $F_1$ ជាមធ្យម \emph{harmonic}៖ ក្នុងឧទាហរណ៍ដែលបានដោះស្រាយ មធ្យមនព្វន្តគឺ $0.7333$ ធៀបនឹង $F_1=0.7273$, ខណៈ precision $1$ និង recall $0.01$ ផ្តល់ $F_1=0.0198$, មិនមែន $0.505$ ទេ។ $F_1$ មិនយកចិត្តទុកដាក់ $\TN$ ហើយអាស្រ័យលើ threshold និង prevalence; នៅ $t=0.2$ វាធ្លាក់ដល់ $0.4385$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ $1/F_1=\tfrac12(1/\PPV+1/\TPR)$ ហើយរាយការណ៍ matrix និង threshold។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{Detector មួយផ្តល់ $\TP=8,\FP=2,\FN=4,\TN=86$។ គណនា accuracy, precision, recall, specificity, balanced accuracy និង $F_1$, ហើយផ្តល់ all-negative accuracy និងការកើនលើវា។}{easy}
+  \exercise{Model មួយទស្សន៍ទាយ negative ជានិច្ចលើ $1000$ ឧទាហរណ៍ដែលមាន positive $3\%$។ ផ្តល់ confusion matrix និងគណនា accuracy, precision (ពិភាក្សាករណី $0/0$), recall, specificity, balanced accuracy និង $F_1$។ ហេតុអ្វី accuracy បំភាន់?}{easy}
+  \exercise{នៅ threshold $t$ detector មួយមាន $\TP=40,\FP=10,\FN=20,\TN=930$; band ទាបបន្ទាប់មាន positive $17$ និង negative $133$។ (a)~បង្កើត matrix ថ្មី ហើយគណនា accuracy, precision, recall, specificity, $F_1$ និង balanced accuracy។ (b)~តើអត្រាណាធានាថា monotone ពេល threshold ធ្លាក់? ផ្តល់ counterexample ដែល precision កើន, ហើយចែងពេលវាត្រូវធ្លាក់។}{medium}
+  \exercise{Model មួយមាន $\TPR=0.90$ និង $\FPR=0.05$។ ប្រើ $\PPV=\pi\TPR/[\pi\TPR+(1-\pi)\FPR]$, គណនា precision, accuracy និង all-negative baseline នៅ $\pi=0.5,0.1,0.01$។ អ្វីដែលនៅថេរ, ហើយការប្រៀបធៀបបង្ហាញអ្វី?}{medium}
+  \exercise{ការទស្សន៍ទាយមួយរយស្ថិតក្នុង bin បួន $(n_m,\mathrm{conf}_m,\mathrm{acc}_m)$: $(40,0.20,0.10)$, $(30,0.60,0.50)$, $(20,0.80,0.75)$ និង $(10,0.95,0.90)$។ សន្មតគ្រប់ការទស្សន៍ទាយក្នុង bin ស្មើ confidence របស់វា, គណនា ECE, Brier score និង log loss។ តើមួយណា proper? លទ្ធផលបង្ហាញអ្វី?}{medium}
+  \exercise{(a)~បង្ហាញ Brier score ជា proper៖ ចំពោះ $Y\sim\mathrm{Bernoulli}(q)$, $\mathbb E[(p-Y)^2]=q(1-q)+(p-q)^2$។ (b)~បង្ហាញ log loss strict proper ដោយដេរីវេ $g(p)=-q\ln p-(1-q)\ln(1-p)$។ (c)~Model calibrated បញ្ចេញ $p$; false positive ចំណាយ $c_{\FP}=1$ និង false negative ចំណាយ $c_{\FN}=9$។ ទាញយក threshold ល្អបំផុត ហើយសម្រេចសម្រាប់ $p=0.08,0.10,0.15$, ជាមួយថ្លៃរំពឹងទុក។}{hard}
+  \exercise{Ranking នៃឧទាហរណ៍ដប់, ពី score ខ្ពស់ទៅទាប, មាន label $1,0,1,0,1,0,0,1,0,0$។ (a)~គណនា ROC-AUC ដោយការរាប់ជាគូ និង AP តាមរូបមន្តជំហាន។ (b)~រក accuracy ល្អបំផុតលើគ្រប់ threshold ហើយប្រៀបធៀបជាមួយ all-positive និង all-negative baseline។ (c)~របាយការណ៍មួយចែងថា «AUC $=0.708$ ខ្ពស់, AP ស្មើ ROC area, ហើយ accuracy $0.7$ យកឈ្នះ baseline $0.5$។» សម្គាល់កំហុសនីមួយៗ។ (d)~Model មួយទៀតមាន AUC $0.90$ និង ECE $0.15$៖ វាមានប្រយោជន៍អ្វី ហើយអ្វីត្រូវកែ?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item នៅទីនេះ $n=8+2+4+86=100$, $P=12$, $N=88$។ Accuracy $94/100=0.940$; precision $8/10=0.800$; recall $8/12=2/3=0.6667$; specificity $86/88=43/44=0.9773$; balanced accuracy $\tfrac12(2/3+43/44)=217/264=0.8220$; $F_1=16/22=8/11=0.7273$; NPV $86/90=0.9556$។ All-negative accuracy គឺ $88/100=0.880$, ដូច្នេះការកើនគឺ $0.060=(8-2)/100$, ស៊ីគ្នានឹង \eqref{eq:24-gain}។ មធ្យមនព្វន្ត $0.7333$ លើស $F_1$ ដោយ $0.0061$។
+
+  \item ជាមួយ $P=30$ និង $N=970$, always-negative ផ្តល់ $\TP=0,\FP=0,\FN=30,\TN=970$៖ accuracy $970/1000=0.970$, recall $0$, specificity $1$, balanced accuracy $0.5$ និង $F_1=0$។ Precision គឺ $0/0$, គ្មាននិយមន័យ៖ model មិនដែល flag អ្វីទេ, ដូច្នេះរាយការណ៍ព្រឹត្តិការណ៍ ឬ convention $0$ ដែលបានចែង។ Accuracy ស្មើ $1-\pi$ ហើយមើលទៅល្អឥតខ្ចោះដោយគ្មាន discrimination ($\mathrm{AUC}=0.5$); ការកើនលើ all-negative baseline គឺសូន្យ, ដែល balanced accuracy ធ្វើឱ្យឃើញ។
+
+  \item (a)~បន្ថែម positive $17$ និង negative $133$ ផ្តល់ $\TP=57,\FP=143,\FN=3,\TN=797$។ នោះ accuracy $=854/1000=0.854$; precision $=57/200=0.285$; recall $=57/60=0.950$; specificity $=797/940=0.8479$; $F_1=114/260=57/130=0.4385$; balanced accuracy $=\tfrac12(0.950+0.8479)=0.8989$។
+  (b)~ពេល $t$ ធ្លាក់ សំណុំ flagged គ្រាន់តែកើន, ដូច្នេះគ្មាន $\TP$ បាត់ ហើយ recall មិនអាចថយចុះ។ ដោយ \eqref{eq:24-band}, precision កើនបើប្រភាគ positive នៃ band ដែលចូលលើស precision បច្ចុប្បន្ន។ ពី $\TP=1,\FP=9,\FN=100,\TN=890$ (precision $0.10$), បន្ថែម positive $100$ និងគ្មាន negative ផ្តល់ $\TP=101,\FP=9,\FN=0,\TN=890$, precision $101/110=0.918$។ Precision ត្រូវធ្លាក់ខ្សោយពេល $p(s)=\Pr(Y=1\mid S=s)$ nondecreasing៖ score ទាបដែលចូលមាន $p(s)$ មិនលើសមធ្យមចាស់។
+
+  \item ជាមួយ $\TPR=0.9$, $\FPR=0.05$, $\TNR=0.95$, $\PPV(\pi)=0.9\pi/[0.9\pi+0.05(1-\pi)]$ និង $\Acc(\pi)=0.95-0.05\pi$។
+  សម្រាប់ $\pi=0.5$៖ $\PPV=18/19=0.9474$, $\Acc=0.925$, baseline $0.5$។
+  សម្រាប់ $\pi=0.1$៖ $\PPV=2/3=0.6667$, $\Acc=0.945$, baseline $0.9$។
+  សម្រាប់ $\pi=0.01$៖ $\PPV=2/13=0.1538$, $\Acc=0.9495$, baseline $0.99$។
+  Balanced accuracy $=0.925$ គ្រប់កន្លែង, ដូចជា $\TPR$, $\TNR$ និង ROC-AUC, ព្រោះ class-conditional distribution ថេរ។ Precision ដួលរលំពី $0.947$ ទៅ $0.154$; accuracy ចូលជិត all-negative baseline ហើយនៅ $\pi=0.01$ ធ្លាក់ក្រោមវា។ ដូច្នេះ precision និង accuracy អាស្រ័យ prevalence; balanced accuracy និង ROC-AUC វាស់ discrimination, AP វាស់ flag budget នៅ prevalence ទាប។
+
+  \item ជាមួយទម្ងន់ $(0.4,0.3,0.2,0.1)$, $\ECE=0.4(0.10)+0.3(0.10)+0.2(0.05)+0.1(0.05)=0.085$។ ក្នុង bin forecast ថេរ ហើយ \eqref{eq:24-proper} ផ្តល់ $\mathbb E[(p-Y)^2\mid m]=(\mathrm{conf}_m-\mathrm{acc}_m)^2+\mathrm{acc}_m(1-\mathrm{acc}_m)$; តម្លៃទាំងបួនគឺ $0.10,0.26,0.19,0.0925$, ដូច្នេះ $\BS=0.16525$។ Bin log loss $0.36177,0.71356,0.56972,0.34574$ ផ្តល់ $\LL=0.50729$ nats។ Brier និង log loss ជា proper; ECE មិនមែន។ គ្រប់ bin មាន $\mathrm{conf}_m>\mathrm{acc}_m$៖ មធ្យម forecast $0.515$ ធៀបនឹងសង្កេត $0.43$។ វានៅតែយកឈ្នះតម្លៃគ្មានសមត្ថភាព $0.43$ (Brier $0.2451$; log loss $H(0.43)=0.6833$)។ Recalibrate លើ validation data, មិនមែនដោយជ្រើស bin ទេ។
+
+  \item (a)~ចំពោះ $Y\sim\mathrm{Bernoulli}(q)$, $\mathbb E[(p-Y)^2]=q(1-p)^2+(1-q)p^2=q(1-q)+(p-q)^2$៖ តួទីមួយថេរ ហើយតួទីពីរមិនអវិជ្ជមាន មានសូន្យតែមួយគត់នៅ $p=q$។ (b)~$g'(p)=(p-q)/[p(1-p)]$ អវិជ្ជមានចំពោះ $p<q$, វិជ្ជមានចំពោះ $p>q$, សូន្យនៅ $p=q$; $g''(p)=q/p^2+(1-q)/(1-p)^2>0$ លើ $(0,1)$, ដូច្នេះ $p=q$ ជា minimum តែមួយគត់។ (c)~ការទស្សន៍ទាយ positive ចំណាយ $1-p$; ការទស្សន៍ទាយ negative ចំណាយ $9p$។ ទស្សន៍ទាយ positive ពេល $9p\ge1-p$, គឺ $p\ge0.1=c_{\FP}/(c_{\FP}+c_{\FN})$។ នៅ $p=0.08$ ថ្លៃគឺ $0.92$ ធៀបនឹង $0.72$, ដូច្នេះទស្សន៍ទាយ negative; នៅ $p=0.10$ ទាំងពីរគឺ $0.90$ (ស្មើ); នៅ $p=0.15$ ពួកវាគឺ $0.85$ ធៀបនឹង $1.35$, ដូច្នេះទស្សន៍ទាយ positive។ ចំពោះ score raw, ប៉ាន់ស្មាន $\Pr(Y=1\mid S=s)$ ឬ tune លើ validation។
+
+  \item (a)~Score positive គឺ $0.95$, $0.85$, $0.70$, $0.40$, ហើយ score negative គឺ $0.90$, $0.75$, $0.60$, $0.50$, $0.30$, $0.20$។ ចំនួន negative ក្រោម positive គឺ $6,5,4,2$, ផ្តល់ $\mathrm{AUC}=17/24=0.70833$។ ក្នុងលំដាប់ score ថយចុះ label គឺ $1,0,1,0,1,0,0,1,0,0$; precision នៅ rank positive ទាំងបួនគឺ $1,\ 2/3,\ 3/5,\ 1/2$, ដូច្នេះ $\mathrm{AP}=\tfrac14(83/30)=83/120=0.69167$។ PR area trapezoidal គឺ $0.3994$, មិនមែន $0.6917$ ទេ។
+  (b)~All-negative accuracy គឺ $0.600$, all-positive $0.400$។ នៅ $t=0.4$, label បួនខាងលើ $1,0,1,0$ ផ្តល់ $\TP=2,\FP=2,\FN=2,\TN=4$ និង accuracy $0.600$; នៅ $t=0.9$ វាគឺ $0.600$, នៅ $t=0.5$ $0.500$, នៅ $t=0.2$ $0.400$។ ដូច្នេះ accuracy ល្អបំផុតគឺ $0.600$, ស្មើ all-negative baseline, មិនមែន $0.700$ ទេ។
+  (c)~AUC $=0.708$ ជាមធ្យម មិនមែនខ្ពស់; AP $=0.692$ មិនមែន ROC area ទេ (នៅទីនេះ $0.708$; ក្នុងរូបភាព~\ref{fig:lesson24-roc-pr} ពួកវាឆ្ងាយពីគ្នា, ហើយតម្លៃគ្មានសមត្ថភាពរបស់ពួកវាគឺ $\pi=0.4$ និង $0.5$); គ្មាន threshold ណាឈានដល់ accuracy $0.7$; ហើយ baseline $0.5$ ដែលបានស្រង់មិនមែន all-positive accuracy ($0.400$) ឬ all-negative baseline ($0.600$) ទេ។ រាយការណ៍ matrix, threshold, prevalence, AP $=0.692$ ធៀបនឹង $0.4$, និង AUC $=0.708$ ធៀបនឹង $0.5$។
+  (d)~AUC $0.90$ មានន័យថា ranking ល្អ៖ មានប្រយោជន៍សម្រាប់ការរៀបចំលំដាប់, queueing ឬ shortlisting។ ECE $0.15$ មានន័យថាប្រូបាប៊ីលីតេ calibrate ខ្សោយ ហើយមិនសុវត្ថិភាពសម្រាប់ pricing, dosing ឬ threshold triage។ សម monotone recalibration map (temperature, Platt ឬ isotonic) លើ held-out validation data, បន្ទាប់មកពិនិត្យ reliability, ECE, Brier និង log loss ឡើងវិញ; ranking មិនប្រែប្រួល។ រាយការណ៍ subgroup ដែល miscalibrated ដោយឡែក។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\noindent\textbf{ផែនទីគំនិត។} ប្រូបាប៊ីលីតេ និងការយកគំរូ (12--16) និង cross-entropy/KL (17--18) $\to$ \textbf{confusion matrix} នៅ threshold $t$ $\to$ \textbf{ranking} (ROC-AUC, AP), \textbf{ប្រូបាប៊ីលីតេ} (ECE, Brier, log loss), \textbf{ការសម្រេច} (ថ្លៃ) និង \textbf{ភាពមិនច្បាស់} (bootstrap) $\to$ ការប្រៀបធៀប model, deployment monitoring និង capstone evaluation (25--31)។
+
+\noindent\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} ពន្យល់រូបភាព~\ref{fig:lesson24-concept} និងការរួមចំណែករបស់ក្រឡានីមួយៗ; ទាញយក \eqref{eq:24-accuracy}, \eqref{eq:24-ppv}, \eqref{eq:24-f1} និង monotonicity នៃ precision; បង្កើតឧទាហរណ៍ដែលបានដោះស្រាយ ហើយគណនា ROC-AUC និង AP; ពន្យល់ calibration, proper score និងថ្លៃ; ឆ្លងកាត់ check មេរៀនទី~24 ហើយដោះស្រាយលំហាត់~7។
+
+\end{document}

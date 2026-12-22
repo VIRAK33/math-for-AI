@@ -1,0 +1,544 @@
+% lesson-28-khmer.tex -- Khmer edition of Lesson 28, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson28-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usetikzlibrary{matrix,decorations.pathreplacing,arrows.meta,positioning,calc}
+\renewcommand{\thelesson}{28}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 28 \textperiodcentered\ The Causal Transformer Block}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\GELU}{GELU}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Tmax}{T_{\max}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.06em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.05}\selectfont
+\setlength{\parskip}{0.08em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{28}{Causal Transformer Block}{Multi-head causal attention, residual block និងការរាប់ parameter}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 06 (scaled dot-product attention); មេរៀនទី 01 និង 03 (shape និង matrix product); មេរៀនទី 17 និង 23 (softmax និងការវាយតម្លៃស្ថិរភាពរបស់វា); មេរៀនទី 27 (token, embedding, next-token target)។\\[0.1em]
+\textbf{គោលបំណង។} ទាញយក causal transformer block ដែល \code{TinyGPT} ប្រើ---multi-head causal attention, pre-norm residual block, causal invariance និងចំនួន parameter ពិតប្រាកដរបស់វា។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ពន្យល់ថាហេតុអ្វី model decoder-only mask future, ហើយបន្ថែម mask ទៅ score \emph{មុន} softmax។
+  \item ទាញយក multi-head causal attention ជាមួយគ្រប់ tensor shape ពី $(B,T,d)$ ដល់ output។
+  \item បញ្ជាក់ថាការកែ token ក្រោយទីតាំង $t$ ទុក logit នៅទីតាំង $\le t$ មិនប្រែប្រួល។
+  \item បង្គំ pre-norm block ហើយទាញយក $P=2Vd+\Tmax d+L(12d^2+4d)+2d$។
+  \item គណនាចំនួន default $135{,}808$ ហើយធ្វើរោគវិនិច្ឆ័យ leak ឬកំហុសការរាប់។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+Language model ទស្សន៍ទាយ token បន្ទាប់នៅទីតាំង $t$ ពី $x_1,\ldots,x_t$ ប៉ុណ្ណោះ។ Causal transformer block ធ្វើឱ្យការរឹតបន្តឹងនេះជារចនាសម្ព័ន្ធ មិនមែនជាអ្វីដែល loss ត្រូវរៀនទេ។ រូបភាព~\ref{fig:lesson28-concept} បង្ហាញ stack ពេញលេញ (a) និងខាងក្នុងនៃ pre-norm block មួយ (b)។
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  box/.style={draw=boxblue!70, fill=softblue, rounded corners=2.5pt, align=center,
+              minimum height=0.82cm, inner sep=4pt, line width=0.6pt, text=navy},
+  emb/.style={box, fill=cellblue, draw=boxblue!55},
+  attn/.style={box, fill=cellpurple, draw=purple!55},
+  mlp/.style={box, fill=cellteal, draw=teal!60},
+  norm/.style={box, fill=cellgold, draw=amberrule!70, minimum width=0.88cm},
+  add/.style={circle, draw=boxblue, fill=white, inner sep=1.4pt, line width=0.6pt, font=\small},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.65pt},
+  res/.style={-{Stealth[length=2.1mm]}, draw=amberrule, line width=0.65pt, dashed},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+]
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.2,4.10) {(a) Stack របស់ TinyGPT};
+\node[emb] (emb) at (-5.35,3.40) {token + position\\embedding};
+\node[box] (blk1) at (-2.35,3.40) {block 1};
+\node[box] (blk2) at (-0.35,3.40) {block 2};
+\node[norm] (lnf) at (1.35,3.40) {LN$_f$};
+\node[box] (head) at (3.05,3.40) {linear head};
+\node[emb] (logits) at (5.45,3.40) {logit\\$(B,T,V)$};
+\draw[arr] (emb) -- (blk1);
+\draw[arr] (blk1) -- (blk2);
+\draw[arr] (blk2) -- (lnf);
+\draw[arr] (lnf) -- (head);
+\draw[arr] (head) -- (logits);
+\node[lbl, below=0.07cm of blk1] {$L=2$ block; shape $(B,T,d)$};
+
+\node[font=\small\bfseries, text=navy, anchor=west] at (-7.2,1.75) {(b) ខាងក្នុង pre-norm block មួយ};
+\node[box, minimum width=0.58cm] (x) at (-6.55,0.35) {$x$};
+\node[norm] (ln1) at (-5.35,0.35) {LN$_1$};
+\node[attn, minimum width=2.65cm] (mhsa) at (-3.00,0.35) {multi-head\\causal attention};
+\node[add] (add1) at (-1.00,0.35) {$+$};
+\node[norm] (ln2) at (0.15,0.35) {LN$_2$};
+\node[mlp, minimum width=2.0cm] (mlp) at (1.95,0.35) {MLP\\$d\to 4d\to d$};
+\node[add] (add2) at (3.60,0.35) {$+$};
+\node[box, minimum width=0.58cm] (y) at (4.70,0.35) {$y$};
+\draw[arr] (x) -- (ln1);
+\draw[arr] (ln1) -- (mhsa);
+\draw[arr] (mhsa) -- (add1);
+\draw[arr] (add1) -- (ln2);
+\draw[arr] (ln2) -- (mlp);
+\draw[arr] (mlp) -- (add2);
+\draw[arr] (add2) -- (y);
+\node[lbl, above=0.07cm of mhsa] {mask $j\le t$ ខាងក្នុង};
+\node[lbl, above=0.07cm of mlp] {អនុវត្តតាមជួរ};
+\coordinate (xs) at ($(x.east)!0.5!(ln1.west)$);
+\coordinate (as) at ($(add1.east)!0.5!(ln2.west)$);
+\draw[res, rounded corners=3pt] (xs) -- ++(0,-1.05) -| (add1.south);
+\draw[res, rounded corners=3pt] (as) -- ++(0,-1.68) -| (add2.south);
+\node[lbl, below=0.05cm] at (-3.55,-0.70) {residual shortcut: បូក $x$};
+\node[lbl, below=0.05cm] at (1.75,-1.33) {residual shortcut: បូក $x^{(1)}$};
+\node[lbl, anchor=west, text=notegray] at (-7.2,-1.95) {គ្រប់ box ត្រឡប់ width $d$; មានតែ attention ផ្លាស់ទីព័ត៌មានរវាងទីតាំង។};
+\end{tikzpicture}}
+\caption{Causal transformer block ធ្វើឱ្យ sequence ល្អជាងដោយមិនប្តូរ shape របស់វា។ (a)~Token និង
+position embedding ចូល $L$ block width-$d$; final LayerNorm និង linear head ផ្តល់ logit $V$
+ក្នុងមួយទីតាំង។ (b)~Residual shortcut នាំ $x$ ជុំវិញ branch នីមួយៗ; LayerNorm និង MLP ធ្វើ
+សកម្មភាពលើ token នីមួយៗដោយឡែក។ មានតែ attention លាយទីតាំង, mask key $j>t$។}
+\label{fig:lesson28-concept}
+\end{figure}
+
+ការសង្កេតបីទ្រ ការទាញយក៖ (i)~residual shortcut បន្ថែមការកែទៅ $x$, រក្សា shape $(B,T,d)$ ដូច្នេះ block អាចជងបាន; (ii)~attention ជាប្រតិបត្តិការ cross-token តែមួយគត់, ព្រោះ LayerNorm និង MLP ធ្វើសកម្មភាពតាមជួរ, ដូច្នេះ causality ស្ថិតទាំងស្រុងក្នុង mask របស់វា; (iii)~attention បែងចែក token នីមួយៗទៅ $H$ head ទទឹង $d_h=d/H$, គណនា matrix $T\times T$ មួយក្នុងមួយ head, ភ្ជាប់ត្រឡប់ទៅ width $d$ ហើយលាយជាមួយ output projection។ រូបភាព~\ref{fig:lesson28-masks} ប្រៀបធៀប masking ត្រឹមត្រូវ និង late masking; រូបភាព~\ref{fig:lesson28-procedure} តាមដានឧទាហរណ៍ $T=3$ ឆ្លងកាត់ attention box។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Sequence, shape និង residual stream}
+
+ឱ្យ batch មួយមាន $B$ sequence ប្រវែង $T$។ Embedding layer បូក learned token vector និង learned position vector, ផ្តល់
+\[
+  X^{(0)} = \mathrm{Emb}_{\mathrm{tok}}(\text{ids}) + \mathrm{Emb}_{\mathrm{pos}}(1,\ldots,T)
+    \in \R^{B\times T\times d}.
+\]
+Block នីមួយៗរក្សា shape នេះ; ក្រោយ $L$ block, final LayerNorm និង untied linear head ផ្តល់
+\[
+  Z = \LN_f\bigl(X^{(L)}\bigr)W_{\mathrm{head}}\in\R^{B\times T\times V},
+\]
+ដែលជួរ $z_t$ ដាក់ពិន្ទុ token បន្ទាប់ក្រោយទីតាំង $t$។ Causality ត្រូវការ $z_t$ អាស្រ័យតែលើ $x_1,\ldots,x_t$; dropout មិនសកម្មពេល inference។
+
+\subsection{Head មួយ៖ projection និង scaled score}
+
+ជួសជុល head $h$ ទទឹង $d_h=d/H$, ជាមួយ learned matrix $W_Q^h,W_K^h,W_V^h\in\R^{d\times d_h}$។ ឱ្យ $U\in\R^{B\times T\times d}$ ជា attention input (ក្នុង block, $U=\LN_1(X)$)។ នោះ
+\[
+  Q^h = UW_Q^h,\qquad K^h = UW_K^h,\qquad V^h = UW_V^h
+  \qquad\in\R^{B\times T\times d_h},
+\]
+ហើយ $q_t^h$ ជាជួរ $t$ នៃ $Q^h$, ជាមួយ $k_j^h$ និង $v_j^h$ កំណត់ដូចគ្នា។ Scaled score នៃ query ទីតាំង $t$ ប្រឆាំង key ទីតាំង $j$ និង score matrix គឺ
+\[
+  s^h_{tj} = \frac{q_t^h\cdot k_j^h}{\sqrt{d_h}},
+  \qquad
+  S^h = \frac{Q^h(K^h)^\top}{\sqrt{d_h}}\in\R^{B\times T\times T}.
+\]
+ជួរជា query និងជួរឈរជា key; $S^h$ មិន symmetric ជាទូទៅទេ។
+
+\paragraph{ហេតុអ្វី $\sqrt{d_h}$។} បើ entry របស់ $q$ និង $k$ ឯករាជ្យ ជាមួយមធ្យម $0$ និង variance $1$, នោះ $q\cdot k$ មាន variance $d_h$ និង standard deviation $\sqrt{d_h}$; ចែកដោយ $\sqrt{d_h}$ ផ្តល់ standard deviation មួយ។ ដោយគ្មាន scaling, head ធំផ្តល់ logit ធំដែលធ្វើឱ្យ softmax saturate និងបន្ថយ gradient; ចែកដោយ $d_h$ ផ្តល់ standard deviation $1/\sqrt{d_h}$ និង weight ជិត uniform។ នេះជា heuristic, មិនមែនការអះអាងអំពី projection ដែលបានហ្វឹកហ្វឺនទេ។
+
+\subsection{Causal mask ស្ថិតលើ score មុន softmax}
+
+កំណត់ causal mask $M\in\{0,-\infty\}^{T\times T}$ ដោយ $M_{tj}=0$ ចំពោះ $j\le t$ និង $M_{tj}=-\infty$ ចំពោះ $j>t$។ ចំពោះ head នីមួយៗ,
+\[
+  \widetilde S^h = S^h + M,
+  \qquad
+  A^h = \softmax_{\mathrm{row}}\bigl(\widetilde S^h\bigr),
+  \qquad
+  a^h_{tj}=\frac{\exp(\widetilde s^h_{tj})}{\sum_{k=1}^{T}\exp(\widetilde s^h_{tk})}.
+\]
+Mask ត្រូវបាន broadcast លើ batch និង head axis។ ដោយសារ $e^{-\infty}=0$, ជួរ $t$ បូកតែលើ $k\le t$៖ គ្រប់ធាតុ $A^h$ មិនអវិជ្ជមាន, ជួរនីមួយៗបូកស្មើ $1$, ហើយធាតុ $j>t$ សូន្យពិតប្រាកដ។ ដូច្នេះ $A^h$ ជា lower triangular រួម diagonal, ហើយជួរទីមួយគឺ $(1,0,\ldots,0)$, ដូច្នេះទីតាំង $1$ ត្រឡប់ $v_1^h$ ជានិច្ច។ ក្នុងកូដគេប្រើ \code{masked\_fill} ជាមួយ $-\infty$ មុន softmax; ចំនួនអវិជ្ជមានធំមានកំណត់ទុក weight future តូចមិនសូន្យ។
+
+\paragraph{ហេតុអ្វីលំដាប់សំខាន់។} ការបំប្លែង weight future ទៅសូន្យ \emph{ក្រោយ} softmax គ្មាន mask នឹងទុក exponential future ក្នុង denominator នីមួយៗ៖ ជួរនឹងបូកតិចជាងមួយ ហើយប្រែប្រួលតាម key future។ រូបភាព~\ref{fig:lesson28-masks} បង្ហាញរឿងនេះសម្រាប់ $T=3$, ដែលមានតែ matrix ដែលបាន mask ទេមានផលបូកជួរស្មើមួយ។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson28-mask-heatmaps.tex}
+\caption{វិធីបីក្នុងការគ្រប់គ្រង future ក្នុងឧទាហរណ៍ score ស្មើ $T=3$, $d_h=1$។ (a)~Softmax គ្មាន
+mask អនុញ្ញាតឱ្យរាល់ query អានរាល់ key។ (b)~បន្ថែម mask ទៅ score មុន softmax លុបធាតុ future
+ចេញពី denominator និង numerator របស់ជួរនីមួយៗ, ផ្តល់ជួរប្រូបាប៊ីលីតេ។ (c)~ការបំប្លែង weight future ទៅ
+សូន្យក្រោយ softmax ទុក denominator ដើម៖ ជួរបូកស្មើ $1/3,2/3,1$, ដូច្នេះ output ដើមត្រូវបាន
+បង្រួម ហើយចំពោះ score មិនស្មើគ្នា វាអាស្រ័យលើ future។}
+\label{fig:lesson28-masks}
+\end{figure}
+
+\subsection{Value aggregation, head ច្រើន និង output projection}
+
+Head នីមួយៗបង្កើត $O^h=A^hV^h\in\R^{B\times T\times d_h}$, ដែលជួរ $t$ គឺ
+\[
+  o^h_t = \sum_{j=1}^{t} a^h_{tj}\,v^h_j .
+\]
+ជួរ $t$ នៃ $A^h$ ជាការចែកចាយប្រូបាប៊ីលីតេលើ $j\le t$, ដូច្នេះ $o^h_t$ ជា convex combination នៃជួរ value $v_1^h,\ldots,v_t^h$ ហើយមិនដែលអាន value future។
+
+ចំពោះ $H$ head ទទឹង $d_h=d/H$ (ត្រូវការ $H\mid d$), ភ្ជាប់ output តាម feature axis ហើយលាយពួកវា៖
+\[
+  O_{\mathrm{cat}}=[\,O^1\;\cdots\;O^H\,]\in\R^{B\times T\times d},
+  \qquad
+  O_{\mathrm{MHA}}=O_{\mathrm{cat}}W_O\in\R^{B\times T\times d},
+  \qquad W_O\in\R^{d\times d}.
+\]
+ក្នុងកូដ, projection $d\times d$ $W_Q$ (ដូចគ្នា $W_K,W_V$) ត្រូវ reshape $(B,T,d)\to(B,T,H,d_h)$ និង transpose ទៅ $(B,H,T,d_h)$ ក្នុងមួយ head; ភ្ជាប់ត្រឡប់ស្តារ width $d$ មុន $W_O$។ Head អាច specialize ហើយ $W_O$ លាយ view របស់ពួកវា។ Projection budget គឺ $3H(d\cdot d_h)+d^2=4d^2$៖ ការប្តូរ $H$ នៅ $d$ ថេរ ប្តូរ geometry នៃ map $T\times T$, មិនមែនចំនួន parameter ទេ។ បើ $H\nmid d$, \code{TinyGPT} បង្ក \code{ValueError}។
+
+\subsection{Pre-norm residual block និង MLP}
+
+Block មួយអនុវត្ត pre-norm residual update ពីរ៖
+\[
+  U=\LN_1(X),\quad A_{\mathrm{mha}}=\mathrm{MHSA}(U),\quad X^{(1)}=X+A_{\mathrm{mha}},
+\]
+\[
+  V=\LN_2\bigl(X^{(1)}\bigr),\quad M_{\mathrm{mlp}}=\mathrm{MLP}(V),\quad
+  Y=X^{(1)}+M_{\mathrm{mlp}}.
+\]
+គ្រប់ tensor មាន shape $(B,T,d)$, ដូច្នេះ residual addition នីមួយៗជា elementwise។ Pre-norm មានន័យថា LayerNorm នីមួយៗស្ថិតក្នុង branch មុន attention ឬ MLP; $\LN_f$ ត្រូវបានអនុវត្តម្តងក្រោយ block ចុងក្រោយ។
+
+ចំពោះជួរ $z\in\R^d$, LayerNorm គឺ
+\[
+  \LN(z)=\gamma\odot\frac{z-\mu}{\sqrt{\sigma^2+\varepsilon}}+\beta,
+  \qquad
+  \mu=\frac1d\sum_{i=1}^{d}z_i,\qquad
+  \sigma^2=\frac1d\sum_{i=1}^{d}(z_i-\mu)^2,
+\]
+ជាមួយ $\gamma,\beta\in\R^d$ និង $\varepsilon$ តូច; LayerNorm នីមួយៗកាន់ parameter $2d$ ហើយមិនដែលលាយទីតាំង។ MLP
+\[
+  \mathrm{MLP}(Z)=\GELU(ZW_1)W_2,
+  \qquad W_1\in\R^{d\times4d},\quad W_2\in\R^{4d\times d},
+\]
+កាន់ weight $8d^2$, អនុវត្ត map ដដែលលើគ្រប់ជួរ ហើយត្រូវការគ្មាន mask។ ដូច្នេះ block មួយកាន់ parameter $4d^2+4d+8d^2=12d^2+4d$។
+
+\subsection{ហេតុអ្វីការកែ future មិនអាចប្តូរ output មុនៗ}
+
+\textbf{Causal invariance។} បើ input sequence ពីរស៊ីគ្នានៅទីតាំង $1,\ldots,t$, នោះ logit របស់ពួកវាស៊ីគ្នានៅទីតាំង $1,\ldots,t$, ចំពោះចំនួន causal block ណាមួយ, final LayerNorm និង head។ \emph{Proof sketch។} Embedding ធ្វើសកម្មភាពតាមជួរ។ បើ input របស់ block ស៊ីគ្នាលើជួរ $1,\ldots,t$, output របស់ LayerNorm និង MLP ក៏ស៊ីគ្នាដែរ។ Attention query $s\le t$ អានតែ key និង value $j\le s\le t$, ដែលស្ថិតក្នុង agreed prefix, ដូច្នេះ $A^h$, $O^h$, ការភ្ជាប់, $W_O$ និង residual addition រក្សា agreement លើជួរទាំងនោះ។ Induction លើ $L$ block, $\LN_f$ និង head បញ្ជាក់ការអះអាងសម្រាប់ weight ណាមួយ។ ក្នុង real arithmetic agreement ជាពិតប្រាកដ; ក្នុង floating point implementation ត្រឹមត្រូវស៊ីគ្នាដល់ rounding (check tolerance $10^{-6}$)។
+
+\subsection{ចំនួន parameter៖ ហេតុអ្វីតួនីមួយៗលេចឡើង}
+
+ចំនួននេះសម្រាប់ \code{TinyGPT}៖ គ្រប់ linear map គ្មាន bias, input និង output embedding untied, position ជាតារាង absolute ដែលរៀនបានប្រវែង $\Tmax$, LayerNorm នីមួយៗមាន weight និង bias, ហើយ MLP hidden width គឺ $4d$។ Softmax, GELU និង dropout គ្មាន parameter អាចហ្វឹកហ្វឺន។
+\begin{align*}
+  \text{embedding៖}\quad & Vd \ \text{(token)} \;+\; \Tmax d \ \text{(position)},\\
+  \text{block មួយ៖}\quad &
+   \underbrace{3H(d\,d_h)+d^2}_{Q,K,V,W_O=4d^2}
+   \;+\; \underbrace{2\cdot 2d}_{\LN_1,\LN_2=4d}
+   \;+\; \underbrace{2(d\cdot 4d)}_{\mathrm{MLP}=8d^2}
+   = 12d^2+4d,\\
+  \text{stack៖}\quad & L(12d^2+4d) \;+\; \underbrace{2d}_{\LN_f} \;+\; \underbrace{Vd}_{\text{head untied}}.
+\end{align*}
+បន្ថែម token embedding និង head untied ផ្តល់ $2Vd$, ដូច្នេះ
+\[
+  \boxed{\;P(V,\Tmax,d,L,H)=2Vd+\Tmax d+L\bigl(12d^2+4d\bigr)+2d.\;}
+\]
+$H$ អវត្តមាន ព្រោះ $H(d\,d_h)=d^2$។ ចំពោះ $(V,\Tmax,d,H,L)=(256,64,64,4,2)$ នេះផ្តល់ $32{,}768+4{,}096+98{,}816+128=135{,}808$, វាយតម្លៃក្នុងផ្នែក~3។ ការបន្ថែម linear bias, tying head ឬលុប LayerNorm bias ប្តូរចំនួនដូចវាស់ក្នុងផ្នែក~5។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} Mask score មុន softmax៖ រាល់ជួរនៃ $A$ បន្ទាប់មកជាការចែកចាយប្រូបាប៊ីលីតេលើ $j\le t$, ដូច្នេះ output នៅទីតាំង $t$ អាស្រ័យតែលើ token $1,\ldots,t$។ Pre-norm block រក្សា $(B,T,d)$ និង causality។ ដោយគ្មាន linear bias និង embedding untied, $P=2Vd+\Tmax d+L(12d^2+4d)+2d$; ចំនួន head $H$ ប្តូរ geometry, មិនមែនចំនួននេះទេ។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\subsection*{ផ្នែក A៖ ការគណនា causal attention ពេញលេញ $T=3$}
+
+\textbf{បញ្ហា។} យក $T=3$, head មួយជាមួយ $d_h=1$, ជួរ query និង key ទាំងអស់ស្មើ $1$, និង value $v_1=1$, $v_2=2$, $v_3=3$។ គណនា score, mask, weight និង output។ បន្ទាប់មកជំនួស $v_3$ ដោយ $300$ ហើយផ្ទៀងផ្ទាត់ថា output មុនៗមិនប្រែប្រួល។
+
+\textbf{ជំហានទី 1៖ វត្ថុ និង score។} នៅទីនេះ $Q=K=(1,1,1)^\top\in\R^{3\times1}$, $V=(1,2,3)^\top\in\R^{3\times1}$ និង $\sqrt{d_h}=1$, ដូច្នេះ
+\[
+  S=\frac{QK^\top}{\sqrt{d_h}}=
+  \begin{pmatrix}1&1&1\\1&1&1\\1&1&1\end{pmatrix}.
+\]
+គ្រប់ query ដាក់ពិន្ទុគ្រប់ key នៅ $1$; ដោយគ្មាន mask, ទីតាំង $1$ អាចអាន $v_3$។
+
+\textbf{ជំហានទី 2៖ បន្ថែម mask ទៅ score។} ជាមួយ mask នៃផ្នែក~2.3,
+\[
+  M=\begin{pmatrix}0&-\infty&-\infty\\0&0&-\infty\\0&0&0\end{pmatrix},
+  \qquad
+  \widetilde S=S+M=
+  \begin{pmatrix}1&-\infty&-\infty\\1&1&-\infty\\1&1&1\end{pmatrix}.
+\]
+\textbf{ជំហានទី 3៖ Row-wise softmax។} គ្រប់ធាតុមានកំណត់គឺ $1$, ដូច្នេះ $e^1$ រលាយក្នុងជួរនីមួយៗ៖
+\[
+  A=\softmax_{\mathrm{row}}(\widetilde S)=
+  \begin{pmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{pmatrix}.
+\]
+ជួរបូកស្មើ $1$, $1$, $1$, ហើយធាតុលើ diagonal ទាំងអស់សូន្យពិតប្រាកដ។
+
+\textbf{ជំហានទី 4៖ Aggregate value។}
+\[
+  y=AV=
+  \begin{pmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{pmatrix}
+  \begin{pmatrix}1\\2\\3\end{pmatrix}
+  =\begin{pmatrix}1\\[1pt]\tfrac12(1)+\tfrac12(2)\\[1pt]
+  \tfrac13(1)+\tfrac13(2)+\tfrac13(3)\end{pmatrix}
+  =\begin{pmatrix}1\\[1pt]\tfrac32\\[1pt]2\end{pmatrix}.
+\]
+ទីតាំង $1$ ត្រឡប់ $v_1=1$, ទីតាំង $2$ យកមធ្យម $v_1,v_2$, និងទីតាំង $3$ យកមធ្យមទាំងបី៖ output ជា cumulative mean នៃ prefix value។ តារាង~\ref{tab:lesson28-t3} រាយគ្រប់ state, ហើយរូបភាព~\ref{fig:lesson28-procedure} បង្ហាញជំហានដដែលជា pipeline។
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$t$ & $j$ អនុញ្ញាត & ជួរ $t$ នៃ $\widetilde S$ & ជួរ $t$ នៃ $A$ & $y_t$ & $y_t$ ក្រោយ $v_3=300$\\
+\midrule
+1 & $\{1\}$ & $(1,-\infty,-\infty)$ & $(1,0,0)$ & $1$ & $1$\\
+2 & $\{1,2\}$ & $(1,1,-\infty)$ & $(\tfrac12,\tfrac12,0)$ & $\tfrac32$ & $\tfrac32$\\
+3 & $\{1,2,3\}$ & $(1,1,1)$ & $(\tfrac13,\tfrac13,\tfrac13)$ & $2$ & $\tfrac{1+2+300}{3}=101$\\
+\bottomrule
+\end{tabular}
+\caption{គ្រប់ state កណ្តាលនៃឧទាហរណ៍ $T=3$; ការប្តូរ $v_3$ ប៉ះតែជួរ $3$។}
+\label{tab:lesson28-t3}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.1mm]},
+  arr/.style={-{Stealth[length=2.1mm]}, draw=notegray, line width=0.7pt},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+  mat/.style={matrix of math nodes, left delimiter=(, right delimiter=),
+              row sep=2.6pt, column sep=4.4pt,
+              nodes={font=\small, text=navy, anchor=center}},
+]
+\matrix[mat] (S) at (0,0.05) {
+  1 & 1 & 1\\
+  1 & 1 & 1\\
+  1 & 1 & 1\\
+};
+\matrix[mat] (T) at (4.25,0.05) {
+  1 & \textcolor{misred}{-\infty} & \textcolor{misred}{-\infty}\\
+  1 & 1 & \textcolor{misred}{-\infty}\\
+  1 & 1 & 1\\
+};
+\matrix[mat] (A) at (8.45,0.05) {
+  1 & \textcolor{notegray}{0} & \textcolor{notegray}{0}\\
+  \tfrac12 & \tfrac12 & \textcolor{notegray}{0}\\
+  \tfrac13 & \tfrac13 & \tfrac13\\
+};
+\matrix[mat] (O) at (12.35,0.05) {
+  1\\
+  \tfrac32\\
+  2\\
+};
+\draw[arr] (S.east) -- (T.west)
+  node[midway, above=1pt, lbl, anchor=south] {បន្ថែម mask $M$};
+\draw[arr] (T.east) -- (A.west)
+  node[midway, above=1pt, lbl, anchor=south] {row-wise softmax};
+\draw[arr] (A.east) -- (O.west)
+  node[midway, above=1pt, lbl, anchor=south] {$\times\,V$};
+\node[lbl, anchor=north] at (0,-0.62) {(i) scaled score\\$S=QK^\top/\sqrt{d_h}$};
+\node[lbl, anchor=north] at (4.25,-0.62) {(ii) masked score\\$\widetilde S=S+M$};
+\node[lbl, anchor=north] at (8.45,-0.62) {(iii) causal weight\\$A=\softmax_{\mathrm{row}}(\widetilde S)$};
+\node[lbl, anchor=north] at (12.35,-0.62) {(iv) output\\$y=AV$};
+\node[lbl, anchor=west, text=navy] at (-0.95,1.22)
+  {$T=3$, head មួយ, $d_h=1$, $q_t=k_j=1$, $v=(1,2,3)^\top$};
+\end{tikzpicture}
+\caption{Procedure causal attention សម្រាប់ឧទាហរណ៍ $T=3$។ ការបន្ថែម mask មុន row-wise softmax
+លុបធាតុ future ចេញពី numerator និង denominator; គុណ prefix distribution លទ្ធផលនឹង $V$ ផ្តល់
+មធ្យម $(1,\tfrac32,2)$។}
+\label{fig:lesson28-procedure}
+\end{figure}
+
+\textbf{ជំហានទី 5៖ ការត្រួតពិនិត្យឯករាជ្យ។} ជួរនៃ $A$ មិនអវិជ្ជមាន, បូកស្មើ $1$, ហើយមាន upper triangle សូន្យ។ ជួរ $1$ ត្រឡប់ $v_1=1$ និងជួរ $2$ ត្រឡប់ $(1+2)/2=3/2$។ ការជំនួស $v_3$ ដោយ $300$ ផ្តល់
+\[
+  y'=A\begin{pmatrix}1\\2\\300\end{pmatrix}
+   =\begin{pmatrix}1\\[1pt]\tfrac12(1+2)\\[1pt]\tfrac13(1+2+300)\end{pmatrix}
+   =\begin{pmatrix}1\\[1pt]\tfrac32\\[1pt]101\end{pmatrix},
+\]
+ដូច្នេះជួរ $1$ និង $2$ មិនប្រែប្រួល ខណៈជួរ $3$ ប្រែប្រួល។
+
+\subsection*{ផ្នែក B៖ ចំនួន parameter របស់ TinyGPT default}
+
+\textbf{បញ្ហា។} រាប់ parameter អាចហ្វឹកហ្វឺនរបស់ model default: $V=256$, $\Tmax=64$, $d=64$, $H=4$, $L=2$, MLP hidden width $4d$, pre-norm block, គ្មាន linear bias, embedding untied។
+
+\textbf{ជំហានទី 1៖ Head width។} $d_h=d/H=64/4=16$, ជាចំនួនគត់, ដូច្នេះ $H\mid d$។
+
+\textbf{ជំហានទី 2៖ Embedding table។} Token embedding $Vd=256\cdot64=16{,}384$; position embedding $\Tmax d=64\cdot64=4{,}096$; subtotal $20{,}480$។
+
+\textbf{ជំហានទី 3៖ Block មួយ។} Attention៖ ក្នុងមួយ head, $W_Q^h,W_K^h,W_V^h$ នីមួយៗកាន់ weight $64\cdot16=1{,}024$, ដូច្នេះ head បួនកាន់ $4\cdot3\cdot1{,}024=12{,}288$; $W_O$ កាន់ $64^2=4{,}096$; សរុប $16{,}384=4d^2$។ LayerNorm៖ $2\cdot2\cdot64=256=4d$។ MLP៖ $64\cdot256+256\cdot64=32{,}768=8d^2$។ Block total៖ $16{,}384+256+32{,}768=49{,}408=12\cdot64^2+4\cdot64$។
+
+\textbf{ជំហានទី 4៖ Stack។} Block ពីររួមចំណែក $2\cdot49{,}408=98{,}816$។
+
+\textbf{ជំហានទី 5៖ Final LayerNorm និង head។} $\LN_f$ រួមចំណែក $2d=128$; untied output head ជា matrix $256\times64$ ដាច់ដោយឡែក រួមចំណែក $16{,}384=Vd$។ ដូច្នេះ
+\[
+  P=20{,}480+98{,}816+128+16{,}384=135{,}808.
+\]
+រូបភាព~\ref{fig:lesson28-budget}(a) បង្ហាញ budget ដដែលតាម component។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson28-parameter-budget.tex}
+\caption{Parameter budget។ (a)~\code{TinyGPT} default៖ MLP matrix កាន់ weight $65{,}536$ និង
+attention projection $32{,}768$, ខណៈ LayerNorm ទាំងប្រាំកាន់ $640$។ (b)~Configuration compact
+($V=256$, $\Tmax=32$, $d=32$, $H=4$, $L=1$) កាន់ $29{,}888$៖ ការធ្វើឱ្យតួ $d^2$ បួនដងតូចជាង
+គ្របដណ្តប់ការបន្ថយតួ embedding ពាក់កណ្តាល។}
+\label{fig:lesson28-budget}
+\end{figure}
+
+\textbf{ការត្រួតពិនិត្យឯករាជ្យ។} ការបូក tensor ដែលបានដាក់ឈ្មោះផ្តល់ផ្លូវទីពីរ៖
+\[
+  16{,}384+4{,}096+8\cdot4{,}096+4\cdot128+4\cdot16{,}384+128+16{,}384
+  =135{,}808.
+\]
+Project check \code{build/checks/s28.py} assert \code{count\_parameters(model) == 135,808} សម្រាប់ \code{TinyGPT(TinyGPTConfig())}, ផ្ទៀងផ្ទាត់ logit shape $(1,6,256)$ សម្រាប់ input ប្រាំមួយ token, ហើយបញ្ជាក់ថាការជំនួស token $4$ ប្តូរទីតាំង $4$--$6$ ខណៈទីតាំង $1$--$3$ នៅក្នុង $10^{-6}$។
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection{Head មិន uniform ជាមួយ $T=4$ និង $d_h=2$}
+
+យក head មួយជាមួយ $d_h=2$, scale $\sqrt{d_h}=\sqrt2$, និង
+\[
+  Q=\begin{pmatrix}1&0\\0&1\\1&1\\1&0\end{pmatrix},\quad
+  K=\begin{pmatrix}1&0\\0&1\\1&1\\2&0\end{pmatrix},\quad
+  V=\begin{pmatrix}1&0\\0&1\\1&1\\3&-1\end{pmatrix}.
+\]
+Scaled score គឺ $S=QK^\top/\sqrt2$។ Masking និង softmax បន្ទាប់មកផ្តល់ weight និង output ខាងក្រោម (ធាតុ $A$ និង $O$ បង្គត់ដល់បួនខ្ទង់ទសភាគ)៖
+\[
+  A=\softmax_{\mathrm{row}}(S+M)=
+  \begin{pmatrix}1&0&0&0\\0.3302&0.6698&0&0\\
+  0.2483&0.2483&0.5035&0\\0.2212&0.1091&0.2212&0.4486\end{pmatrix},
+\]
+\[
+  O=AV=\begin{pmatrix}1&0\\0.3302&0.6698\\0.7517&0.7517\\1.7881&-0.1183\end{pmatrix}.
+\]
+ជួរបូកស្មើ $1$; ជួរ $1$ ត្រឡប់ $v_1=(1,0)$។ ជួរ $4$ ដាក់ weight $0.4486$ លើ $v_4=(3,-1)$, ដូច្នេះ coordinate ទីពីររបស់វាអវិជ្ជមាន៖ convex combination នៃជួរ value មិនចាំបាច់មិនអវិជ្ជមានទេ។
+
+\textbf{ការកែ token មួយ។} ឧបមាការកែ token $4$ ជំនួសតែជួរ $Q,K,V$ របស់វាដោយ $q'_4=(0,1)$, $k'_4=(3,1)$, $v'_4=(0,2)$។ មានតែជួរ $4$ និងជួរឈរ $4$ នៃ $S$ ប្រែប្រួល; ជួរ $1$--$3$ ដែលបាន mask របស់ $A$ អានតែជួរឈរ $j\le t\le3$ មិនប្រែប្រួល, ដូច្នេះពួកវា និង $o_1,o_2,o_3$ មិនប្រែប្រួល។ ជួរ weight ទីបួនថ្មី $(0.1412,0.2863,0.2863,0.2863)$ ផ្តល់ $o'_4=(0.4274,1.1451)$, ដូច្នេះ
+\[
+  \bigl(\max|\Delta o_1|,\max|\Delta o_2|,\max|\Delta o_3|,\max|\Delta o_4|\bigr)
+  =(0,\ 0,\ 0,\ 1.3607).
+\]
+សូន្យដល់ទីតាំង $3$ គឺជា causal-invariance test ក្នុងទំហំតូច។
+
+\textbf{ការកែដដែលក្រោម late mask។} បើ weight future ត្រូវបានបំប្លែងសូន្យក្រោយ softmax គ្មាន mask, ជួរគឺ
+\[
+  W_{\mathrm{late}}=
+  \begin{pmatrix}0.2212&0&0&0\\0.1651&0.3349&0&0\\
+  0.1651&0.1651&0.3349&0\\0.2212&0.1091&0.2212&0.4486\end{pmatrix},
+  \quad\text{ផលបូកជួរ }(0.2212,\ 0.5,\ 0.6651,\ 1).
+\]
+ក្រោយការកែ ពួកវាបូកស្មើ $(0.1514,0.4274,0.3256,1)$, ហើយ output $1,2,3$ ផ្លាស់ទីដល់ $0.0698$, $0.0486$ និង $0.2552$។ Late mask ទាំងមិន normalised ទាំង leaky (រូបភាព~\ref{fig:lesson28-invariance})។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson28-causal-invariance.tex}
+\caption{ការកែ token $4$ មិនត្រូវប្តូរ output មុនៗ។ (a)~ក្នុង head $T=4$, $d_h=2$ layer ត្រឹមត្រូវ
+ទុកទីតាំង $1$--$3$ សូន្យពិតប្រាកដ ហើយប្តូរទីតាំង $4$ ដោយ $1.361$; late mask leak ចូលទីតាំង
+$1$--$3$។ (b)~ជួរ late-mask បូកស្មើតិចជាងមួយ ហើយប្រែប្រួលតាម token future។}
+\label{fig:lesson28-invariance}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់ និង parameter budget compact}
+
+\paragraph{Token មួយ។} ចំពោះ $T=1$ mask គឺ $M_{11}=0$, ដូច្នេះ $A=[1]$ ហើយ output គឺ $v_1$។ ចំពោះ $T$ ណាមួយ, ជួរ $1$ គឺ $(1,0,\ldots,0)$, ព្រោះ query $1$ អាចអានតែ key $1$។
+
+\paragraph{Head ខ្លាំង។} $H=1$ ផ្តល់ head មួយទទឹង $d$; $H=d$ ផ្តល់ head scalar $d$ ($d_h=1$)។ ទាំងពីរ, ដូចគ្រប់ divisor $H$ នៃ $d$, ភ្ជាប់ត្រឡប់ទៅ width $d$ ហើយកាន់ weight projection $4d^2$; ចំពោះ $d=64$, $H\in\{1,2,4,8,16,32,64\}$ សមទាំងអស់។
+
+\paragraph{Configuration compact។} ចំពោះ $V=256$, $\Tmax=32$, $d=32$, $H=4$, $L=1$, head width គឺ $d_h=8$ និង
+\[
+  P=2(256)(32)+32(32)+1\bigl(12\cdot32^2+4\cdot32\bigr)+2(32)
+   =16{,}384+1{,}024+12{,}416+64=29{,}888.
+\]
+Reference \code{TinyGPT} ត្រឡប់ $29{,}888$ ពី \code{count\_parameters}, តិចជាង default ប្រហែល $4.54$ ដង; រូបភាព~\ref{fig:lesson28-budget}(b) ប្រៀបធៀប budget។ $H$ ដែលមិនមែន divisor បង្ក \code{ValueError} ជាជាង truncate feature។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.06em]
+  \item \textbf{«Masking ក្រោយ softmax ដូចគ្នានឹង masking មុនវា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរបង្កើតសូន្យលើ diagonal។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} softmax លើធាតុទាំង $T$ ដាក់ exponential future ក្នុង denominator; ការលុប weight របស់ពួកវាក្រោយមកទុកជួរបូកតិចជាងមួយ ហើយអាស្រ័យលើ score future (រូបភាព~\ref{fig:lesson28-masks}(c), រូបភាព~\ref{fig:lesson28-invariance})។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ទាមទារផលបូកជួរនីមួយៗស្មើ $1$ ដល់ $10^{-5}$, ហើយរត់ future-token perturbation test។
+  \item \textbf{«Causal mask លុប lower triangle។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «mask the future» ងាយលាយជាមួយ convention \code{triu}/\code{tril}។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} ជួរ $t$ ជា query និងជួរឈរ $j$ ជា key; key ត្រូវបានអនុញ្ញាតពេល $j\le t$, lower triangle រួម diagonal។ Masking $j<t$ នឹងអនុញ្ញាតឱ្យជួរ $1$ ឃើញ key future ទាំងអស់ ហើយទុកជួរចុងក្រោយ attend តែខ្លួនឯង។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ជួរ $1$ នៃ $A$ ត្រូវជា $(1,0,\ldots,0)$ ហើយធាតុ $j>t$ ត្រូវសូន្យ; ផ្ទៀងផ្ទាត់ $M_{tj}=0$ ចំពោះ $j\le t$។
+  \item \textbf{«Score គឺ $KQ^\top$, ហើយ value គុណជា $VA$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $KQ^\top$ និង $QK^\top$ ជា $T\times T$ ទាំងពីរ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} $S_{tj}$ ប្រៀបធៀប query $t$ នឹង key $j$, ដូច្នេះ $S=QK^\top/\sqrt{d_h}$; $KQ^\top$ គណនា $k_t\cdot q_j$ ហើយប្តូរតួនាទី query/key។ Value ថ្លឹងទម្ងន់នៅខាងឆ្វេង, $O=AV$, ជាមួយជួរ $t$ ស្មើ $\sum_{j\le t}a_{tj}v_j$; $VA$ ជាប្រតិបត្តិការផ្សេង ទោះ $T=d_h$ ក៏ដោយ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យធាតុមួយដោយដៃ, ឧទាហរណ៍ $S_{12}=q_1\cdot k_2/\sqrt{d_h}$, ហើយបញ្ជាក់ថាជួរ $O$ ជា convex combination នៃជួរ $V$។
+  \item \textbf{«Output head tied, ហើយ linear layer មាន bias។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} transformer ជាច្រើន tie embedding ហើយ \code{nn.Linear} default \code{bias=True}។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} \code{TinyGPT} កំណត់ \code{bias=False} លើគ្រប់ attention projection, MLP matrix និង head; \code{head.weight} ដាច់ដោយឡែកពី \code{token\_embedding.weight}, ដូច្នេះចំនួនគឺ $135{,}808$។ Tying ដក $Vd=16{,}384$ ($119{,}424$); បន្ថែម bias ទៅ linear map ទាំងប្រាំមួយក្នុងមួយ block និង head បន្ថែម $9d$ ក្នុងមួយ block បូក $V$, គឺ $1{,}152+256$ ($137{,}216$); លុប LayerNorm bias ទាំងប្រាំដក $320$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ \code{named\_parameters()} និង \code{bias}, សាកថា \code{head.weight} ជា \code{token\_embedding.weight} ឬទេ, ហើយប្រៀបធៀប \code{count\_parameters}។
+  \item \textbf{«Head នីមួយៗជា attention ពេញលេញ $d\times d$ ហើយគុណចំនួន parameter។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «multi-head» បង្កប់ន័យ $H$ copy attention ឯករាជ្យ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} head នីមួយៗ project feature $d$ ទៅ $d_h=d/H$, ដូច្នេះ matrix $Q,K,V$ របស់វាជា $d\times d_h$។ លើ $H$ head ពួកវាកាន់ weight $3H(d\,d_h)=3d^2$ ហើយ $W_O$ បន្ថែម $d^2$៖ $4d^2$ ចំពោះ $H$ ដែលអនុញ្ញាតណាមួយ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ពិនិត្យ shape របស់ head នីមួយៗ $(d,d_h)$; ការប្តូរ $H$ នៅ $d$ ថេរ ទុករូបមន្តមិនប្រែប្រួល។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ក្នុង model default $d=64$, $H=4$។ ចែង $d_h$, shape នៃ score matrix និង weight matrix របស់ head មួយសម្រាប់ $B$ sequence ប្រវែង $T$, និង shape នៃ output ភ្ជាប់មុន $W_O$។ ហេតុអ្វី $H$ ត្រូវចែក $d$?}{easy}
+  \exercise{យក $T=4$, head មួយ, $d_h=1$, $q_t=k_j=1$, និង $v=(2,0,4,6)$។ គណនា $A$ និង $y$, ពិនិត្យផលបូកជួរ, ហើយសរសេរ $y_t$ ជា prefix average។}{easy}
+  \exercise{ជាមួយ score ទាំងអស់ $0$, $T=3$, សិស្សម្នាក់គណនា $W=\softmax(S)$, បន្ទាប់មកកំណត់ $W_{tj}=0$ ចំពោះ $j>t$។ គណនា $W$, ផលបូកជួរ និង $Wv$ សម្រាប់ $v=(1,2,3)^\top$។ ពន្យល់ហេតុអ្វីនេះមិនមែន causal attention ហើយផ្តល់ output ត្រឹមត្រូវ។}{medium}
+  \exercise{ហេតុអ្វី scale ដោយ $1/\sqrt{d_h}$ ជាជាង $1/d_h$ ឬគ្មាន? ចំពោះ $q,k$ ឯករាជ្យជាមួយមធ្យម $0$ និង variance $1$, គណនា $\operatorname{Var}(q\cdot k)$ និង standard deviation នៃ scaled score ពេល $d_h=16$។ តើជម្រើសខុសនីមួយៗមានហានិភ័យ failure អ្វី?}{medium}
+  \exercise{ធ្វើចំនួន parameter ឡើងវិញសម្រាប់ $V=128$, $\Tmax=48$, $d=48$, $H=4$, $L=2$, ជាមួយ MLP hidden width $4d$, pre-norm block, គ្មាន linear bias និង embedding untied។ បង្ហាញតួនីមួយៗ ហើយពិនិត្យ $H\mid d$។}{medium}
+  \exercise{សិស្សម្នាក់រាប់ model default ថា៖ token embedding $16{,}384$; position embedding $4{,}096$; block នីមួយៗមាន attention projection បួន $16{,}384$, LayerNorm ពីរ $256$ និង MLP $32{,}768$, ដូច្នេះ block ពីរចំណាយ $98{,}816$; final LayerNorm $128$; output head tied នឹង token embedding ដូច្នេះ $0$; សរុប $16{,}384+4{,}096+98{,}816+128=119{,}424$។ សម្គាល់ជំហានខុសដំបូង, ផ្តល់សរុប untied ដែលបានកែ, ហើយចែងសរុបបើ head tied ពិត។}{hard}
+  \exercise{អ្នកត្រូវទទួល causal block ថ្មីជាមួយ $V=512$, $\Tmax=128$, $d=96$, $H=8$, $L=3$, MLP width $4d$, គ្មាន linear bias និង embedding untied។ (a)~ពិនិត្យ $H\mid d$ ហើយគណនាចំនួន parameter។ (b)~ស្នើ three-part verification protocol (structure, perturbation, parameter count) ដែលនឹងចាប់ future-token leak, transposed mask, និងកំហុសការរាប់ដូចជា omitted output head ឬ falsely tied head; ចែងលទ្ធផលរំពឹងទុកនៃ test នីមួយៗ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item $d_h=64/4=16$។ Score និង weight របស់ head មួយជា $(B,T,T)$; head បួនផ្តល់ $(B,4,T,T)$។ Head output នីមួយៗជា $(B,T,16)$; ការភ្ជាប់ផ្តល់ $(B,T,64)$ មុន $W_O$។ $H\mid d$ ព្រោះ feature $d$ ត្រូវបានបែងចែកទៅ $H$ slice ទទឹងចំនួនគត់ $d_h=d/H$; បើមិនដូច្នេះ \code{TinyGPT} បង្ក \code{ValueError}។
+  \item ជាមួយ score ថេរ, ជួរ $t$ មានធាតុអនុញ្ញាតស្មើគ្នា $t$, ដូច្នេះ
+  \[
+    A=\begin{pmatrix}1&0&0&0\\ \tfrac12&\tfrac12&0&0\\
+    \tfrac13&\tfrac13&\tfrac13&0\\ \tfrac14&\tfrac14&\tfrac14&\tfrac14\end{pmatrix},
+    \qquad
+    y=\begin{pmatrix}2\\ \tfrac12(2+0)\\ \tfrac13(2+0+4)\\
+    \tfrac14(2+0+4+6)\end{pmatrix}=\begin{pmatrix}2\\1\\2\\3\end{pmatrix}.
+  \]
+  ជួរបូកស្មើ $1$; $y_t=\frac1t\sum_{j\le t}v_j$, ហើយ $(2+0+4+6)/4=3$ ផ្ទៀងផ្ទាត់ $y_4$។
+  \item Softmax គ្មាន mask ផ្តល់ជួរនីមួយៗ $(\tfrac13,\tfrac13,\tfrac13)$; ការបំប្លែង future ទៅសូន្យផ្តល់
+  \[
+    W=\begin{pmatrix}\tfrac13&0&0\\ \tfrac13&\tfrac13&0\\
+    \tfrac13&\tfrac13&\tfrac13\end{pmatrix},\qquad
+    \text{ផលបូកជួរ }=\left(\tfrac13,\tfrac23,1\right),\qquad
+    Wv=\begin{pmatrix}\tfrac13\\1\\2\end{pmatrix}.
+  \]
+  ជាមួយ score សូន្យ denominator គឺ $3$, ដូច្នេះជួរ $1$ និង $2$ មិន normalised ($\tfrac13$ ជំនួស $v_1=1$; $1$ ជំនួស $\tfrac32$); ជាមួយ score មិនស្មើគ្នា ពួកវាក៏ប្រែប្រួលតាម key future ដែរ។ Masking score មុន softmax ផ្តល់ $A=\begin{psmallmatrix}1&0&0\\ \tfrac12&\tfrac12&0\\ \tfrac13&\tfrac13&\tfrac13\end{psmallmatrix}$ និង $y=(1,\tfrac32,2)^\top$។
+  \item ផលគុណនីមួយៗ $q_i k_i$ មាន variance $\mathbb{E}[q_i^2]\mathbb{E}[k_i^2]=1$, ដូច្នេះ $\operatorname{Var}(q\cdot k)=d_h$ ហើយ standard deviation របស់វាគឺ $4$ នៅ $d_h=16$។ ចែកដោយ $\sqrt{d_h}$ ផ្តល់ standard deviation $1$។ ចែកដោយ $d_h$ ផ្តល់ $1/\sqrt{d_h}=\tfrac14$៖ logit ត្រូវបានបង្រួម ហើយ softmax មានទំនោរទៅ uniform។ គ្មាន scaling ផ្តល់ standard deviation $4$៖ head ធំផលិត logit ធំ, softmax saturate ហើយ gradient បន្ថយ។ Projection ដែលបានហ្វឹកហ្វឺនមិនចាំបាច់មាន unit variance ទេ; នេះជា heuristic។
+  \item $d_h=48/4=12$, ដូច្នេះ $H\mid d$។ តួគឺ
+  \[
+    Vd=128\cdot48=6{,}144,\quad \Tmax d=48\cdot48=2{,}304,\quad
+    12d^2+4d=27{,}840,\quad 2d=96,
+  \]
+  ដូច្នេះ $P=2(6{,}144)+2{,}304+2(27{,}840)+96=70{,}368$, ស៊ីគ្នានឹង \code{count\_parameters} សម្រាប់ configuration យោង។
+  \item ចំនួនប្រាំដំបូងត្រឹមត្រូវ; កំហុសដំបូងគឺ «output head tied, ដូច្នេះ $0$»។ Head ជា \code{nn.Linear(64,256,bias=False)} ដាច់ដោយឡែក ជាមួយ weight $256\times64$ របស់វា, រួមចំណែក $Vd=16{,}384$។ បានកែ៖ $119{,}424+16{,}384=135{,}808$, ស៊ីគ្នានឹង \code{count\_parameters}។ បើ tied, $119{,}424=135{,}808-Vd$ នឹងត្រឹមត្រូវ; \code{head.weight} និង \code{token\_embedding.weight} ជា tensor ដាច់ដោយឡែក។
+  \item (a)~$d_h=96/8=12$, ដូច្នេះ $H\mid d$។ នៅទីនេះ
+  \[
+    Vd=49{,}152,\quad \Tmax d=12{,}288,\quad
+    12d^2+4d=110{,}976,\quad 2d=192.
+  \]
+  ដូច្នេះ
+  \[
+    \begin{aligned}
+      P&=2(512)(96)+128(96)+3(12\cdot96^2+4\cdot96)+2(96)\\
+       &=98{,}304+12{,}288+332{,}928+192=\mathbf{443{,}712}.
+    \end{aligned}
+  \]
+  (b)~\emph{Structure៖} លើ batch $T=6$ ពិនិត្យ $A$ របស់ head មួយ៖ ធាតុមិនអវិជ្ជមាន, ជួរឈរ $j>t$ សូន្យ, ជួរ $1$ ស្មើ $(1,0,\ldots,0)$, ផលបូកជួរ $1\pm10^{-5}$; ផ្ទៀងផ្ទាត់ block shape $(B,T,d)$ និងការបដិសេធ $H\nmid d$។ \emph{Perturbation៖} ការប្តូរ token $4$ ត្រូវទុក logit $1$--$3$ មិនប្រែប្រួលក្នុង \code{atol} $=10^{-6}$ ហើយប្តូរខ្លះនៃ $4$--$6$, ខណៈការប្តូរ token $5$ ទុក $1$--$4$ មិនប្រែប្រួល; នេះចាប់ late ឬ flipped masking និង dead branch, ហើយជា test ក្នុង \code{build/checks/s28.py}។ \emph{Count៖} $443{,}712$ ត្រូវស្មើ $\sum_p p.\mathrm{numel}()$ លើ parameter អាចហ្វឹកហ្វឺន, ចាប់ omitted head ($Vd=49{,}152$), bias ខុស, ឬប្រើ $d$ ជំនួស $d_h$ ក្នុងមួយ head។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{គំនិតនេះស្ថិតនៅឯណាក្នុងវគ្គសិក្សា។} វាសង់លើមេរៀនទី 06 (softmax attention), មេរៀនទី 27 (token និង target) និងមេរៀនទី 23 (softmax ស្ថិរភាព), ហើយភ្ជាប់ទៅមេរៀនទី 25 (ចំនួន parameter)។ មេរៀនទី 29 ហ្វឹកហ្វឺន block, មេរៀនទី 30 cache key និង value សម្រាប់ generation, ហើយមេរៀនទី 31 វាយតម្លៃ held-out likelihood។ Reference implementation គឺ \code{CausalSelfAttention}, \code{Block} និង \code{TinyGPT}, ត្រួតពិនិត្យដោយ \code{build/checks/s28.py}។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson28-concept} និងសេចក្តីថ្លែងគន្លឹះដោយគ្មានកត់ត្រា។
+  \item ទាញយក attention pipeline, pre-norm block និងរូបមន្ត parameter។
+  \item គណនាឧទាហរណ៍ $T=3$ និង $135{,}808$, ជាមួយ state កណ្តាល និង check។
+  \item កែការភាន់ច្រឡំទាំងប្រាំ, ជាពិសេស late masking និង tied counting។
+  \item ឆ្លងកាត់ \code{python3 run\_all.py 28} ហើយដោះស្រាយលំហាត់~7 ($443{,}712$)។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

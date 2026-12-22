@@ -1,0 +1,341 @@
+% lesson-31-khmer.tex -- Khmer edition of Lesson 31, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson31-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{31}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 31 \textperiodcentered\ Evaluating a Generative Model}
+\newcommand{\NLL}{\mathrm{NLL}}
+\newcommand{\PPL}{\mathrm{PPL}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.06em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.03}\selectfont
+\setlength{\parskip}{0.06em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{31}{ការវាយតម្លៃ Generative Model}{Likelihood metric, baseline និងដែនកំណត់ evaluation}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 17--18 (cross-entropy, KL divergence និង perplexity), មេរៀនទី 16 និង 24 (sampling variability, metric និង bootstrap interval), និងមេរៀនទី 27--29 (tokenisation, shifted target និង masked loss)។\\[0.08em]
+\textbf{គោលបំណង។} ទាញយក held-out negative log-likelihood និង perplexity, ប្រៀបធៀបជាមួយ uniform និង $n$-gram baseline, ហើយចែងថា averaging, token unit, dependence និង decoding ប្តូរអត្ថន័យរបស់ score យ៉ាងដូចម្តេច។\\[0.08em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយក corpus NLL, perplexity និង bits ក្នុងមួយ token/byte, ហើយបែងចែក token-weighted ពី sequence-averaged score។
+  \item បង្កើត uniform, unigram និង $n$-gram baseline លើ held-out text និង tokeniser ដដែល។
+  \item បង្កើត four-target ledger និងការប្រៀបធៀប slice, baseline, tokeniser និង length ឡើងវិញ ជាមួយការត្រួតពិនិត្យឯករាជ្យ។
+  \item វាស់ភាពមិនច្បាស់ដោយ standard error, design effect, block bootstrap និង paired difference, ហើយធ្វើរោគវិនិច្ឆ័យ leakage ឬការប្រៀបធៀបបំភាន់។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson31-concept.tex}
+  \caption{Evaluation ជា measurement chain៖ held-out text ត្រូវ tokenise, target មានសុពលភាពនីមួយៗរួមចំណែក negative log probability, ហើយ nats ត្រូវយកមធ្យមមុនលើកអំណាចម្តងទៅ perplexity។ Baseline, ភាពមិនច្បាស់ និង validity check ជាដៃគូ; ការប្តូរ upstream stage ណាមួយអាចរំកិលលទ្ធផល ទោះ model មិនប្រែប្រួលក៏ដោយ។}
+  \label{fig:lesson31-concept}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson31-concept} អានពីឆ្វេងទៅស្តាំ។ ប្រអប់ទីមួយកំណត់វត្ថុ៖ document ដែលដាក់ឡែកមុន training, tokenisation, normalisation និង model selection; បើ test text បានជះឥទ្ធិពលលើអ្វីមួយក្នុងចំណោមនោះ, លេខនោះលែងប៉ាន់ស្មាន performance លើ text មិនធ្លាប់ឃើញទៀតហើយ។ Target មានសុពលភាពនីមួយៗ $y_t$ ទទួលប្រូបាប៊ីលីតេ conditional របស់ model $p_\theta(y_t\mid x_{<t})$ ហើយរួមចំណែក $\ell_t=-\ln p_\theta(y_t\mid x_{<t})$។ ប្រអប់ aggregation យកមធ្យម nats ហើយបន្ទាប់មកលើកអំណាចម្តង; bits ក្នុងមួយ byte បន្ថែមចែកដោយអត្រា bytes-per-token នៃ text ដែលបាន score \emph{ដដែល}។ ប្រអប់ចុងក្រោយបន្ថែម baseline, uncertainty interval, slice, example និង task-level metric។ ជួរខាងក្រោមមិនមែន decoration ទេ៖ baseline សាកល្បងថា loss យកឈ្នះ predictor ថោកឬទេ, ភាពមិនច្បាស់ដាក់ព្រំដែន sampling noise, ហើយ validity check សម្រេចថាការវាស់វែងមានន័យដូច label ដែលវាអះអាងឬទេ។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Likelihood, log-likelihood និង mean NLL}
+
+ចំពោះ token sequence $x_1,\dots,x_T$ ក្រោម tokeniser ថេរ, ឱ្យ $p_\theta(x_t\mid x_{<t})$ ជាប្រូបាប៊ីលីតេ conditional របស់ model សម្រាប់ next token ដែលសង្កេត ពេលផ្តល់ preceding context ដែលមាន។ Chain rule ផ្តល់
+\begin{equation}\label{eq:31-lik}
+  p_\theta(x_1,\dots,x_T)=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
+  \qquad
+  \ln p_\theta(x_1,\dots,x_T)=\sum_{t=1}^{T}\ln p_\theta(x_t\mid x_{<t}).
+\end{equation}
+ចំពោះ held-out set ជាមួយ target ដែលបាន score $N$ គឺ $y_t$, ឱ្យ $\ell_t=-\ln p_\theta(y_t\mid x_{<t})\ge0$។ នោះ
+\begin{equation}\label{eq:31-nll}
+  \NLL(\theta;D)=\frac{1}{N}\sum_{t=1}^{N}\ell_t
+  =-\frac{1}{N}\ln\prod_{t=1}^{N}p_\theta(y_t\mid x_{<t})
+  \quad\text{(nats ក្នុងមួយ token).}
+\end{equation}
+Stream ប្រាំ token ដែលប្រើសម្រាប់ next-token prediction មាន target បួន, មិនមែនប្រាំទេ; token ដំបូងជា context ប៉ុណ្ណោះ។ ពេល window overlap, ពួកវាត្រូវ overlap មួយ token ដើម្បីឱ្យ target នីមួយៗត្រូវបានរាប់ម្តង។ Masked target (padding, prompt-only position, boundary) ត្រូវបានដកចេញពីទាំង numerator និង denominator $N$។ Product ជា sequence likelihood, មិនមែន posterior លើ parameter ទេ (មេរៀនទី 17); additivity ត្រូវការតែ chain rule, ខណៈ independence ត្រូវការក្រោយមកសម្រាប់ standard error និង bootstrap។
+
+\subsection{Proper scoring៖ cross-entropy, entropy និង KL divergence}
+
+បើ true conditional នៅទីតាំង $t$ គឺ $q_t$ ហើយ distribution របស់ model គឺ $p_t$, expected negative log score គឺ
+\begin{equation}\label{eq:31-proper}
+  H(q_t,p_t)=-\sum_vq_t(v)\ln p_t(v)
+  =H(q_t)+\KL(q_t\Vert p_t)\ \ge\ H(q_t),
+\end{equation}
+ជាមួយសមភាពលុះត្រា $p_t=q_t$ លើ support របស់ $q_t$។ ដូច្នេះ NLL ជា scoring rule \emph{proper}៖ ក្នុងការរំពឹងទុកក្រោម true conditional law, គ្មាន predictive distribution ណាយកឈ្នះការពិតបានទេ, ហើយគ្រប់គម្លាតចំណាយ KL divergence។ ចំពោះ realized one-hot target មានតែ $v=y_t$ ដែលរស់រាន, ដូច្នេះ $H(e_{y_t},p_t)=-\ln p_t(y_t)$។
+
+សមីការ~\eqref{eq:31-proper} ជា pointwise៖ feature-aware model អាចយកមធ្យមក្រោម marginal $H(Y)$ បាន; មានតែ predictor ដែលមិនអើពើ $x$ ឬ fixed soft target ទេដែលមាន marginal floor។ Empirical test NLL ជា draw មាន noise មួយ។ ការបន្ថយ expected NLL ជំរុញ calibration និង sharpness, តែមធ្យមមួយមិន audit calibration ក្នុងគ្រប់ bin ឬ slice ទេ; ប្រើ reliability diagram ដែល fit ក្រៅ test set ដែលបានរាយការណ៍ (មេរៀនទី 24)។
+
+\subsection{Perplexity, bits និង token unit}
+
+Perplexity ជាអំណាចនៃ mean NLL៖
+\begin{equation}\label{eq:31-ppl}
+  \PPL=\exp(\NLL)=\left(\prod_{t=1}^{N}\frac{1}{p_t}\right)^{1/N},
+  \qquad
+  \NLL_{\mathrm{bits}}=\frac{\NLL}{\ln2},
+\end{equation}
+ហើយ $\text{bits/byte}=\NLL_{\mathrm{bits}}/(\text{bytes/token})=N\NLL/(B\ln2)$, ដែល $B$ ជាចំនួន byte ក្នុង raw held-out text ដដែល។ Perplexity ជាមធ្យមធរណីមាត្រនៃ inverse target probability។ ដោយសារ $\exp$ កើន, NLL និង perplexity rank តម្រៀប model ដូចគ្នាលើ target ដដែល; perplexity បន្ថែមមាត្រដ្ឋានងាយអាន, មិនមែនភស្តុតាងទេ។ វា\emph{មិនមែន} មធ្យមនព្វន្តនៃ per-token perplexity ទេ៖ យកមធ្យមក្នុង nats មុន exponentiate។ Base convention មិនត្រូវលាយគ្នា៖ $\PPL=\exp(\NLL)$ សម្រាប់ nats និង $\PPL=2^{\NLL_{\mathrm{bits}}}$ សម្រាប់ bits។ Uniform 256-way byte model មាន $\NLL=\ln256=5.545177$ nats, $8$ bits/token និង $\PPL=256$។ Bits ក្នុងមួយ byte ជាឯកតារួមធម្មជាតិឆ្លងកាត់ tokeniser; វានៅតែត្រូវការ raw text ដដែល, byte count, Unicode normalisation, whitespace policy និង special-token convention ដដែល។ ផ្នែក~\ref{sec:31-second} បង្ហាញការប្តូរលំដាប់ ranking រវាង per-token និង per-byte score។
+
+\subsection{Baseline៖ uniform, unigram និង $n$-gram}
+
+Baseline ជា predictor សាមញ្ញដែលបាន score លើ held-out target ដដែល ជាមួយ tokeniser និង masking rule ដដែល។ Uniform baseline $p(v)=1/V$ ផ្តល់ $\NLL=\ln V$ និង $\PPL=V$; វាជា reference, មិនមែន floor ទេ, ព្រោះ non-uniform predictor ណាមួយអាចយកឈ្នះវាបាន។ Unigram baseline ប៉ាន់ស្មាន $q(v)=c_{\mathrm{train}}(v)/N_{\mathrm{train}}$ ពី training token តែប៉ុណ្ណោះ។ ជាមួយ test frequency $f_{\mathrm{test}}$,
+\begin{equation}\label{eq:31-unigram}
+  \NLL_{\mathrm{uni}}=-\sum_vf_{\mathrm{test}}(v)\ln q(v)
+  =H(f_{\mathrm{test}})+\KL(f_{\mathrm{test}}\Vert q)\ \ge\ H(f_{\mathrm{test}}),
+\end{equation}
+ដូច្នេះ perplexity របស់វាគឺ $\exp(\NLL_{\mathrm{uni}})$ ហើយ floor របស់វាជា held-out unigram entropy។ Add-$\alpha$ smoothing $q(v)=(c(v)+\alpha)/(N_{\mathrm{train}}+\alpha V)$ រក្សា type មិនធ្លាប់ឃើញឱ្យមានកំណត់; ជាមួយ train/test mismatch វាអាចធ្វើឱ្យ unigram អាក្រក់ជាង uniform baseline ក្នុង NLL ថែមទៀត។ $n$-gram baseline condition លើ $(n-1)$ token មុនៗ, $q(w\mid h)=(c_{\mathrm{train}}(h,w)+\alpha)/(c_{\mathrm{train}}(h)+\alpha V)$, ជាមួយ backoff ឬ interpolation សម្រាប់ context កម្រ; fit វាលើ training text ហើយជ្រើស $\alpha$ លើ validation text។ ដោយគ្មាន smoothing transition មួយមិនធ្លាប់ឃើញផ្តល់ប្រូបាប៊ីលីតេសូន្យ និង infinite NLL។ Cheap baseline ខ្លាំងជាងរួមមាន untrained model ឬ prompt-only system, និង model ដែលបានបោះពុម្ពពីមុនលើ split ដដែល។
+
+\subsection{Averaging៖ token, sequence និង document}
+
+ឱ្យ sequence $s$ មាន target ដែលបាន score $N_s$ ជាមួយ mean NLL $L_s$, ហើយឱ្យ $N=\sum_sN_s$។ មធ្យមពីរជារឿងធម្មតា៖
+\begin{equation}\label{eq:31-average}
+  L_{\mathrm{tok}}=\frac{\sum_sN_sL_s}{\sum_sN_s},\qquad
+  L_{\mathrm{seq}}=\frac1S\sum_{s=1}^{S}L_s,\qquad
+  L_{\mathrm{tok}}-L_{\mathrm{seq}}=\sum_s\left(\frac{N_s}{N}-\frac1S\right)L_s.
+\end{equation}
+ពួកវាស៊ីគ្នាពេល length ឬ loss ស្មើគ្នា។ Token-weighted score ប៉ាន់ស្មាន expected loss នៃ random target token; sequence-averaged score ប៉ាន់ស្មាន expected loss នៃ random sequence។ Corpus perplexity គឺ $\exp(L_{\mathrm{tok}})$, ខណៈ $\exp(L_{\mathrm{seq}})$ ជាមធ្យមធរណីមាត្រនៃ sequence perplexity។ រាយការណ៍ denominator (target, sequence, document ឬ byte); ជាមួយ padding ឬ masking វាជាចំនួន target មានសុពលភាព, មិនមែន batch size គុណ maximum length ទេ។
+
+\subsection{ភាពមិនច្បាស់៖ standard error, design effect និង bootstrap}
+
+ចំពោះ per-target NLL ជាមួយ sample mean $\bar\ell$ និង sample standard deviation $s$, target ឯករាជ្យនឹងផ្តល់
+\begin{equation}\label{eq:31-se}
+  \mathrm{SE}(\bar\ell)=\frac{s}{\sqrt N},\qquad
+  \bar\ell\pm1.96\,\mathrm{SE}\ \text{(interval 95\% ប្រហែល).}
+\end{equation}
+Token text អាស្រ័យគ្នា។ បើ token ត្រូវបានដាក់ជា cluster ស្មើគ្នាទំហំ $m$ (ឧទាហរណ៍ document) ជាមួយ intra-cluster correlation $\rho$, variance នៃ corpus mean ត្រូវបានបំប៉ោងដោយ
+\begin{equation}\label{eq:31-de}
+  \mathrm{DE}=1+(m-1)\rho,\qquad
+  \mathrm{Var}(\bar\ell)\approx\frac{\sigma^2}{N}\,\mathrm{DE},\qquad
+  N_{\mathrm{eff}}=\frac{N}{\mathrm{DE}}.
+\end{equation}
+នេះជាការប៉ាន់ស្មានសម្រាប់ cluster exchangeable; ប្រើ ratio estimator ឬ resample document ទាំងមូលពេល size ប្រែប្រួល។ ជាមួយ $\rho>0$, effective sample size អាចទាបជាងចំនួន token ឆ្ងាយណាស់។
+
+Percentile bootstrap resample unit ឯករាជ្យដោយ replacement (token តែបើឯករាជ្យ; បើមិនដូច្នេះ block ឬ document ទាំងមូល), គណនា $B$ resample mean ហើយយក quantile $2.5\%$ និង $97.5\%$ របស់ពួកវា; អនុវត្ត $\exp$ ទៅ endpoint ទាំងពីរសម្រាប់ perplexity។ Coverage ជាលក្ខណៈ repeated-sampling៖ interval 95\% nominal មាន true mean ប្រហែល 95\% នៃពេល។ ចំពោះ $n$ មានកំណត់, loss skewed និង text អាស្រ័យគ្នា, percentile interval អាច undercover; bootstrap មិនអាចជួសជុល bias, leakage ឬ selection បានទេ។
+
+ចំពោះ model ពីរលើ held-out text ដដែល, វិភាគ \emph{paired} difference $d_t=\ell_{A,t}-\ell_{B,t}$ (ឬ per-document mean difference), មិនមែន overlap នៃ marginal interval ពីរ។ ជាមួយ independent paired difference ដែលមាន standard deviation $s_d$, $\mathrm{SE}(\bar d)=s_d/\sqrt N$; block/document resampling ដដែលអនុវត្តលើ paired series។ Pairing បំបាត់ token difficulty រួម ហើយអាចបង្ហាញភាពខុសគ្នាដែល marginal interval លាក់។
+
+\subsection{Leakage, contamination និងអ្វីដែល score មិនវាស់}
+
+\textbf{Split។} បែងចែកតាម document (ឬតាមពេល, សន្ទនា ឬភារកិច្ច), មិនមែនតាម random token ក្នុង document ទេ៖ token ជិតខាងចែករំលែក context, ដូច្នេះ token-level split leak continuation។ Fit tokeniser, normalisation និង hyperparameter លើ train/validation text តែប៉ុណ្ណោះ; ទុក test set មិនប៉ះរហូតដល់ report ចុងក្រោយ, ហើយហៅវា validation បើវាបានជ្រើស model ណាមួយ។ លុប duplicate, ពិនិត្យ $n$-gram overlap ជាមួយ training data ហើយរក benchmark contamination; ចែងថា split ណាជ្រើស model និង split ណាបង្កើតលេខចុងក្រោយ។
+
+\textbf{Likelihood មិនមែនអ្វី។} NLL ទាបវាស់ average predictive log score លើ distribution ដែលបានវាយតម្លៃ, មិនមែន factual accuracy, usefulness, safety, fairness ឬ sample quality ទេ។ Memorisation និង contamination អាចបន្ថយវាដោយគ្មាន generalisation; NLL ខ្ពស់អាចឆ្លុះបញ្ចាំង coarse tokeniser, distribution shift ឬ prompt មិនផ្គូផ្គង។ បញ្ចូល held-out NLL ជាមួយ task metric, slice, example ហើយសម្រាប់ subjective claim ប្រើ blinded rubric ជាមួយ inter-rater agreement (មេរៀនទី 24 និង 26)។
+
+\textbf{Temperature និង sampling។} Tempered model គឺ $p_T(v)=\operatorname{softmax}(z/T)_v$; ការរាយពិន្ទុ target ក្រោម $p_T$ វាយតម្លៃ predictive distribution ខុសពី NLL របស់ model នៅ $T=1$។ បើ data ត្រូវបានបង្កើតពី $p$, properness ធ្វើឱ្យ $T=1$ ល្អបំផុតក្នុងការរំពឹងទុក, ទោះការសម $T$ លើ test set អាចបន្ថយតម្លៃ empirical ដោយចៃដន្យ; ប្រើ calibration split ដាច់ដោយឡែក។ Decoding rule (temperature, top-$k$, top-$p$, beam search) ប្តូរ text ដែល\emph{បង្កើត}, មិនមែន held-out target likelihood ទេ; រាយការណ៍ពួកវាដោយឡែក ហើយកុំ score តែ sample ដែល model បង្កើតខ្លួនឯងជា held-out។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះ held-out corpus និង tokeniser ថេរ, mean NLL ជាមធ្យម negative log conditional probability នៃ target មានសុពលភាពនីមួយៗ, ជា nats, ហើយ $\PPL=\exp(\NLL)$ ជាការសរសេរឡើងវិញ monotone មួយរបស់វា។ ការប្រៀបធៀបដែលគួរទុកចិត្តកំណត់ split, tokeniser, masking, unit និង context; រាយការណ៍ NLL និង denominator មុន exponentiate; បន្ថែម cheap baseline ដែលខ្លាំងបំផុត និង uncertainty interval ដែលសង់ពី independent unit ត្រឹមត្រូវ; ហើយបែងចែក likelihood ពី sample quality, calibration និង decoding។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Fixed causal model និង uniform baseline ចែក tokeniser byte 256-way មួយ។ លើ held-out target បួន model ផ្តល់ប្រូបាប៊ីលីតេ next token ពិត $[0.5,0.25,0.8,0.4]$។ (a)~គណនា per-target NLL នីមួយៗ, total, mean NLL, perplexity និង bits ក្នុងមួយ token។ (b)~រក perplexity ឡើងវិញដោយឯករាជ្យពី product និងពីមធ្យមធរណីមាត្រនៃ inverse probability។ (c)~ប្រៀបធៀបជាមួយ uniform 256-way baseline, ចែងការកើន, ហើយពន្យល់ថាការប្រៀបធៀបបួន target នេះបង្ហាញ និងមិនបង្ហាញអ្វី។
+
+\subsection*{ជំហានទី 1៖ វត្ថុ និងសម្មតិកម្ម}
+
+Target ជាទីតាំង held-out មានសុពលភាពបួនក្រោម tokeniser ដដែល; model ថេរ, គ្រប់ប្រូបាប៊ីលីតេស្ថិតក្នុង $(0,1)$, ដូច្នេះគ្រប់ log មានកំណត់។ យក $N=4$; baseline ប្រើ byte vocabulary $V=256$ ដដែល។ ការកំណត់មធ្យមមិនត្រូវការសម្មតិកម្ម independence ទេ, តែ target បួនមិនអាចទ្រទ្រង់ interval ស្ថិរភាព ឬ generalisation claim បានទេ។
+
+\subsection*{ជំហានទី 2៖ Score target នីមួយៗ}
+
+តារាង~\ref{tab:31-worked} រាយគ្រប់តម្លៃកណ្តាល ហើយរូបភាព~\ref{fig:lesson31-worked}(a) គូរ penalty ប្រឆាំងមធ្យមរបស់វា។ Target ទីបី ($p=0.80$) រួមចំណែក $0.223144$ nats, ទីពីរ ($p=0.25$) រួមចំណែក $1.386294$៖ log បំប្លែងភាពខុសគ្នាប្រូបាប៊ីលីតេតូចមួយទៅជា additive penalty ធំ។ Cumulative sum គឺ $3.218876$ nats។
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.03}
+  \begin{tabular}{@{}ccccc@{}}
+    \toprule
+    $t$ & $p_t$ & $\ell_t=-\ln p_t$ & $\sum_{j\le t}\ell_j$ & $p_t^{-1}$\\
+    \midrule
+    1 & 0.50 & 0.693147 & 0.693147 & 2.00\\
+    2 & 0.25 & 1.386294 & 2.079441 & 4.00\\
+    3 & 0.80 & 0.223144 & 2.302585 & 1.25\\
+    4 & 0.40 & 0.916291 & 3.218876 & 2.50\\
+    \midrule
+    mean & --- & $\NLL=0.804719$ & $\PPL=2.236068$ & $\prod_t p_t^{-1}=25$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Four-target ledger។ Running sum បញ្ចប់នៅ $3.218876$ nats; ចែកដោយ $N=4$ ផ្តល់ $0.804719$។
+  ជួរឈរចុងក្រោយគុណគ្នាផ្តល់ $25$, ដែលឫសទីបួនគឺ $\sqrt5$។}
+  \label{tab:31-worked}
+\end{table}
+
+\subsection*{ជំហានទី 3៖ យកមធ្យមមុន បន្ទាប់មក exponentiate}
+
+\[
+  \NLL=\frac{0.693147+1.386294+0.223144+0.916291}{4}
+  =\frac{3.218876}{4}=0.804719\ \text{nats/token},
+\]
+\[
+  \PPL=e^{0.804719}=2.236068=\sqrt5,\qquad
+  \NLL_{\mathrm{bits}}=\frac{0.804719}{\ln2}=1.160964\ \text{bits/token}.
+\]
+ការយកមធ្យម per-token perplexity បួននឹងផ្តល់ $(2+4+1.25+2.5)/4=2.4375$, ដែលមិនមែន corpus perplexity ទេ៖ មធ្យមនព្វន្តត្រូវបានយកក្នុង exponent, មិនមែនក្នុងមាត្រដ្ឋានដែល exponentiate រួចទេ (រូបភាព~\ref{fig:lesson31-worked}(b))៖ យកមធ្យម nats, បន្ទាប់មក exponentiate។
+
+\subsection*{ជំហានទី 4៖ Product ឯករាជ្យ និង geometric-mean check}
+
+Likelihood នៃ target ដែលសង្កេតបួនគឺ $\prod_tp_t=0.5\times0.25\times0.8\times0.4=0.04$។ ឫសទីបួនរបស់វាគឺ $0.04^{1/4}=\sqrt{0.2}=0.447214$, ដែល reciprocal គឺ $2.236068$។ សមមូល $\prod_tp_t^{-1}=2\times4\times1.25\times2.5=25$ និង $25^{1/4}=\sqrt5$។ ផ្លូវទាំងពីរស៊ីគ្នានឹង $e^{0.804719}$; តម្លៃ $e^{-0.804719}=0.447214$ ជាមធ្យមធរណីមាត្រនៃ target probability, មិនមែន likelihood របស់ parameter ទេ។
+
+\subsection*{ជំហានទី 5៖ Baseline, ការបកស្រាយ និងដែនកំណត់}
+
+ក្រោម uniform 256-way baseline target នីមួយៗមានប្រូបាប៊ីលីតេ $1/256$, ដូច្នេះ
+\[
+  \NLL_{\mathrm{unif}}=\ln256=8\ln2=5.545177\ \text{nats/token},\qquad
+  \PPL_{\mathrm{unif}}=256,
+\]
+ហើយ $\NLL_{\mathrm{unif,bits}}=8$ bits/token។ Model ទាបជាង $5.545177-0.804719=4.740458$ nats/token (សន្សំ $6.839$ bits/token), មាន perplexity $2.236$ ធៀបនឹង $256$, ហើយ ratio គឺ $256/\sqrt5=114.49$។ លើ target បួននេះ model ប្រសើរជាង uniform យ៉ាងច្បាស់។ នេះជាសេចក្តីថ្លែងអំពី held-out target បួនក្រោម tokeniser មួយ, មិនមែន corpus-level generalisation ទេ៖ គ្មាន interval អាចធ្វើបាននៅទីនេះ, ហើយគ្មាន unigram ឬ $n$-gram baseline ត្រូវបានគិតបញ្ចូលផងទេ។ បើ vocabulary មិនមែន 256, correct uniform baseline នឹងជា $\ln V$; score លើ BPE ឬ word token មិនអាចប្រៀបធៀបនឹង baseline នេះបានទេ រហូតដល់ token unit ត្រូវបានផ្គូផ្គង។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson31-worked.tex}
+  \caption{Ledger មាន annotation៖ (a)~per-target penalty $-\ln p_t$ ជាមួយមធ្យម $0.8047$ nats; (b)~ផ្លូវ
+  ឯករាជ្យពីរទៅ perplexity ដដែល (យកមធ្យម បន្ទាប់មក exponentiate, ឬគុណ, យកឫសទីបួន ហើយបញ្ច្រាស),
+  ជាមួយ uniform 256-way baseline ខ្ពស់ជាងឆ្ងាយ។}
+  \label{fig:lesson31-worked}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:31-second}
+
+\subsection{Slice ពីរ៖ មធ្យមល្អអាចលាក់ subset ដែលបរាជ័យ}
+
+Model មួយមាន NLL $0.5$ លើ token validation $90\%$ និង NLL $3.5$ លើ $10\%$ ដែលនៅសល់។ ទាំងនេះជា token fraction, ដូច្នេះ
+\[
+  \NLL=0.9(0.5)+0.1(3.5)=0.80\ \text{nats/token},\qquad
+  \PPL=e^{0.8}=2.225541.
+\]
+Slice ធម្មតាមាន perplexity $e^{0.5}=1.648721$ ហើយ slice កម្រ $e^{3.5}=33.115452$៖ aggregate មើលទៅល្អ ខណៈ target មួយក្នុងដប់ត្រូវបានទស្សន៍ទាយខ្សោយ។ Overall perplexity ជាមធ្យមធរណីមាត្រថ្លឹងទម្ងន់នៃ slice perplexity, $1.648721^{0.9}\times33.115452^{0.1}=e^{0.8}$, ខណៈមធ្យមនព្វន្តថ្លឹងទម្ងន់របស់ពួកវាគឺ $0.9(1.648721)+0.1(33.115452)=4.795394$, លើសតម្លៃពិតជាងពីរដង ព្រោះ $\exp$ ជា convex។ ពេល rare weight $w\to0$ មធ្យមមានទំនោរទៅ $0.5$ ហើយ perplexity ទៅ $1.648721$; ពេល $w\to1$ ពួកវាទៅ $3.5$ និង $33.115452$។ បើ $90\%$/$10\%$ ជា sequence fraction ដែលមានប្រវែងខុសគ្នា, token mean នឹងមិនមែន $0.8$ ទេ; ប្រើ \eqref{eq:31-average}។
+
+\subsection{Baseline លើ toy held-out sequence៖ uniform, unigram និង bigram}
+
+ប្រើ training sequence 12 token \code{the cat sat on the mat . the cat sat on mat} និង held-out sequence \code{the cat sat on the mat} ជាមួយ end marker ច្បាស់លាស់។ រួម \code{<s>}, \code{</s>} និង full stop ក្នុង vocabulary, ដូច្នេះ $V=7$; held-out target ប្រាំពីរគឺ \code{the, cat, sat, on, the, mat, </s>}។ Baseline ទាំងអស់ប្រើ training token 12 ប៉ុណ្ណោះ។ \textbf{Uniform៖} $\NLL=\ln7=1.945910$, $\PPL=7$។ \textbf{Unigram, add-one៖} training count គឺ \code{the}:3, \code{cat,sat,on,mat}:2, \code{.}:1, \code{</s>}:0, ដូច្នេះ $q(v)=(c(v)+1)/19$។ Held-out count គឺ \code{the} ពីរ និងមួយនីមួយៗនៃ \code{cat,sat,on,mat,</s>}៖
+\[
+  \NLL_{\mathrm{uni}}
+  =-\frac{1}{7}\left[2\ln\frac{4}{19}+4\ln\frac{3}{19}+\ln\frac{1}{19}\right]
+  =1.920576,\qquad \PPL=6.824891.
+\]
+ការកើនលើ uniform គឺតែ $0.025334$ nats/token៖ corpus តូចខ្លាំង ហើយស្ទើរតែ flat។ \textbf{Bigram, add-one៖} ជាមួយ start និង end marker training transition 13 មាន context count \code{the}:3, \code{cat,sat,on,mat}:2, \code{.}:1, \code{<s>}:1; conditional គឺ $(c(h,v)+1)/(c(h)+7)$។ Held-out probability ប្រាំពីរគឺ $0.25,0.3,\frac13,\frac13,\frac29,0.2,\frac29$; negative log របស់ពួកវាបូកស្មើ $9.405083$ nats, ដូច្នេះ $\NLL=1.343583$ nats/token និង $\PPL=3.832754$ (រូបភាព~\ref{fig:lesson31-baselines}(b))។ Bigram ល្អបំផុតនៅទីនេះ, តែ sample តូចខ្លាំង ហើយ transition ទាំងប្រាំពីរត្រូវបានឃើញ។ ដោយគ្មាន smoothing sequence ដដែលនឹង score $0.412910$ nats/token ($\PPL=1.511209$), តែ transition មួយមិនធ្លាប់ឃើញនឹងផ្តល់ប្រូបាប៊ីលីតេសូន្យ និង infinite NLL; smoothing ត្រូវ tune លើ validation text។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson31-baselines.tex}
+  \caption{(a)~Perplexity ជាខ្សែកោង monotone តែមួយ $e^{\NLL}$ ឆ្លងកាត់ឧទាហរណ៍ដែលបានដោះស្រាយ
+  ($0.805\to2.236$), slice ធម្មតា ($0.50\to1.65$), uniform បួនផ្លូវ ($1.386\to4$) និង slice កម្រ
+  ($3.5\to33.1$); uniform 256 ($\ln256=5.545\to256$) ក្រៅ scale។ (b)~Toy baseline ladder៖ uniform
+  $7.000$, add-one unigram $6.825$, add-one bigram $3.833$។}
+  \label{fig:lesson31-baselines}
+\end{figure}
+
+\subsection{Token unit៖ ការប្តូរលំដាប់ ranking}
+
+លើ held-out text 1024-byte ដដែល, model A (BPE, 8 bytes/token) មាន $\NLL_A=0.9$ និង model B (byte-level) មាន $\NLL_B=0.7$, ដូច្នេះ per token $\PPL_A=e^{0.9}=2.459603$ និង $\PPL_B=e^{0.7}=2.013753$៖ B មើលទៅប្រសើរជាង។ តែ A មាន target $128$ និង $115.2$ nats, ដូច្នេះ bits/byte$_A=115.2/(1024\ln2)=0.162303$; B មាន target $1024$ និង $716.8$ nats, ដូច្នេះ bits/byte$_B=0.7/\ln2=1.009887$។ A ប្រសើរជាងឆ្ងាយក្នុងមួយ byte ទោះ per-token perplexity របស់វាខ្ពស់ជាង (រូបភាព~\ref{fig:lesson31-tokenizer}(a))។ ការប្រៀបធៀបយុត្តិធម៌តែបើ model ទាំងពីរ score byte ដដែល ជាមួយ normalisation និង end-of-text convention ដដែល។
+
+\subsection{Length weighting៖ token average ធៀបនឹង sequence average}
+
+Held-out sequence ពីរមាន mean NLL $1.0$ និង $0.5$ nats/token ជាមួយប្រវែង target $2$ និង $8$។ Token-weighted mean គឺ $L_{\mathrm{tok}}=(2(1.0)+8(0.5))/10=0.6$, ជាមួយ $\PPL_{\mathrm{tok}}=e^{0.6}=1.822119$, ខណៈ sequence-averaged mean គឺ $L_{\mathrm{seq}}=(1.0+0.5)/2=0.75$, ជាមួយ $\PPL_{\mathrm{seq}}=e^{0.75}=2.117000$។ Sequence ខ្លី និងខ្លាំងទទួលទម្ងន់ដូច sequence វែង និងងាយជាងក្នុង $L_{\mathrm{seq}}$។ មធ្យមនព្វន្តនៃ sequence perplexity, $(e^{1.0}+e^{0.5})/2=2.183502$, ជា aggregate ទីបីដែលមិនមានសុពលភាព។ បើប្រវែងស្មើគ្នា ទាំងអស់ស៊ីគ្នា; បើមិនដូច្នេះ រាយការណ៍ denominator ហើយផ្គូផ្គងវាទៅ claim (រូបភាព~\ref{fig:lesson31-tokenizer}(b))។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson31-tokenizer.tex}
+  \caption{(a)~Per-token perplexity rank B ($2.014$) មុន A ($2.460$), តែ A ប្រើ $0.162$ bits/byte
+  ធៀបនឹង B $1.010$៖ per-byte ordering បញ្ច្រាស។ (b)~ជាមួយប្រវែង $2$ និង $8$, token weighting ផ្តល់
+  $1.822$, sequence-NLL averaging $2.117$, និងមធ្យមធម្មតានៃ perplexity $2.184$; មានតែពីរដំបូង
+  ទេដែលជា aggregate មានន័យ។}
+  \label{fig:lesson31-tokenizer}
+\end{figure}
+
+\subsection{ភាពមិនច្បាស់ និង coverage}
+
+ទាញ per-token NLL ពី right-skewed Gamma$(2,0.4)$ law (មធ្យម $0.8$, standard deviation $0.5657$)។ សម្រាប់ sample ថេរមួយនៃ $n=40$ sample mean គឺ $0.754735$; percentile bootstrap ជាមួយ $B=4000$ និង seed $31$ ផ្តល់ interval 95\% $[0.606558,0.907303]$ (រូបភាព~\ref{fig:lesson31-uncertainty}(a)), មាន true mean $0.8$។ ធ្វើម្តងទៀតការពិសោធន៍ $R=2000$ ដងជាមួយ $B=500$ និង seed $2024$, interval 95\% nominal គ្របដណ្តប់ true mean ជាមួយប្រេកង់ $0.816,0.875,0.907,0.921,0.938,0.940$ នៅ $n=5,10,20,40,80,160$ (រូបភាព~\ref{fig:lesson31-uncertainty}(b))៖ sample តូច undercover, ហើយសូម្បីនៅ $n=160$ skewness ទុក coverage ទាបជាង $0.95$ បន្តិច។ Text ពិតអាស្រ័យគ្នា, ដូច្នេះ token-level resampling ល្អពេក; resample document ឬ contiguous block ហើយប្រើ \eqref{eq:31-de} ដើម្បីមើលថា $N_{\mathrm{eff}}$ ធ្លាក់ក្រោម $N$ ឆ្ងាយប៉ុណ្ណា។ ការបន្ថយ interval ពាក់កណ្តាលត្រូវការ independent unit រហូតដល់បួនដង។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson31-uncertainty.tex}
+  \caption{(a)~Bootstrap distribution នៃ mean NLL សម្រាប់ sample មួយនៃ $n=40$ skewed loss
+  ($\bar\ell=0.7547$; interval 95\% $[0.607,0.907]$; true mean $0.800$)។ (b)~Coverage នៃ percentile
+  interval 95\% nominal សម្រាប់ i.i.d.\ Gamma$(2,0.4)$ loss៖ $0.816$ នៅ $n=5$, ឡើងយឺតៗដល់ $0.940$
+  នៅ $n=160$។ Coverage ពណ៌នា repeated sampling, មិនមែន interval ដែលសម្រេចមួយទេ។}
+  \label{fig:lesson31-uncertainty}
+\end{figure}
+
+\subsection{Temperature និង sampling ជាករណីដែនកំណត់}
+
+យក three-class logit $z=(1,0,0)$, ដូច្នេះនៅ $T=1$ model គឺ $p=(0.576117,0.211942,0.211942)$ ជាមួយ entropy $H(p)=0.975328$ nats។ បើ target ថ្មីត្រូវបានទាញពី $p$ នេះ, expected NLL នៃ tempered model គឺ $H(p,p_T)=0.975328$ នៅ $T=1$, $0.997118$ នៅ $T=0.7$ និង $0.989064$ នៅ $T=1.5$៖ គ្រប់គម្លាតពី $T=1$ ចំណាយ expected log score។ Finite test sample នៅតែអាចបង្ហាញ empirical NLL ទាបជាងនៅ $T=0.7$ ដោយចៃដន្យ, ហើយការជ្រើស $T$ លើ sample នោះជា selection លើ test set; fit $T$ លើ calibration split ដាច់ដោយឡែក។ Temperature, top-$k$, top-$p$ និង beam search ប្តូរ sample ដែលបង្កើត, មិនមែន held-out target likelihood ទេ; រក្សា likelihood និង sample quality ដាច់ពីគ្នា។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Perplexity ជាមធ្យមនៃ per-token perplexity។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} perplexity ត្រូវបានពណ៌នាក្នុងមួយ token។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} យកមធ្យម NLL ក្នុង nats ហើយ exponentiate ម្តង, $\PPL=\exp(\bar\ell)=(\prod_tp_t)^{-1/N}$; ចំពោះឧទាហរណ៍ មធ្យមនៃ $p_t^{-1}$ គឺ $2.4375$, តែ perplexity ពិត $2.2361$។ គណនាផ្លូវទាំងពីរពី ledger។
+  \item \textbf{«Per-token perplexity ទាបជាងលើ tokeniser ផ្សេងគ្នាមានន័យថា model ប្រសើរជាង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរហៅថា perplexity។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} token unit ជាផ្នែកនៃនិយមន័យ; បម្លែង total NLL លើ raw text ដដែលទៅ bits ក្នុងមួយ byte ឬ character ជាមួយ normalisation ដដែល។ ក្នុងរូបភាព~\ref{fig:lesson31-tokenizer}(a), per-token PPL របស់ B ទាបជាង ($2.014$ vs $2.460$) តែ A ត្រូវការ $0.162$ bits/byte ធៀបនឹង $1.010$។ គណនា total NLL និង byte count ឡើងវិញ, ហើយប្រៀបធៀប model នីមួយៗនឹង baseline លើ tokeniser របស់វា។
+  \item \textbf{«Bootstrap interval ទទឹងសូន្យពី sample ថេរបង្ហាញភាពមិនច្បាស់សូន្យ, ហើយ token bootstrap មានសុពលភាពសម្រាប់ text ណាមួយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} software ត្រឡប់ interval សម្រាប់ input គ្រប់បែប។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ចំពោះ $[0.5,\dots,0.5]$ resample mean នីមួយៗគឺ $0.5$, ដូច្នេះ interval ឆ្លុះបញ្ចាំង sample, មិនមែន population; token correlated ដែលចាត់ទុកជាឯករាជ្យ undercover។ គណនា design effect \eqref{eq:31-de}, ប្រៀបធៀប token- និង document-level interval, ហើយរាយការណ៍ resampling unit, $B$ និង seed។
+  \item \textbf{«Score ក្រោម uniform ឬក្រោម label entropy បញ្ជាក់ការរៀន ហើយបដិសេធ leakage។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $\ln V$ ជា reference ងាយស្រួល ហើយ entropy floor លេចឡើងក្នុងមេរៀនទី 17។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} $\ln V$ ជា baseline មិនមែន floor ទេ; unigram យកឈ្នះវាបាន, ហើយ feature-aware model អាចយកមធ្យមក្រោម marginal entropy $H(Y)$។ Score ទាបក៏អាចមកពី contamination, tokeniser mismatch ឬ denominator ខុស; ពិនិត្យ document-level splitting, overlap ជាមួយ training text, duplicate និង strong baseline។
+  \item \textbf{«Perplexity ទាបមានន័យថា sample ប្រសើរជាង, ហើយការសម temperature ឬ sampling លើ test set វាស់ model ប្រសើរជាង។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរហៅថា evaluation។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} held-out NLL score target ដែលសង្កេត; sampling rule ប្តូរ text ដែលបង្កើត។ ជាមួយ true distribution $p$ នៅ $T=1$, expected NLL នៅ $T=0.7$ ឬ $1.5$ ខ្ពស់ជាង, ដូច្នេះលេខ test ទាបពីការសម $T$ ជា selection noise។ ពិនិត្យ sample ដាច់ដោយឡែក, fit $T$ លើ calibration split, ហើយកុំរាយការណ៍ test-tuned score ជា held-out evidence។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{លើ held-out byte target បួនក្រោម vocabulary 256-way ដដែល, model មួយផ្តល់ឱ្យប្រូបាប៊ីលីតេ $[0.5,0.25,0.8,0.4]$ សម្រាប់ target ទាំងនោះ។ គណនា per-target NLL, total និង mean NLL, perplexity និង bits ក្នុងមួយ token; ផ្ទៀងផ្ទាត់ perplexity ពី product និងពី geometric mean។ ប្រៀបធៀបជាមួយ uniform 256-way baseline ហើយចែងការកើន។ ហេតុអ្វីនេះមិនទាន់ជា general claim?}{easy}
+  \exercise{(a)~Model មួយផ្តល់ target ពីរប្រូបាប៊ីលីតេ $0.5$ នីមួយៗ។ (b)~វាផ្តល់ target បួនប្រូបាប៊ីលីតេ $0.25$ នីមួយៗ។ (c)~Four-class model ជាមួយ zero logit score stream ប្រាំ token សម្រាប់ next-token prediction។ ចំពោះនីមួយៗ គណនា NLL និង perplexity។ (d)~Percentile bootstrap លើ $[0.5]^{10}$ ($n_{\mathrm{boot}}=100$, seed $0$) ត្រឡប់ $[0.5,0.5]$; ពន្យល់ថាវាបង្ហាញអ្វី ហើយមិនបង្ហាញអ្វី។}{easy}
+  \exercise{Model មួយមាន NLL $0.5$ លើ token validation $90\%$ និង $3.5$ លើ $10\%$ ដែលនៅសល់។ (a)~គណនា overall NLL និង perplexity។ (b)~គណនា perplexity នៃ slice នីមួយៗ និងមធ្យមនព្វន្តថ្លឹងទម្ងន់របស់ពួកវា; ពន្យល់ភាពខុសគ្នា។ (c)~លើ token $10{,}000$ គណនា total NLL និង overall perplexity។ (d)~អ្វីប្រែប្រួលបើ $90\%$ និង $10\%$ ជា fraction នៃ sequence ដែលមានប្រវែងខុសគ្នា?}{medium}
+  \exercise{ចំពោះ toy corpus និង held-out sequence នៃផ្នែក~\ref{sec:31-second}៖ (a)~គណនា uniform $V=7$, add-one unigram និង add-one bigram NLL និង perplexity; (b)~ផ្ទៀងផ្ទាត់ bigram probability ប្រាំពីរ transition; (c)~គណនា unsmoothed bigram NLL ហើយពន្យល់ហេតុអ្វីវាមិនគួរទុកចិត្ត។}{medium}
+  \exercise{Tokeniser ពីរបាន score text 1024-byte ដដែល។ Model A ប្រើ 8 bytes/token និងមាន NLL $0.9$; model B ជា byte-level ជាមួយ NLL $0.7$។ (a)~គណនា per-token perplexity ទាំងពីរ និងតម្លៃ bits-per-byte ទាំងពីរ។ (b)~Model ណាប្រសើរក្នុងមួយ token ហើយណាក្នុងមួយ byte? (c)~ចែងលក្ខខណ្ឌ preprocessing បីដែលត្រូវការមុនការប្រៀបធៀប per-byte យុត្តិធម៌។ (d)~Sequence ពីរមាន mean NLL $1.0$ និង $0.5$ nats/token ជាមួយប្រវែង $2$ និង $8$៖ គណនា total NLL, token-weighted និង sequence-averaged NLL និង perplexity, និងមធ្យមនព្វន្តនៃ perplexity ពីរ។ Aggregate ណាឆ្លើយ «expected loss of a random target token» ហើយណា «expected loss of a random sequence»? បើប្រវែងទាំងពីរជា $5$?}{medium}
+  \exercise{Held-out set មួយមាន token $10{,}000$ ក្នុង document $200$ មាន $50$ នីមួយៗ; per-token NLL មាន standard deviation $s=1.2$ និង intra-document correlation $\rho=0.25$។ (a)~គណនា naive standard error និង 95\% half-width។ (b)~គណនា design effect, corrected standard error, half-width និង $N_{\mathrm{eff}}$។ (c)~ចំពោះ model ពីរលើ token ដដែល NLL difference មានមធ្យម $0.03$ និង standard deviation $0.5$; គណនា paired standard error, interval 95\% និង unpaired half-width បើ model នីមួយៗមាន standard deviation $1.2$។ (d)~ប្រើរូបភាព~\ref{fig:lesson31-uncertainty}(b), ពន្យល់ហេតុអ្វី bootstrap coverage 95\% nominal មិន exact, ហើយចែងសម្មតិកម្មបន្ថែមមួយក្នុង (c)។}{hard}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យ៖ (i)~«BPE model PPL $12$ យកឈ្នះ byte model PPL $18$»; (ii)~«per-token perplexity $[2,4,1.25,2.5]$ មធ្យម $2.4375$»; (iii)~«token bootstrap លើ token $500{,}000$ ផ្តល់ $\pm0.002$, ដូច្នេះ gap $0.002$ ពិត»; (iv)~«ការសម $T=0.7$ លើ test set បន្ថយ PPL ពី $20$ ទៅ $17$, ដូច្នេះ $T=0.7$ ប្រសើរជាង»; (v)~«validation NLL យកឈ្នះ baseline, តែ sample ប្រើមិនបាន, ដូច្នេះប្តូរ architecture»។ សម្គាល់កំហុស និងការកែនីមួយៗ, បន្ទាប់មករាយ evaluation protocol ដែលអាចការពារបាន។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \textbf{Four-target ledger។} Penalty គឺ $\ln2=0.693147$, $\ln4=1.386294$, $-\ln0.8=0.223144$ និង $-\ln0.4=0.916291$ nats។ ផលបូករបស់ពួកវាគឺ $3.218876$ nats, មធ្យម $0.804719$ nats/token, $\PPL=e^{0.804719}=2.236068=\sqrt5$, bits ក្នុងមួយ token $0.804719/\ln2=1.160964$។ Product check៖ $\prod p_t=0.04$, geometric mean $0.04^{1/4}=0.447214$, reciprocal $2.236068=\sqrt5$; inverse-probability product $2\times4\times1.25\times2.5=25$ និង $25^{1/4}=\sqrt5$។ Uniform 256 ផ្តល់ NLL $\ln256=5.545177$, $8$ bits និង PPL $256$; ការកើន $4.740458$ nats/token, $6.839$ bits/token, ratio $256/\sqrt5=114.49$។ វាគ្រាន់តែជា target បួនក្រោម tokeniser មួយ៖ គ្មាន interval, គ្មាន unigram ឬ $n$-gram baseline, គ្មាន generalisation evidence។
+
+  \item \textbf{បម្លែងខ្លី។} (a)~Target ពីរនៅ $0.5$៖ total $2\ln2=1.386294$, មធ្យម $\ln2=0.693147$, PPL $2$។ (b)~បួននៅ $0.25$៖ total $4\ln4=5.545177$, មធ្យម $\ln4=1.386294$, PPL $4$។ (c)~Zero logit ផ្តល់ uniform four-class softmax, ដូច្នេះ target នីមួយៗមាន NLL $\ln4$; stream ប្រាំ token មាន target បួន (ដំបូងជា context), ដូច្នេះមធ្យម $\ln4$ និង total $4\ln4=5.545177$ nats។ (d)~Resampling copy ដប់នៃ $0.5$ តែងតែផ្តល់ $[0.5,0.5]$; វាឆ្លុះបញ្ចាំង sample គ្មាន variation, មិនមែន population uncertainty សូន្យទេ។ រាយការណ៍ $n$, spread និង resampling unit។
+
+  \item \textbf{Slice ពីរ។} (a)~$\NLL=0.9(0.5)+0.1(3.5)=0.80$, $\PPL=e^{0.8}=2.225541$។ (b)~Slice ធម្មតា $e^{0.5}=1.648721$; slice កម្រ $e^{3.5}=33.115452$។ មធ្យមនព្វន្ត $0.9(1.648721)+0.1(33.115452)=4.795394$ មិនមែន corpus perplexity ទេ; ដោយ Jensen's inequality មធ្យមនៃ exponential លើស exponential នៃមធ្យម។ Weighted geometric mean $1.648721^{0.9}33.115452^{0.1}=e^{0.8}=2.225541$ គឺត្រឹមត្រូវ។ (c)~Total NLL $9{,}000(0.5)+1{,}000(3.5)=4{,}500+3{,}500=8{,}000$ nats; មធ្យម $8{,}000/10{,}000=0.80$; PPL $2.225541$។ (d)~បើ $90\%$ និង $10\%$ ជា sequence fraction, sequence-weighted mean នឹងជា $0.8$, តែ token mean នឹងជា $\sum_sN_sL_s/\sum_sN_s$ ហើយអាស្រ័យលើ group length; ចែងថា fraction ណាដែលចង់និយាយ ហើយប្រើ \eqref{eq:31-average}។
+
+  \item \textbf{Toy baseline។} (a)~Uniform៖ $\ln7=1.945910$, PPL $7$។ Unigram add-one៖ $q(\code{the})=4/19$, $q=3/19$ សម្រាប់ \code{cat,sat,on,mat}, $q(\code{</s>})=1/19$; held-out count គឺ \code{the} ពីរ, single type បួន និង \code{</s>} មួយ, ដូច្នេះ $\NLL=-\frac17[2\ln(4/19)+4\ln(3/19)+\ln(1/19)]=1.920576$, PPL $6.824891$។ Bigram add-one៖ probability $2/8$, $3/10$, $3/9$, $3/9$, $2/9$, $2/10$, $2/9$; negative log បូកស្មើ $9.405083$ nats, ដូច្នេះ $\NLL=1.343583$, PPL $3.832754$។ (b)~ទាំងនេះកើតចេញពី $(c(h,v)+1)/(c(h)+7)$ ជាមួយ $c(\code{the})=3$ (\code{cat} ពីរ, \code{mat} មួយ), ដូច្នេះ $p(\code{cat}\mid\code{the})=(2+1)/(3+7)=0.3$; រួម marker ផ្តល់ $V=7$។ (c)~Unsmoothed probability គឺ $1,\frac23,1,1,\frac12,\frac13,\frac12$; negative log បូកស្មើ $2.890372$ nats, ដូច្នេះមធ្យម $0.412910$ និង PPL $1.511209$។ វាមិនគួរទុកចិត្ត ព្រោះ transition ណាមួយដែលមិនមានក្នុង training token 12 មានប្រូបាប៊ីលីតេសូន្យ និង infinite NLL; tune smoothing លើ validation data។
+
+  \item \textbf{Token unit និង length weighting។} (a)~Per token, $\PPL_A=e^{0.9}=2.459603$ និង $\PPL_B=e^{0.7}=2.013753$។ លើ $1024$ bytes, A មាន target $128$ និង $128(0.9)=115.2$ nats, ដូច្នេះ bits/byte $=115.2/(1024\ln2)=0.162303$។ B មាន target $1024$ និង $716.8$ nats, ដូច្នេះ bits/byte $=0.7/\ln2=1.009887$។ (b)~B ប្រសើរជាងក្នុងមួយ token; A ប្រសើរជាងឆ្ងាយក្នុងមួយ byte។ ការប្រៀបធៀប per-token ប្រើ unit ខុសគ្នា ហើយមិនមែនការប្រៀបធៀប common-scale ទេ។ (c)~Model ទាំងពីរត្រូវ score raw held-out byte ដដែល, ជាមួយ Unicode normalisation ដដែល, whitespace policy, end-of-text, special-token treatment និង byte-counting convention ដដែល។ (d)~Total NLL $2(1.0)+8(0.5)=6$ nats លើ target $10$។ Token-weighted mean $6/10=0.60$, $\PPL=e^{0.60}=1.822119$។ Sequence-averaged NLL $(1.0+0.5)/2=0.75$, $\PPL=e^{0.75}=2.117000$។ មធ្យមនព្វន្តនៃ sequence perplexity $(e^{1.0}+e^{0.5})/2=2.183502$, មិនមែន corpus perplexity មានសុពលភាពទេ។ Token weighting ឆ្លើយ «expected loss of a random target token»; sequence averaging ឆ្លើយ «expected loss of a random sequence»។ បើប្រវែងទាំងពីរជា $5$, មធ្យមទាំងពីរជា $0.75$ ហើយ PPL ទាំងពីរជា $2.117$។
+
+  \item \textbf{ភាពមិនច្បាស់ និងការប្រៀបធៀប។} (a)~Naive SE $s/\sqrt N=1.2/100=0.012$; normal 95\% half-width $1.96(0.012)=0.02352$។ (b)~$\mathrm{DE}=1+49(0.25)=13.25$; corrected SE $=0.012\sqrt{13.25}=0.043681$; half-width $1.96(0.043681)=0.085614$; $N_{\mathrm{eff}}=10{,}000/13.25=754.717$។ (c)~Paired $\mathrm{SE}_d=0.5/100=0.005$, ដូច្នេះ interval 95\% សម្រាប់ mean difference $0.03$ គឺ $0.03\pm1.96(0.005)=[0.0202,0.0398]$, ដកចេញសូន្យ។ បើ model ឯករាជ្យជាមួយ standard deviation $1.2$, difference SE នឹងជា $\sqrt{2(1.2)^2/10{,}000}=0.016971$ និង half-width $0.033263$; pairing លុប token difficulty រួម។ នេះសន្មត i.i.d.\ per-token difference; បើ difference correlated ក្នុង document, resample document ឬ block សម្រាប់ model ទាំងពីរជាមួយគ្នា។ (d)~រូបភាព~\ref{fig:lesson31-uncertainty}(b) ផ្តល់ coverage $0.816$ នៅ $n=5$ និង $0.940$ នៅ $n=160$ សម្រាប់ nominal $95\%$៖ bootstrap ប៉ាន់ស្មាន sampling distribution, ហើយ skewness, heavy tail ឬ dependence បង្កកំហុស។ ទទួលស្គាល់ការប៉ាន់ស្មាន; កុំចាត់ទុក bootstrap interval ជាពិតប្រាកដ។
+
+  \item \textbf{ការធ្វើរោគវិនិច្ឆ័យ report។} (i)~Token unit ខុសគ្នា; បម្លែងទាំងពីរទៅ bits ក្នុងមួយ byte លើ text ដដែលមុនប្រៀបធៀប, ព្រោះ ranking អាចបញ្ច្រាស (រូបភាព~\ref{fig:lesson31-tokenizer}(a))។ (ii)~$2.4375$ ជាមធ្យមនៃ per-token perplexity; យកមធ្យមក្នុង nats ហើយ exponentiate ម្តង៖ $\exp(0.804719)=2.236068$។ (iii)~Token bootstrap មិនអើពើ within-document correlation ហើយ interval របស់វាតូចពេក; resample document ឬ block, ប្រើ paired difference លើ unit ដដែល និង design effect ឬ empirical block bootstrap មុនចាត់ទុក $0.002$ ថាត្រូវបានសម្រេច។ (iv)~ការសម $T$ លើ test set ដែលបានរាយការណ៍ ជា selection លើ set នោះ; expected NLL ក្រោម true distribution ត្រូវបានធ្វើឱ្យអប្បបរមានៅ $T=1$។ Fit $T$ លើ calibration split ដាច់ដោយឡែក, វាយតម្លៃម្តងលើ test set មិនប៉ះ, ហើយរាយការណ៍ raw predictive likelihood និង calibration rule ដាច់ពីគ្នា។ (v)~Held-out NLL ប្រសើរជាង baseline មិនបញ្ជាក់ sample ដែលប្រើបានទេ។ មុនប្តូរ architecture, ពិនិត្យ split និង contamination; tokeniser, preprocessing និង baseline unit; decoding setting និង prompt format; calibration, per-slice NLL និង task metric; និង blinded human ឬ rubric study តូចលើ sample។
+
+  \emph{Protocol ដែលអាចការពារបាន។} បង្កក train/validation/test document មុន tokenise; fit tokeniser, normalisation និង hyperparameter លើ train/validation ហើយលុប duplicate និង contamination។ រាយការណ៍ total NLL, valid-target count, bits ក្នុងមួយ byte និង uniform/unigram/$n$-gram baseline, ជាមួយ smoothing ដែល tune លើ validation។ យកមធ្យម NLL មុន, បន្ទាប់មករាយការណ៍ per-slice score, worst example, interval ពី independent resampling unit ($B$, seed, coverage caveat) និង paired difference។ Fit temperature លើ validation; រាយការណ៍ raw held-out likelihood នៅ $T=1$ ឬ calibration rule និង decoding setting ដាច់ពីគ្នា; បន្ថែម task metric និង blinded human/rubric evidence សម្រាប់ subjective claim, ហើយរក្សា test set ជា single-use។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\noindent\textbf{ផែនទីគំនិត។} Cross-entropy/KL (17--18), tokenisation (27--29) និង sampling/metric (16, 24) បញ្ចូល per-token NLL $\to$ corpus NLL និង perplexity $\to$ baseline, ភាពមិនច្បាស់ និង validity $\to$ report ដែលអាចការពារបាន, បន្ទាប់មក thesis experiment, model card, benchmark audit និង human evaluation។ ចំពោះ evaluation ថ្មី សួរថា៖ unit, denominator, cheapest credible baseline, independent resampling unit និង claim?
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖ (1)~ពន្យល់រូបភាព~\ref{fig:lesson31-concept} និងខ្សែ held-out-to-NLL, perplexity និង bits; (2)~ទាញយក \eqref{eq:31-nll}, \eqref{eq:31-proper} និង \eqref{eq:31-ppl}, ជាមួយភាពខុសគ្នា token/sequence; (3)~បង្កើត ledger, $90/10$ slice និង baseline ladder; (4)~គណនា bits/byte, design effect, paired interval និង bootstrap, ជាមួយសម្មតិកម្មរបស់ពួកវា; (5)~ស្គាល់ការភាន់ច្រឡំទាំងប្រាំ, ធ្វើរោគវិនិច្ឆ័យ report ហើយឆ្លងកាត់ check មេរៀនទី~31 លើករណីថ្មី។
+\end{keybox}
+
+\end{document}

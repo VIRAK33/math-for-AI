@@ -1,0 +1,74 @@
+{
+  "translations": {
+    "Trajectories on $f=\\frac{1}{2}[(w_1-0.8)^2+100(w_2+0.6)^2]$": "គន្លងលើ $f=\\frac{1}{2}[(w_1-0.8)^2+100(w_2+0.6)^2]$",
+    "$w_1$ (curvature $1$)": "$w_1$ (curvature $1$)",
+    "$w_2$ (curvature $100$)": "$w_2$ (curvature $100$)",
+    "start": "ចាប់ផ្តើម",
+    "SGD": "SGD",
+    "Momentum": "Momentum",
+    "Nesterov": "Nesterov",
+    "Adam": "Adam",
+    "AdamW": "AdamW",
+    "Slow-mode progress": "វឌ្ឍនភាព slow-mode",
+    "step $t$": "ជំហាន $t$",
+    "distance along the flat coordinate $|w_{1,t}-0.8|$": "ចម្ងាយតាម flat coordinate $|w_{1,t}-0.8|$",
+    "(a) Constant gradient $g=1$: the uncorrected transient": "(a) gradient ថេរ $g=1$៖ transient មិន corrected",
+    "uncorrected step $|m_t|/\\sqrt{v_t}$": "ជំហានមិន corrected $|m_t|/\\sqrt{v_t}$",
+    "peak 6.569 at $t=12$": "កំពូល 6.569 នៅ $t=12$",
+    "uncorrected $m_t/\\sqrt{v_t}$": "មិន corrected $m_t/\\sqrt{v_t}$",
+    "bias-corrected $\\hat m_t/\\sqrt{\\hat v_t}=1$": "bias-corrected $\\hat m_t/\\sqrt{\\hat v_t}=1$",
+    "(b) $\\beta_1=0.9$, $\\beta_2=0.999$: the bound is not 1": "(b) $\\beta_1=0.9$, $\\beta_2=0.999$៖ ព្រំដែនមិនមែន 1 ទេ",
+    "worst-case $|\\hat m_t|/\\sqrt{\\hat v_t}$": "ករណីអាក្រក់បំផុត $|\\hat m_t|/\\sqrt{\\hat v_t}$",
+    "1.000 at $t=1$": "1.000 នៅ $t=1$",
+    "5.781 at $t=1000$": "5.781 នៅ $t=1000$",
+    "tight worst-case bound $B_t$": "ព្រំដែនករណីអាក្រក់បំផុតតឹង $B_t$",
+    "limit 7.270": "ដែនកំណត់ 7.270",
+    "$B=1$ when $\\beta_1=\\beta_2$": "$B=1$ ពេល $\\beta_1=\\beta_2$",
+    "(a) Noise floor of SGD on $f=\\frac{1}{2}w^2$ ($\\sigma^2=1$)": "(a) noise floor របស់ SGD លើ $f=\\frac{1}{2}w^2$ ($\\sigma^2=1$)",
+    "batch size $B$": "batch size $B$",
+    "stationary error standard deviation": "standard deviation កំហុស stationary",
+    "cap $\\eta=1.9$": "cap $\\eta=1.9$",
+    "fixed $\\eta=0.01$": "ថេរ $\\eta=0.01$",
+    "linear $\\eta=0.01\\,B$ (capped at $1.9$)": "លីនេអ៊ែរ $\\eta=0.01\\,B$ (cap នៅ $1.9$)",
+    "square-root $\\eta=0.01\\sqrt{B}$ (capped)": "square-root $\\eta=0.01\\sqrt{B}$ (cap)",
+    "baseline 0.0709": "baseline 0.0709",
+    "(b) Noisy 1D quadratic, 12 fixed seeds": "(b) quadratic 1D មាន noise, 12 seed ថេរ",
+    "step size $\\eta$": "step size $\\eta$",
+    "average loss over the last 20 of 100 steps": "មធ្យម loss លើ 20 ជំហានចុងក្រោយក្នុង 100 ជំហាន",
+    "SGD (best $\\eta\\approx0.037$)": "SGD (ល្អបំផុត $\\eta\\approx0.037$)",
+    "Momentum (best $\\eta\\approx0.0029$)": "Momentum (ល្អបំផុត $\\eta\\approx0.0029$)",
+    "Adam (best $\\eta\\approx0.047$)": "Adam (ល្អបំផុត $\\eta\\approx0.047$)",
+    "parameters (bf16)": "parameter (bf16)",
+    "gradients (bf16)": "gradient (bf16)",
+    "fp32 master weights": "master weight fp32",
+    "optimiser state": "optimiser state",
+    "(a) bf16 parameters, gradients and state": "(a) parameter, gradient និង state ជា bf16",
+    "memory (GB, $10^9$ bytes)": "memory (GB, $10^9$ bytes)",
+    "SGD+mom.": "SGD+mom.",
+    "28 GB": "28 GB",
+    "42 GB": "42 GB",
+    "56 GB": "56 GB",
+    "80 GB device": "device 80 GB",
+    "(b) mixed precision: fp32 master and moments": "(b) mixed precision៖ master និង moment ជា fp32",
+    "84 GB": "84 GB",
+    "112 GB": "112 GB"
+  },
+  "figures": {
+    "lesson20-concept": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson20-bias": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson20-stepsize": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    },
+    "lesson20-cost": {
+      "target_width_cm": 14.7,
+      "font_scale": 0.8
+    }
+  }
+}

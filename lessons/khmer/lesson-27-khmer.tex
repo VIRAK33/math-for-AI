@@ -1,0 +1,520 @@
+% lesson-27-khmer.tex -- Khmer edition of Lesson 27, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson27-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usepackage{tabularx}
+\usepackage{array}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\renewcommand{\thelesson}{27}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 27 \textperiodcentered\ From Text to Tensors}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcommand{\ign}{\code{-100}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.50em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.05}\selectfont
+\setlength{\parskip}{0.08em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{27}{ពី Text ទៅ Tensor}{Byte tokenisation, sequence batching និង next-token target}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12 (discrete distribution), មេរៀនទី 17 (negative log-likelihood និង cross-entropy) និងមេរៀនទី 23 (softmax ស្ថិរភាពខាងលេខ)។\\[0.1em]
+\textbf{គោលបំណង។} ធ្វើឱ្យ language-model data pipeline ច្បាស់លាស់៖ Unicode text ទៅ UTF-8 byte និង token id, stream កាត់ជា context និង shifted next-token target, និង batching, padding និង splitting ដែលរក្សា objective។\\[0.1em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item Encode និង decode text ជាមួយ byte tokenizer 256-id, រួមទាំង UTF-8 multibyte និង failure boundary របស់វា។
+  \item ទាញយក shifted window \(x_t=i_{s+t}\), \(y_t=i_{s+t+1}\) និង autoregressive loss ជាមួយគ្រប់ shape ពី \((B,T)\) ដល់ \((B,T,V)\)។
+  \item បង្កើត batch, ផ្ទៀងផ្ទាត់ shift invariant, ហើយអនុវត្ត padding និង ignore rule ដោយមិនប្តូរ denominator។
+  \item បែងចែក stream មុន windowing, វាស់ overlap leakage, ហើយការពារ cross-document leakage ក្នុង packed sequence។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុស tokenisation, target-shift, padding និង split, ហើយប្រៀបធៀប byte និង subword tokenisation។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+Language model មិនដែលអានអក្សរទេ៖ វាអានចំនួនគត់ ហើយទស្សន៍ទាយចំនួនគត់បន្ទាប់ក្រោយរាល់ prefix។ រូបភាព~\ref{fig:lesson27-concept} បែងចែកដំណាក់កាលបួន៖ text ក្លាយជា UTF-8 byte; byte នីមួយៗក្លាយជា id មួយក្នុង vocabulary \(V=256\); stream ជាប់គ្នាត្រូវបានកាត់ជា window; ហើយ window នីមួយៗត្រូវបានផ្គូផ្គងនឹង target ដែល shift មួយជំហាន។ Batching ជង window ជាជួរដោយមិនប្តូរក្បួនទស្សន៍ទាយ។
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,
+  stage/.style={draw=boxblue!65,line width=0.65pt,rounded corners=3pt,fill=softblue,
+    text width=3.05cm,minimum height=2.55cm,align=center,inner sep=4pt},
+  bytes/.style={stage,fill=cellblue,draw=steel!75},
+  tokens/.style={stage,fill=cellgold,draw=amberrule!80},
+  arr/.style={-{Stealth[length=4.5pt,width=3.5pt]},line width=0.85pt,draw=steel},
+  cellx/.style={draw=steel!70,fill=cellblue,rounded corners=1.5pt,minimum width=0.62cm,
+    minimum height=0.46cm,inner sep=0pt,font=\small\bfseries,text=navy},
+  celly/.style={draw=amberrule!80,fill=cellgold,rounded corners=1.5pt,minimum width=0.62cm,
+    minimum height=0.46cm,inner sep=0pt,font=\small\bfseries,text=navy}
+]
+  \node[stage] (a) at (-5.65,0) {\textbf{1. Text}\\[1pt]
+    {\small cat caf\'e{} U+1F600}\\[1pt]
+    {\scriptsize\color{notegray}10 code point}};
+  \node[bytes] (b) at (-1.88,0) {\textbf{2. UTF-8 byte}\\[1pt]
+    {\scriptsize 99,97,116,32,\\99,97,102,195,169,\\32,240,159,152,128}\\[1pt]
+    {\scriptsize\color{notegray}14 byte ក្នុង $0$--$255$}};
+  \node[tokens] (c) at (1.88,0) {\textbf{3. Byte id}\\[1pt]
+    {\small [99,97,116,...]}\\[1pt]
+    {\scriptsize $V=256$; គ្មាន UNK\\មួយ id ក្នុងមួយ byte}};
+  \node[stage] (d) at (5.65,0) {\textbf{4. Batch}\\[1pt]
+    {\scriptsize input ខៀវ $X:(B,T)$\\target លឿងទុំ $Y:(B,T)$\\
+    $y_t=\mathrm{id}_{s+t+1}$\\logit $(B,T,V)$}};
+  \foreach \u/\v in {a/b,b/c,c/d}{\draw[arr] (\u.east) -- (\v.west);}
+
+  \node[anchor=east,font=\scriptsize,text=notegray] at (-4.88,-1.75) {input $x$};
+  \node[anchor=east,font=\scriptsize,text=notegray] at (-4.88,-2.45) {target $y$};
+  \foreach \k/\v in {0/4,1/1,2/7}{\node[cellx] (x\k) at ({-4.42+0.76*\k},-1.75) {\v};}
+  \foreach \k/\v in {0/1,1/7,2/2}{\node[celly] (y\k) at ({-3.66+0.76*\k},-2.45) {\v};}
+  \foreach \k in {0,1,2}{\draw[arr,draw=amberrule] (x\k.south east) -- (y\k.north west);}
+  \node[anchor=west,align=left,text width=7.25cm,font=\scriptsize,text=notegray]
+    at (-0.95,-2.08)
+    {នៅទីតាំង $t$ នីមួយៗ, logit 256 នៅ $x_t$ ដាក់ពិន្ទុ id បន្ទាប់ $y_t$។ Target មិនដែលជា
+     input នៅទីតាំងនោះទេ; loss អនុវត្តតែកន្លែងដែល target មានសុពលភាព។};
+\end{tikzpicture}
+\caption{ផ្លូវ text-to-batch។ Code point ដប់ផ្តល់ UTF-8 id ដប់បួន; window \(T=3\) ត្រូវបាន
+ផ្គូផ្គងនឹង target ទីតាំងបន្ទាប់។ Input ខៀវ និង target លឿងទុំជា array ដាច់ដោយឡែក; target
+ចុងក្រោយស្ថិតនៅហួស input។}
+\label{fig:lesson27-concept}
+\end{figure}
+
+សម្គាល់ថាប្រវែង byte មិនចាំបាច់ស្មើនឹងចំនួន code point (អក្សរមាន accent ប្រើពីរ byte,
+emoji បួន); target ត្រូវបាន shift មួយ token ហើយលាតសន្ធឹងទីតាំងមួយបន្ថែមទៀត; ហើយ
+\(V=256\) កំណត់អ័ក្សចុងក្រោយនៃ logit ខណៈ \(B,T\) ជាជម្រើសសេរី។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Text, code point, byte និង token}
+
+\emph{អក្សរ} ជាពាក្យមិនផ្លូវការ; implementation ជ្រើស encoding។ យើងប្រើ Unicode \emph{code point} (សរសេរ \(U+XXXX\)) ជាឯកតា text និង UTF-8 ជា byte encoding។ ឱ្យ \(\Sigma\) ជា Unicode scalar value (គ្រប់ code point លើកលែង surrogate \(U+D800\)--\(U+DFFF\))។ UTF-8 ជាគូ map
+\[
+  E:\Sigma^*\to\{0,\ldots,255\}^*,\qquad
+  D:\{\text{valid UTF-8 byte sequence}\}\to\Sigma^*,
+\]
+ជាមួយ \(D(E(w))=w\) ចំពោះគ្រប់ Unicode string មានសុពលភាព \(w\)។ ចំនួន byte សម្រាប់មួយ code point គឺ
+\begin{equation}\label{eq:utf8-length}
+  |E(c)|=\begin{cases}
+    1, & 0\le c\le \mathrm{0x7F},\\
+    2, & \mathrm{0x80}\le c\le \mathrm{0x7FF},\\
+    3, & \mathrm{0x800}\le c\le \mathrm{0xFFFF}\quad\text{(មិនមែន surrogate)},\\
+    4, & \mathrm{0x10000}\le c\le \mathrm{0x10FFFF}.
+  \end{cases}
+\end{equation}
+ឧទាហរណ៍, \code{é} (\(U+00E9\)) ផ្តល់ \(195,169\), \(U+1F600\) ផ្តល់ \(240,159,152,128\), ហើយ \(U+6771,U+4EAC\) ផ្តល់ id ប្រាំមួយ \(230,157,177,228,186,172\)។
+
+\textbf{Byte tokenizer។} កំណត់
+\begin{equation}\label{eq:byte-tokenizer}
+  \operatorname{encode}(w)=E(w)\in\{0,\ldots,255\}^{L},\qquad
+  \operatorname{decode}(a)=D(\operatorname{bytes}(a)),
+\end{equation}
+ដែល \(L=|E(w)|\)។ តម្លៃ byte នីមួយៗ \(a_t\) ជា \emph{token id}; vocabulary ថេរគឺ \(\mathcal{V}=\{0,\ldots,255\}\) ជាមួយ \(V=256\), ហើយ tokenizer ជាស្ពានថេររវាង text និង id។ តម្លៃទាំង 256 អាចរក្សាទុកបាន, តែ UTF-8 ដែលមានទម្រង់ត្រឹមត្រូវប្រើ leading byte អាចកើតមាន 179 និង continuation byte 64 (\(128\)--\(191\)); តម្លៃ 13 គឺ \(192,193,245,\ldots,255\) មិនដែលកើតឡើងក្នុង valid UTF-8។ Softmax នៅតែវាយតម្លៃលើ id ទាំង 256, ដូច្នេះវាអាចផ្តល់ប្រូបាប៊ីលីតេទៅ byte sequence ដែលមិនមែន valid UTF-8។
+
+\textbf{Decoding ជាផ្នែកៗ។} \(D\) កំណត់តែលើ valid UTF-8៖ \([195]\) ជា leading byte មិនពេញលេញ ហើយបរាជ័យក្នុង strict decoding, ខណៈ \([195,169]\) ផ្តល់ \code{é}; string ទំនេរ round-trip ជា \([]\)។ Lossless round-trip មានន័យថា \(\operatorname{decode}(\operatorname{encode}(w))=w\), មិនមែនគ្រប់ id sequence decode បានទេ។ តារាង~\ref{tab:lesson27-utf8} ប្រមូលឧទាហរណ៍។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\toprule
+\textbf{Text / ការពណ៌នា} & \textbf{តម្លៃ UTF-8 byte (token id)} & \textbf{ប្រវែង byte}\\
+\midrule
+\code{cat} & \(99,97,116\) & 3\\
+\code{café} (precomposed \(U+00E9\)) & \(99,97,102,195,169\) & 5\\
+\code{cafe} + combining acute \(U+0301\) & \(99,97,102,101,204,129\) & 6\\
+CJK \(U+6771,U+4EAC\) & \(230,157,177,228,186,172\) & 6\\
+emoji \(U+1F600\) & \(240,159,152,128\) & 4\\
+\bottomrule
+\end{tabularx}
+\caption{Text ដែលមើលទៅដូចគ្នាអាចមានចំនួន code point និង byte ខុសគ្នា; ចំនួន id គឺប្រវែង
+byte, មិនមែនចំនួនអក្សរដែលឃើញទេ។}
+\label{tab:lesson27-utf8}
+\end{table}
+
+\subsection{Context, shifted target និង autoregressive objective}
+
+ឱ្យ \(i=(i_0,\ldots,i_{N-1})\in\{0,\ldots,255\}^{N}\) ជា token stream និង \(T\ge1\) ជា context length។ Window ចាប់ផ្តើមនៅ \(s\) មានសុពលភាពពេល \(0\le s\le N-T-1\) (ដូច្នេះ \(N\ge T+1\))។ ចំពោះ \(t=0,\ldots,T-1\), កំណត់
+\begin{equation}\label{eq:window}
+  x^{(s)}_t=i_{s+t},\qquad y^{(s)}_t=i_{s+t+1}.
+\end{equation}
+ជួរ target \(y^{(s)}=(i_{s+1},\ldots,i_{s+T})\) បញ្ចប់មួយ token ហួស input, ដូច្នេះការទស្សន៍ទាយចុងក្រោយត្រូវការ \(i_{s+T}\), ដែលមិននៅក្នុង input \(T\) នោះទេ។ ចំពោះ \(0\le t<T-1\), \(y^{(s)}_t=x^{(s)}_{t+1}\); លើ batch ពី stream តែមួយ នេះជា \emph{shift invariant}
+\begin{equation}\label{eq:shift-invariant}
+  Y_{:,\,0:T-2}=X_{:,\,1:T-1}.
+\end{equation}
+វាគ្រាន់តែជា alignment check៖ \(Y_{:,\,T-1}\notin X\)។
+
+\textbf{ហេតុអ្វីមួយជំហាន?} Causal model តំណាងការចែកចាយលើ id បន្ទាប់សម្រាប់ prefix នីមួយៗ។ Probability chain rule (មិនមែន calculus chain rule របស់មេរៀនទី 7--8) factorise
+\begin{equation}\label{eq:factorisation}
+  p_\theta(i_{s+1},\ldots,i_{s+T}\mid i_s)
+  =\prod_{t=0}^{T-1}p_\theta(i_{s+t+1}\mid i_s,\ldots,i_{s+t})
+  =\prod_{t=0}^{T-1}p_\theta\bigl(y^{(s)}_t\mid x^{(s)}_{0:t}\bigr).
+\end{equation}
+លោការីតបំប្លែង product ទៅជាផលបូក, ដូច្នេះការបង្កើន likelihood ស្មើនឹងការបន្ថយ mean negative log-likelihood។ ចំពោះ batch \(X,Y\in\{0,\ldots,255\}^{B\times T}\), ឱ្យ \(M\) ជាទីតាំង target ដែលមានសុពលភាព (ទាំង \(B\,T\) បើគ្មានការមិនយកចិត្តទុកដាក់)។ Objective ជាក់ស្តែងគឺ
+\begin{equation}\label{eq:loss}
+  L(\theta)=-\frac{1}{|M|}\sum_{(b,t)\in M}
+  \ln p_\theta\bigl(y_{b,t}\mid x_{b,0:t}\bigr),\qquad
+  p_\theta(\cdot\mid x_{b,0:t})=\softmax(z_{b,t}),
+\end{equation}
+ដែល \(z_{b,t}\in\R^{V}\) ជា logit vector នៅ \((b,t)\) ហើយ softmax តាមអ័ក្សចុងក្រោយ។ Model output គឺ
+\[
+  Z\in\R^{B\times T\times V},\qquad Z_{b,t,:}=z_{b,t}\in\R^{256}.
+\]
+ទីតាំងនីមួយៗដាក់ពិន្ទុ byte id ទាំង \(256\); មានតែ target ដែលសង្កេតឃើញចូល log ប៉ុណ្ណោះ។
+
+\textbf{Uniform baseline។} បើការទស្សន៍ទាយនីមួយៗ uniform, \(p_\theta(k\mid x)=1/256\), target មានសុពលភាពនីមួយៗមាន loss \(-\ln(1/256)=\ln256=8\ln2\)៖
+\begin{equation}\label{eq:uniform-baseline}
+  \ln256\approx5.545177\text{ nats}=8\text{ bits ក្នុងមួយ byte}.
+\end{equation}
+Model ថ្មីដែលមាន logit ជិតសូន្យចាប់ផ្តើមជិត \(5.545\) nats (perplexity \(\exp L\approx256\)); loss ទាបជាងនៅតែត្រូវការការត្រួតពិនិត្យប្រឆាំង alignment និង leakage (ផ្នែក~\ref{sec:misconceptions})។
+
+\subsection{Batching, shape និង token budget}
+
+តារាង~\ref{tab:lesson27-shapes} រាយ pipeline shape។ ដោយគ្មាន padding, window ត្រូវបានទាញពី start \(s_b\in\{0,\ldots,N-T-1\}\) ហើយជង៖
+\begin{equation}\label{eq:batch}
+  X=\begin{pmatrix}
+    i_{s_0}&\cdots&i_{s_0+T-1}\\
+    \vdots&&\vdots\\
+    i_{s_{B-1}}&\cdots&i_{s_{B-1}+T-1}
+  \end{pmatrix},\qquad
+  Y=\begin{pmatrix}
+    i_{s_0+1}&\cdots&i_{s_0+T}\\
+    \vdots&&\vdots\\
+    i_{s_{B-1}+1}&\cdots&i_{s_{B-1}+T}
+  \end{pmatrix}.
+\end{equation}
+Model embed \(X\) ទៅ \((B,T,d)\), ត្រឡប់ logit \((B,T,V)\), ហើយ loss យកមធ្យមលើទីតាំងមានសុពលភាព។ Reference \code{next\_token\_batch} យកគំរូ start uniform ជាមួយ replacement; ការស្ទួនមានសុពលភាពសម្រាប់ gradient តែបន្ថយភាពចម្រុះមានប្រសិទ្ធភាព។
+
+\emph{Token budget} ក្នុងមួយជំហានគឺ \(|M|\le B\,T\)។ នៅ \(B=8,T=32\), \(B\,T=256\) token ក្នុងមួយជំហាន, ដូច្នេះ \(20{,}000{,}000\) token ធ្វើ \(78{,}125\) ជំហានក្នុងមួយ pass ហើយ logit តែម្នាក់ឯងផ្ទុក \(B\,T\,V=65{,}536\) ធាតុ។ Byte context \(T\)-token គ្របដណ្តប់យ៉ាងច្រើន \(T\) code point។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.03}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\toprule
+\textbf{វត្ថុ} & \textbf{ច្បាប់} & \textbf{Shape ឬ ទំហំ}\\
+\midrule
+Text \(w\), id \(i\) & \(\operatorname{encode}(w)=E(w)\in\{0,\ldots,255\}^{L}\); \(V=256\) & \((L,)\); គ្មាន unknown token\\
+Window \((x,y)\) & \(x_t=i_{s+t}\), \(y_t=i_{s+t+1}\), \(T\le s+T\le N-1\) & \(x,y:(T,)\)\\
+Batch \(X,Y\) & ជង \(B\) window ជាមួយ start \(s_0,\ldots,s_{B-1}\) & \((B,T)\)\\
+Logit, ប្រូបាប៊ីលីតេ & 256-vector មួយក្នុងមួយ \((b,t)\); softmax លើអ័ក្សចុងក្រោយ & \((B,T,256)\)\\
+Loss, uniform check & mean NLL លើ \(M\) មានសុពលភាព; \(-\ln(1/256)\) ក្នុងមួយ target & scalar; \(\ln256\approx5.545177\)\\
+\bottomrule
+\end{tabularx}
+\caption{Pipeline byte-level គ្មាន padding។ Padding បន្ថែម ignore និង attention rule តែមិនប្តូរ
+shape semantic ទាំងនេះទេ។}
+\label{tab:lesson27-shapes}
+\end{table}
+
+\subsection{Padding, ignore rule និង document packing}\label{sec:padding}
+
+Mechanism ពីរមិនត្រូវលាយគ្នា។ Short \emph{input} ត្រូវបាន pad ទៅប្រវែង \(T\) ជាមួយ pad id ពិសេស \(P\)៖ ដោយសារ \(0,\ldots,255\) ជា byte id មានសុពលភាព, ប្រើ row index ដាច់ដោយឡែក (ឧទាហរណ៍ \(P=256\) ក្នុង embedding table មាន 257 ជួរ), មិនមែន byte id \(0\) (NUL) ទេ។ ទីពីរ, \emph{target} ដែល pad ប្រើ sentinel \(\ign\) (\code{ignore\_index=-100}), មិនមែន token id ហើយមិនដែលជា embedding input ទេ។ ចំពោះ \(T=4\), pad \(P\), និង string \code{hello} និង \code{hi}៖
+\[
+  X=\begin{pmatrix}104&101&108&108\\104&105&P&P\end{pmatrix},\qquad
+  Y=\begin{pmatrix}101&108&108&111\\105&-100&-100&-100\end{pmatrix}.
+\]
+ជួរទីមួយមាន target មានសុពលភាពបួន; ជួរទីពីរមានមួយ (\(105=\code{i}\) ពី \(104=\code{h}\)) និងទីតាំងមិនយកចិត្តទុកដាក់បី។ ដូច្នេះ \(|M|=5\), មិនមែន \(8\) ទេ៖ cross-entropy លុបធាតុដែលមិនយកចិត្តទុកដាក់ចេញពី numerator និង denominator, ដូច្នេះមធ្យមចែកដោយ \(5\); byte id ពិតនៅទីនោះនឹងបង្វឹក model ឱ្យទស្សន៍ទាយ padding។
+
+Right-padded causal attention រួចហើយការពារ query ពិតនៅ \(t\) ពីឃើញ key \(j>t\); left padding, layer មិន causal ឬជួរ packed ក៏ត្រូវការ key-padding ឬ block mask និង position id សមស្របដែរ។
+
+\textbf{Packing។} ការភ្ជាប់ document ដោយគ្មានព្រំដែនបង្កើតកំហុសពីរ៖ token ចុងក្រោយរបស់ document \(d\) ត្រូវបានផ្គូផ្គងនឹង token ដំបូងរបស់ document \(d+1\), ហើយ query នៅដើម \(d+1\) ចូលរួម key មុនៗរបស់ \(d\)។ Packing ត្រឹមត្រូវប្រើ boundary token ច្បាស់លាស់ (id ហួស 256 byte) ឬ block-diagonal attention mask, reset position id ក្នុងមួយ document, ហើយដាក់ target ចុងក្រោយរបស់ document នីមួយៗជា \(\ign\)។ បែងចែកនៅ document level \emph{មុន} packing; boilerplate ឬ near-duplicate បើមិនដូច្នេះនឹង leak។
+
+\subsection{បែងចែកមុន windowing៖ overlap និង leakage}
+
+Window នៅ start \(s\) និង \(s+1\) ចែកគ្នា \(T-1\) ក្នុងចំណោម input \(T\) និងភាគច្រើននៃ span \(T+1\) token។ Overlap នេះជួយការហ្វឹកហ្វឺន តែធ្វើឱ្យ random split នៃ \emph{window} មិនមានសុពលភាព៖ target រួមវាស់ការទន្ទេញ context ជិតខាង, មិនមែនសមត្ថភាពលើទិន្នន័យមិនធ្លាប់ឃើញទេ។
+
+Reference helper បែងចែក \emph{token stream} ជាមុន៖
+\begin{equation}\label{eq:split}
+  n_{\mathrm{val}}=\max\!\bigl(1,\min(N-1,\operatorname{round}(N f_{\mathrm{val}}))\bigr),
+  \qquad
+  \mathrm{train}=i_{0:N-n_{\mathrm{val}}},\quad
+  \mathrm{val}=i_{N-n_{\mathrm{val}}:N},
+\end{equation}
+ដែល \(f_{\mathrm{val}}\in(0,1)\)។ Window ត្រូវបានកាត់តែក្នុងផ្នែកនីមួយៗ, ដូច្នេះ token set ដាច់ពីគ្នា។ ទាំងពីរផ្នែកត្រូវការ token យ៉ាងតិច \(T+1\); ចំពោះការអះអាង unseen-document បែងចែកនៅ document ឬ block boundary, ព្រោះ suffix នៃ document ដដែលចែករំលែក style និង near-duplicate។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} Byte tokenizer map UTF-8 byte មួយទល់មួយទៅ id ក្នុង \(\{0,\ldots,255\}\) (\(V=256\))។ ចំពោះ stream \(i_0,\ldots,i_{N-1}\) និង context \(T\), start នីមួយៗ \(s\le N-T-1\) ផ្តល់ \(x_t=i_{s+t}\), \(y_t=i_{s+t+1}\), ដូច្នេះ \(X,Y:(B,T)\) និង logit \(Z:(B,T,V)\)។ Loss យកមធ្យម \(-\ln p_\theta(y_{b,t}\mid x_{b,0:t})\) លើទីតាំងមានសុពលភាពប៉ុណ្ណោះ; input pad ប្រើ id ដាច់ដោយឡែក, target pad \(\ign\), ហើយការបែងចែកមុន windowing។
+\end{keybox}
+
+\paragraph{សម្មតិកម្ម។} (A1)~Text ជា valid Unicode; strict decoding ត្រូវការ well-formed UTF-8។ (A2)~Model ជា causal៖ logit នៅ \(t\) អាស្រ័យតែលើ \(x_{b,0:t}\)។ (A3)~Window នីមួយៗស្ថិតក្នុង stream មួយជាមួយ \(s\le N-T-1\), ដូច្នេះ \(y_t=i_{s+t+1}\) មាន។ (A4)~\(X_b,Y_b\) ចែករំលែក start \(s_b\); ការស្ទួនត្រូវបានអនុញ្ញាត តែ correlated។ (A5)~\(\ign\) មិនដែលជា input id ហើយ \(|M|\) រាប់តែ target មានសុពលភាព។ (A6)~token/document training និង validation ដាច់ពីគ្នាមុន windowing។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:worked}
+
+\textbf{បញ្ហា។} (a)~Encode \code{cat} ហើយ decode វាត្រឡប់មកវិញ។ (b)~បំប្លែង \(4,1,7,2,9,0\) ទៅ \(B=2\) window ប្រវែង \(T=3\) នៅ start \(s=0,2\); សរសេរ array ទាំងអស់, ផ្តល់ shape នៃ \(X,Y,Z\), ផ្ទៀងផ្ទាត់ shift invariant, ហើយបកស្រាយ uniform loss។
+
+\subsection*{ជំហានទី 1៖ Encode និង decode \code{cat}}
+
+Code point គឺ \(c=99\), \(a=97\), \(t=116\), ជា ASCII មួយ byte ទាំងអស់, ដូច្នេះ
+\[
+  \operatorname{encode}(\code{cat})=(99,97,116),\qquad
+  \operatorname{decode}(99,97,116)=\code{cat}.
+\]
+Sequence មានប្រវែង \(3\) និងតម្លៃក្នុង \(\{0,\ldots,255\}\); model មិនដែលឃើញ glyph ទេ។ ផ្ទុយទៅវិញ \code{café} មាន code point បួន តែ byte ប្រាំ \((99,97,102,195,169)\) (តារាង~\ref{tab:lesson27-utf8})។
+
+\subsection*{ជំហានទី 2៖ បង្កើត batch}
+
+នៅទីនេះ \(N=6\), \(T=3\); start មានសុពលភាពគឺ \(0,1,2\), ហើយយើងជ្រើស \(s_0=0\), \(s_1=2\)។ ដោយ \eqref{eq:window},
+\begin{align*}
+  s=0:&\quad x^{(0)}=(4,1,7),& y^{(0)}&=(1,7,2),\\
+  s=2:&\quad x^{(2)}=(7,2,9),& y^{(2)}&=(2,9,0).
+\end{align*}
+ការជងជួរផ្តល់
+\[
+  X=\begin{pmatrix}4&1&7\\7&2&9\end{pmatrix},\qquad
+  Y=\begin{pmatrix}1&7&2\\2&9&0\end{pmatrix},
+  \qquad X,Y\in\{0,\ldots,255\}^{2\times3}.
+\]
+Row \(0\), ទីតាំង \(2\) មាន prefix \((4,1,7)\) ហើយទស្សន៍ទាយ target \(2\), ដែលត្រូវបានបន្ថែមក្រោយ input ហើយមិននៅក្នុង input បីរបស់វាទេ។ Row \(1\), ទីតាំង \(2\) មាន prefix \((7,2,9)\) ហើយទស្សន៍ទាយ target ចុងក្រោយ \(0\) ហួស input របស់វា។
+
+\subsection*{ជំហានទី 3៖ Shape និង loss}
+
+Model embed integer batch ហើយត្រឡប់
+\[
+  Z\in\R^{B\times T\times V}=\R^{2\times3\times256},\qquad
+  \text{ធាតុ}=2\cdot3\cdot256=1{,}536.
+\]
+នៅទីតាំង \(B\,T=6\) នីមួយៗ, softmax លើអ័ក្សចុងក្រោយផ្តល់ការចែកចាយក្នុង \(\Delta^{255}\)។ ជាមួយ \(|M|=6\), \eqref{eq:loss} យកមធ្យមតួប្រាំមួយ \(-\ln p_\theta(y_{b,t}\mid x_{b,0:t})\); uniform predictor ផ្តល់ \(\ln256\approx5.545177\) nats នៅគ្រប់ទីតាំង និង perplexity \(256\)។
+
+\subsection*{ជំហានទី 4៖ ផ្ទៀងផ្ទាត់ shift invariant}
+
+ក្នុងជួរនីមួយៗ ធាតុ target ពីរដំបូងស្មើនឹងធាតុ input ពីរចុងក្រោយ៖
+\[
+  Y_{:,\,:-1}=\begin{pmatrix}1&7\\2&9\end{pmatrix}
+  =X_{:,\,1:},\qquad
+  Y_{:,\,-1}=\begin{pmatrix}2\\0\end{pmatrix}.
+\]
+ផងដែរ \(X\ne Y\), ចាប់ copy bug។ ក្នុងកូដ៖ \code{torch.equal(y[:, :-1], x[:, 1:])} និង \code{not torch.equal(x, y)}។ នេះផ្ទៀងផ្ទាត់ interior alignment; ជួរឈរចុងក្រោយនៅតែត្រូវពិនិត្យប្រឆាំង stream boundary។ តារាង~\ref{tab:lesson27-worked} រាយ state; រូបភាព~\ref{fig:lesson27-procedure} គូរ procedure។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.1cm}@{}}
+\toprule
+\textbf{ដំណាក់កាល} & \textbf{ច្បាប់ / តម្លៃកណ្តាល} & \textbf{តម្លៃ} & \textbf{Shape}\\
+\midrule
+Encode \code{cat} & UTF-8 byte ជា id; decode round-trip & \((99,97,116)\) & \((3,)\)\\
+Stream \(i\) & byte-id token ប្រាំមួយ, index \(0,\ldots,5\) & \((4,1,7,2,9,0)\) & \((6,)\)\\
+Input \(X\) & ជួរ \(x^{(0)},x^{(2)}\) នៅ start \(s=0,2\) & \(\begin{psmallmatrix}4&1&7\\7&2&9\end{psmallmatrix}\) & \((2,3)\)\\
+Target \(Y\) & ជួរ \(y^{(0)},y^{(2)}\), shift មួយ & \(\begin{psmallmatrix}1&7&2\\2&9&0\end{psmallmatrix}\) & \((2,3)\)\\
+Logit \(Z\) & score 256 ក្នុងមួយ \((b,t)\); softmax អ័ក្សចុងក្រោយ & \(1{,}536\) score & \((2,3,256)\)\\
+Uniform check & \(-\ln(1/256)\) ក្នុងមួយ target មានសុពលភាព; target ប្រាំមួយ & \(5.545177\) nats & scalar\\
+\bottomrule
+\end{tabularx}
+\caption{State កណ្តាលនៃ batch ដែលបានដោះស្រាយ; loss យកមធ្យមលើទីតាំងមានសុពលភាពប្រាំមួយ។}
+\label{tab:lesson27-worked}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,
+  arr/.style={-{Stealth[length=4.4pt,width=3.4pt]},line width=0.8pt,draw=steel},
+  xcell/.style={draw=steel!70,fill=cellblue,rounded corners=1.5pt,minimum width=0.62cm,
+    minimum height=0.48cm,inner sep=0pt,font=\small\bfseries,text=navy},
+  ycell/.style={draw=amberrule!80,fill=cellgold,rounded corners=1.5pt,minimum width=0.62cm,
+    minimum height=0.48cm,inner sep=0pt,font=\small\bfseries,text=navy},
+  scell/.style={draw=linegray!80,fill=white,rounded corners=1.5pt,minimum width=0.62cm,
+    minimum height=0.48cm,inner sep=0pt,font=\small\bfseries,text=navy}
+]
+  \node[anchor=east,font=\scriptsize,text=notegray] at (-2.62,1.30) {stream $i$};
+  \foreach \k/\v in {0/4,1/1,2/7,3/2,4/9,5/0}{%
+    \node[scell] (s\k) at ({-2.1+0.78*\k},1.30) {\v};
+    \node[font=\scriptsize,text=notegray] at ({-2.1+0.78*\k},1.76) {\k};
+  }
+  \node[font=\scriptsize,text=notegray] at (0,2.02) {token position $k=0,\ldots,5$};
+
+  \node[font=\small,text=navy] at (-3.55,0.25) {\textbf{Input }$X:(B,T)=(2,3)$};
+  \node[font=\small,text=navy] at (3.55,0.25) {\textbf{Target }$Y:(B,T)=(2,3)$};
+  \foreach \r/\lab/\a/\b/\c in {0/0/4/1/7,1/2/7/2/9}{%
+    \node[anchor=east,font=\scriptsize,text=notegray] at (-4.82,{-0.38-0.66*\r}) {$s=\lab$};
+    \node[xcell] (x\r0) at (-4.32,{-0.38-0.66*\r}) {\a};
+    \node[xcell] (x\r1) at (-3.62,{-0.38-0.66*\r}) {\b};
+    \node[xcell] (x\r2) at (-2.92,{-0.38-0.66*\r}) {\c};
+  }
+  \foreach \r/\a/\b/\c in {0/1/7/2,1/2/9/0}{%
+    \node[ycell] (y\r0) at (2.78,{-0.38-0.66*\r}) {\a};
+    \node[ycell] (y\r1) at (3.48,{-0.38-0.66*\r}) {\b};
+    \node[ycell] (y\r2) at (4.18,{-0.38-0.66*\r}) {\c};
+  }
+
+  \draw[arr,draw=amberrule] (-2.45,-0.71) -- (2.35,-0.71);
+  \node[fill=white,inner sep=1.5pt,align=center,font=\scriptsize,text=navy] at (0,-0.71)
+    {$y_t=x_{t+1}$ ចំពោះ $t<T-1$:\\[1pt]$Y_{:,\,:-1}=X_{:,\,1:}$};
+
+  \node[draw=boxblue!65,fill=softblue,rounded corners=3pt,text width=14.15cm,align=center,
+    inner sep=4pt,font=\small] (logits) at (0,-2.50)
+    {\textbf{Model លើ }$X$: logit $Z:(B,T,V)=(2,3,256)$; softmax លើ $V$។\\[1pt]
+     Mean NLL ប្រឆាំង $Y$ លើ \(|M|=6\) ទីតាំងមានសុពលភាព។\\[1pt]
+     {\footnotesize\textbf{Check៖} $Y_{:,\,:-1}=X_{:,\,1:}=\begin{psmallmatrix}1&7\\2&9\end{psmallmatrix}$
+     និង $Y_{:,\,-1}=(2,0)^\top$ ស្ថិតហួស input នីមួយៗ។}};
+  \draw[arr] (x11.south) ++(0,-0.05) -- (x11.south |- logits.north);
+  \draw[arr,dashed,draw=amberrule] (y11.south) ++(0,-0.05) -- (y11.south |- logits.north);
+\end{tikzpicture}
+\caption{Procedure មាន annotation។ Start \(s=0,2\) កាត់ matrix input ខៀវ \(X\) និង matrix target
+លឿងទុំ \(Y\), shifted មួយជួរឈរទៅឆ្វេងក្នុងមួយជួរ បូក target ចុងក្រោយថ្មី។ Model បញ្ចេញ \(256\)
+logit ក្នុងមួយទីតាំង, ប្រៀបធៀបនឹងធាតុលឿង។}
+\label{fig:lesson27-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 5៖ រត់ code check}
+
+Check \code{build/checks/s27.py} round-trip \code{cat}, \code{café} និងបន្ទាត់ពីរ, បែងចែក \((4,1,7,2,9,0)\) នៅ \(1/3\), យកគំរូ seeded batch \((2,3)\), ហើយ assert shift invariant និង \code{ValueError} នៅប្រវែង \(T\)៖
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Call} & \textbf{លទ្ធផល}\\
+\midrule
+\code{encode("cat")} / \code{decode([99,97,116])} & \([99,97,116]\) / \code{"cat"}\\
+\code{encode("caf\textbackslash u00e9")} & \([99,97,102,195,169]\) (ប្រវែង 5)\\
+\code{split\_ids(ids, 1/3)} & \(([4,1,7,2],[9,0])\)\\
+\code{x.shape, y.shape}; \code{y[:, :-1] == x[:, 1:]} & \((2,3),(2,3)\); \code{True}\\
+\code{next\_token\_batch(ids, 1, 6)} & \code{ValueError} (ត្រូវការ token \(T+1\))\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:second}
+
+\subsection*{ផ្នែក A៖ text multibyte, គែម decoding និង vocabulary coverage}
+
+\textbf{បញ្ហា។} ប្រៀបធៀបការសរសេរ precomposed និង decomposed នៃ \code{café}, បន្ទាប់មក encode \code{cat caf\'e{} U+1F600} ហើយពិនិត្យថា byte id ណាកើតឡើង។
+
+Precomposed \code{café} មាន code point បួន \(c,a,f,U+00E9\) និង byte ប្រាំ \((99,97,102,195,169)\)។ Decomposed ជា \(c,a,f,e,U+0301\) មាន code point ប្រាំ និង byte ប្រាំមួយ \((99,97,102,101,204,129)\), ព្រោះ \(U+0301\) មាន byte ពីររបស់វា។ Text ដែលមើលទៅដូចគ្នាដូច្នេះផ្តល់ចំនួន token ខុសគ្នា; normalisation (NFC/NFD) ជាជម្រើស preprocessing, ហើយ Python \code{len} រាប់ code point, មិនមែន byte ទេ។
+
+Sample លាយមាន code point ដប់, byte id ដប់បួន និងតម្លៃចម្រុះដប់មួយ៖
+\[
+  (99,97,116,32,99,97,102,195,169,32,240,159,152,128).
+\]
+ASCII byte ប្រាំបីរបស់វាកាន់កាប់ទីតាំង \(0,1,2,3,4,5,6,9\), byte ពីរនៃ \(U+00E9\) ទីតាំង \(7,8\), និង byte បួននៃ \(U+1F600\) ទីតាំង \(10,11,12,13\)។ រូបភាព~\ref{fig:lesson27-utf8} គូរ id និង vocabulary ពេញលេញ៖ មានតែ \(11\) ក្នុងចំណោម \(256\) id កើតឡើងនៅទីនេះ, តែ softmax នៅតែមាន output \(256\) នៅគ្រប់ទីតាំង។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson27-utf8-coverage.tex}
+\caption{UTF-8 multibyte encoding និង vocabulary 256-id។ (a)~Code point ដប់ផ្តល់ id ដប់បួន៖
+ASCII ប្រាំបី, \(195,169\) សម្រាប់ \(U+00E9\), និង \(240,159,152,128\) សម្រាប់ \(U+1F600\)។
+(b)~មានតែ \(11\) ក្នុងចំណោម \(256\) id កើតឡើងនៅទីនេះ; ទាំង \(256\) ប្រកួតក្នុង softmax។}
+\label{fig:lesson27-utf8}
+\end{figure}
+
+\paragraph{Decoding និងដែនកំណត់ប្រវែង។} គូ \([195,169]\) decode ទៅ \code{é}; ចំណែក \([195]\) ខ្វះពេញលេញបង្ក \code{UnicodeDecodeError} ក្រោម strict decoding, ខណៈ \code{errors="replace"} ត្រឡប់ \(U+FFFD\)។ String ទំនេរ encode ទៅ \([]\) តែគ្មាន window៖ stream ដែលមាន \(N\le T\) គ្មាន start មានសុពលភាព \(s\le N-T-1\), ហើយ \code{next\_token\_batch} បង្ក \code{ValueError}។ Generated stream អាចបញ្ចប់ក្នុង code point multibyte, ដូច្នេះ decoder ត្រូវរង់ចាំ byte បន្ថែម ឬបង្ហាញ replacement character។ ចំពោះ stream ប្រាំមួយ token នៃផ្នែក~\ref{sec:worked} ជាមួយ \(T=3\), ការបែងចែកនៅ \(f_{\mathrm{val}}=1/3\) ផ្តល់ training id \([4,1,7,2]\) (ប្រវែង \(4=T+1\), window មួយ) និង validation id \([9,0]\) (ប្រវែង \(2<T+1\), គ្មាន window)។ ទាំងពីរផ្នែកត្រូវការ token \(T+1\), ដូច្នេះ internal split ត្រូវការ \(N\ge2(T+1)\); text ខ្លីពេកផ្សេងទៀត, ហើយ \code{s27} ត្រូវបែងចែក និងយកគំរូ batch ដោយឡែកពី stream ពេញលេញ។
+
+រូបភាព~\ref{fig:lesson27-window-alignment} រាយគ្រប់ window បីនៃ stream ដែលបានដោះស្រាយ៖ ទីតាំង \(0\) មិនដែលជា target, ខណៈទីតាំង \(5\) ជា target ជានិច្ច ហើយមិនដែលជា input។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson27-window-alignment.tex}
+\caption{គ្រប់ window មានសុពលភាពនៃ \(4,1,7,2,9,0\) ជាមួយ \(T=3\)។ (a)~Start \(s=0,1,2\) ផ្តល់
+ជួរ input ខៀវ \(x\) និងជួរ target លឿងទុំ \(y\), ដែលក្រឡាចុងក្រោយចេញហួសជួរខៀវ។
+(b)~ទីតាំង \(0\) មិនដែលជា target ហើយ \(5\) មិនដែលជា input។}
+\label{fig:lesson27-window-alignment}
+\end{figure}
+
+\subsection*{ផ្នែក B៖ overlap leakage និង document packing}
+
+\textbf{បញ្ហា។} ចំពោះ stream \(i_0,\ldots,i_{39}\) (\(N=40\)) និង \(T=4\), ប្រៀបធៀបលំដាប់ពីរ៖ (i)~បែងចែក token នៅទីតាំង \(30\) (training \(0\)--\(29\), validation \(30\)--\(39\)) បន្ទាប់មកកាត់ window ក្នុងផ្នែកនីមួយៗ; (ii)~កាត់ window ទាំង \(36\) ជាមុន ហើយបែងចែកតាម start \(s<30\) ធៀបនឹង \(s\ge30\)។ រាប់ validation token ដែលឃើញក្នុង training។
+
+ក្នុងលំដាប់ (i), training start \(0,\ldots,25\) គ្របដណ្តប់ទីតាំង \(0,\ldots,29\), ហើយ validation start \(30,\ldots,35\) គ្របដណ្តប់ \(30,\ldots,39\)៖ set ដាច់ពីគ្នា, ដូច្នេះ \(0\) ក្នុងចំណោមទីតាំង validation ដប់ កើតឡើងក្នុង training។ ក្នុងលំដាប់ (ii), training start \(0,\ldots,29\) គ្របដណ្តប់ \(0,\ldots,33\), ខណៈ validation start \(30,\ldots,35\) គ្របដណ្តប់ \(30,\ldots,39\)។ Intersection គឺ \(\{30,31,32,33\}\)៖ បួនក្នុងចំណោមទីតាំង validation ដប់ (\(40\%\))។ Training window បួន (\(s=26,27,28,29\)) ឆ្លងកាត់ cut, ហើយ validation window បួន (\(s=30,31,32,33\)) មាន training token។ Validation loss ជា optimistic (រូបភាព~\ref{fig:lesson27-split})។ Packing មានបញ្ហាដដែល៖ document គ្មាន boundary mask បង្កើត cross-document target និង attention, ហើយការបែងចែកក្រោយ packing ពង្រីក overlap។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson27-split-leakage.tex}
+\caption{ការបែងចែក \(N=40\) token ជាមួយ \(T=4\)។ (a)~ការបែងចែក token ជាមុនរក្សា training
+\(0\)--\(29\) និង validation \(30\)--\(39\) ដាច់ពីគ្នា; ការកាត់ window ជាមុនអនុញ្ញាតឱ្យ training
+ឈានដល់ \(30\)--\(33\) (ក្រហម)។ (b)~Leakage កើនពី \(0\%\) ទៅ \(40\%\)។}
+\label{fig:lesson27-split}
+\end{figure}
+
+\subsection*{ជម្រើស tokenisation៖ byte ធៀបនឹង subword}
+
+Byte tokenizer មាន \(V=256\), គ្មាន training step និងគ្មាន unknown token, តែ sequence វែងជាង៖ code point មិនមែន ASCII នីមួយៗចំណាយពីរទៅបួន token។ Subword tokenizer (BPE, WordPiece, unigram) រៀន merge \(V\approx10^4\)--\(10^5\), បំប្លែង string ញឹកញាប់ទៅជា token តែមួយ; នៅ \(T\) ថេរ វាជាធម្មតាគ្របដណ្តប់អក្សរច្រើនជាងដោយ autoregressive step តិចជាង, ខណៈ attention cost កើនជា \(T^2\)។ តម្លៃគឺ embedding table ធំជាង \(Vd\), softmax cost \(O(V)\), tokenizer training, និង unknown token ឬ byte fallback ដែលអាចកើតមានលើ script កម្រ។ Byte-level BPE merge byte pair ខណៈរក្សា lossless coverage, ដូច្នេះភាពផ្ទុយមិនមែនគ្រាន់តែ byte ធៀបនឹង word ទេ។
+
+Tokenisation ជាផ្នែកនៃការពិសោធន៍៖ per-token loss មិនអាចប្រៀបធៀបបានឆ្លងកាត់ tokenizer ដោយមិនបម្លែងឯកតា (ឧទាហរណ៍ bits ក្នុងមួយ byte ឬក្នុងមួយអក្សរ)។ Normalisation (NFC/NFKC, whitespace, case) អាចប្តូរ token នៃ text ដែលមើលទៅដូចគ្នា, ដូចការសរសេរ \code{café} ពីរបង្ហាញ។ នៅ \(T\) ថេរ, byte tokenizer ឃើញយ៉ាងច្រើន \(T\) code point; subword ជាធម្មតាឃើញអក្សរច្រើនជាង តែអាច fallback លើ string កម្រ។ រាយការណ៍ vocabulary, ចំនួន token និងឯកតាជាមួយរាល់ការអះអាង loss ឬ context។
+
+\section{ការភាន់ច្រឡំទូទៅ}\label{sec:misconceptions}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«អក្សរមួយជា token មួយ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ចំពោះ ASCII \code{cat}, អក្សរបីស្មើ byte បី។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} UTF-8 ប្រើ \(1\)--\(4\) byte ក្នុងមួយ code point៖ precomposed \code{café} មាន \(4\) code point និង \(5\) byte, ទម្រង់ decomposed \(5\) និង \(6\), ហើយ emoji \(4\) byte; Python \code{len} រាប់ code point។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្រៀបធៀប \code{len(text)}, \code{len(text.encode("utf-8"))} និងចំនួន token, ហើយ assert round-trip លើ sample multibyte។
+  \item \textbf{«Target batch ជាច្បាប់ចម្លង input batch, ដូច្នេះ \code{y = x} ល្អ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} array ទាំងពីរមាន shape \((B,T)\) និងតម្លៃស្ទើរតែដូចគ្នា។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} \code{y[:, t]} ត្រូវស្មើ \code{x[:, t+1]} ចំពោះ \(t<T-1\) ហើយរួម target ចុងក្រោយថ្មីមួយក្នុងមួយជួរ។ ជាមួយ \code{y = x}, causal model អាចចម្លង token បច្ចុប្បន្នពី embedding របស់វា, ធ្វើឱ្យ training loss ធ្លាក់ដល់សូន្យ ខណៈមិនរៀនអ្វីអំពី token បន្ទាប់។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert \code{torch.equal(y[:, :-1], x[:, 1:])}, \code{not torch.equal(x, y)}, ហើយពិនិត្យ target បីៗដោយដៃ។
+  \item \textbf{«Padding គ្រាន់តែជាសូន្យ, ហើយ target ដែលមិនយកចិត្តទុកដាក់នៅតែរាប់ក្នុងមធ្យម។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} សូន្យជា default របស់ array ហើយ mean loss ជាញឹកញាប់សរសេរលើ \(B\,T\)។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} id \(0\) ជា NUL byte; input pad ត្រូវការ id ក្រៅ \(\{0,\ldots,255\}\), ហើយ target pad ប្រើ \(\ign\)។ ធាតុដែលមិនយកចិត្តទុកដាក់ចេញពី numerator និង denominator, ដូច្នេះមធ្យមចែកដោយ \(|M|\), មិនមែន \(B\,T\) ទេ; masking target មិនលាក់ pad key ក្នុង left-padded ឬ packed attention ទេ។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert denominator ស្មើចំនួន target មានសុពលភាព ហើយប្តូរ pad input មួយទុក logit ទីតាំងពិតមិនប្រែប្រួល។
+  \item \textbf{«Random split នៃ window ល្អ៖ ជួរនីមួយៗជាឧទាហរណ៍ខុសគ្នា។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ជួរជា slice ដាច់ដោយឡែកមាន shape batch។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} window ជិតខាង overlap ក្នុង \(T-1\) token, ដូច្នេះ validation window អាច reconstruct ពី training ជិតខាងបាន; packing គ្មាន boundary ក៏អនុញ្ញាតឱ្យ document ក្រោយ attend ទៅ document មុនៗ ហើយយក token ចុងក្រោយរបស់វាជា target ដំបូង។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} intersect training និង validation token-position (ឬ document-id) set; នៅ \(N=40,T=4\), ការបែងចែក window ជាមុន leak \(4/10=40\%\) នៃទីតាំង validation ធៀបនឹង \(0\%\) ពេលបែងចែក token ជាមុន។ ប្រើ block mask និង boundary target \(\ign\) ពេល packing។
+  \item \textbf{«Vocabulary byte 256-id មាន unknown, ហើយគ្រប់ output ជា valid UTF-8។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} \(256\) មើលទៅតូចធៀបនឹង subword vocabulary, ហើយ training text decode បានជានិច្ច។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} UTF-8 encode គ្រប់ Unicode scalar value, ដូច្នេះ valid text មិនត្រូវការ unknown token; តែ softmax អាចដាក់ mass លើ continuation byte ឬ \(192,193,245,\ldots,255\), ដូច្នេះ sampled ឬ argmax sequence អាចខ្វះពេញលេញ ឬមិនមានសុពលភាព, ហើយ strict \code{decode} បង្ក \code{UnicodeDecodeError}។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert round-trip លើ multibyte និង string ទំនេរ, រួមបញ្ចូល truncated-byte test ដែលរំពឹង exception, ហើយផ្ទៀងផ្ទាត់ generated byte មុនបង្ហាញ។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{តើ byte-model token ប៉ុន្មានក្នុង \code{AI}, ហើយ id របស់វាជាអ្វី? តើ token ប៉ុន្មានក្នុង string ទំនេរ, ហើយហេតុអ្វីវាគ្មាន window?}{easy}
+  \exercise{ចំពោះ stream \(5,2,8,1\), \(T=2\) និង start \(s=1\), សរសេរ \(x\) និង \(y\)។ ផ្តល់ shape របស់វា ហើយបញ្ជាក់ target ណាស្ថិតហួស input window។}{easy}
+  \exercise{ប្រយោគដដែល និង \(T\) ដដែល៖ តើមួយណាជាធម្មតាឃើញអក្សរច្រើនជាង, byte tokenizer ឬ subword tokenizer? តើ byte tokenizer ចំណាយអ្វីសម្រាប់ vocabulary ថេរ ហើយពេលណា subword tokenizer មិនឃើញច្រើនជាង?}{medium}
+  \exercise{អ្នកបែងចែក window ដែល overlap ដោយចៃដន្យ ហើយទទួល validation loss \(0.02\) nats ក្នុងមួយ token។ ហេតុអ្វីវាអាចល្អពេក? ផ្តល់ token-level check ដែលបង្ហាញបញ្ហា និងលំដាប់ប្រតិបត្តិការដែលបានកែ។}{medium}
+  \exercise{Dataset មួយមាន \(20{,}000{,}000\) byte token។ ជាមួយ \(B=8\) និង \(T=32\), តើ token ទស្សន៍ទាយប៉ុន្មានក្នុងមួយជំហាន, ហើយជំហានប៉ុន្មានធ្វើមួយ epoch? បើ batch មួយមានទីតាំង target ដែលមិនយកចិត្តទុកដាក់ 48, តើ mean loss ប្រើ denominator អ្វី?}{medium}
+  \exercise{មិត្តរួមថ្នាក់ស្នើ \code{x = stack(ids[s:s+T])}, \code{y = stack(ids[s:s+T])}, ជាមួយ \code{s} uniform លើ \(\{0,\ldots,N-T-1\}\)។ សម្គាល់កំហុសដំបូង, ផ្តល់ target slice ដែលបានកែ, ពន្យល់អ្វីដែលអាចកើតឡើងលើ training និង generation, ហើយសរសេរ assertion ពីរដែលចាប់កំហុស។}{hard}
+  \exercise{ចំពោះ \(N=40\), \(T=4\), training token \(0\)--\(29\) និង validation token \(30\)--\(39\)៖ (a)~គណនា window និងទីតាំងដែលគ្របដណ្តប់ ពេលបែងចែក token ជាមុន, និងពេលកាត់ window ទាំងអស់ជាមុនហើយបែងចែកតាម start \(s<30\) ធៀបនឹង \(s\ge30\); រាយការណ៍ leak ជា token និងជាភាគរយនៃទីតាំង validation។ (b)~រចនា leak-free packing pipeline សម្រាប់ document ប្រវែងអថេរជាមួយ byte vocabulary 256-id និង \(T=4\)៖ ចែង pad/separator id, target ignore rule, attention mask, position id, split order និង verification check ពីរ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item \code{A} គឺ \(65\) និង \code{I} គឺ \(73\), ជា ASCII ទាំងពីរ, ដូច្នេះ \(\operatorname{encode}(\code{AI})=(65,73)\)៖ byte token ពីរ។ String ទំនេរ encode ទៅ \([]\) ហើយ round-trip, តែ window ត្រូវការ input \(T\) បូក target មួយ \(i_{s+T}\); នៅ \(N\le T\) គ្មាន start \(s\le N-T-1\), ដូច្នេះគ្មានទីតាំងទស្សន៍ទាយ។
+
+  \item នៅទីនេះ \(i=(5,2,8,1)\), \(T=2\), \(s=1\)។ ចំពោះ \(t=0,1\), \(x_t=i_{s+t}\), \(y_t=i_{s+t+1}\), ដូច្នេះ
+  \[
+    x=(i_1,i_2)=(2,8),\qquad y=(i_2,i_3)=(8,1).
+  \]
+  ទាំងពីរមាន shape \((T,)=(2,)\)។ Target \(1\) នៅ \(t=1\) ស្ថិតហួស input window \((2,8)\); input បញ្ចប់នៅ \(i_2=8\) ហើយ \(y_1=i_3=1\)។ Check៖ \(y_0=x_1=8\)។
+
+  \item នៅ \(T\) ថេរ, subword tokenizer ជាធម្មតាគ្របដណ្តប់អក្សរច្រើនជាង៖ multi-character token គ្របដណ្តប់ពាក្យញឹកញាប់ក្នុងពេលតែមួយ, ខណៈ byte token នីមួយៗគ្របដណ្តប់យ៉ាងច្រើនផ្នែកនៃ code point មួយ (ពីរទៅបួន byte សម្រាប់ non-ASCII)។ Byte tokenizer ចំណាយដោយ sequence វែងជាង, autoregressive step ច្រើនជាង និងការងារ attention quadratic, តែទទួលបាន vocabulary 256-id lossless ថេរដោយគ្មាន unknown token។ Subword tokenizer អាចឃើញមិនច្រើនលើ script កម្រ, ពាក្យមិនធ្លាប់ឃើញ ឬអក្សរ out-of-vocabulary បើវា fallback ទៅ unknown token ឬ byte; វាស់ចំនួនទាំងពីរ។
+
+  \item Training window ដែលមាន start ដូចគ្នា ឬជិតខាងចែករំលែក \(T-1\) input និងភាគច្រើនតែឬទាំងអស់នៃ target ជាមួយ validation window, ដូច្នេះ model អាចទន្ទេញ stream មូលដ្ឋានជំនួសរៀនរចនាសម្ព័ន្ធអាច transfer; \(0.02\) nats អាចជា leakage artefact។ ការរកឃើញ៖ map window នីមួយៗទៅ token position (ឬ document id) ហើយ assert training និង validation position set ដាច់ពីគ្នា ហើយគ្មាន validation token កើតឡើងក្នុង training target។ លំដាប់ត្រឹមត្រូវ៖ បែងចែក token stream (ឬ document) ជាមុន, កាត់ window ក្នុងផ្នែកនីមួយៗ, ហើយទុក token យ៉ាងតិច \(T+1\) ក្នុងផ្នែកទាំងពីរ។
+
+  \item ដោយគ្មាន padding, \(B\,T=8\cdot32=256\) token ដែលទស្សន៍ទាយក្នុងមួយជំហាន; dataset \(20{,}000{,}000\) token ត្រូវការ \(20{,}000{,}000/256=78{,}125\) ជំហានក្នុងមួយ epoch (ពិតប្រាកដ, ព្រោះ \(78{,}125\cdot256=20{,}000{,}000\))។ ជាមួយ ignored target 48, \(|M|=256-48=208\), ដូច្នេះ mean loss ចែកដោយ \(208\), មិនមែន \(256\) ទេ; ធាតុដែលមិនយកចិត្តទុកដាក់រួមចំណែកទាំង numerator និង denominator មិនបានទេ។
+
+  \item កំហុសដំបូងគឺការចម្លង input slice៖ \code{y = stack(ids[s:s+T])} ផ្តល់ \(y_t=x_t\), មិនមែន \(y_t=x_{t+1}\) ទេ។ កែទៅ \code{y = stack(ids[s+1:s+T+1])} សម្រាប់ start ដដែល \(s\le N-T-1\)។ ជាមួយ target ចម្លង, causal model អាចចម្លង embedding ខ្លួនឯងរបស់ token នៅ \(t\)៖ training loss ធ្លាក់ឆ្ពោះសូន្យ ខណៈគ្មានជំនាញ next-token ត្រូវបានរៀន, ហើយពេល generation គ្មាន target សម្រាប់ចម្លង ហើយ held-out prediction ខ្សោយ។ Assertions៖ \code{assert torch.equal(y[:, :-1], x[:, 1:])} និង \code{assert not torch.equal(x, y)}; ក៏ assert \code{x.shape == y.shape == (B,T)} និង target index ក្នុង \(\{0,\ldots,N-1\}\)។
+
+  \item (a)~បែងចែក token ជាមុន៖ training token \(0,\ldots,29\) អនុញ្ញាត start \(s=0,\ldots,25\) (\(s+4\le29\)); span \(s,\ldots,s+4\) គ្របដណ្តប់ \(0,\ldots,29\)។ Validation token \(30,\ldots,39\) អនុញ្ញាត start \(30,\ldots,35\), គ្របដណ្តប់ \(30,\ldots,39\)។ Set ដាច់ពីគ្នា៖ \(0\) token leak។ កាត់ window ជាមុន៖ ជាមួយ start \(0,\ldots,35\) និង split \(s<30\) ធៀបនឹង \(s\ge30\), training window \(0,\ldots,29\) គ្របដណ្តប់ \(0,\ldots,33\) (ចុងក្រោយបញ្ចប់នៅ \(33\)); validation window \(30,\ldots,35\) គ្របដណ្តប់ \(30,\ldots,39\)។ Intersection គឺ \(\{30,31,32,33\}\)៖ \(4\) ក្នុងចំណោម \(10\) ទីតាំង validation leak (\(40\%\)); training window \(s=26,27,28,29\) ឆ្លងកាត់ cut។
+  (b)~បែងចែកនៅ document level ទៅ train និង validation set ដាច់ពីគ្នា, បន្ទាប់មក pack ក្នុង set នីមួយៗ។ ប្រើ pad id \(P=256\) (embedding table 257 ជួរ) និង, សម្រាប់ packing, separator ឬ boundary token ក្រៅ \(\{0,\ldots,255\}\), ប្រើជា input តែមិនជា target លុះត្រាផ្គត់ផ្គង់។ ដាក់ target ហួសចុង document នីមួយៗជា \(\ign\)។ បង្កើត block-diagonal attention mask ដើម្បីកុំឱ្យ query attend ទៅ key របស់ document ផ្សេង (លើកលែង pad key សម្រាប់ left padding ឬ layer មិន causal), ហើយ reset position id ក្នុងមួយ document។ Verification៖ (i)~assert training និង validation position set ដាច់ពីគ្នា; (ii)~assert attention row របស់ token ពិតនីមួយៗជាសូន្យក្រៅ document block របស់វា និងលើ pad key; និង (iii)~ការប្តូរ token មួយក្នុង document \(d+1\) ទុក logit របស់ document \(d\) មិនប្រែប្រួល, ជាមួយ boundary target \(\ign\)។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{គំនិតនេះស្ថិតនៅឯណា។} មេរៀនទី~12 ផ្តល់ discrete distribution; មេរៀនទី~17 ទាញយក cross-entropy, ដែលទម្រង់តាមទីតាំងរបស់វាគឺ \eqref{eq:loss}; មេរៀនទី~23 ធ្វើឱ្យ softmax ស្ថិរភាព។ មេរៀននេះបញ្ចូល causal block នៃមេរៀនទី~28 និង masked training ក្នុងមេរៀនទី~29; មេរៀនទី~30 ប្រើ conditional នេះឡើងវិញសម្រាប់ decoding, ហើយមេរៀនទី~31 បំប្លែង mean NLL ទៅ perplexity ប្រឆាំង \(\ln256\)។ Implementation គឺ \code{build/tiny\_transformer/} (\code{tokenizer.py}, \code{data.py}), ត្រួតពិនិត្យដោយ \code{build/checks/s27.py} តាមរយៈ \code{python3 run\_all.py 27}។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson27-concept} និងសេចក្តីថ្លែងគន្លឹះដោយគ្មានកត់ត្រា។
+  \item ទាញយក \eqref{eq:utf8-length}, \eqref{eq:window} និង \eqref{eq:loss}, ជាមួយ \(X,Y:(B,T)\) និង \(Z:(B,T,V)\)។
+  \item បង្កើត batch ដែលបានដោះស្រាយ, ផ្ទៀងផ្ទាត់ \(Y_{:,\,:-1}=X_{:,\,1:}\), ហើយស្រង់ \(\ln256=5.545177\) nats។
+  \item កែការភាន់ច្រឡំទាំងប្រាំ ហើយគណនា leak \(N=40,T=4\) (\(0\%\) ធៀបនឹង \(40\%\))។
+  \item ឆ្លងកាត់ \code{python3 run\_all.py 27} ហើយដោះស្រាយករណី multibyte, padding ឬ split ថ្មី។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

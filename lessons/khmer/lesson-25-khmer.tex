@@ -1,0 +1,561 @@
+% lesson-25-khmer.tex -- Khmer edition of Lesson 25, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson25-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\renewcommand{\thelesson}{25}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 25 \textperiodcentered\ The Training Loop: Computation and Memory}
+\newcommand{\Ntok}{N_{\mathrm{tok}}}
+\newcommand{\FLOPs}{\mathrm{FLOPs}}
+\newcommand{\Tmax}{T_{\max}}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.06em}
+\titlespacing*{\subsection}{0pt}{0.25em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.03}\selectfont
+\setlength{\parskip}{0.06em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{25}{The Training Loop៖ Computation និង Memory}{ចំនួន parameter, throughput, memory និង diagnostic}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 01, 03, 28 (shape, parameter, transformer block), 06 (attention), 17--18 (cross-entropy), 19--21 (descent, Adam, ស្ថិរភាព)។\\[0.08em]
+\textbf{គោលបំណង។} កំណត់ទំហំការរត់មុនចាប់ផ្តើម៖ parameter កំណត់ state និង compute ក្នុងមួយ token, batch និង sequence កំណត់ transient memory, dtype កំណត់ byte ក្នុងមួយចំនួន។ យើងទាញយក ledger, ត្រួតពិនិត្យ budget ដើម ហើយធ្វើរោគវិនិច្ឆ័យពេលវេលា, memory និង training curve។\\[0.08em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយកចំនួន parameter bias-free សម្រាប់ model decoder-only tied និង untied, ដោយរាយ bias ស្រេចចិត្ត និង parameter LayerNorm។
+  \item ទាញយក $6N$ FLOPs ក្នុងមួយ parameter ក្នុងមួយ token, បន្ថែមតួ attention $12LdT$ ហើយរកប្រវែង crossover របស់វា។
+  \item បង្កើត memory ledger សម្រាប់ weight, master copy, gradient, Adam moment, activation និង logit, ហើយគណនាឥទ្ធិពលនៃ checkpointing, accumulation និង clipping។
+  \item ធ្វើរោគវិនិច្ឆ័យ training log ឬ bottleneck ហើយរាយការណ៍កំហុសដែលបានផ្ទៀងផ្ទាត់ក្នុង budget ដើមនៃមេរៀនទី~25។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+រាល់ training script ប្រតិបត្តិ loop ប្រាំបន្ទាត់ដូចគ្នា៖
+\begin{center}
+\begin{tabular}{@{}p{0.70\linewidth}@{}}
+\textbf{for} x, y in loader:\\
+\quad $z=$ \code{model(x)}\\
+\quad $\textit{loss}=$ \code{criterion(z, y)}\\
+\quad \code{loss.backward()}\\
+\quad \code{optimizer.step()}; \code{optimizer.zero\_grad()}
+\end{tabular}
+\end{center}
+\vspace{-0.6em}
+\begin{center}
+{\small\color{notegray}\textbf{Listing 1៖} Schedule, clipping, logging និង checkpointing រុំបន្ទាត់ទាំងនេះដោយមិនប្តូរការហូរព័ត៌មាន។}
+\end{center}
+
+អាន loop ជាមួយ ledger ពីរ។ \emph{Compute ledger} រាប់ប្រតិបត្តិការ៖ forward វាយតម្លៃរាល់ weight ម្តងក្នុងមួយ token, backward ពីរដងទៀត, ហើយ attention បន្ថែមតួអាស្រ័យ sequence។ \emph{Memory ledger} បែងចែក persistent state (weight, master, gradient, Adam moment), កំណត់ដោយ $N$ និង dtype, ពី transient state (activation, logit), កំណត់ដោយ $\Ntok=B\,T$, $T$, $d$ និង $L$ (រូបភាព~\ref{fig:lesson25-concept})។
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.985\linewidth}{!}{%
+\begin{tikzpicture}[font=\small,
+  >={Stealth[length=2.1mm]},
+  st/.style={draw=boxblue!70, fill=softblue, rounded corners=3pt, align=center,
+             minimum height=1.0cm, inner sep=3pt, text=navy, line width=0.6pt},
+  op/.style={st, fill=cellblue},
+  up/.style={st, fill=cellgold, draw=amberrule!75},
+  ar/.style={->, draw=steel, line width=0.8pt},
+  ann/.style={font=\footnotesize, text=navy, align=center},
+  lb/.style={font=\footnotesize, text=notegray, align=center}
+]
+\node[st] (data) at (-6.55,3.20) {batch ទិន្នន័យ\\$x,y\in\{1,\dots,V\}^{B\times T}$};
+\node[op] (fwd)  at (-3.35,3.20) {1\quad forward\\$z=\mathrm{model}(x)$};
+\node[st] (loss) at ( 0.00,3.20) {2\quad loss\\$\ell=\mathrm{criterion}(z,y)$};
+\node[op] (bwd)  at ( 3.45,3.20) {3\quad backward\\\code{loss.backward()}};
+\node[up] (step) at ( 6.75,3.20) {4\quad update\\\code{optimizer.step()}};
+\draw[ar] (data) -- (fwd);
+\draw[ar] (fwd) -- (loss);
+\draw[ar] (loss) -- (bwd);
+\draw[ar] (bwd) -- (step);
+\node[ann] at (-6.55,4.38) {$B\,T$ token};
+\node[ann] at (-3.35,4.38) {$\approx 2N$ FLOPs/token\\រក្សា activation};
+\node[ann] at (0.00,4.38) {logit $B\times T\times V$\\scalar $\ell$};
+\node[ann] at (3.45,4.38) {$\approx 4N$ FLOPs/token\\បំពេញ gradient};
+\node[ann] at (6.75,4.38) {Adam អាន $m,v$\\សរសេរ $W,m,v$};
+\draw[ar, rounded corners=5pt] (step.south) -- ++(0,-1.02) -| (data.south);
+\node[lb, fill=white, inner sep=1.5pt] at (0,1.98)
+  {\code{zero\_grad()} ដោះ gradient buffer; ទាញ batch បន្ទាប់};
+\node[font=\footnotesize\bfseries, text=navy, anchor=west] at (-7.65,0.88)
+  {Memory ក្នុងមួយ optimisation step (GB; tied model, $B=8$, $T=512$)៖};
+\fill[cellblue, draw=white] (-7.25,-2.75) rectangle (-5.75,-1.749);
+\fill[cellblue, draw=white] (-4.25,-2.75) rectangle (-2.75,-1.749);
+\fill[cellpurple, draw=white] (-4.25,-1.749) rectangle (-2.75,-0.088);
+\fill[cellblue, draw=white] (-1.25,-2.75) rectangle (0.25,-1.749);
+\fill[cellpurple, draw=white] (-1.25,-1.749) rectangle (0.25,-0.088);
+\fill[cellorange, draw=white] (-1.25,-0.088) rectangle (0.25,0.055);
+\fill[cellblue, draw=white] (1.75,-2.75) rectangle (3.25,-1.749);
+\node[ann] at (-6.5,-1.46) {$1.73$};
+\node[ann] at (-3.5,-0.01) {$4.59$};
+\node[ann] at (-0.5,-0.33) {$4.84$};
+\node[ann] at (2.5,-1.46) {$1.73$};
+\node[lb] at (-6.5,-3.06) {ដើម step\\state ប៉ុណ្ណោះ};
+\node[lb] at (-3.5,-3.13) {forward រួច\\+ activation, logit};
+\node[lb] at (-0.5,-3.13) {backward\\+ gradient};
+\node[lb] at (2.5,-3.13) {ក្រោយ \code{zero\_grad}\\state ប៉ុណ្ណោះ};
+\draw[densely dotted, draw=gray] (-1.0,-2.75) -- (-1.0,0.95);
+\node[fill=cellblue, draw=none, minimum width=0.28cm, minimum height=0.18cm] at (4.10,0.45) {};
+\node[anchor=west, font=\footnotesize, text=navy] at (4.34,0.45)
+  {persistent state $2N+4N+8N=14N=1.73$ GB};
+\node[fill=cellpurple, draw=none, minimum width=0.28cm, minimum height=0.18cm] at (4.10,0.05) {};
+\node[anchor=west, font=\footnotesize, text=navy] at (4.34,0.05)
+  {activation $2.038$ + logit $0.819$ + LN $0.006$ GB};
+\node[fill=cellorange, draw=none, minimum width=0.28cm, minimum height=0.18cm] at (4.10,-0.35) {};
+\node[anchor=west, font=\footnotesize, text=navy] at (4.34,-0.35)
+  {gradient $2N=0.25$ GB, សម្អាតដោយ \code{zero\_grad()}};
+\node[anchor=west, font=\footnotesize, text=navy, align=left] at (4.10,-1.05)
+  {peak ពេល backward $=16N+2.864=4.84$ GB;\\state កំណត់ដោយ $N$; transient ដោយ $B,T,d,L$.};
+\end{tikzpicture}}
+\caption{Loop ប្រាំបន្ទាត់ជា pipeline compute និង memory។ Forward រក្សា activation និង logit; backward បំពេញ gradient buffer មួយ; optimizer update weight និង moment; \code{zero\_grad()} សម្អាត gradient។ ខាងក្រោម៖ GB decimal ឆ្លងកាត់មួយ step។ Persistent state មុន gradient គឺ $14N=1.73$\,GB; forward បន្ថែម $2.86$\,GB; peak $4.84$\,GB កើតឡើងពេល backward ដែល gradient, activation និង logit រួមគ្នា។}
+\label{fig:lesson25-concept}
+\end{figure}
+
+Forward រក្សា tensor ណាដែល backward differentiate, ដូច្នេះ activation memory អាស្រ័យលើ stored-tensor convention; parameter ស្ថិតជាប់ឆ្លងកាត់ step ខណៈ activation ត្រូវបានដោះនៅរាល់ step។ ក្នុង loop, \code{model(x)} ប្រើមេរៀនទី 01--06 និង 28; \code{criterion} ប្រើ 13--18; \code{backward()} ប្រើ 07--11; \code{step()} ប្រើ 19--21។
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Notation និងសម្មតិកម្ម}
+
+មួយ step ផ្តល់ $\Ntok=B\,T$ token ជាមួយ $X\in\{1,\dots,V\}^{B\times T}$, logit $Z\in\mathbb{R}^{B\times T\times V}$ និង scalar loss $\ell$, សម្រាប់ width $d$, depth $L$, $h$ head ($d_h=d/h$), MLP width $4d$ និង vocabulary $V$។ \textbf{(A1)} Headline count ជា bias-free; parameter LayerNorm និង bias រាយដោយឡែក។ \textbf{(A2)} Block នីមួយៗមាន attention map $d\times d$ បួន និង MLP map ពីរ ($d\times4d$, $4d\times d$); positional embedding មិនរាប់បញ្ចូល។ \textbf{(A3)} Head untied (តារាង $V\times d$ ពីរ) ឬ tied នឹង embedding។ \textbf{(A4)} Multiply-accumulate (MAC) មួយជា FLOP ពីរ; attention រាប់ដោយឡែក ហើយការងារ elementwise ជាលំដាប់ទាបជាង។ \textbf{(A5)} ប្រើឯកតា decimal ($1\,\mathrm{GB}=10^9$ bytes); bf16 ជា $2$ bytes, fp32 $4$ bytes។
+
+\subsection{Parameter accounting}
+
+Embedding table មាន $Vd$ ធាតុ; attention map បួនរបស់ block មាន $4d^2$ ធាតុ ហើយ MLP map របស់វាមាន $8d^2$, ដូច្នេះ
+\begin{equation}
+  N_{\mathrm{block}}=4d^2+8d^2=12d^2,\qquad N_{\mathrm{blocks}}=12Ld^2.
+  \label{eq:params-block}
+\end{equation}
+ជាមួយ $\tau\in\{1,2\}$ តារាងទំហំ $V\times d$ ($\tau=1$ ពេល head ចែក $E$),
+\begin{equation}
+  N_{\mathrm{tied}}=12Ld^2+Vd,\qquad N_{\mathrm{untied}}=12Ld^2+2Vd.
+  \label{eq:params-total}
+\end{equation}
+Tying លុបតារាងមួយ ហើយបន្ថយគូពី $2Vd$ ទៅ $Vd$, មិនមែនបន្ថយតារាងទីមួយទេ។ បន្ថែម bias ប្រាំមួយក្នុងមួយ block ($9d$), LayerNorm ពីររបស់ block ($4d$), final LayerNorm ($2d$) និង head bias ($V$) ផ្តល់
+\begin{equation}
+  N_{\mathrm{tied/untied}}^{\mathrm{full}}=N_{\mathrm{tied/untied}}+13Ld+2d+V.
+  \label{eq:params-full}
+\end{equation}
+តារាង positional ដែលរៀនបាននឹងបន្ថែម $\Tmax d$; តួទាំងនេះទាបជាង $0.15\%$ នៅទីនេះ។
+
+\subsection{Compute accounting៖ MAC, FLOP និង attention}
+
+ចំពោះ $W\in\mathbb{R}^{m\times n}$ អនុវត្តលើ $P$ token, $Y=XW^\top$ បង្កើត product ប្រវែង $n$ ចំនួន $Pm$៖ $Pmn$ MAC $=2Pmn$ FLOPs forward។ ជាមួយ $G=\partial\ell/\partial Y$, backward គណនា $GW$ និង $G^\top X$, នីមួយៗ $Pmn$ MAC ($4Pmn$ FLOPs)។ បូកលើ linear map ផ្តល់
+\begin{equation}
+  C_{\mathrm{fwd}}=2N_{\mathrm{lin}}P,\qquad
+  C_{\mathrm{bwd}}=4N_{\mathrm{lin}}P,\qquad
+  C_{\mathrm{lin}}=6N_{\mathrm{lin}}P,
+  \label{eq:6N}
+\end{equation}
+ច្បាប់ $6N$ ($2N$ forward, $4N$ backward ក្នុងមួយ token)។ Attention បន្ថែមការងារគ្មាន parameter៖ ក្នុងមួយ layer និង sequence, $QK^\top$ បង្កើត score $hT^2$ ($T^2d$ MAC $=2T^2d$ FLOPs) ហើយ value product បន្ថែម $2T^2d$; backward ទ្វេ forward, ដូច្នេះ $12LdT$ FLOPs ក្នុងមួយ token និង
+\begin{equation}
+  \frac{C_{\mathrm{step}}}{\Ntok}\approx6N+12LdT,\qquad
+  C_{\mathrm{step}}\approx B\bigl(6NT+12LdT^2\bigr),\qquad
+  T^*=\frac{N}{2Ld}.
+  \label{eq:flops-step}
+\end{equation}
+នៅ $20$ training token ក្នុងមួយ parameter (heuristic ពី scratch; តិចជាងច្រើនពេល fine-tuning), linear compute គឺ $C_{\mathrm{train}}\approx(20N)(6N)=120N^2$ FLOPs, ជា identity ធ្វើ budget មិនមែនច្បាប់ optimality (រូបភាព~\ref{fig:lesson25-scaling})។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson25-scaling.tex}
+\caption{Parameter និង compute មកពីណា។ (a)~Block កើនជា $12Ld^2$, តារាង embedding មួយជា $Vd$; នៅ $d=768$ block មាន $84.9$M និងតារាង $38.4$M, ផ្តល់ $123.3$M tied និង $161.7$M untied។ (b)~Linear FLOPs/token ថេរនៅ $0.740$ GFLOPs ខណៈ attention $12LdT$ កើនលីនេអ៊ែរ ហើយយកឈ្នះវានៅ $T^*=6{,}691$; នៅ $T=512$ វាបន្ថែម $7.7\%$ នៃតួ linear, នៅ $T=8{,}192$ វាលើសវា។}
+\label{fig:lesson25-scaling}
+\end{figure}
+
+ចំពោះថាមពលជាប់លាប់ $P_{\mathrm{eff}}$ FLOPs/s, $t_{\min}=C_{\mathrm{step}}/P_{\mathrm{eff}}$ និង
+\begin{equation}
+  \eta_{\mathrm{MFU}}=\frac{C_{\mathrm{step}}}{t_{\mathrm{step}}P_{\mathrm{peak}}},
+  \qquad t_{\mathrm{step}}\approx t_0+\frac{C_{\mathrm{step}}}{P_{\mathrm{eff}}},
+  \label{eq:mfu}
+\end{equation}
+ដែល $P_{\mathrm{peak}}$ ជា peak throughput សម្រាប់ទម្រង់, $t_0$ ប្រមូល stall និង kernel overhead, ហើយ $0<\eta_{\mathrm{MFU}}\le1$។ $B$ តូចត្រូវបានគ្របដណ្តប់ដោយ overhead; $B$ ធំចូលជិត $P_{\mathrm{eff}}/(6N+12LdT)$ token/s ខណៈ memory កើនលីនេអ៊ែរ។
+
+\subsection{Memory accounting៖ persistent និង transient state}
+
+Mixed-precision Adam ជាមួយ weight bf16 ($2N$), master copy fp32 ($4N$), gradient bf16 ($2N$) និង moment fp32 ពីរ ($8N$) មាន persistent state
+\begin{equation}
+  M_{\mathrm{state}}=(2+4+2+8)N=16N\ \text{bytes}.
+  \label{eq:state-mixed}
+\end{equation}
+Pure fp32 ក៏ប្រើ $(4+4+8)N=16N$ bytes៖ master copy ទូទាត់ការសន្សំ weight bf16។ Inference ប្រើ $2N$ bytes; fp32 SGD ជាមួយ momentum $12N$។ Moment របស់ Adam តែម្នាក់ឯងចំណាយ $8N$, បួនដងនៃ weight bf16។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.01}
+\begin{tabular}{@{}l r r@{}}
+\toprule
+\textbf{Component (bytes ក្នុងមួយ parameter)} & \textbf{រូបមន្ត} & \textbf{Tied $N=123.33$M}\\
+\midrule
+weight bf16 ($2$) & $2N$ & $246.7$ MB\\
+master weight fp32 ($4$) & $4N$ & $493.3$ MB\\
+gradient bf16 ($2$) & $2N$ & $246.7$ MB\\
+Adam moment, fp32 ($8$) & $8N$ & $986.7$ MB\\
+\midrule
+Mixed training state (weight bf16/master, grad bf16, Adam) & $16N$ & $1.973$ GB\\
+Pure fp32 training state (weight, grad, Adam fp32) & $16N$ & $1.973$ GB\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{1}{Persistent memory ក្នុងមួយ parameter។ Mixed precision បន្ថយ byte weight និង activation ពាក់កណ្តាល, តែ master fp32 និង Adam moment រក្សា training state នៅ $16N$ bytes ក្នុង convention ទាំងពីរ។ ឯកតា decimal។}
+
+Stored element ក្នុងមួយ token ក្នុងមួយ layer នៃ pre-norm block បូកស្មើ $19d$៖ input $d$, LN$_1$ $d$, $Q,K,V$ $3d$, head context $d$, projection $d$, residual $d$, LN$_2$ $d$, MLP pre-activation $4d$, GELU output $4d$, down-projection $d$, block output $d$។ Attention probability ដែល materialised បន្ថែម $hT$ (ជួរ score $T$ ក្នុងមួយ head), ផ្តល់ $19d+hT$; ការរក្សា logit និង probability ផ្តល់ $19d+2hT$, ខណៈ fused recomputation រក្សា $19d$។ ជាមួយ $b_a$ byte activation និង $b_{\log}$ byte logit,
+\begin{equation}
+  M_{\mathrm{act}}=L\Ntok(19d+hT)b_a,\qquad M_{\mathrm{logits}}=\Ntok Vb_{\log},
+  \label{eq:act-memory}
+\end{equation}
+\begin{equation}
+  M_{\mathrm{peak}}\approx\underbrace{16N}_{\text{state}}
+  +\underbrace{L\Ntok(19d+hT)b_a}_{\text{activation}}
+  +\underbrace{\Ntok Vb_{\log}}_{\text{logit}}
+  +\underbrace{\Ntok d\,b_a}_{\text{final LN}}.
+  \label{eq:peak}
+\end{equation}
+នៅ $B$ ថេរ តួ $hT$ ជាការេក្នុង $T$; logit ជាការចំណាយលាក់ ព្រោះ $V$ ធំ។
+
+\textbf{Checkpointing។} រក្សាតែ input របស់ block $L\Ntok d\,b_a$ ហើយ recompute block មួយពេល backward។ Activation ដែលសន្សំធ្លាក់ពី $27d$ ទៅ $d$ ក្នុងមួយ token-layer ($27\times$ នៅ $T=512$); linear FLOPs កើនពី $6N$ ទៅ $8N$ និង attention ពី $12LdT$ ទៅ $16LdT$, ទាំងពីរកត្តា $4/3$ ($+33\%$)។ Chunked cross-entropy ក៏អាចជៀស logit ដែលបានរក្សា។
+
+\textbf{Accumulation។} ដំណើរការ micro-batch $k$ នៃ $B_{\mathrm{micro}}$ ហើយប្រមូល $g=\frac1k\sum_{j=1}^k g_j$ មុនមួយ step៖ $B_{\mathrm{eff}}=kB_{\mathrm{micro}}$ និង $\Ntok^{\mathrm{step}}=kB_{\mathrm{micro}}T$។ Peak memory កំណត់ដោយ $B_{\mathrm{micro}}$ (បូក gradient buffer fp32 បើប្រើ), មិនមែន $B_{\mathrm{eff}}$ ទេ; FLOPs ក្នុងមួយ optimizer step គុណនឹង $k$, ខណៈ compute ក្នុងមួយ token មិនប្រែប្រួល។
+
+\textbf{Gradient clipping។} Global-norm clipping ជំនួស $g$ ដោយ
+\begin{equation}
+  \tilde g=\min\!\left(1,\frac{c}{\|g\|_2}\right)g,\qquad \|g\|_2^2=\sum_p\|g_p\|_2^2,
+  \label{eq:clip}
+\end{equation}
+រក្សាទិស ហើយដាក់ព្រំដែនប្រវែង។ Norm កកកុញពេល backward ជាមួយ scalar មួយ និងការបូក $O(N)$, ដូច្នេះ clipping ចំណាយ memory និង FLOPs តិចតួច; per-layer clipping មិនសមមូលទេ។ វាបង្ក្រាប spike ក្រោម SGD ឬ Adam តែមិនជួសជុលសញ្ញាខុស, loss scale ខុស ឬ curvature មិនស្ថិរភាពទេ; log norm មុន clip និង clip fraction។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះ model tied bias-free $N=12Ld^2+Vd$ (បន្ថែម $Vd$ បើ untied) និង $C_{\mathrm{step}}\approx B(6NT+12LdT^2)$ FLOPs, attention យកឈ្នះការងារ linear នៅ $T^*=N/(2Ld)$។ Persistent mixed-precision Adam state ជា $16N$ bytes ដោយមិនអាស្រ័យ batch; transient memory គឺ $LBT(19d+hT)b_a+BTVb_{\log}$ បូកតួតូចៗ។ Checkpointing កាត់ activation ប្រហែល $27\times$ សម្រាប់ $+33\%$ FLOPs; accumulation បែងចែក effective batch ពី peak memory ដោយ compute ក្នុងមួយ token មិនប្រែប្រួល។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Model decoder-only tied bias-free មាន $d=768$, $L=12$, $h=12$ ($d_h=64$), $V=50{,}000$, MLP width $4d$, batch $B=8$, $T=512$។ វាហ្វឹកហ្វឺនក្នុង mixed precision ជាមួយ weight និង activation bf16, master fp32, gradient bf16, Adam moment fp32 និង logit fp32, រក្សា attention probability ម្តង។ រាប់ parameter; គណនា token, FLOPs និង memory; ត្រួតពិនិត្យ budget បួនទំព័រដើម។ រូបភាព~\ref{fig:lesson25-worked} ជា procedure។
+
+\subsection*{ជំហានទី 1៖ Parameter}
+
+Attention គឺ $4d^2=2{,}359{,}296$ ក្នុងមួយ block និង MLP $8d^2=4{,}718{,}592$, ដូច្នេះ $12d^2=7{,}077{,}888$; លើ $L=12$ block, $84{,}934{,}656$។ តារាង tied បន្ថែម $Vd=38{,}400{,}000$, ផ្តល់ $123{,}334{,}656$។ Bias និង LayerNorm ទាំងអស់បន្ថែម $13Ld+2d+V=171{,}344$, ផ្តល់ $123{,}506{,}000$ tied ឬ $161{,}906{,}000$ untied (តារាង~2)។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.01}
+\begin{tabular}{@{}l l r r@{}}
+\toprule
+\textbf{Component} & \textbf{Shape} & \textbf{ក្នុងមួយ block} & \textbf{សរុប ($L=12$)}\\
+\midrule
+Attention $Q,K,V,O$ & $4\times d\times d$ & $4d^2=2{,}359{,}296$ & $28{,}311{,}552$\\
+MLP up និង down & $d\times4d$, $4d\times d$ & $8d^2=4{,}718{,}592$ & $56{,}623{,}104$\\
+Block & $12d^2$ & $7{,}077{,}888$ & $84{,}934{,}656$\\
+តារាង embedding $E$ (tied នឹង head) & $V\times d$ & --- & $38{,}400{,}000$\\
+\midrule
+\textbf{សរុប, tied} & $12Ld^2+Vd$ & --- & $\mathbf{123{,}334{,}656}$\\
+Untied output head & $V\times d$ & --- & $38{,}400{,}000$\\
+\textbf{សរុប, untied} & $12Ld^2+2Vd$ & --- & $\mathbf{161{,}734{,}656}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{2}{Parameter ledger សម្រាប់ model ដែលបានដោះស្រាយ។ Block មាន $84.93$M និងតារាងមួយ $38.4$M; tying ផ្តល់ $123.33$M, head untied $161.73$M។}
+
+\subsection*{ជំហានទី 2៖ Token និង FLOP}
+
+មួយ step ដំណើរការ $\Ntok=8\cdot512=4096$ token។ Linear layer ចំណាយ $6N=740{,}007{,}936$ FLOPs ក្នុងមួយ token, ដូច្នេះ $6N\Ntok=3.031\times10^{12}$ FLOPs; attention បន្ថែម $12LdT=56{,}623{,}104$ ក្នុងមួយ token, ឬ $0.232\times10^{12}$ FLOPs ($7.65\%$ នៃ linear)។ សរុបគឺ $3.263\times10^{12}$ FLOPs, ដូច្នេះ $t_{\min}=32.63$\,ms នៅ $10^{14}$ FLOPs/s។ Untied ផ្តល់ $4.207\times10^{12}$ និង $42.07$\,ms (តារាង~3)។ នៅ $20$ token/parameter model tied ត្រូវការ $2{,}466{,}693{,}120$ token, ពិតប្រាកដ $602{,}220$ step, និង $1.825\times10^{18}$ linear FLOPs, ឬ $5.07$\,h នៅ $10^{14}$ FLOPs/s។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+\textbf{បរិមាណ} & \textbf{Tied} & \textbf{Untied} & \textbf{Legacy $N=104$M}\\
+\midrule
+Parameter $N$ & $123{,}334{,}656$ & $161{,}734{,}656$ & $104{,}000{,}000$\\
+Token ក្នុងមួយ step $BT$ & $4096$ & $4096$ & $4096$\\
+Linear FLOPs/token $6N$ & $0.740$ G & $0.970$ G & $0.624$ G\\
+Linear FLOPs/step $6N\Ntok$ & $3.031$ T & $3.975$ T & $2.556$ T\\
+Attention FLOPs/step $12LdT\Ntok$ & $0.232$ T & $0.232$ T & $0.232$ T\\
+សរុប FLOPs/step & $3.263$ T & $4.207$ T & $2.788$ T\\
+ពេលឧត្តមនៅ $10^{14}$ FLOPs/s & $32.63$ ms & $42.07$ ms & $27.88$ ms\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{3}{Compute ledger (G $=10^9$, T $=10^{12}$ FLOPs)។ ជួរ legacy បង្កើតការប៉ាន់ស្មានដើម $N=104$M៖ linear FLOPs $6\cdot104\times10^6\cdot4096\approx2.6\times10^{12}$ និងតារាង tied $50{,}000\cdot768=38.4$M ត្រូវបាន assert ដោយ check មេរៀនដែលនៅសល់។}
+
+\subsection*{ជំហានទី 3៖ Memory ledger}
+
+Persistent state គឺ $16N$ bytes $=1.973$\,GB៖ weight bf16 $246.7$\,MB, master fp32 $493.3$\,MB, gradient bf16 $246.7$\,MB, Adam moment $986.7$\,MB។ ចំពោះ transient, $19d+hT=14{,}592+6{,}144=20{,}736=27d$ ធាតុក្នុងមួយ token-layer, ដូច្នេះក្នុង bf16
+\begin{equation}
+  M_{\mathrm{act}}=12\cdot4096\cdot20{,}736\cdot2=2.038\ \mathrm{GB}.
+  \label{eq:worked-act}
+\end{equation}
+Logit បន្ថែម $\Ntok V\cdot4=0.819$\,GB និង final LayerNorm hidden state $0.006$\,GB, ដូច្នេះ transient memory គឺ $2.864$\,GB និង
+\begin{equation}
+  M_{\mathrm{peak}}=1.973+2.864=4.837\ \mathrm{GB}
+  \label{eq:worked-peak}
+\end{equation}
+មុន workspace (តារាង~4)។ Fused attention ជៀស score ដែលបានរក្សា ($19d$), ផ្តល់ $M_{\mathrm{act}}=1.434$\,GB និង peak $4.233$\,GB។ Layer checkpointing សន្សំ boundary $75.5$\,MB បូក working layer មួយ $169.9$\,MB, ផ្តល់ peak $3.044$\,GB, ឬ $2.225$\,GB ជាមួយ chunked cross-entropy (រូបភាព~\ref{fig:lesson25-memory})។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}l r r@{}}
+\toprule
+\textbf{ជួរ} & \textbf{Bytes} & \textbf{GB}\\
+\midrule
+weight bf16 ($2N$) & $246{,}669{,}312$ & $0.247$\\
+master fp32 ($4N$) & $493{,}338{,}624$ & $0.493$\\
+gradient bf16 ($2N$) & $246{,}669{,}312$ & $0.247$\\
+Adam $m,v$ fp32 ($8N$) & $986{,}677{,}248$ & $0.987$\\
+\textbf{Persistent state ($16N$)} & $1{,}973{,}354{,}496$ & $\mathbf{1.973}$\\
+\midrule
+Activation, central ($27d$, bf16) & $2{,}038{,}431{,}744$ & $2.038$\\
+Logit fp32 ($\Ntok V\cdot4$) & $819{,}200{,}000$ & $0.819$\\
+Final LayerNorm hidden state & $6{,}291{,}456$ & $0.006$\\
+\textbf{Transient subtotal} & $2{,}863{,}923{,}200$ & $\mathbf{2.864}$\\
+\midrule
+\textbf{Peak, គ្មាន checkpointing} & $4{,}837{,}277{,}696$ & $\mathbf{4.837}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{4}{Memory ledger សម្រាប់ $B=8$, $T=512$, tied model, mixed bf16 state, logit fp32។ ឯកតា decimal; workspace បន្ថែម។}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+  >={Stealth[length=2mm]},
+  c/.style={draw=boxblue!65, fill=softblue, rounded corners=3pt, align=center,
+            text width=7.25cm, inner sep=2.6pt, text=navy, line width=0.6pt},
+  m/.style={c, draw=misred!60, fill=misfill},
+  a/.style={->, draw=steel, line width=0.75pt},
+  am/.style={->, draw=misred!70, line width=0.75pt}
+]
+\node[c, text width=14.7cm, fill=cellblue, draw=boxblue!75] (root) at (0,3.65)
+  {\textbf{Model យោង៖} $d=768$, $L=12$, $h=12$ ($d_h=64$), $V=50{,}000$, MLP $4d$, tied head,
+   $B=8$, $T=512$; mixed bf16, master fp32, Adam moment fp32 និង logit fp32។};
+\node[c] (b1) at (-4.0,2.15)
+  {\textbf{1\quad Parameter (bias-free)}\\$4d^2+8d^2=12d^2=7{,}077{,}888$ ក្នុងមួយ block;
+   $12Ld^2=84{,}934{,}656$; $Vd=38{,}400{,}000$;\\$N_{\mathrm{tied}}=123{,}334{,}656$
+   (untied $161{,}734{,}656$)។};
+\node[c] (b2) at (-4.0,0.68)
+  {\textbf{2\quad Token ក្នុងមួយ step}\\$\Ntok=B\,T=8\cdot512=4{,}096$។};
+\node[c] (b3) at (-4.0,-0.72)
+  {\textbf{3\quad Compute ក្នុងមួយ step}\\$6N\Ntok=3.031\times10^{12}$; attention $0.232\times10^{12}$;\\
+   សរុប $3.263\times10^{12}$ FLOPs; ឧត្តម $32.63$\,ms នៅ $10^{14}$ FLOPs/s។};
+\node[m] (c1) at (4.0,2.15)
+  {\textbf{4\quad Persistent state ($16N=1.973$\,GB)}\\weight $2N=246.7$\,MB; master fp32
+   $4N=493.3$\,MB;\\gradient bf16 $2N=246.7$\,MB; Adam fp32 $8N=986.7$\,MB។};
+\node[m] (c2) at (4.0,0.68)
+  {\textbf{5\quad Transient memory}\\$27d\cdot L\cdot\Ntok\cdot2=2.038$\,GB activation;
+   logit $0.819$\,GB;\\final LN $0.006$\,GB; subtotal $2.864$\,GB។};
+\node[m] (c3) at (4.0,-0.72)
+  {\textbf{6\quad Peak និងដំណោះស្រាយ}\\$1.973+2.864=4.837$\,GB; checkpointing $3.044$\,GB;\\
+   checkpointing $+$ fused CE $2.225$\,GB; recomputation ចំណាយ $+33\%$ FLOPs។};
+\node[c, text width=14.7cm, fill=cellgold, draw=amberrule!75] (chk) at (0,-2.37)
+  {\textbf{7\quad Checks និង budget៖} $3.263\times10^{12}/4096=0.797$ GFLOPs/token
+   ($0.740$ linear $+0.057$ attention); $20N=2.467$B token $\Rightarrow$ $602{,}220$ step
+   $\Rightarrow$ $1.825\times10^{18}$ FLOPs $\approx5.07$\,h នៅ $10^{14}$ FLOPs/s។};
+\draw[a] (root.south) ++(-2.5,0) -- ++(0,-0.18) -| (b1.north);
+\draw[am] (root.south) ++(2.5,0) -- ++(0,-0.18) -| (c1.north);
+\draw[a] (b1)--(b2); \draw[a] (b2)--(b3);
+\draw[am] (c1)--(c2); \draw[am] (c2)--(c3);
+\draw[a] (b3.south) -- ++(0,-0.32) -| (chk.north);
+\draw[am] (c3.south) -- ++(0,-0.32) -| (chk.north);
+\end{tikzpicture}}
+\caption{Budget ដែលបានដោះស្រាយជា procedure មាន annotation។ ជំហាន~1 រាប់ parameter ម្តង; $N$ បញ្ចូល compute ledger (ឆ្វេង៖ token, FLOP, ពេលឧត្តម) និង state ledger (ស្តាំ៖ $16N=1.97$\,GB)។ ជំហាន~5 បន្ថែម activation និង logit; peak $4.84$\,GB។ Banner កត់ត្រា check និង token budget។}
+\label{fig:lesson25-worked}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson25-memory.tex}
+\caption{Memory ledger ជាស្រទាប់ក្នុង GB decimal សម្រាប់ tied model នៅ $B=8$, $T=512$។ ខ្សែចុចជា state $16N=1.97$\,GB ដែលរាល់ training bar ចែកគ្នា។ Activation ($2.04$\,GB) និង logit fp32 ($0.82$\,GB) គ្របដណ្តប់ baseline $4.84$\,GB។ Layer checkpointing កាត់ activation ទៅ $0.245$\,GB, បន្ថយ peak ទៅ $3.04$\,GB ដោយ $+33\%$ FLOPs; បន្ថែម flash attention និង fused cross-entropy ផ្តល់ $2.17$\,GB។ Pure fp32 ឈានដល់ $6.88$\,GB ទោះ state របស់វានៅ $1.97$\,GB។}
+\label{fig:lesson25-memory}
+\end{figure}
+
+\subsection*{ជំហានទី 4៖ ការបកស្រាយ និង check}
+
+State ទាបជាង $2$\,GB ហើយ peak $4.84$\,GB ត្រូវបានគ្របដណ្តប់ដោយ activation និង logit; linear layer ជា $92.9\%$ នៃ FLOPs ហើយ compute bound គឺ $32.6$\,ms។ Check៖ (a)~component $84{,}934{,}656+38{,}400{,}000$ ផ្តល់ $123{,}334{,}656$, ហើយ $N/4096=30{,}111$ ផ្តល់ $602{,}220$ step ពិតប្រាកដ; (b)~$3.031\times10^{12}/4096=740{,}007{,}936=6N$; (c)~component បូកស្មើ $4{,}837{,}277{,}696$ bytes $=4.837$\,GB $=4.505$\,GiB; (d)~attention ជា $7.65\%$ នៃ linear ជាមួយ $T^*=6{,}691$, ដូច្នេះ $6N$ ជាការប្រហែលនៅ $T=512$។
+
+\subsection*{ជំហានទី 5៖ ការត្រួតពិនិត្យ budget បួនទំព័រដើម}
+
+ជួរ legacy នៃតារាង~3 រាយតម្លៃដើម។ ចំនួន block $7{,}077{,}888$ ក្នុងមួយ layer, $84.9$M សរុប, token $4096$, តារាង tied $38.4$M និងកន្សោម legacy $6\cdot104\times10^6\cdot4096\approx2.6\times10^{12}$ គឺត្រឹមត្រូវ; កំហុសស្ថិតនៅអ្វីដែលបានបន្ថែមទៅពួកវា (តារាង~5)។
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.01}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}
+                >{\raggedright\arraybackslash}p{0.33\linewidth}
+                >{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\toprule
+\textbf{សេចក្តីថ្លែងដើម} & \textbf{តម្លៃត្រឹមត្រូវ} & \textbf{ការធ្វើរោគវិនិច្ឆ័យ}\\
+\midrule
+«$38.4$M, ឬ $19.2$M បើ tied; សរុប $104$M» & តារាង $38.4$M; tied $123.33$M; untied
+$161.73$M & Tying បន្ថយគូពាក់កណ្តាល $2Vd\to Vd$, លុបតារាងមួយ; $19.2$M ជាពាក់កណ្តាលតារាង
+ហើយ $104$M ទទួលមរតកកំហុស (check ប្រើ $38.4$M)។\\
+weight $208$\,MB; Adam $832$\,MB & weight $246.7$\,MB; moment $986.7$\,MB; state
+$1.973$\,GB & ប្រើ $2\times$ និង $8\times$ នៃ $104$M ខុស; moment ខ្វះ master និង
+gradient។\\
+$2.6\times10^{12}$ FLOPs/step & $3.031\times10^{12}$ linear $+0.232\times10^{12}$ attention
+$=3.263\times10^{12}$ & ប្រើ $104$M ហើយខ្វះ attention; check assert កន្សោម legacy។\\
+«Activation\dots ដប់ GB» & $2.038$\,GB activation $+0.819$\,GB logit $=2.864$\,GB;
+peak $4.837$\,GB & ប៉ាន់ស្មានលើសមួយលំដាប់៖ tensor មួយជា $75.5$\,MB ហើយការរាប់រក្សា $27d$ ក្នុងមួយ token-layer; ដប់ GB ត្រូវការ $B=64$ ($24.9$\,GB) ឬ $T=2048$។\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{5}{Errata ដែលបានផ្ទៀងផ្ទាត់ក្នុងមេរៀនទី~25 បួនទំព័រដើម, ជាមួយតម្លៃកែពីតារាង~2--4។ \code{build/checks/s25.py} ដែលមិនប្តូរ assert កន្សោម legacy ត្រឹមត្រូវ, មិនមែនផលបូក prose ខុសទេ។}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+យក tied model ហើយប្តូរ lever មួយម្តងៗ (តារាង~6)។
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+\textbf{Configuration} & $\Ntok^{\mathrm{step}}$ & \textbf{FLOPs/step} & \textbf{Peak memory}\\
+\midrule
+Baseline tied, mixed bf16, $B=8$, $T=512$ & $4096$ & $3.263$ T & $4.837$ GB\\
+$B=8$, $T=1024$ (sequence ទ្វេ) & $8192$ & $6.990$ T & $8.909$ GB\\
+Accumulation $k=8$, $B_{\mathrm{micro}}=8$ & $32{,}768$ & $26.104$ T & $4.837$ GB$^\ast$\\
+Full batch $B=64$, $T=512$, គ្មាន checkpointing & $32{,}768$ & $26.104$ T & $24.885$ GB\\
+Pure fp32, $B=8$, $T=512$ & $4096$ & $3.263$ T & $6.882$ GB\\
+$B=8$, $T=4096$, checkpoint $+$ flash $+$ fused CE & $32{,}768$ & $39.092$ T & $3.584$ GB\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{6}{ឧទាហរណ៍ទីពីរ៖ batch, sequence និង dtype ប្តូរមួយម្តងៗ (tied model, ឯកតា decimal)។ ជួរ checkpointed ចំណាយ $+33\%$ FLOPs។ $^\ast$ជាមួយ gradient buffer fp32 peak accumulation គឺ $5.084$\,GB; ជាមួយ flash attention នៅ $T=1024$, $6.493$\,GB។}
+
+\textbf{(i) Batch។} ការបង្កើន $B$ នៅ $T$ ថេរ លើក compute និង activation memory លីនេអ៊ែរ; state នៅ $1.973$\,GB។ Full $B=64$ មាន peak $24.885$\,GB ហើយមិនសម $16$\,GB, ខណៈ accumulation $k=8$ micro-batch $8$ សមនៅ $4.837$\,GB (ឬ $5.084$\,GB ជាមួយ gradient buffer fp32) សម្រាប់ compute $8\times$ ដដែលក្នុងមួយ optimizer step៖ accumulation ដោះដូរភាពញឹកញាប់ update យក memory, មិនមែន FLOPs សរុបទេ។ \textbf{(ii) Sequence។} នៅ $B=8$, ការទ្វេ $T$ ទៅ $1024$ ទ្វេតួ $19d$ និង logit តែធ្វើឱ្យ $hT$ ការេបួនដង៖ ធាតុក្នុងមួយ token-layer ឡើងពី $27d$ ទៅ $35d$, ដូច្នេះ activation កើន $2\cdot35/27=2.593$ ដល់ $5.285$\,GB, logit ទ្វេដល់ $1.638$\,GB ហើយ peak គឺ $8.909$\,GB ($6.493$\,GB ជាមួយ flash attention)។ FLOPs កើន $6.990/3.263=2.142$, មិនមែន $2$ ទេ, ព្រោះ attention ករេបួនដង ខណៈការងារ linear ទ្វេ។ នៅ $T=4096$, checkpointing ជាមួយ flash attention និង fused cross-entropy រក្សា $3.584$\,GB ធៀបនឹង $58.708$\,GB naive។ \textbf{(iii) Dtype។} Pure fp32 ទុក state $16N$ មិនប្រែប្រួល ព្រោះ mixed precision រក្សា master និង moment fp32 រួចហើយ; វាទ្វេ activation និង logit, លើក peak ពី $4.837$ ទៅ $6.882$\,GB។ Dtype មិនប្តូរចំនួន FLOP ទេ; bf16 tensor core ប្តូរអត្រាសម្រេចបាន $P_{\mathrm{eff}}$។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson25-second-example.tex}
+\caption{Batch, sequence និងដែនកំណត់ memory។ (a)~Throughput model $t_{\mathrm{step}}=t_0+C_{\mathrm{step}}/10^{14}$ ជាមួយ $t_0=15$\,ms ជាឧទាហរណ៍នៅ $T=512$៖ $B=8$ ផ្តល់ $86.0$k token/s នៅ $68.5\%$ MFU ហើយ $B=64$ ផ្តល់ $118.7$k នៅ $94.6\%$, ខ្វះ ceiling $125.5$k។ Throughput តិតចុះ ខណៈ memory កើនលីនេអ៊ែរ។ (b)~Peak memory ធៀបនឹង $T$ នៅ $B=8$ (អ័ក្ស log)៖ score ដែល materialised naive កើនប្រហែលជា $T^2$ ($4.84$\,GB នៅ $T=512$, $192.8$\,GB នៅ $T=8192$); layer checkpointing រក្សា score $hT$ ($31.2$\,GB នៅ $T=8192$); flash attention បូក fused cross-entropy ផ្តល់ $5.19$\,GB។}
+\label{fig:lesson25-second-example}
+\end{figure}
+
+\textbf{Throughput។} នៅ $B=8$ compute bound គឺ $32.6$\,ms ហើយ ceiling គឺ $10^{14}/(740.0\text{M}+56.6\text{M})=125.5$k token/s។ ជាមួយ $t_0=15$\,ms step ចំណាយ $47.6$\,ms ($86.0$k token/s, MFU $68.5\%$); នៅ $B=64$ compute គឺ $261.0$\,ms, step $276.0$\,ms ($118.7$k token/s, MFU $94.6\%$)។ ការទ្វេ $B$ ពី $8$ ទៅ $16$ លើក throughput តិចតួចដល់ $102.1$k token/s។ Accumulation $k=8$ micro-batch ចំណាយ $26.104$\,TFLOPs និង $32{,}768$ token ក្នុងមួយ optimizer step៖ $8\times47.6=380.8$\,ms បើ micro-step នីមួយៗចំណាយ $t_0$, ឬ $261.0+15=276.0$\,ms បើ overhead ចំណាយម្តង; profiling សម្រេច។
+
+\textbf{ការអាន training log។} ឧបមាការរត់បោះពុម្ព training loss $4.1\to3.4\to3.35$, gradient norm $8\to2\to0.4$, validation loss ថេរនៅ $3.30$, throughput $86.0$k token/s, MFU $68.5\%$ និង peak memory $4.8$\,GB។ Loss និង gradient norm ធ្លាក់៖ model fit ទិន្នន័យហ្វឹកហ្វឺន ហើយចូលជិតតំបន់ stationary, តែ validation ថេរបង្ហាញគ្មាន transfer។ បេក្ខជនគឺ overfitting (ទិន្នន័យតិចពេកសម្រាប់ capacity), feature ដែលលេច label តែក្នុង training, ឬ validation split មកពីការចែកចាយផ្សេង។ ពិនិត្យ validation set ធំជាង, split ដែលផ្គូផ្គងតាមរយៈពេល ឬប្រភព, និង feature; regularisation ឬ early stopping អាចជួយ overfitting តែមិនជួយ mismatch ទេ។ កុំបន្ថយ learning rateជាការឆ្លើយតបដោយស្វ័យប្រវត្តិ៖ វាបន្ថយ descent ដោយមិនបិទ gap។ Throughput និង memory ល្អ, ដូច្នេះបញ្ហាជាស្ថិតិ (តារាង~7)។
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}
+                >{\raggedright\arraybackslash}p{0.34\linewidth}
+                >{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+\textbf{រោគសញ្ញា} & \textbf{មូលហេតុទំនង / ការវាស់វែង} & \textbf{ដំណោះស្រាយ}\\
+\midrule
+Out of memory ពេលលើក $B$ ឬបង្កើន width & activation/logit កើនតាម $\Ntok$ (score ជា $T$); state ជា $16N$ bytes; ពិនិត្យ \eqref{eq:peak} & checkpointing, flash attention, fused CE, accumulation; optimizer-state sharding\\
+Loss ធ្លាក់, gradient norm ធ្លាក់, validation ថេរ/ឡើង & overfitting ឬ split mismatch; train--validation gap, data audit & ទិន្នន័យច្រើន, regularisation ឬ early stopping; កែ split; មិនមែនគ្រាន់តែបន្ថយ $\eta$\\
+Loss spike ឬផ្ទុះ & batch ខុស, step មិនស្ថិរភាព ឬ gradient spike; norm មុន clip, clip fraction & clip gradient, warm-up, បន្ថយ learning rate, ពិនិត្យ batch\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{7}{ការធ្វើរោគវិនិច្ឆ័យការរត់៖ មូលហេតុ memory, ស្ថិតិ និងស្ថិរភាពត្រូវបានបែងចែកដោយជួរការវាស់វែង មុនជ្រើសដំណោះស្រាយ។}
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Tying embedding បន្ថយតារាងពាក់កណ្តាល ដូច្នេះ $38.4$M ក្លាយជា $19.2$M។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} tying ចែក object មួយរវាងតួនាទីពីរ។ \textcolor{misred}{\textbf{ការកែ៖}} embedding និង head untied ជាតារាងពីរ ($2Vd=76.8$M); tying ជំនួសគូដោយ $Vd=38.4$M, សន្សំតារាងមួយ មិនមែនពាក់កណ្តាលតារាងទេ។ សរុបគឺ $123.33$M tied និង $161.73$M untied។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាប់តារាងទាំងពីរ, លុបទីពីរ, ហើយពិនិត្យថាការសន្សំគឺ $Vd$។
+  \item \textbf{«$6N$ FLOPs ក្នុងមួយ token គឺពិតប្រាកដ; attention មិនសំខាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} $6N$ ជាការប៉ាន់ស្មានស្តង់ដារ ហើយដំណើរការនៅ context ខ្លី។ \textcolor{misred}{\textbf{ការកែ៖}} $6N$ រាប់តែ linear map; attention បន្ថែម $12LdT$ ក្នុងមួយ token, $7.7\%$ នៅ $T=512$ និងលើស $100\%$ ពី $T^*=N/(2Ld)\approx6{,}691$។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនា $2LdT/N$ ហើយបញ្ចូល attention រាល់ពេល $T$ ប្រៀបធៀបបាននឹង $2Ld$។
+  \item \textbf{«Mixed precision បន្ថយ memory ទាំងអស់ពាក់កណ្តាល រួមទាំង Adam។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} weight និង activation បន្ថយពី $4$ ទៅ $2$ bytes។ \textcolor{misred}{\textbf{ការកែ៖}} Adam moment នៅ fp32 ($8N$) ហើយ master copy បន្ថែម $4N$; ជាមួយ gradient bf16 state គឺ $(2+4+2+8)N=16N$, ស្មើ pure fp32។ នៅ baseline peak ធ្លាក់ពី $6.882$ ទៅ $4.837$\,GB (ប្រហែល $30\%$), ទាំងស្រុងតាម activation និង logit។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} រាយ byte តាម component និង dtype, មិនមែនកត្តាតែមួយទេ។
+  \item \textbf{«Activation ជាដប់ GB ដូច្នេះ checkpointing ធ្វើឱ្យ $B=8$ អាចធ្វើបាន។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} tensor មួយគឺ $L\Ntok d\cdot2=75.5$\,MB។ \textcolor{misred}{\textbf{ការកែ៖}} ការរាប់ central គឺ $27d$ ក្នុងមួយ token-layer, ផ្តល់ activation $2.038$\,GB និង logit $0.819$\,GB នៅ $B=8,T=512$; peak គឺ $4.837$\,GB។ ដប់ GB កើតឡើងនៅ $B=64$ ($24.9$\,GB) ឬ $T=2048$ ($20.7$\,GB)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គុណធាតុក្នុងមួយ token-layer នឹង $L\Ntok$, បន្ថែម $\Ntok Vb_{\log}$, ហើយប្រៀបធៀបនឹង memory ដែលបានបែងចែកជាក់ស្តែង។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ចំពោះ $d=512$, $L=6$, តើមាន parameter bias-free ប៉ុន្មានក្នុង block តែម្នាក់ឯង? ប៉ុន្មានពេលបន្ថែមតារាង vocabulary tied ជាមួយ $V=32{,}000$?}{easy}
+  \exercise{ជាមួយ $N=10$M parameter និង $2048$ token ក្នុងមួយ step, ប៉ាន់ស្មាន linear FLOPs ក្នុងមួយ step។ ប៉ាន់ស្មានការផ្ទុក weight bf16 និងការផ្ទុក Adam moment fp32។}{easy}
+  \exercise{Device មួយសម្រេចបាន $5\times10^{13}$ FLOPs/s។ ប្រើលំហាត់~2, តើ $10^5$ step ចំណាយពេលប៉ុន្មានក្នុង compute សុទ្ធ? បើការរត់ចំណាយ $600$\,s, រក FLOPs/s ដែលសម្រេច និង MFU។}{medium}
+  \exercise{ហេតុអ្វី activation មិនមែន weight ជាធម្មតាកំណត់ batch size? ប្រើ ledger កណ្តាលសម្រាប់ tied model ដែលបានដោះស្រាយ, រក $B$ ជាអំណាចពីរធំបំផុតនៅ $T=512$ ដែលសម $16$\,GB (a)~គ្មាន និង (b)~មាន layer checkpointing។ ចែងសម្មតិកម្ម។}{medium}
+  \exercise{Linear map $W\in\mathbb{R}^{m\times n}$ អនុវត្តលើ $P$ token។ (a)~ទាញយក forward និង backward FLOPs និងច្បាប់ $6N$។ (b)~ទាញយក $12LdT$ ក្នុងមួយ token និង $T^*=N/(2Ld)$។ (c)~វាយតម្លៃ $T^*$ និងប្រភាគ attention នៅ $T=512$ និង $T=8192$ សម្រាប់ tied model ដែលបានដោះស្រាយ។}{medium}
+  \exercise{សិស្សម្នាក់ធ្វើ budget សម្រាប់ tied model ដែលបានដោះស្រាយថា៖ «$84.9$M block បូក $19.2$M tied embedding ស្មើ $104$M; weight bf16 $208$\,MB និង Adam $832$\,MB; compute $2.6$\,TFLOPs ក្នុងមួយ step; activation ជាដប់ GB, ដូច្នេះ checkpointing កាត់ peak ប្រហែល $30$\,GB ទៅ $16N$ state footprint $1.97$\,GB។» សម្គាល់កំហុសទាំងអស់, ផ្តល់ ledger ដែលបានកែ, ហើយចែង peak ពិតជាមួយ និងគ្មាន checkpointing។}{hard}
+  \exercise{Accelerator មួយមាន memory $16$\,GB និងសម្រេចបាន $10^{14}$ FLOPs/s (ឧទាហរណ៍)។ អ្នកហ្វឹកហ្វឺន tied model ដែលបានដោះស្រាយនៅ effective $B=64$, $T=512$, mixed bf16, Adam fp32។ (a)~តើ full $B=64$ សមដោយគ្មាន checkpointing ឬទេ? (b)~ប្រៀបធៀប accumulation $k=8$ ជាមួយ micro-batch $8$ (gradient buffer fp32 $4N$ អនុញ្ញាត) ទល់នឹង layer checkpointing នៅ full $B=64$៖ peak memory, FLOPs និងពេលក្នុងមួយ optimizer step (ប្រើ $t_0=15$\,ms), និង throughput; ផ្តល់អនុសាសន៍មួយ។ (c)~ក្រោយមក log បង្ហាញ training loss $4.1\to3.4\to3.35$, gradient norm $8\to2\to0.4$, validation loss ថេរនៅ $3.30$, throughput $118$k token/s និង peak memory $5.1$\,GB។ ធ្វើរោគវិនិច្ឆ័យការរត់, ផ្តល់មូលហេតុទំនងពីរជាមួយការពិនិត្យមួយៗ, និងអ្វីដែលមិនគួរធ្វើ។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.07em]
+  \item $12d^2=12\cdot512^2=3{,}145{,}728$ ក្នុងមួយ block, ដូច្នេះ $L=6$ ផ្តល់ $18{,}874{,}368\approx18.9$M។ តារាង tied បន្ថែម $Vd=32{,}000\cdot512=16{,}384{,}000$, ផ្តល់ $35{,}258{,}368\approx35.3$M (untied បន្ថែមតារាងទីពីរ ហើយផ្តល់ $51{,}642{,}368$)។
+
+  \item $6N\Ntok=6\cdot10^7\cdot2048=1.2288\times10^{11}$ FLOPs (ប្រហែល $1.23\times10^{11}$)។ Weight bf16 គឺ $2N=20$\,MB, Adam moment fp32 $8N=80$\,MB និង mixed state $16N=160$\,MB។
+
+  \item Compute time គឺ $1.2288\times10^{11}/5\times10^{13}=2.4576$\,ms ក្នុងមួយ step, ដូច្នេះ $10^5$ step ចំណាយ $245.76$\,s (ប្រហែល $246$\,s; $1.23\times10^{11}$ បង្គត់ផ្តល់ប្រហែល $250$\,s)។ លើ $600$\,s ការរត់ធ្វើ $1.2288\times10^{16}$ FLOPs, សម្រេច $2.048\times10^{13}$ FLOPs/s និង MFU $40.96\%$។
+
+  \item Weight ត្រូវបានបែងចែកម្តង; ការទ្វេ $B$ ទ្វេ activation និង logit តែទុក state $16N$ ថេរ។ នៅ $B=8$, transient memory គឺ $2.038+0.819+0.006=2.864$\,GB និង peak $4.837$\,GB។ ក្នុងមួយ sequence transient memory គឺ $0.3580$\,GB, ដូច្នេះ $M_{\mathrm{peak}}(B)\approx1.973+0.3580B$\,GB។ (a)~$B\le(16-1.973)/0.3580=39.2$, ដូច្នេះអំណាចពីរធំបំផុតគឺ $B=32$ ជាមួយ peak $13.43$\,GB ($B=64$ ត្រូវការ $24.88$\,GB)។ (b)~Checkpointed transient នៅ $B=8$ គឺ $0.0755+0.1699+0.8192+0.0063=1.0709$\,GB, ឬ $0.13386$\,GB ក្នុងមួយ sequence, ដូច្នេះ $M_{\mathrm{peak}}(B)\approx1.973+0.13386B$។ នោះ $B\le14.027/0.13386=104.8$, ដូច្នេះ $B=64$ សមនៅ $10.54$\,GB ($B=128$ ត្រូវការ $19.11$\,GB)។ សម្មតិកម្ម៖ tied model, activation bf16, logit fp32, central stored-tensor count, GB decimal, គ្មាន workspace ឬ fragmentation។
+
+  \item (a)~Forward $XW^\top$ ចំណាយ $Pmn$ MAC $=2Pmn$ FLOPs។ Backward គណនា $GW$ និង $G^\top X$, នីមួយៗ $Pmn$ MAC ($4Pmn$ FLOPs); បូកលើ linear map ផ្តល់ $6NP$ FLOPs, ឬ $6N$ ក្នុងមួយ token ($2N$ forward, $4N$ backward)។ (b)~ក្នុងមួយ layer និង sequence, $QK^\top$ ចំណាយ $hT^2d_h=T^2d$ MAC $=2T^2d$ FLOPs ហើយ value product បន្ថែម $2T^2d$; backward ទ្វេ forward, ផ្តល់ $12T^2d$ ក្នុងមួយ layer ក្នុងមួយ sequence, ឬ $12LdT$ ក្នុងមួយ token។ សមីការ $12LdT=6N$ ផ្តល់ $T^*=N/(2Ld)$។ (c)~$T^*=123{,}334{,}656/(2\cdot12\cdot768)=6{,}691.3$។ នៅ $T=512$ attention គឺ $56{,}623{,}104$ FLOPs/token, $7.65\%$ នៃ linear ($7.1\%$ នៃសរុប)។ នៅ $T=8192$ វាគឺ $905{,}969{,}664$ FLOPs/token, $1.224$ ដង linear និង $55.0\%$ នៃសរុប។
+
+  \item កំហុស៖ (i)~$19.2$M ជាពាក់កណ្តាលតារាង; tying លុបតារាងមួយក្នុងពីរ, ដូច្នេះ $N_{\mathrm{tied}}=84{,}934{,}656+38{,}400{,}000=123{,}334{,}656$ និង untied $161{,}734{,}656$។ (ii)~Weight bf16 គឺ $2N=246.7$\,MB និង moment $8N=986.7$\,MB; mixed state ពេញលេញគឺ $16N=1.973$\,GB, ដូច្នេះ $832$\,MB គ្របដណ្តប់តែ moment នៅ $N$ ខុស។ (iii)~Compute គឺ $3.031\times10^{12}$ linear បូក $0.232\times10^{12}$ attention $=3.263\times10^{12}$។ (iv)~Activation $2.038$\,GB, logit $0.819$\,GB, final LN $0.006$\,GB, transient $2.864$\,GB, peak $4.837$\,GB។ (v)~Checkpointing មិនអាចឈានដល់ $1.973$\,GB ទេ ព្រោះ logit និង working layer នៅសល់៖ peak គឺ $3.044$\,GB, ឬ $2.225$\,GB ជាមួយ fused cross-entropy។
+
+  \item (a)~ទេ៖ full $B=64$ ត្រូវការ $1.973+64\cdot0.3580=24.885$\,GB, លើស $16$\,GB។ (b)~Accumulation៖ micro-batch $8$ transient គឺ $2.864$\,GB; gradient buffer fp32 លើក state ដោយ $2N=0.247$\,GB ដល់ $2.220$\,GB, ដូច្នេះ peak គឺ $5.084$\,GB ($4.837$\,GB បើគ្មាន buffer)។ ក្នុងមួយ optimizer step, micro-batch $8$ ដំណើរការ $32{,}768$ token និងចំណាយ $8\cdot3.263=26.104$\,TFLOPs; នៅ $10^{14}$ FLOPs/s compute គឺ $261.04$\,ms បូក overhead $15$\,ms, ដូច្នេះ $276.04$\,ms និង $32{,}768/0.27604=118.7$k token/s។ Checkpointing នៅ $B=64$៖ peak $1.973+64\cdot0.13386=10.54$\,GB; FLOPs កើន $4/3$ ដល់ $34.805$\,TFLOPs, ពេល $348.05+15=363.05$\,ms និង throughput $90.3$k token/s។ សូមណែនាំ accumulation៖ វាសមដោយ headroom ច្រើនជាង ($5.08$ vs $10.54$\,GB) ហើយលឿនជាង $31\%$ ព្រោះជៀស recomputation។ (c)~Training loss និង gradient norm ធ្លាក់ ខណៈ validation loss ថេរ៖ model fit training set ហើយចូលជិត stationary region, តែ generalisation មិនប្រសើរឡើង។ មូលហេតុទំនងគឺ overfitting ពីទិន្នន័យតិចពេកសម្រាប់ capacity (ពិនិត្យថា train--validation gap កើន monotone ឬទេ និងលើ validation set ធំជាង) ឬ feature លេច label តែក្នុង training ឬ validation distribution មិនផ្គូផ្គង (audit feature; ពិនិត្យថា validation split មកពីរយៈពេល និងប្រភពដូចគ្នា)។ កុំបន្ថយ learning rate ជាការឆ្លើយតបដោយស្វ័យប្រវត្តិ៖ វាបន្ថយ descent ដោយមិនបិទ gap។ Throughput ($118$k token/s) និង memory ($5.1$\,GB, ស៊ីគ្នានឹងផែនការ accumulation) ល្អ, ដូច្នេះ bottleneck ជាស្ថិតិ; regularisation, early stopping ឬ split កែតម្រូវគឺសមស្រប។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+មេរៀនទី 01, 03 ផ្តល់ $12Ld^2+Vd$; មេរៀនទី 06, 28 ផ្តល់ $6N+12LdT$ និងចំនួន stored activation; មេរៀនទី 07--11 ពន្យល់ថាហេតុអ្វី forward រក្សា tensor ហើយ backward ចំណាយពីរដង; មេរៀនទី 19--21 ផ្តល់ $8N$ bytes របស់ Adam និងស្ថិរភាពខាងក្រោយ clipping។ មេរៀនទី 26--31 ប្រើ budget នេះដើម្បីរៀបចំផែនការ, profile និងវាយតម្លៃ capstone loop។
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}
+                >{\raggedright\arraybackslash}p{0.40\linewidth}
+                >{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{តម្រូវការជាមុន} & \textbf{មេរៀននេះ (25)} & \textbf{បន្ត និងការប្រើ}\\
+\midrule
+មេរៀនទី 01, 03, 06, 28 & parameter $12Ld^2+Vd$; FLOPs/token $6N+12LdT$ & មេរៀនទី 26--31៖ training, evaluation, capstone\\
+មេរៀនទី 07--11, 17--20 & stored activation $27d$/token-layer; state $16N$ bytes; Adam moment $8N$ & profiling, memory planning, optimizer-state sharding\\
+មេរៀនទី 21 & clipping, batch/learning-rate scaling, diagnostic & production training run\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{ការត្រួតពិនិត្យមេរៀន។} \code{build/checks/s25.py} ដើមមិនប្តូរ ហើយពណ៌បៃតង៖ វា assert $12d^2=7{,}077{,}888$, block ដប់ពីរ $\approx84.9$M, $BT=4096$, legacy $6\cdot104\times10^6\cdot4096\approx2.6\times10^{12}$ FLOPs, និងតារាង tied $50{,}000\cdot768=38.4$M។ Ledger v2 រក្សាតម្លៃ block និងតារាងទាំងនោះ តែប្រើ $N_{\mathrm{tied}}=123{,}334{,}656$, $C_{\mathrm{step}}=3.263\times10^{12}$ រួមទាំង attention, និង peak $4.837$\,GB; \code{make\_lesson25.py} assert ledger និងទិន្នន័យរូបភាព។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson25-concept} និង~\ref{fig:lesson25-worked} ហើយចែងសេចក្តីថ្លែងគន្លឹះដោយគ្មានកត់ត្រា។
+  \item ទាញយក $12Ld^2+\tau Vd$, $6N+12LdT$ FLOPs/token និងរូបមន្ត peak memory, ដោយចែងសម្មតិកម្ម stored-tensor, dtype និងឯកតា។
+  \item បង្កើត ledger ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់ដោយចែក និងបូក component។
+  \item ពន្យល់ checkpointing, accumulation និង clipping, ហើយធ្វើរោគវិនិច្ឆ័យ log, out-of-memory ឬរោគសញ្ញາ low-MFU។
+  \item ស្គាល់កំហុស v1 ដែលបានផ្ទៀងផ្ទាត់ ហើយដោះស្រាយករណីថ្មីដូចលំហាត់~7។
+\end{enumerate}
+\end{keybox}
+
+\emph{កំណត់ចំណាំ Reproducibility។} រូបភាព~3, 4 និង~5 បង្កើតដោយ deterministic ជាមួយ \code{make\_lesson25.py} និង vector style រួម; script បោះពុម្ព និង assert ledger។ រូបភាព~1 និង~2 ជា TikZ ដើមនៃតម្លៃដដែល។
+
+\end{document}

@@ -1,0 +1,397 @@
+% lesson-15-khmer.tex -- Khmer edition of Lesson 15, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson15-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\renewcommand{\thelesson}{15}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 15 \textperiodcentered\ Conditioning, Independence, and Bayes' Theorem}
+\newcommand{\spam}{\mathrm{spam}}
+\newcommand{\ham}{\mathrm{ham}}
+\newcommand{\free}{\mathrm{free}}
+\newcommand{\disease}{\mathrm{disease}}
+\newcommand{\indep}{\perp\!\!\!\perp}
+\newcommand{\code}[1]{\textbf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=3pt}
+\titlespacing*{\section}{0pt}{0.58em}{0.08em}
+\titlespacing*{\subsection}{0pt}{0.32em}{0.03em}
+\setlength{\textfloatsep}{3pt plus 2pt minus 2pt}
+\setlength{\intextsep}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2.2pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{3pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{1.5pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2.5pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+\linespread{1.16}\selectfont
+\setlength{\parskip}{0.12em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{15}{Conditioning, Independence, និងទ្រឹស្តីបទ Bayes}{ការវែកញែកដោយប្រើ joint និង conditional distributions}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 12--14៖ events, probability mass និង density functions, joint និង marginal distributions, conditional probability និង independence; ភាពស្ទាត់ជាមួយការរាប់ ប្រភាគ និងភាគរយ។\\[0.15em]
+\textbf{គោលបំណង។} conditioning ធ្វើបច្ចុប្បន្នភាពគំរូប្រូបាប៊ីលីតេដោយកំណត់ត្រឹមករណីដែល event កើតឡើង ហើយធ្វើ renormalise; ទ្រឹស្តីបទ Bayes អានតារាង joint ដដែលតាមអ័ក្សផ្សេងទៀត។ មេរៀននេះបង្កើតតារាង ក្បួន chain rule ទម្រង់ odds និង conditional independence បន្ទាប់មកអនុវត្តពួកវាទៅ screening tests, naive Bayes និង calibration។\\[0.15em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.02em]
+  \item ទាញយក marginals, conditionals និង chain rule ពីតារាង joint ហើយសាកល្បង independence។
+  \item ទាញយកទ្រឹស្តីបទ Bayes និងទម្រង់ odds/log-odds; ហៅ prior, likelihood, evidence និង posterior។
+  \item ផលិតឡើងវិញនូវឧទាហរណ៍អ៊ីមែល 100 ($0.84$), ការធ្វើតេស្ត high-specificity ($1/6$) និងពិន្ទុ naive Bayes ($6/7$)។
+  \item បែងចែក marginal independence ពី conditional independence រួមទាំង colliders និង confounding ហើយចែងសម្មតិកម្ម naive Bayes។
+  \item ធ្វើរោគវិនិច្ឆ័យកំហុស base-rate និង inverse-probability ហើយភ្ជាប់ posterior ទៅនឹង confusion table និង calibration។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+ការចែកចាយ joint លើអថេរពីរគឺជាតារាងមួយ។ ក្រឡារបស់វាផ្ទុកប្រូបាប៊ីលីតេ joint $p(x,y)$; ការបូកជួរ ឬជួរឈរមួយផ្តល់ marginal; ការចែកនឹង marginal ផ្តល់ conditional។ រូបភាព~\ref{fig:lesson15-concept} គូរគំរូអ៊ីមែល 100 នៃផ្នែក~\ref{sec:15-worked} ជា \emph{conditional mosaic}៖ ទទឹងជួរឈរជាប្រូបាប៊ីលីតេ marginal នៃ conditioning event, កម្ពស់ក្នុងជួរឈរជាប្រូបាប៊ីលីតេ conditional នៃ spam, ហើយផ្ទៃជាប្រូបាប៊ីលីតេ joint។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson15-conceptual.tex}
+  \caption{អ៊ីមែល 100 ដដែល បង្ហាញតាមការអានពីរ។ (a)~ទទឹងជួរឈរជាប្រូបាប៊ីលីតេ marginal នៃ «free» ($0.25$); កម្ពស់ក្នុងជួរឈរជាប្រូបាប៊ីលីតេ conditional នៃ spam ($21/25=0.84$ ចំពោះ free, $9/75=0.12$ ចំពោះមិន free); ផ្ទៃជាប្រូបាប៊ីលីតេ joint ($0.21$ ចំពោះ free និង spam)។ (b)~conditioning បោះជួរឈរផ្សេងទៀតចោល ហើយធ្វើ renormalise ដូច្នេះប្រូបាប៊ីលីតេ spam កើនពី $0.30$ ទៅ $0.84$។}
+  \label{fig:lesson15-concept}
+\end{figure}
+
+ជួរឈរខាងឆ្វេងចង្អៀត ព្រោះមានតែ $25$ ក្នុងចំណោមអ៊ីមែល $100$ ប៉ុណ្ណោះដែលមាន «free»។ ក្នុងវា $84\%$ នៃកម្ពស់ជា spam; ក្នុងជួរឈរ «not free» ដែលធំជាង មានតែ $12\%$ ជា spam។ conditioning មិនផ្លាស់ប្តូរអ៊ីមែល spam 21 ដែលមាន «free» ទេ; វាផ្លាស់ប្តូរភាគចែក។ មុន conditioning ចំនួនសរុបពាក់ព័ន្ធគឺ $100$ ដោយផ្តល់ $p(\spam)=30/100=0.30$; ក្រោយ conditioning លើ «free» វាគឺ $25$ ដោយផ្តល់ $p(\spam\mid\free)=21/25=0.84$។ ក្រឡាដដែល $21$ គឺ $21\%$ នៃអ៊ីមែលទាំងអស់ $84\%$ នៃអ៊ីមែល free និង $70\%$ នៃអ៊ីមែល spam (រូបភាព~\ref{fig:lesson15-concept}(b))៖ សំណួរបី ភាគចែកបី។ ទ្រឹស្តីបទ Bayes គឺជាសេចក្តីថ្លែងថា ក្រឡាដដែលអាចទៅដល់បានដោយជ្រើសថ្នាក់មួយបន្ទាប់មកពាក្យមួយ ឬជ្រើសពាក្យមួយបន្ទាប់មកថ្នាក់មួយ; រូបភាព~\ref{fig:lesson15-tree} បង្ហាញចំណុចដដែលសម្រាប់ diagnostic test។
+
+\section{គំនិត និងការទាញយក}\label{sec:15-concept}
+
+\subsection{ការចែកចាយ joint, marginal និង conditional}
+សូមឱ្យ $X$ និង $Y$ ជាអថេរចៃដន្យ discrete ដែលមានអនុគមន៍ម៉ាសប្រូបាប៊ីលីតេ joint $p(x,y)=p(X=x,Y=y)\ge0$ និង $\sum_{x,y}p(x,y)=1$។ \emph{marginal} របស់ $X$ គឺ $p_X(x)=\sum_y p(x,y)$, ហើយ \emph{conditional distribution} នៃ $Y$ ឱ្យ $X=x$ គឺ
+\begin{equation}\label{eq:15-conditional}
+  p(y\mid x)=\frac{p(x,y)}{p_X(x)},\qquad p_X(x)>0.
+\end{equation}
+ចំពោះ $x$ ថេរ $y\mapsto p(y\mid x)$ គឺជា probability mass function៖ វាមិនអវិជ្ជមាន ហើយបូកស្មើមួយ ព្រោះ $\sum_y p(x,y)=p_X(x)$។ ក្នុងតារាង conditioning លើ $X=x$ ជ្រើសជួរមួយ (ឬជួរឈរមួយ) ហើយចែកគ្រប់ក្រឡានឹងផលបូកជួរនោះ។ បើ $p_X(x)=0$ conditional មិនកំណត់; conditioning លើ probability-zero events ត្រូវការ limiting ឬ regular conditional distribution ដែលនៅក្រៅតារាង discrete។
+
+ការរៀបចំ~\eqref{eq:15-conditional} ឡើងវិញផ្តល់ \emph{product rule}
+\begin{equation}\label{eq:15-product}
+  p(x,y)=p(y\mid x)p_X(x)=p(x\mid y)p_Y(y).
+\end{equation}
+សមភាពទីពីរគឺជាក្រឡា joint ដដែលដែលអានតាមអ័ក្សផ្សេងទៀត។ ការធ្វើម្តងទៀតតាមលំដាប់ណាមួយផ្តល់ \emph{chain rule}
+\begin{equation}\label{eq:15-chain}
+  p(x_1,\dots,x_n)=\prod_{i=1}^{n}p(x_i\mid x_1,\dots,x_{i-1}).
+\end{equation}
+លំដាប់គឺជាជម្រើសនៃ modelling៖ $p(a,b,c)=p(a)p(b\mid a)p(c\mid a,b)$ និង $p(c)p(b\mid c)p(a\mid b,c)$ សុទ្ធតែមានសុពលភាព។ autoregressive models ប្រើលំដាប់ពីឆ្វេងទៅស្តាំ; naive Bayes ប្រើថ្នាក់មុនគេ។ ចំពោះអថេរបន្ត ផលបូកក្លាយជាអាំងតេក្រាល $f_X(x)=\int f(x,y)\,dy$ និង $f(y\mid x)=f(x,y)/f_X(x)$ ចំពោះ $f_X(x)>0$; រូបមន្តគ្រប់រូបមន្តខាងក្រោមមាន analogue នេះ។
+
+\subsection{ទ្រឹស្តីបទ Bayes និងពាក្យបួនរបស់វា}
+សមីការកន្សោមទាំងពីរក្នុង~\eqref{eq:15-product} ហើយចែកនឹង $p_X(x)$៖
+\begin{equation}\label{eq:15-bayes}
+  p(y\mid x)=\frac{p(x\mid y)p_Y(y)}{p_X(x)},\qquad
+  p_X(x)=\sum_y p(x\mid y)p_Y(y).
+\end{equation}
+ភាគចែកគឺជា law of total probability ដែលអនុវត្តលើ $X$៖ យកមធ្យម likelihood លើ prior។ សមីការ~\eqref{eq:15-bayes} គឺជាទ្រឹស្តីបទ Bayes។ កត្តានីមួយៗមានឈ្មោះ។ \textbf{prior} $p_Y(y)$ គឺជាប្រូបាប៊ីលីតេនៃសម្មតិកម្ម $y$ មុនពេលឃើញ $x$។ \textbf{likelihood} $p(x\mid y)$ គឺជាប្រូបាប៊ីលីតេ (ឬដង់ស៊ីតេ) នៃ evidence ក្រោម $y$; ជាអនុគមន៍នៃ $y$ សម្រាប់ $x$ ថេរ វាមិនចាំបាច់បូកស្មើមួយលើ $y$ ទេ ដូច្នេះវាមិនមែនជាការចែកចាយលើសម្មតិកម្មទេ។ \textbf{evidence} (marginal likelihood) $p_X(x)=\sum_y p(x\mid y)p_Y(y)$ គឺជាប្រូបាប៊ីលីតេសរុបនៃ evidence ដែលយកមធ្យមលើសម្មតិកម្ម; វាធ្វើ normalise posterior។ \textbf{posterior} $p(y\mid x)$ គឺជាប្រូបាប៊ីលីតេកែប្រែរបស់ $y$ ក្រោយសង្កេតឃើញ $x$។ ចំពោះសម្មតិកម្មមានកំណត់ $p(y\mid x)\propto p(x\mid y)p_Y(y)$; constant $1/p_X(x)$ មិនអាស្រ័យលើ $y$ ទេ។
+
+\subsection{Odds, likelihood ratios និង log-odds}
+ចំពោះសម្មតិកម្ម binary $Y\in\{0,1\}$, កំណត់ odds និង log-odds (logit)
+\[
+  \operatorname{odds}(Y=1)=\frac{p_Y(1)}{p_Y(0)},\qquad
+  \operatorname{logit}p=\ln\frac{p}{1-p}.
+\]
+ការចែក posterior របស់ $Y=1$ នឹង posterior របស់ $Y=0$ ក្នុង~\eqref{eq:15-bayes} លុប evidence ចោល៖
+\begin{equation}\label{eq:15-odds}
+  \underbrace{\frac{p(1\mid x)}{p(0\mid x)}}_{\text{posterior odds}}
+  =\underbrace{\frac{p(x\mid1)}{p(x\mid0)}}_{\text{likelihood ratio}}
+  \times\underbrace{\frac{p_Y(1)}{p_Y(0)}}_{\text{prior odds}}.
+\end{equation}
+ការយកលោការីតប្តូរផលគុណទៅជាផលបូក៖
+\begin{equation}\label{eq:15-logodds}
+  \operatorname{logit}p(1\mid x)
+  =\ln\frac{p(x\mid1)}{p(x\mid0)}+\operatorname{logit}p_Y(1).
+\end{equation}
+log-likelihood ratio គឺជា evidence បន្ថែមដែល $x$ រួមចំណែក; log-prior odds គឺជាគោលបន្ថែម (additive baseline)។ likelihood ratio ធំជាងមួយអនុគ្រោះ $Y=1$, តូចជាងមួយអនុគ្រោះ $Y=0$, ហើយស្មើមួយទុក odds មិនប្រែប្រួល។
+
+\subsection{Independence និង conditional independence}
+អថេរចៃដន្យ discrete $X$ និង $Y$ \emph{ឯករាជ្យ} (independent) សរសេរ $X\indep Y$ បើ
+\begin{equation}\label{eq:15-indep}
+  p(x,y)=p_X(x)p_Y(y)\quad\text{for all }x,y.
+\end{equation}
+សមមូល $p(y\mid x)=p_Y(y)$ ចំពោះគ្រប់ $x$ ដែល $p_X(x)>0$៖ conditioning លើ $X$ មិនផ្លាស់ប្តូរការចែកចាយរបស់ $Y$ ទេ។ independence គឺជាសេចក្តីថ្លែងអំពីតារាង joint ទាំងមូល; ភាពមិនស៊ីគ្នានៅក្រឡាតែមួយគឺគ្រប់គ្រាន់ដើម្បីបដិសេធវា។ ចំពោះតារាងអ៊ីមែល $p(\spam)p(\free)=0.30\times0.25=0.075$ ខណៈ $p(\spam,\free)=0.21$ ដូច្នេះ events ទាំងពីរពឹងផ្អែកគ្នាខ្លាំង៖ ពាក្យ «free» ជា evidence សម្រាប់ spam។
+
+Events $X$ និង $Y$ \emph{conditionally independent ឱ្យ $Z$} សរសេរ $X\indep Y\mid Z$ បើ
+\begin{equation}\label{eq:15-cindep}
+  p(x,y\mid z)=p(x\mid z)p(y\mid z)\quad\text{for all }x,y,z\text{ with }p_Z(z)>0.
+\end{equation}
+marginal និង conditional independence ខុសគ្នាខាង logic។ សូមឱ្យ $X$ និង $Y$ ជា independent fair bits ហើយ $Z=X\oplus Y$។ តាម marginal $X\indep Y$ ប៉ុន្តែឱ្យ $Z=0$ នោះ $X=Y$ ដូច្នេះ $p(X=1,Y=1\mid Z=0)=1/2$ ខណៈ $p(X=1\mid Z=0)p(Y=1\mid Z=0)=1/4$៖ conditioning លើ common effect បង្កើត dependence។ ផ្ទុយទៅវិញ features អាចពឹងផ្អែកគ្នាតាមថ្នាក់ ហើយឯករាជ្យពេលឱ្យថ្នាក់; confounding គឺជាបាតុភូតដដែលក្នុងទិសផ្ទុយ។
+
+naive Bayes សន្មតថា features conditionally independent ឱ្យ class,
+\[
+  p(x_1,\dots,x_d\mid y)=\prod_{j=1}^{d}p(x_j\mid y),
+  \qquad
+  p(y\mid x)\propto p_Y(y)\prod_{j=1}^{d}p(x_j\mid y).
+\]
+សម្មតិកម្មនេះស្តីអំពី features ក្នុងថ្នាក់នីមួយៗ មិនមែនតាម marginal ទេ។ features ដែល correlated ឬស្ទួនគ្នារាប់ evidence ពីរដង ហើយធ្វើឱ្យ posterior overconfident, តែសម្មតិកម្មនេះបង្រួមតារាង $d$-dimensional ទៅជាតារាង one-dimensional ចំនួន $d$ ហើយនៅតែជា baseline ដែលមានប្រយោជន៍។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ការចែកចាយ joint អាចកាត់តាមអ័ក្សណាមួយក៏បាន៖
+\[
+  p(x,y)=p(y\mid x)p_X(x)=p(x\mid y)p_Y(y).
+\]
+conditioning ចែកក្រឡា joint នឹង marginal នៃ conditioning event; independence និយាយថាវាទុក conditional មិនប្រែប្រួល; Bayes ធ្វើឱ្យចំណែកទាំងពីរស្មើគ្នា។ ចំពោះសម្មតិកម្មពីរ posterior odds $=$ likelihood ratio $\times$ prior odds ដូច្នេះសូម្បី evidence ខ្លាំងក៏អាចត្រូវបានគ្របដណ្តប់ដោយ prior odds តូចបានដែរ។
+\end{keybox}
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}\label{sec:15-worked}
+
+\textbf{បញ្ហា។} ក្នុងចំណោមអ៊ីមែល $100$, មាន $30$ ជា spam។ ពាក្យ «free» លេចឡើងក្នុង $25$ ហើយក្នុងនោះ $21$ ជា spam។ (a)~សាងសង់តារាង joint ព្រមទាំង marginals និង conditionals របស់វា។ (b)~រក $p(\spam\mid\free)$, $p(\free\mid\spam)$ និងការគណនាតាម Bayes/odds ពី prior និង likelihood។
+
+\subsection*{ជំហានទី 1៖ ចំនួន ប្រូបាប៊ីលីតេ joint និង marginals}
+សរសេរ $A=\{\text{spam}\}$ និង $B=\{\text{contains ``free''}\}$, ហើយសរសេរ ham សម្រាប់ not spam។ តារាង~\ref{tab:lesson15-counts} ផ្តល់ចំនួន; ការចែកនឹង $100$ ផ្តល់ joint ជាក់ស្តែង។ ឧទាហរណ៍ $p(A\cap B)=21/100=0.21$ និង $p(A^c\cap B^c)=66/100=0.66$។ ក្រឡាទាំងអស់បូកស្មើ $100/100=1$។ ការបូកជួរផ្តល់ $p(B)=25/100=0.25$; ការបូកជួរឈរផ្តល់ $p(A)=30/100=0.30$។
+
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+     & \textbf{spam} & \textbf{ham} & \textbf{សរុប}\\
+    \midrule
+    មាន «free» & 21 & 4 & 25\\
+    គ្មាន & 9 & 66 & 75\\
+    \midrule
+    សរុប & 30 & 70 & 100\\
+    \bottomrule
+  \end{tabular}
+  \caption{គំរូអ៊ីមែល 100 ជាតារាងចំនួន joint។ ក្រឡានីមួយៗជាចំនួនក្នុងចំណោម $100$; ផលបូកជួរ និងជួរឈរជា marginals។}
+  \label{tab:lesson15-counts}
+\end{table}
+
+\subsection*{ជំហានទី 2៖ Condition លើ «free»}
+conditioning លើ $B$ កំណត់ការយកចិត្តទុកដាក់ត្រឹមអ៊ីមែល $25$ ក្នុងជួរទីមួយ; ការចែកនឹងផលបូករបស់វាផ្តល់
+\[
+  p(A\mid B)=\frac{21}{25}=0.84,\qquad p(A^c\mid B)=\frac{4}{25}=0.16,
+\]
+ដែលបូកស្មើមួយ។ សម្រាប់ការប្រៀបធៀប conditioning លើ $B^c$ ផ្តល់ $p(A\mid B^c)=9/75=0.12$ និង $p(A^c\mid B^c)=66/75=0.88$; marginal មិនមានលក្ខខណ្ឌគឺ $p(A)=0.30$។ តារាង~\ref{tab:lesson15-cond} ប្រមូល conditionals ទាំងនេះ។ likelihoods ត្រូវបានអានពីជួរឈរ៖ $p(B\mid A)=21/30=0.70$ និង $p(B\mid A^c)=4/70=2/35\approx0.05714$។ សង្កេតថា $4/70$ គឺ $5.714\%$ មិនមែន $5\%$ ទេ; វ៉ារ្យ៉ង់ $5\%$ ក្នុងផ្នែក~\ref{sec:15-second} គឺជាសេណារីយ៉ូផ្សេងគ្នា។
+
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{conditioning event} & $p(\spam\mid\cdot)$ & $p(\ham\mid\cdot)$ & \textbf{សរុប}\\
+    \midrule
+    free & $21/25=0.84$ & $4/25=0.16$ & $1$\\
+    not free & $9/75=0.12$ & $66/75=0.88$ & $1$\\
+    \midrule
+    អ៊ីមែលទាំងអស់ & $30/100=0.30$ & $70/100=0.70$ & $1$\\
+    \bottomrule
+  \end{tabular}
+  \caption{ការចែកចាយ conditional ពីការធ្វើ normalise ជួរនីមួយៗនៃតារាង~\ref{tab:lesson15-counts}។ conditioning ផ្លាស់ប្តូរភាគចែកពី $100$ ទៅ $25$ ឬ $75$; ជួរខាងក្រោមជា marginal។}
+  \label{tab:lesson15-cond}
+\end{table}
+
+\subsection*{ជំហានទី 3៖ ទ្រឹស្តីបទ Bayes និងផ្លូវ odds}
+ជាមួយ prior $p(A)=0.30$, likelihood $p(B\mid A)=0.70$ និង likelihood ក្រោមជម្រើសផ្សេង $p(B\mid A^c)=2/35$, evidence គឺ
+\[
+  p(B)=p(B\mid A)p(A)+p(B\mid A^c)p(A^c)
+  =0.70\times0.30+\frac{2}{35}\times0.70
+  =0.21+0.04=0.25.
+\]
+បន្ទាប់មកទ្រឹស្តីបទ Bayes ផ្តល់
+\[
+  p(A\mid B)=\frac{p(B\mid A)p(A)}{p(B)}
+  =\frac{0.70\times0.30}{0.25}=\frac{0.21}{0.25}=0.84,
+\]
+ដែលស៊ីគ្នានឹងការអានពីតារាង។ ការគណនាដដែលក្នុងទម្រង់ odds គឺ
+\[
+  \text{prior odds}=\frac{0.30}{0.70}=\frac{3}{7},\qquad
+  \text{likelihood ratio}=\frac{0.70}{2/35}=\frac{49}{4}=12.25,
+\]
+\[
+  \text{posterior odds}=\frac{3}{7}\times\frac{49}{4}=\frac{21}{4}=5.25
+  \quad\Longrightarrow\quad
+  p(A\mid B)=\frac{21/4}{1+21/4}=\frac{21}{25}=0.84.
+\]
+
+\subsection*{ជំហានទី 4៖ ការបកស្រាយ និងការផ្ទៀងផ្ទាត់}
+ក្រឡា $21$ មានភាគចែកធម្មជាតិបី៖ $21/100=0.21$ (joint), $21/25=0.84$ (posterior) និង $21/30=0.70$ (likelihood)។ រូបភាព~\ref{fig:lesson15-procedure} ដាក់កំណត់សម្គាល់លើតារាង និង pipeline។ ចម្លើយ $0.84$ ស្ថិតក្នុង $[0,1]$ complement របស់វា $0.16$ បូកបានមួយ ហើយ posterior odds $21:4$ ផ្តល់ $21/25$។ evidence គឺផលបូកជួរចែកនឹង $100$ ដែលជាភាគចែករបស់ conditional ដោយផ្ទាល់។ បើ ham likelihood ជា $0.05$ នោះ evidence នឹងជា $0.245$ ហើយ posterior ជា $6/7\approx0.857$៖ ឧទាហរណ៍ naive Bayes ក្នុងផ្នែក~\ref{sec:15-second} មិនមែនជាការបង្គត់នៃតារាងនេះទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson15-procedure.tex}
+  \caption{ឧទាហរណ៍ដែលបានដោះស្រាយជាតារាងមានកំណត់សម្គាល់ និង pipeline។ ខាងលើ៖ ជួរដែលគូសស៊ុមជា conditioning event ហើយក្រឡាដែលបានបន្លិចជាចំនួន joint $21$។ ខាងក្រោម៖ prior $\times$ likelihood $=$ joint, joint $\div$ evidence $=$ posterior; ផ្លូវ odds ផ្តល់ $21/25$ ដដែល។}
+  \label{fig:lesson15-procedure}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}\label{sec:15-second}
+
+\subsection{ការធ្វើតេស្ត high-specificity ជាមួយ false positives}
+\textbf{បញ្ហា។} ជំងឺមួយមានអត្រា $1\%$ ក្នុងប្រជាជន។ តេស្តមួយរកឃើញវាក្នុង $99\%$ នៃករណី (sensitivity $0.99$) ហើយផ្តល់ false positive ក្នុង $5\%$ នៃអ្នកមានសុខភាពល្អ (specificity $0.95$)។ មនុស្សម្នាក់មានលទ្ធផលតេស្តវិជ្ជមាន។ តើប្រូបាប៊ីលីតេដែលមនុស្សនោះមានជំងឺគឺប៉ុន្មាន?
+
+ក្នុងមនុស្ស $10{,}000$ នាក់ មាន $100$ នាក់មានជំងឺ ក្នុងនោះ $99$ នាក់តេស្តវិជ្ជមាន និង $1$ នាក់អវិជ្ជមាន; $9{,}900$ នាក់មានសុខភាពល្អ ក្នុងនោះ $495$ នាក់តេស្តវិជ្ជមាន និង $9{,}405$ នាក់អវិជ្ជមាន។ ដូច្នេះ $99+495=594$ នាក់មានលទ្ធផលវិជ្ជមាន ក្នុងនោះ $99$ នាក់ជា true positive៖
+\[
+  p(\disease\mid +)=\frac{99}{594}=\frac{1}{6}\approx0.1667.
+\]
+សមមូល គឺ likelihood ratio $0.99/0.05=19.8$, prior odds $0.01/0.99=1/99$ និង posterior odds $19.8/99=0.2=1:5$ ដែលផ្តល់ $p(\disease\mid+)=1/(1+5)=1/6$។ មានតែម្នាក់ក្នុងចំណោមប្រាំមួយនៃលទ្ធផលវិជ្ជមានប៉ុណ្ណោះជាករណីពិត៖ ក្រុមមានសុខភាពល្អមានទំហំធំជាង $99$ ដង ដូច្នេះអត្រា false positive $5\%$ របស់ខ្លួនផ្តល់ false positive $495$ ធៀបនឹង true positive $99$។ រូបភាព~\ref{fig:lesson15-posterior} គូរ posterior ធៀបនឹង prevalence ហើយបំបែកលទ្ធផលតេស្តវិជ្ជមាន; រូបភាព~\ref{fig:lesson15-tree} បង្ហាញនព្វន្តដដែលជា natural-frequency tree។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson15-posterior.tex}
+  \caption{(a)~ប្រូបាប៊ីលីតេ posterior នៃជំងឺក្រោយតេស្តវិជ្ជមាន សម្រាប់ sensitivity $99\%$ និង specificity $95\%$, $99\%$ ឬ $99.9\%$; នៅ prevalence $1\%$ តម្លៃគឺ $1/6$, $0.50$ និង $10/11\approx0.909$។ (b)~នៅ prevalence $1\%$ positive ចំនួន $594$ ក្នុងមនុស្ស $10{,}000$ នាក់ គឺ true positive $99$ និង false positive $495$។}
+  \label{fig:lesson15-posterior}
+\end{figure}
+
+រូបភាព~\ref{fig:lesson15-posterior}(a) បង្ហាញថាហេតុអ្វី sensitivity តែម្នាក់ឯងធ្វើឱ្យយើងយល់ខុស៖ ជាមួយ specificity $95\%$ posterior នៅក្រោម $0.5$ រហូតដល់ prevalence លើសប្រហែល $4.8\%$។ នៅ prevalence $1\%$ specificity $99\%$ ផ្តល់ $0.5$ ហើយ $99.9\%$ ផ្តល់ $10/11\approx0.909$; ក្នុង panel (b) លទ្ធផលតេស្តវិជ្ជមានមាន $1/6$ ពិត និង $5/6$ មិនពិត។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson15-natural-tree.tex}
+  \caption{natural-frequency tree សម្រាប់ screening test។ មនុស្ស $10{,}000$ នាក់បែកជា $100$ នាក់មានជំងឺ និង $9{,}900$ នាក់មានសុខភាពល្អ; ការបូកស្លឹក «តេស្ត +» ទាំងពីរផ្តល់ positive $594$ ក្នុងនោះ $99$ ជាករណីពិត ដូច្នេះ $p(\disease\mid+)=99/594=1/6$។}
+  \label{fig:lesson15-tree}
+\end{figure}
+
+\subsection{ករណីដែនកំណត់}
+សរសេរ $\pi=p_Y(1)$, $s=p(x\mid1)$ (sensitivity) និង $c=1-p(x\mid0)$ (specificity) ដូច្នេះអត្រា false positive គឺ $f=1-c$។ ពេលនោះ
+\[
+  p(1\mid x)=\frac{s\pi}{s\pi+f(1-\pi)}.
+\]
+ពេល $\pi\to0$ ជាមួយ $s>0$ និង $f>0$ ភាគយកជា $O(\pi)$ ហើយភាគចែកមានទំនោរទៅ $f$ ដូច្នេះ posterior មានទំនោរទៅ $0$; ពេល $\pi\to1$ វាមានទំនោរទៅ $1$។ បើ $f\to0$ (specificity $1$) លទ្ធផលវិជ្ជមានគឺជាការសន្និដ្ឋានជាក់ច្បាស់សម្រាប់ $\pi>0$ ណាមួយជាមួយ $s>0$; បើ $f$ គ្រាន់តែតូច នោះ posterior ខ្ពស់តែពេល $s\pi\gg f(1-\pi)$។ បើ $s\to0$ ជាមួយ $f>0$ posterior មានទំនោរទៅ $0$។ ទម្រង់ odds ផ្តល់កម្រិត៖ posterior លើស $1/2$ ពិតប្រាកដនៅពេល likelihood ratio លើស prior odds ប្រឆាំងនឹងសម្មតិកម្ម គឺ $s/f>(1-\pi)/\pi$។ នៅទីនេះ $s/f=19.8$ តែ $(1-\pi)/\pi=99$ ដូច្នេះ evidence មិនគ្រប់គ្រាន់។ នៅ $\pi=1\%$ ការតម្រូវ $p(\disease\mid+)\ge1/2$ ទាមទារ likelihood ratio យ៉ាងតិច $99$ ដែលសម្រាប់ $s=0.99$ មានន័យថា $f\le0.01$ ពោលគឺ specificity យ៉ាងតិច $99\%$។
+
+\subsection{ឧទាហរណ៍ classifier, confusion តាមថ្នាក់ និង calibration}
+binary classifier គឺជា diagnostic test ដែលមាន score បានរៀន។ ជាមួយ sensitivity $0.90$, specificity $0.90$ និង prevalence $\pi=0.10$ (លេខរបស់លំហាត់~4 ដើម) ក្នុង $1{,}000$ ករណី មាន $100$ នាក់មានជំងឺ និង $900$ នាក់មានសុខភាពល្អ៖ true positive $90$, false negative $10$, false positive $90$ និង true negative $810$ (រូបភាព~\ref{fig:lesson15-classifier}(b))។ អត្រាដែលបាន normalise តាមជួរគឺ recall $90/100=0.90$ និង specificity $810/900=0.90$; អត្រាដែលបាន normalise តាមជួរឈរគឺ precision (positive predictive value) $90/180=0.50$ និង negative predictive value $810/820\approx0.9878$។ accuracy គឺ $0.90$ តែ «ប្រកាសថាអ្នកទាំងអស់មានសុខភាពល្អ» ក៏ផ្តល់ $0.90$ ដែរ ព្រោះ $90\%$ នៃគំរូមានសុខភាពល្អ; តារាងតាមថ្នាក់បែងចែកបរិមាណទាំងនេះ ខណៈ accuracy លាក់ base rate។
+
+precision គឺជាប្រូបាប៊ីលីតេ posterior ដែលលទ្ធផលវិជ្ជមានជា true positive ហើយវាអាស្រ័យលើ prevalence៖
+\[
+  \operatorname{precision}(\pi)=\frac{0.9\pi}{0.9\pi+0.1(1-\pi)}.
+\]
+វាគឺ $0.50$ នៅ $\pi=0.10$ ធ្លាក់ទៅ $1/12\approx0.0833$ នៅ $\pi=0.01$ ហើយកើនទៅ $0.90$ នៅ $\pi=0.50$ (រូបភាព~\ref{fig:lesson15-classifier}(a))។ អង្កត់ទ្រូងដាច់ៗជា precision របស់តេស្តដែលមិនអើពើនឹង input, $p(\disease\mid+)=\pi$; អត្ថប្រយោជន៍របស់ classifier លើ baseline នោះរួមចង្អៀតនៅពេលថ្នាក់កាន់តែកម្រ ទោះ sensitivity និង specificity មិនប្រែប្រួលក៏ដោយ។ precision គឺជាលក្ខណៈរបស់តេស្ត \emph{និង} ប្រជាជន មិនមែនរបស់តេស្តតែឯងទេ។
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lesson15-classifier.tex}
+  \caption{(a)~precision របស់ classifier ដែលមាន sensitivity $90\%$ និង specificity $90\%$ នៅពេល prevalence ប្រែប្រួល៖ $0.083$, $0.50$ និង $0.90$ នៅ $1\%$, $10\%$ និង $50\%$; បន្ទាត់ដាច់ៗជា precision គ្មានព័ត៌មាន $\pi$។ (b)~confusion table តាមថ្នាក់នៅ prevalence $10\%$៖ អត្រាជួរជា recall និង specificity អត្រាជួរឈរជា precision និង NPV; accuracy $0.90$ ត្រូវបានចែករំលែកជាមួយ «អ្នកទាំងអស់មានសុខភាពល្អ»។}
+  \label{fig:lesson15-classifier}
+\end{figure}
+
+naive Bayes spam filter ពីសន្លឹកដើមគឺជា classifier ទីពីរដែលមានរចនាសម្ព័ន្ធដូចគ្នា។ ជាមួយ prior $p(\spam)=0.30$, likelihoods $p(\free\mid\spam)=0.70$ និង $p(\free\mid\ham)=0.05$,
+\[
+  p(\spam\mid\free)=\frac{0.21}{0.21+0.035}=\frac{0.21}{0.245}=\frac{6}{7}\approx0.857.
+\]
+ក្នុងទម្រង់ log-odds, $\ln(0.70/0.05)=\ln14\approx2.6391$, $\ln(0.30/0.70)\approx-0.8473$ ហើយផលបូករបស់ពួកវាគឺ $\ln6\approx1.7918$; សញ្ញាវិជ្ជមាន ដូច្នេះ filter ជ្រើស spam។ នេះជាការគណនាដូចគ្នានឹង $\ln0.21-\ln0.035=1.79$ ព្រោះ evidence លុបចោល។ ចំពោះ binary feature slope របស់ logistic regression គឺ log-likelihood ratio ហើយ intercept របស់វាគឺ log-prior odds។ S15 check ប្រើ prior $(0.5,0.5)$ និង likelihoods $(0.8,0.3)$៖ scores $(0.4,0.15)$, evidence $0.55$, posterior $(8/11,3/11)\approx(0.7273,0.2727)$ ដែលបូកស្មើមួយ។ ជាមួយពាក្យច្រើន naive Bayes បូក log-likelihood ratios នៃ features ដែល conditionally independent ទៅនឹង log-prior odds; log ជៀសវាង underflow នៃផលគុណនៃ likelihood តូចៗរាប់រយ។
+
+\emph{calibration} វិលលម្អិតជាង confusion table នៅ threshold មួយ៖ probabilistic classifier ជា calibrated បើក្នុងចំណោមឧទាហរណ៍ទាំងអស់ដែលបានផ្តល់ score $s$ ប្រេកង់សង្កេតនៃថ្នាក់វិជ្ជមានស្មើនឹង $s$៖
+\[
+  p(Y=1\mid S=s)=s\quad\text{for every score }s\text{ in the range}.
+\]
+confusion table នៅ threshold $\tau$ រាយតែ $p(Y=1\mid S\ge\tau)$ ដែលជាអត្រាមួយដែលបាន normalise តាមជួរឈរប៉ុណ្ណោះ។ calibration និង discrimination ខុសគ្នា៖ ការព្យាករ base-rate ថេរគឺ calibrated តែគ្មានព័ត៌មាន។ posterior naive Bayes $6/7$ ជាសេចក្តីថ្លែងដែលបាន calibrate នៅពេល prior និង likelihood ទាំងពីរត្រូវនឹងប្រជាជននៃ deployment; ជាទូទៅ calibration ជាលក្ខណៈជាក់ស្តែងដែលត្រូវពិនិត្យលើទិន្នន័យគោល។ បើ prevalence ផ្លាស់ពី $\pi_0$ ទៅ $\pi_1$ ដោយ likelihood ratio មិនប្រែប្រួល នោះច្បាប់ Bayes គុណ odds នឹង $[\pi_1/(1-\pi_1)]/[\pi_0/(1-\pi_0)]$; score $0.5$ នៅ prevalence $10\%$ ក្លាយជា $9/58\approx0.155$ នៅ prevalence $2\%$ (លំហាត់~7)។ ការធ្វើ recalibration លើទិន្នន័យគោល ឬការផ្លាស់ log-odds ដោយការប្រែប្រួល log prior-odds គឺជាផ្នែកមួយនៃ deployment។
+
+\subsection{ការពឹងផ្អែកមិនពិត៖ Simpson's paradox}
+conditioning អាចបញ្ច្រាសការប្រៀបធៀបដែលឃើញជាក់ស្តែងបាន។ សន្មតថាការព្យាបាល A ជោគជ័យក្នុង $90/100=90\%$ នៃករណីស្រាល និង $10/100=10\%$ នៃករណីធ្ងន់ធ្ងរ ខណៈ B ជោគជ័យក្នុង $81/100=81\%$ នៃករណីស្រាល និង $4/50=8\%$ នៃករណីធ្ងន់ធ្ងរ៖ A ប្រសើរជាងក្នុងស្រទាប់ទាំងពីរ។ សរុប A ជោគជ័យ $100/200=50\%$ ហើយ B ជោគជ័យ $85/150\approx56.7\%$ ដូច្នេះ B ប្រសើរជាងសរុប។ នេះមិនមែនជាភាពផ្ទុយគ្នាទេ៖ អត្រាសរុបគឺជាមធ្យមថ្លឹងទម្ងន់នៃអត្រាស្រទាប់ ដោយទម្ងន់ $p(s\mid\text{treatment})$៖
+\[
+  p(\text{success}\mid A)=\sum_s p(\text{success}\mid A,s)\,p(s\mid A).
+\]
+A ត្រូវបានប្រើក្នុងស្រទាប់ធ្ងន់ធ្ងរសម្រាប់ $50\%$ នៃករណីរបស់វា B សម្រាប់ $33.3\%$; ការប្រៀបធៀប marginal លាយឥទ្ធិពលការព្យាបាលជាមួយ case mix។ ការធ្វើ standardise ទៅ $50\%$ ស្រាល និង $50\%$ ធ្ងន់ធ្ងរផ្តល់ $0.5(0.90)+0.5(0.10)=0.50$ សម្រាប់ A និង $0.5(0.81)+0.5(0.08)=0.445$ សម្រាប់ B ដែលលុបបំបាត់ការបញ្ច្រាស។ ប្រូបាប៊ីលីតេ marginal អាចត្រូវបានគ្របដណ្តប់ដោយអថេរទីបី ហើយការប្រៀបធៀប conditional អាចប្រាប់រឿងផ្ទុយគ្នា។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.10em]
+  \item \textbf{«conditional ទាំងពីរគឺដូចគ្នា៖ $p(A\mid B)=p(B\mid A)$។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរត្រូវបានហៅថា «conditional probability» ហើយក្រឡា joint $p(A\cap B)$ គឺ symmetric។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ទ្រឹស្តីបទ Bayes ផ្តល់ $p(A\mid B)/p(B\mid A)=p(A)/p(B)\ne1$ ជាទូទៅ។ នៅទីនេះ $p(\spam\mid\free)=0.84$ តែ $p(\free\mid\spam)=0.70$; ចំពោះតេស្ត $p(\disease\mid+)=1/6$ ខណៈ $p(+\mid\disease)=0.99$។ សរសេរភាគចែកឱ្យច្បាស់ ($25$ ទល់នឹង $30$; $594$ ទល់នឹង $100$); ផលបូកខុសគ្នាមានន័យថា conditional ខុសគ្នា។
+
+  \item \textbf{«លទ្ធផលតេស្តវិជ្ជមានដែលមាន specificity ខ្ពស់មានន័យថាប្រូបាប៊ីលីតេជំងឺខ្ពស់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} «specificity $95\%$» និង «sensitivity $99\%$» ស្តាប់ទៅដូចជាស្ទើរតែប្រាកដ ហើយ accuracy ខ្ពស់នៅពេលមនុស្សភាគច្រើនមានសុខភាពល្អ។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} specificity គឺ $p(-\mid\text{healthy})$ មិនមែន $p(\disease\mid +)$ ទេ។ នៅ prevalence $1\%$ ក្នុងចំណោម positive $594$ មានតែ $99$ ប៉ុណ្ណោះជាករណីពិត ដូច្នេះ $p(\disease\mid+)=1/6$; «ប្រកាសថាអ្នកទាំងអស់មានសុខភាពល្អ» មាន accuracy $99\%$ រួចទៅហើយ។ សាងសង់តារាងមនុស្ស $10{,}000$ នាក់ ឬគណនា $s\pi/[s\pi+f(1-\pi)]$ ហើយប្រៀបធៀបនឹង accuracy គ្មានព័ត៌មាន $1-\pi$។
+
+  \item \textbf{«marginal independence បញ្ជាក់ conditional independence (និងផ្ទុយមកវិញ)។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} បើអថេរពីរមិនពាក់ព័ន្ធគ្នា ការដឹងអំពីមួយមិនគួរជួយទស្សន៍ទាយមួយទៀតទេ។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} ឱ្យ $X,Y$ ជា independent fair bits ហើយ $Z=X\oplus Y$។ តាម marginal $X\indep Y$ ប៉ុន្តែឱ្យ $Z=0$ នោះ $p(X=1,Y=1\mid Z=0)=1/2\ne1/4$។ ផ្ទុយទៅវិញ features អាចពឹងផ្អែកគ្នាតាមថ្នាក់ ហើយឯករាជ្យក្នុងថ្នាក់នោះ។ សាកល្បង $p(x,y\mid z)=p(x\mid z)p(y\mid z)$ ចំពោះគ្រប់ $z$ ដែលមានប្រូបាប៊ីលីតេវិជ្ជមាន; គ្មានការត្រួតពិនិត្យណាមួយបញ្ជាក់មួយទៀតបានទេ។
+
+  \item \textbf{«naive Bayes មានសុពលភាពព្រោះ features ឯករាជ្យ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ឈ្មោះ និងរូបមន្តផលគុណបង្កប់ថា features ឯករាជ្យគ្នាជាសកល។ \textcolor{misred}{\textbf{ការកែ និងការរកឃើញ៖}} សម្មតិកម្មគឺ $p(x_1,\dots,x_d\mid y)=\prod_j p(x_j\mid y)$៖ conditional independence \emph{ឱ្យថ្នាក់} មិនមែន marginal independence ទេ។ features ដែល correlated ឬស្ទួនគ្នាត្រូវបានរាប់ពីរដង ធ្វើឱ្យ posterior overconfident។ ប្រៀបធៀបប្រេកង់ joint ជាក់ស្តែង $p(x_1,x_2\mid y)$ នឹងផលគុណ ហើយពិនិត្យ reliability លើ held-out data។
+
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{ប្រើតារាង~\ref{tab:lesson15-counts} គណនា (a)~$p(\ham\mid\free)$, (b)~$p(\free\mid\ham)$ និង (c)~$p(\spam\mid\text{not free})$។ (d)~ភាគចែកមួយណា ($100$, $25$ ឬ $30$) បត់ក្រឡា $21$ ទៅជា $p(\spam\mid\free)$ និង $p(\free\mid\spam)$ រៀងៗខ្លួន?}{easy}
+
+  \exercise{រក្សា prior $p(\spam)=0.30$ និង likelihood $p(\free\mid\spam)=0.70$។ (a)~បើ $2\%$ នៃអ៊ីមែល ham មាន «free» គណនា $p(\free)$ និង $p(\spam\mid\free)$។ (b)~ធ្វើម្តងទៀតជាមួយ $5\%$ នៃអ៊ីមែល ham ដែលមានពាក្យនេះ។ (c)~សម្រាប់ prior ធ្ងរកម្សត់ $(0.5,0.5)$ និង likelihoods $(0.8,0.3)$ សម្រាប់ spam និង ham គណនា scores មិនទាន់ normalise, evidence និង posterior ហើយផ្ទៀងផ្ទាត់ថា posterior បូកស្មើមួយ (S15 check)។}{easy}
+
+  \exercise{(a)~តើ spam និង «free» ឯករាជ្យគ្នាក្នុងតារាង~\ref{tab:lesson15-counts} ឬទេ? សាកល្បងនិយមន័យលើក្រឡាទាំងបួន ឬផ្តល់ក្រឡាមួយដែលបដិសេធវា។ (b)~ឱ្យ $X,Y$ ជា independent fair bits ហើយ $Z=X\oplus Y$។ បង្ហាញថា $X$ និង $Y$ marginallarly independent តែមិនមែន conditionally independent ឱ្យ $Z=0$។ (c)~ពន្យល់មួយប្រយោគថាហេតុអ្វីការនេះមិនផ្ទុយនឹងនិយមន័យនៃ conditional independence។}{medium}
+
+  \exercise{ចាប់ផ្តើមពីការកត្តាពីរនៃ $p(x,y)$ ទាញយកទ្រឹស្តីបទ Bayes និងទម្រង់ odds~\eqref{eq:15-odds} ដោយចែងលក្ខខណ្ឌ positivity លើ $p_X(x)$ និង analogue បន្ត។ បន្ទាប់មកអនុវត្តលទ្ធផលទៅតេស្តដែលមាន prevalence $0.1$, sensitivity $0.9$ និង specificity $0.9$៖ គណនា $p(\disease\mid+)$ និង posterior odds ហើយផ្ទៀងផ្ទាត់ថា posterior odds $=$ likelihood ratio $\times$ prior odds។}{medium}
+
+  \exercise{naive Bayes filter មួយមាន prior $p(\spam)=0.30$ ហើយសម្រាប់ពាក្យ «free» មាន likelihoods $p(\free\mid\spam)=0.70$ និង $p(\free\mid\ham)=0.05$។ (a)~គណនា $p(\spam\mid\free)$ ដោយផ្ទាល់ និងក្នុងទម្រង់ log-odds។ (b)~តើ $p(\free\mid\ham)$ ត្រូវតូចប៉ុន្មានដើម្បីឱ្យ posterior លើស $0.9$? (c)~បើពាក្យទីពីរដែល conditionally independent មាន likelihood ratio $2$ តើ posterior ថ្មីសម្រាប់អ៊ីមែលដែលមានពាក្យទាំងពីរគឺប៉ុន្មាន?}{medium}
+
+  \exercise{កម្មវិធី screening មួយមាន prevalence $0.5\%$, sensitivity $95\%$ និង specificity $98\%$។ (a)~ក្នុងមនុស្ស $100{,}000$ នាក់ គណនាចំនួន true positive, false negative, false positive និង true negative ព្រមទាំង positive predictive value។ (b)~តើមាន false positive ប៉ុន្មានក្នុងមួយ true positive? (c)~មិត្តរួមការងារម្នាក់សរសេរថា៖ «Specificity $98\%$ មានន័យថាលទ្ធផលវិជ្ជមានអាចទុកចិត្តបាន $98\%$ ហើយ sensitivity $95\%$ មានន័យថាតេស្តរកឃើញស្ទើរតែគ្រប់ករណី ដូច្នេះកម្មវិធីនេះមានប្រសិទ្ធភាព។» កំណត់កំហុសនីមួយៗ ហើយកែតម្រូវវាដោយលេខពី (a)។ (d)~រក្សា prevalence និង sensitivity ថេរ តើ specificity អប្បបរមាប៉ុន្មានធ្វើឱ្យ positive predictive value យ៉ាងតិច $0.5$?}{hard}
+
+  \exercise{probabilistic classifier មួយត្រូវបាន calibrate លើប្រជាជនដែលមាន prevalence $\pi_0=0.10$៖ score $s$ របស់វាស្មើនឹង $p(D=1\mid S=s)$ នៅទីនោះ។ សន្មតថា likelihood ratio របស់វានៅ score នីមួយៗមិនប្រែប្រួល ពេលវាត្រូវបានដាក់ឱ្យដំណើរការក្នុងប្រជាជនដែលមាន prevalence $\pi_1=0.02$។ (a)~ចំពោះករណីដែលមាន score ចាស់ $s=0.5$ គណនា odds ចាស់ likelihood ratio, posterior odds ថ្មី និងប្រូបាប៊ីលីតេ posterior ថ្មី។ (b)~តើត្រូវការ score ចាស់ $s$ ប៉ុន្មានដើម្បីរក្សា posterior ពិត $0.5$ ក្រោយការផ្លាស់ប្តូរ? (c)~ពន្យល់ថាហេតុអ្វី classifier លែង calibrated ហើយស្នើដំណើរការ monitoring និង recalibration។ (d)~ហេតុអ្វី precision ថ្មីនៅ threshold ចាស់ $s\ge0.5$ មិនអាចគណនាបានពី $\pi_1$ និង likelihood ratio តែមួយបាន?}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.12em]
+  \item \textbf{ការអានតារាងតាមទិសទាំងពីរ។} (a)~conditioning លើ «free» ជ្រើសជួរទីមួយ ដែលមានផលបូក $25$៖ $p(\ham\mid\free)=4/25=0.16$។ (b)~conditioning លើ ham ជ្រើសជួរឈរទីពីរ ដែលមានផលបូក $70$៖ $p(\free\mid\ham)=4/70=2/35\approx0.05714$។ (c)~conditioning លើ «not free» ជ្រើសជួរទីពីរ ដែលមានផលបូក $75$៖ $p(\spam\mid\text{not free})=9/75=3/25=0.12$។ (d)~$p(\spam\mid\free)=21/25$ ប្រើផលបូក free $25$; $p(\free\mid\spam)=21/30$ ប្រើផលបូក spam $30$។ ក្រឡា joint ដដែល; មានតែភាគចែកប្រែប្រួល ហើយ complements បូកស្មើមួយ។
+
+  \item \textbf{ការប្តូរ ham likelihood និង S15 check។} (a)~ជាមួយ $p(\free\mid\ham)=0.02$ evidence គឺ $p(\free)=0.70\times0.30+0.02\times0.70=0.21+0.014=0.224$ ហើយ $p(\spam\mid\free)=0.21/0.224=0.9375=15/16$។ (b)~ជាមួយ $p(\free\mid\ham)=0.05$ evidence គឺ $0.21+0.035=0.245$ ហើយ posterior គឺ $0.21/0.245=6/7\approx0.8571$។ (c)~scores មិនទាន់ normalise គឺ $(0.5\times0.8,\,0.5\times0.3)=(0.4,0.15)$; evidence គឺ $0.4+0.15=0.55$; posterior គឺ $(0.4/0.55,\,0.15/0.55)=(8/11,3/11)\approx(0.7273,0.2727)$ ដែលបូកស្មើមួយ។ S15 check អះអាងការធ្វើ normalise នេះជាក់លាក់ និង $p(\spam)=8/11=0.8/1.1$។
+
+  \item \textbf{Independence និង collider។} (a)~$p(\spam)p(\free)=0.30\times0.25=0.075$ ខណៈ $p(\spam,\free)=0.21$; ការត្រួតពិនិត្យទាំងបួនបរាជ័យ៖ $0.075\ne0.21$, $0.30\times0.75=0.225\ne0.09$, $0.70\times0.25=0.175\ne0.04$ និង $0.70\times0.75=0.525\ne0.66$។ (b)~ចំពោះ independent fair bits $p(x,y)=1/4=p_X(x)p_Y(y)$ គ្រប់គូ ដូច្នេះ $X\indep Y$។ ឱ្យ $Z=0$ support គឺ $\{(0,0),(1,1)\}$ ដោយប្រូបាប៊ីលីតេ $1/2$ នីមួយៗ; ដូច្នេះ $p(X=1\mid Z=0)=p(Y=1\mid Z=0)=1/2$ តែ $p(X=1,Y=1\mid Z=0)=1/2$ មិនមែន $1/4$ ទេ។ (c)~និយមន័យនៃ conditional independence កំណត់បរិមាណលើ $z$; marginal independence គឺជាការកត្តាផ្សេង $p(x,y)=p_X(x)p_Y(y)$ ហើយមិនបញ្ជាក់ $p(x,y\mid z)=p(x\mid z)p(y\mid z)$ ទេ។
+
+  \item \textbf{ការទាញយក និងការអនុវត្តទ្រឹស្តីបទ Bayes។} ពី $p(x,y)=p(y\mid x)p_X(x)=p(x\mid y)p_Y(y)$ និង $p_X(x)>0$ ចែកនឹង $p_X(x)$៖ $p(y\mid x)=p(x\mid y)p_Y(y)/p_X(x)$ ជាមួយ $p_X(x)=\sum_y p(x\mid y)p_Y(y)$។ ចំពោះអថេរបន្តជាមួយដង់ស៊ីតេ $f_X(x)=\int f(x\mid y)f_Y(y)\,dy$ និង $f(y\mid x)=f(x\mid y)f_Y(y)/f_X(x)$ ចំពោះ $f_X(x)>0$។ ការចែក posterior របស់ $Y=1$ នឹង $Y=0$ លុប $p_X(x)$ ចោល៖ $p(1\mid x)/p(0\mid x)=[p(x\mid1)/p(x\mid0)]\,[p_Y(1)/p_Y(0)]$។ ចំពោះ $\pi=0.1$, $s=0.9$, $c=0.9$ ($f=0.1$) evidence គឺ $p(+)=0.9\times0.1+0.1\times0.9=0.18$ posterior គឺ $p(D\mid+)=0.09/0.18=0.5$ ហើយ posterior odds គឺ $1$។ likelihood ratio គឺ $9$ ហើយ prior odds គឺ $1/9$ ដែលផលគុណរបស់ពួកវាគឺ $1$ ដូចដែលត្រូវការ។
+
+  \item \textbf{Naive Bayes, threshold និងពាក្យទីពីរ។} (a)~ដោយផ្ទាល់ $p(\spam\mid\free)=0.7\times0.3/(0.7\times0.3+0.05\times0.7)=0.21/0.245=6/7\approx0.8571$។ ក្នុងទម្រង់ log-odds likelihood ratio គឺ $0.7/0.05=14$ ដូច្នេះ $\ln14\approx2.6391$; prior odds គឺ $0.3/0.7=3/7$ ដូច្នេះ $\ln(3/7)\approx-0.8473$; ផលបូករបស់ពួកវាគឺ $\ln6\approx1.7918$ ដែលជា $\ln(6/1)$ ផ្តល់ posterior odds $6$ និងប្រូបាប៊ីលីតេ $6/7$។ (b)~ឱ្យ $q=p(\free\mid\ham)$។ posterior គឺ $0.21/(0.21+0.7q)$។ ការតម្រូវឱ្យវាលើស $0.9$ ផ្តល់ $0.21>0.189+0.63q$ ដូច្នេះ $q<0.021/0.63=1/30\approx0.03333$។ នៅ $q=1/30$ posterior គឺ $0.9$ ពិតប្រាកដ។ (c)~conditional independence ធ្វើឱ្យ likelihood ratios គុណគ្នា ដូច្នេះ posterior odds ក្លាយជា $6\times2=12$ ហើយ posterior គឺ $12/13\approx0.9231$។
+
+  \item \textbf{កម្មវិធី screening។} (a)~ក្នុង $100{,}000$ នាក់៖ $500$ នាក់មានជំងឺ និង $99{,}500$ នាក់មានសុខភាពល្អ។ true positive $=0.95\times500=475$; false negative $=25$។ false positive $=0.02\times99{,}500=1{,}990$; true negative $=97{,}510$។ positive សរុប $=475+1{,}990=2{,}465$ ដូច្នេះ positive predictive value គឺ $475/2465=95/493\approx0.1927$។ (b)~មាន false positive $1{,}990/475=398/95\approx4.19$ ក្នុងមួយ true positive។ (c)~«Specificity $98\%$ មានន័យថាលទ្ធផលវិជ្ជមានអាចទុកចិត្តបាន $98\%$» យល់ច្រឡំ $p(-\mid\text{healthy})$ ជាមួយ $p(\disease\mid+)$; ក្រោយមកគឺ $19.3\%$។ «Sensitivity $95\%$ មានន័យថាតេស្តរកឃើញស្ទើរតែគ្រប់ករណី» ជាការពិតក្នុងន័យថា $475$ ក្នុងចំណោម $500$ នាក់ដែលមានជំងឺត្រូវបានរកឃើញ តែវាមិនបញ្ជាក់ថាលទ្ធផលវិជ្ជមានមានព័ត៌មានទេ៖ មនុស្សមានសុខភាពល្អ $1{,}990$ នាក់ក៏មានលទ្ធផលវិជ្ជមានដែរ។ (d)~ការតម្រូវ $p(\disease\mid+)\ge0.5$ មានន័យថា $TP\ge FP$។ ជាមួយ $TP=475$ និង $FP=(1-c)\times99{,}500$ យើងត្រូវការ $1-c\le475/99{,}500\approx0.004774$ ដូច្នេះ $c\ge0.995226$ ពោលគឺ specificity យ៉ាងតិចប្រហែល $99.523\%$។
+
+  \item \textbf{Calibration ក្រោយ prior shift។} (a)~នៅ $\pi_0=0.10$ prior odds គឺ $0.10/0.90=1/9$។ score ចាស់ $s=0.5$ មានន័យថា posterior odds ចាស់ $=0.5/0.5=1$ ដូច្នេះ likelihood ratio គឺ $1/(1/9)=9$។ នៅ $\pi_1=0.02$ prior odds គឺ $0.02/0.98=1/49$; posterior odds ថ្មីគឺ $9/49\approx0.1837$ ហើយ posterior ថ្មីគឺ $(9/49)/(1+9/49)=9/58\approx0.1552$។ (b)~ដើម្បីឱ្យ posterior ថ្មី $0.5$ យើងត្រូវការ posterior odds ថ្មី $1$ ដូច្នេះ posterior odds ចាស់ $49/9$។ សរសេរ score ចាស់ជា $s$ នោះ $s/(1-s)=49/9$ ដូច្នេះ $9s=49-49s$, $58s=49$ ហើយ $s=49/58\approx0.8448$៖ threshold លើ score ចាស់កើនពី $0.5$ ទៅប្រហែល $0.845$។ (c)~calibration គឺជាក់លាក់តាមប្រជាជន។ score ត្រូវបានហ្វឹកហាត់ឱ្យផ្ទៀងផ្ទាត់ $p(D\mid s)=s$ នៅ $\pi_0$; ក្រោយការផ្លាស់ប្តូរ score ដដែលត្រូវនឹង $9/58$ ដូច្នេះ reliability ត្រូវខូច លុះត្រាតែ model ត្រូវបាន recalibrate។ ដំណើរការដែលអាចការពារបានគឺ ប៉ាន់ស្មាន prevalence គោលពីគំរូតំណាង ឬ deployment logs; បន្ថែម log prior-odds shift $\ln[(1/49)/(1/9)]=\ln(9/49)\approx-1.6946$ ទៅ log-odds របស់ score នីមួយៗ (ឬ refit calibration map លើទិន្នន័យគោល); ផ្ទៀងផ្ទាត់ដោយ reliability diagram លើ held-out target data; ហើយរាយការណ៍ PPV និង NPV នៅ threshold ដែលបានជ្រើស។ (d)~precision នៅ threshold $\tau$ គឺ $p(D=1\mid S\ge\tau)=TPR(\tau)\pi/[TPR(\tau)\pi+FPR(\tau)(1-\pi)]$ ដែលអាស្រ័យលើអត្រា true positive និង false positive ជាក់លាក់តាម threshold ដូច្នេះលើការចែកចាយ score ទាំងមូលខាងលើ $\tau$។ likelihood ratio នៅ $s=0.5$ ពណ៌នាតែរបៀបដែល odds ប្រែប្រួលនៅ score ពិតប្រាកដនោះ; វាមិនផ្តល់ចំណែកករណីខាងលើ threshold ទេ។ បើការចែកចាយ score តាមលក្ខខណ្ឌមិនប្រែប្រួល នោះ $TPR(\tau)$ និង $FPR(\tau)$ ចាស់អាចប្រើឡើងវិញ ហើយ precision ថ្មីអាចគណនាពីពួកវា; $\pi_1$ និង likelihood ratio តែមួយមិនគ្រប់គ្រាន់ទេ។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+ផែនទីនេះដាក់មេរៀននេះនៅចន្លោះតម្រូវការជាមុនខាងប្រូបាប៊ីលីតេ និងការប្រើប្រាស់ posterior, confusion matrices និង calibration នៅពេលក្រោយ។
+
+\begin{center}
+\begin{tikzpicture}[
+  pre/.style={draw=linegray, fill=white, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=2.5pt, text=notegray, minimum height=0.82cm},
+  core/.style={draw=boxblue!55, fill=softblue, rounded corners=3pt, align=center,
+               font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.88cm},
+  future/.style={draw=amberrule!65, fill=amberfill, rounded corners=2pt, align=center,
+              font=\scriptsize, inner sep=3pt, text=navy, minimum height=0.82cm},
+  ar/.style={-{Stealth[length=1.7mm]}, draw=linegray, line width=0.7pt}
+]
+  \node[pre]  (prob) at (1.9,1.12)  {Joint, marginal, conditional\\មេរៀន 12--14};
+  \node[pre]  (ind)  at (5.55,1.12) {Independence \& events\\មេរៀន 12--14};
+  \node[pre]  (like) at (13.25,1.12){Likelihood, logs \& optimization\\មេរៀន 17, 23};
+
+  \node[core] (joint) at (1.9,0)   {\textbf{តារាង joint}\\$p(x,y)$};
+  \node[core] (cond)  at (5.55,0)  {\textbf{Conditioning}\\$p(y\mid x)=p(x,y)/p_X(x)$};
+  \node[core] (bayes) at (9.35,0)  {\textbf{Bayes}\\$p(y\mid x)\propto p(x\mid y)p_Y(y)$};
+  \node[core] (odds)  at (13.25,0) {\textbf{Odds \& log-odds}\\posterior odds $=$ LR $\times$ prior odds};
+
+  \draw[ar] (joint) -- (cond);
+  \draw[ar] (cond) -- (bayes);
+  \draw[ar] (bayes) -- (odds);
+  \draw[ar] (prob.south) -- (joint.north);
+  \draw[ar] (ind.south) -- (cond.north);
+  \draw[ar] (like.south) -- (odds.north);
+
+  \node[future, text width=15.0cm] (later) at (7.75,-1.42)
+    {\textbf{ការភ្ជាប់ពេលក្រោយ៖} priors និង likelihoods (មេរៀន 17) $\cdot$ confusion matrices, precision និង recall (មេរៀន 24) $\cdot$ calibration និង prior shift (ផ្នែក~\ref{sec:15-second}; លំហាត់~7) $\cdot$ naive Bayes និង conditional independence $\cdot$ confounding និង causal graphs};
+  \foreach \n in {joint,cond,bayes,odds}{\draw[ar] (\n.south) -- (\n.south |- later.north);}
+\end{tikzpicture}
+\end{center}
+
+\textbf{ស្ពានទៅការអនុវត្ត។} ក្នុង \code{bayes.py}, naive Bayes លើចំនួនពាក្យគួរផលិតករណីដោយដៃឡើងវិញ៖ prior $(0.5,0.5)$, likelihoods $(0.8,0.3)$, posterior $(8/11,3/11)$; posteriors បូកស្មើមួយ។ រោគសញ្ញាបរាជ័យ៖ log-prior ត្រូវបានបូកពីរដង ដូច្នេះថ្នាក់ហ្វឹកហាត់ធំជាងឈ្នះដោយមិនអើពើនឹងពាក្យ។ បូក log-prior ម្តង និង log-likelihood ratio នីមួយៗម្តង បន្ទាប់មកធ្វើ normalise ដោយ log-sum-exp។
+
+\begin{keybox}[top=4pt,bottom=4pt]
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.01em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson15-concept} និងភាគចែកទាំងបីនៃក្រឡា $21$។
+  \item ទាញយកទ្រឹស្តីបទ Bayes និងទម្រង់ odds ជាមួយសម្មតិកម្ម។
+  \item គណនាឧទាហរណ៍ដែលបានដោះស្រាយ ហើយផ្ទៀងផ្ទាត់វា។
+  \item កែតម្រូវការភាន់ច្រឡំទាំងបួន ហើយពន្យល់ base-rate neglect និង Simpson's paradox។
+  \item ឆ្លងកាត់ S15 check និងដោះស្រាយលំហាត់~7។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

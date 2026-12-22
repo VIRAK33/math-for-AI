@@ -1,0 +1,542 @@
+% lesson-29-khmer.tex -- Khmer edition of Lesson 29, expanded v2
+% Khmer prose; standard English technical terms remain in Latin script.
+% Matplotlib figures are overlaid with native XeTeX Google Sans via figures/lesson29-*.tex.
+\documentclass[11pt]{article}
+\usepackage{lesson-v2-khmer}
+\usepackage{tabularx}
+\usepackage{array}
+\usetikzlibrary{arrows.meta,positioning,calc,backgrounds}
+\renewcommand{\thelesson}{29}
+\renewcommand{\khmerfooter}{Math for AI v2 \textperiodcentered\ មេរៀន 29 \textperiodcentered\ Training a Language Model}
+\newcommand{\R}{\mathbb{R}}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\logsumexp}{logsumexp}
+\newcommand{\code}[1]{\textbf{#1}}
+\newcommand{\ign}{\code{-100}}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=3000
+\captionsetup{skip=2pt}
+\titlespacing*{\section}{0pt}{0.45em}{0.06em}
+\titlespacing*{\subsection}{0pt}{0.28em}{0.02em}
+\setlength{\textfloatsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{2.5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{2pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{2.5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{1pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+\linespread{1.04}\selectfont
+\setlength{\parskip}{0.07em}
+\sloppy
+% Keep the difficulty label inline so it never wraps alone to the left margin.
+\renewcommand{\exercise}[2]{\item #1\enspace{\small\color{notegray}(#2)}}
+
+\concept{29}{ការហ្វឹកហ្វឺន Language Model}{Cross-entropy objective និង validation diagnostic}
+
+\begin{objectivesbox}
+\textbf{តម្រូវការជាមុន។} មេរៀនទី 17 (cross-entropy), 20 (AdamW និង clipping), 22 (validation និង early stopping), 23 (softmax ស្ថិរភាព), 25 (training loop), 27 (token, shift និង padding) និង 28 (causal block)។\\[0.08em]
+\textbf{គោលបំណង។} ទាញយក language-model loss និង gradient, គណនា training ledger ពេញលេញ, ហើយប្រើ held-out loss, perplexity, seed និង learning curve ដើម្បីវិនិច្ឆ័យថាការរត់បានរៀនឬទេ។\\[0.08em]
+\textbf{បន្ទាប់ពីបញ្ចប់មេរៀននេះ អ្នកគួរអាច៖}
+\begin{enumerate}[label=\arabic*., leftmargin=1.5em, itemsep=0.0em]
+  \item ទាញយក shifted mean next-token NLL, ignore padding និង valid-target denominator \(N_M\)។
+  \item ទាញយក log-softmax ស្ថិរភាព, logit gradient \(p-e_y\), clipping និង update របស់ AdamW។
+  \item គណនា ledger loss, gradient, update និង validation ដែលបានដោះស្រាយ, ជាមួយ check។
+  \item អាន learning curve, គណនា perplexity, ធ្វើរោគវិនិច្ឆ័យកំហុស underfitting, overfitting, memorisation, leakage, seed ឬ padding, ហើយជ្រើស checkpoint លើ validation។
+\end{enumerate}
+\end{objectivesbox}
+
+\section{ការយល់ដឹងតាមរូបភាព}
+
+ការហ្វឹកហ្វឺន language model ជា feedback loop ជុំវិញ scalar មួយ។ រូបភាព~\ref{fig:lesson29-concept}(a) តាមដាន forward pass៖ token stream ត្រូវកាត់ជា window, target ត្រូវ shift មួយ, causal model ត្រឡប់ logit \(V\) ក្នុងមួយទីតាំង, log-softmax ប្រមូល target ដែលសង្កេត, ignored padding ចាកចេញពី numerator និង denominator, ហើយ valid loss ត្រូវយកមធ្យម។ Backward pass ផ្ញើ \((p-e_y)/|M|\) ឆ្លងកាត់ model, clip global norm ហើយអនុវត្ត AdamW។ Held-out stream រត់ loss ដដែលដោយគ្មាន gradient ហើយផ្តល់ validation loss និង perplexity សម្រាប់ជ្រើស checkpoint។ Loss មិនមែន accuracy ទេ៖ វាជា penalty រលូនលើប្រូបាប៊ីលីតេរបស់ target ដែលសង្កេត, ជាមួយ logit gradient មានព្រំដែន សូម្បីពេលប្រូបាប៊ីលីតេនោះតូចខ្លាំង។
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, font=\small,
+  >={Stealth[length=1.9mm]},
+  arr/.style={-{Stealth[length=1.9mm]}, draw=notegray, line width=0.65pt},
+  box/.style={draw=boxblue!65, fill=softblue, rounded corners=3pt, align=center,
+              inner sep=3pt, line width=0.6pt, text=navy, font=\scriptsize},
+  gold/.style={box, fill=cellgold, draw=amberrule!75},
+  teal/.style={box, fill=cellteal, draw=teal!65},
+  purple/.style={box, fill=cellpurple, draw=purple!60},
+  redbox/.style={box, fill=cellred, draw=misred!60},
+  lbl/.style={font=\scriptsize, text=notegray, align=center},
+  curve/.style={line width=1.1pt},
+]
+  \node[box, text width=1.7cm] (stream) at (-6.22,2.45)
+    {\textbf{stream}\\ $i_0,\dots,i_{N-1}$\\ byte ឬ subword id};
+  \node[gold, text width=2.2cm] (windows) at (-3.66,2.45)
+    {\textbf{shift window}\\ $(B,T)$: $x_t=i_{s+t}$,\ $y_t=i_{s+t+1}$\\ មួយ token ខាងមុខ};
+  \node[box, text width=2.1cm] (model) at (-0.90,2.45)
+    {\textbf{causal model} $\theta$\\ $Z\in\R^{B\times T\times V}$\\ $z_t$ ឃើញ $x_{\le t}$ ប៉ុណ្ណោះ};
+  \node[purple, text width=3.15cm] (logsm) at (2.335,2.45)
+    {\textbf{log-softmax, gather}\\ $\log p_t=z_t-\logsumexp(z_t)$\\ $\ell_t=\logsumexp(z_t)-z_t[y_t]$\\ ignore target $-100$};
+  \node[teal, text width=2.55cm] (mean) at (5.795,2.45)
+    {\textbf{mean លើ valid $M$}\\ $\displaystyle L=\frac{1}{|M|}\sum_{t\in M}\ell_t$\\ $|M|\le BT$};
+  \foreach \u/\v in {stream/windows, windows/model, model/logsm, logsm/mean}
+    {\draw[arr] (\u.east) -- (\v.west);}
+
+  \node[redbox, text width=7.2cm] (back) at (2.55,0.62)
+    {\textbf{backward និង update:}\; $\partial L/\partial z_t=(p_t-e_{y_t})/|M|$ លើ valid $t$, $0$ លើ ignored $t$
+     $\;\rightarrow\;$ chain rule សម្រាប់ $\theta$ $\;\rightarrow\;$ clip $\|g\|_2\le c$ $\;\rightarrow\;$ AdamW step};
+  \node[box, text width=4.3cm, draw=amberrule!75, fill=amberfill] (val) at (-4.65,0.62)
+    {\textbf{held-out stream:} shift, mask និង loss ដដែល, គ្មាន backward\\[1pt]
+     $L_{\mathrm{val}}$, $\mathrm{PPL}=e^{L_{\mathrm{val}}}$ $\rightarrow$ checkpoint / early stop};
+  \draw[arr] (mean.south) -- ++(0,-0.28) -| (back.east);
+  \draw[arr] (back.west) -| ($(model.south)+(0,-0.28)$) -- (model.south);
+  \draw[arr, draw=amberrule, dashed] (windows.south) -- ++(0,-0.28) -| (val.north);
+
+  \node[anchor=west, font=\small\bfseries, text=navy] at (-7.25,-0.34)
+    {(b) Learning-curve schematic៖ ការរត់ស្ថិតនៅណា};
+  \fill[softblue] (-7.15,-3.18) rectangle (-3.55,-0.95);
+  \fill[misfill] (1.0,-3.18) rectangle (7.15,-0.95);
+  \draw[->, draw=notegray, line width=0.6pt] (-7.2,-3.18) -- (7.2,-3.18)
+    node[right, font=\scriptsize, text=notegray] {step};
+  \draw[->, draw=notegray, line width=0.6pt] (-7.2,-3.18) -- (-7.2,-1.0)
+    node[above, font=\scriptsize, text=notegray] {loss};
+  \draw[curve, draw=steel] plot[smooth] coordinates
+    {(-7.05,-1.65) (-6.1,-2.02) (-4.9,-2.38) (-3.55,-2.62) (-1.9,-2.82) (0.2,-2.94) (2.6,-3.02) (5.1,-3.07) (7.0,-3.09)};
+  \draw[curve, draw=amberrule] plot[smooth] coordinates
+    {(-7.05,-1.42) (-6.1,-1.82) (-4.9,-2.24) (-3.7,-2.57) (-2.6,-2.73) (-1.6,-2.77) (-0.5,-2.70) (1.1,-2.52) (3.1,-2.28) (5.1,-2.06) (7.0,-1.88)};
+  \node[font=\scriptsize, text=steel, anchor=west] at (4.55,-3.02) {training loss};
+  \node[font=\scriptsize, text=amberrule, anchor=west] at (4.15,-1.72) {validation loss};
+  \draw[draw=navy, dashed, line width=0.6pt] (-1.6,-3.16) -- (-1.6,-2.30);
+  \node[circle, fill=navy, inner sep=1.5pt] at (-1.6,-2.77) {};
+  \node[lbl, text=navy, anchor=south] at (-1.6,-2.22) {checkpoint ដែលបានជ្រើស (early stop)};
+  \node[lbl, text=navy, align=center, text width=3.5cm] at (-5.35,-1.13) {\textbf{underfitting}\\ loss ទាំងពីរខ្ពស់};
+  \node[lbl, text=misred, align=center, text width=5.7cm] at (4.15,-1.13) {\textbf{overfitting / memorisation}\\ train ធ្លាក់, validation ឡើង};
+\end{tikzpicture}}
+\caption{ការហ្វឹកហ្វឺន language model។ (a)~Shifted window បញ្ចូល causal model; log-softmax និង
+target gathering ផ្តល់ loss ក្នុងមួយទីតាំង, ignored padding ចេញពី numerator និង denominator,
+ហើយ valid mean ផ្តល់ loss និង gradient។ Backward ចែកដោយ \(|M|\), clip global norm ហើយ
+អនុវត្ត AdamW; held-out data ជ្រើស checkpoint។ (b)~Schematic learning curve៖ loss ទាំងពីរខ្ពស់
+underfit; ក្រោយ validation minimum training ធ្លាក់បន្ត ខណៈ validation ឡើង។}
+\label{fig:lesson29-concept}
+\end{figure}
+
+\section{គំនិត និងការទាញយក}
+
+\subsection{Next-token likelihood, shift, ignore និង mean}
+
+ចំពោះ vocabulary \(\mathcal V=\{0,\ldots,V-1\}\), stream \(i_0,\ldots,i_{N-1}\) និង context length \(T\ge1\), window ចាប់ផ្តើមនៅ \(s\) មានសុពលភាពពេល \(0\le s\le N-T-1\); input និង target របស់វាគឺ
+\[
+  x_t=i_{s+t},\qquad y_t=i_{s+t+1},\qquad t=0,\ldots,T-1.
+\]
+ដូច្នេះ \(y_t=x_{t+1}\) ចំពោះ \(t<T-1\), ខណៈ target ចុងក្រោយលាតសន្ធឹងមួយ token ហួស window។ ចំពោះ batch នៃ \(B\) window, \(X,Y\in\{0,\ldots,V-1\}^{B\times T}\), logit គឺ \(Z\in\R^{B\times T\times V}\) ជាមួយជួរ \(z_{b,t}\in\R^{V}\) និងប្រូបាប៊ីលីតេ \(p_{b,t}=\softmax(z_{b,t})\) តាមអ័ក្សចុងក្រោយ, ដូច្នេះ \(p_{b,t}(k)=e^{z_{b,t,k}}/\sum_j e^{z_{b,t,j}}\)។ Probability chain rule factorise ប្រូបាប៊ីលីតេ conditional នៃ window ជា
+\[
+  p_\theta(i_{s+1},\ldots,i_{s+T}\mid i_s)
+  =\prod_{t=0}^{T-1}p_\theta(i_{s+t+1}\mid i_s,\ldots,i_{s+t})
+  =\prod_{t=0}^{T-1}p_\theta\bigl(y_t\mid x_{0:t}\bigr),
+\]
+ដែល causal model បំពេញ ព្រោះ \(z_{b,t}\) អាស្រ័យតែលើ \(x_{b,0:t}\)។ ការចាត់ទុក window ជា conditionally independent តាម prefix របស់វា ផ្តល់ likelihood \(\prod_{(b,t)\in M}p_\theta(y_{b,t}\mid x_{b,0:t})\), ដែល \(M\) index target មានសុពលភាព និង \(N_M=|M|\le BT\)។ ការបង្កើនផលគុណនេះសមមូលនឹងការបង្កើនលោការីតរបស់វា, ដូច្នេះសមមូលនឹងការបន្ថយ mean negative log-likelihood
+\begin{equation}\label{eq:lesson29-loss}
+  L(\theta)=-\frac{1}{N_M}\sum_{(b,t)\in M}\ln p_\theta\bigl(y_{b,t}\mid x_{b,0:t}\bigr).
+\end{equation}
+នៅទីនេះ \(\ell_{b,t}=-\ln p_\theta(y_{b,t}\mid x_{b,0:t})\) ជា one-hot cross-entropy។ ជាមួយ \(M\) ថេរ, ផលបូក \(S=N_M L\) មាន minimiser ដដែលនឹង \(L\) តែ gradient ធំជាង \(N_M\) ដង។ ក្រោម plain SGD, \(S\) នៅ rate \(\eta\) ផ្គូផ្គង \(L\) នៅ rate \(N_M\eta\) លើកលែង weight decay; adaptive ratio របស់ AdamW បំបាត់ uniform positive gradient scale ពេល \(\varepsilon\) មិនសូវសំខាន់, តែការសម្រេច clipping និង penalty ច្បាស់លាស់ណាមួយអាស្រ័យលើ reduction។ Log \(N_M\) និង reduction។
+
+\paragraph{Ignore, padding និង EOS។} Padding មិនមែនថ្នាក់ទេ។ Target sentinel \(\ign\) (តម្លៃរបស់ \code{ignore\_index}) ស្ថិតក្រៅ vocabulary ហើយលុបទីតាំងចេញពី numerator និង denominator; បើ target ទាំងអស់ត្រូវបាន ignore នោះ mean គឺ \(0/0=\code{nan}\), ដូច្នេះទាមទារ \(N_M\ge1\)។ Input ដាច់ដោយឡែក៖ pad input ត្រូវការ id ក្រៅ vocabulary (id \(0\) ជា NUL byte, មិនមែន padding), ហើយ left padding ឬ packing ក៏ត្រូវការ attention mask (មេរៀនទី 28)។ EOS ជា token ពិតក្នុង vocabulary, ត្រូវបានទស្សន៍ទាយជា target ក្រោយ token ខ្លឹមសារចុងក្រោយរបស់ document; padding មិនមែនទាំង target ទាំងជំនួស EOS ទេ។ ផ្នែក~4 ផ្តល់ការប្រៀបធៀបដែលបានដោះស្រាយ។
+
+\subsection{Cross-entropy, log-softmax និងស្ថិរភាពខាងលេខ}
+
+ចំពោះទីតាំងមានសុពលភាពមួយជាមួយ target \(y\),
+\begin{equation}\label{eq:lesson29-ce}
+  \ell(z,y)=-\ln\frac{e^{z_y}}{\sum_{k=0}^{V-1}e^{z_k}}=\logsumexp(z)-z_y,
+  \qquad \logsumexp(z)=\ln\sum_{k=0}^{V-1}e^{z_k}.
+\end{equation}
+ការបន្ថែម \(c\) ទៅគ្រប់ logit រលាយ៖ \(\ell(z+c\mathbf1,y)=\ell(z,y)\)។ ជាមួយ \(m=\max_k z_k\),
+\[
+  \logsumexp(z)=m+\ln\sum_k e^{z_k-m},\qquad
+  \log p_k=(z_k-m)-\ln\sum_j e^{z_j-m}.
+\]
+យ៉ាងតិច exponent មួយគឺ \(e^0=1\), ដូច្នេះចំពោះ logit មានកំណត់ គ្មាន exponential ណា overflow ទេ។ ការបង្កើត \(e^{z_y}/\sum_k e^{z_k}\) ផ្ទាល់បរាជ័យពេល \(z_k\) លើសប្រហែល \(709.78\) ក្នុង float64 (\(88.72\) ក្នុង float32) ហើយផ្តល់ \(0/0\) ពេលទាំងអស់អវិជ្ជមានខ្លាំង។ រូបភាព~\ref{fig:lesson29-ce}(b) បង្ហាញផ្លូវទាំងពីរសម្រាប់ \((c,c+\ln8,c)\)៖ loss ស្ថិរភាពគឺ \(0.223144\) ចំពោះគ្រប់ \(c\), ខណៈផ្លូវ naive ត្រឡប់ \code{nan} ក្រៅ window ដែលតំណាងបានរបស់វា។ វាយតម្លៃ \code{cross\_entropy} ឬ \code{log\_softmax} លើ logit, មិនដែល \(\ln(\softmax(z))\) ទេ (មេរៀនទី 23)។
+
+\subsection{Gradient ទៅនឹង logit}
+
+ដេរីវេ \(\ell=\logsumexp(z)-z_y\) ផ្តល់ \(\partial\logsumexp(z)/\partial z_j=e^{z_j}/\sum_k e^{z_k}=p_j\), ដូច្នេះ
+\begin{equation}\label{eq:lesson29-grad}
+  \frac{\partial\ell}{\partial z_j}=p_j-\mathbf 1[j=y],
+  \qquad \nabla_z\ell=p-e_y.
+\end{equation}
+ធាតុ target គឺ \(p_y-1=-(1-p_y)\) ហើយគ្រប់ធាតុផ្សេងទៀតគឺ \(p_j>0\), ដូច្នេះធាតុបូកស្មើសូន្យ៖ gradient descent បោះជំហានតាម \(e_y-p\), លើកថ្នាក់ដែលបានសង្កេត និងបន្ថយអ្នកផ្សេង។ បើ \(p=e_y\) gradient រលាយ។ ធាតុមានព្រំដែន \(1\), ហើយ
+\begin{equation}\label{eq:lesson29-norm}
+  \|p-e_y\|_2^2=\sum_{k\ne y}p_k^2+(1-p_y)^2\le 2(1-p_y)^2\le 2,
+\end{equation}
+ព្រោះ mass មិនមែន target \(1-p_y\) មាន squared norm ធំបំផុតពេលប្រមូលផ្តុំលើថ្នាក់មួយ។ ចំពោះ batch, ទីតាំងមានសុពលភាពនីមួយៗរួមចំណែក \(G_{b,t}=(p_{b,t}-e_{y_{b,t}})/N_M\); ទីតាំងដែល ignore រួមចំណែកសូន្យ។ ដោយ chain rule,
+\[
+  \frac{\partial L}{\partial\theta}
+  =\sum_{(b,t)\in M}\frac{(p_{b,t}-e_{y_{b,t}})^{\top}}{N_M}\,
+   \frac{\partial z_{b,t}}{\partial\theta}.
+\]
+គ្មានតួ accuracy ដាច់ដោយឡែកទេ៖ ការភ្ជាប់ទៅចម្លើយត្រឹមត្រូវចូលតាម \(e_y\)។ ការយកមធ្យមលើ \(M\) ចែក gradient របស់គ្រប់ shared parameter ដោយ \(N_M\) ដដែល។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson29-ce-gradient.tex}
+\caption{រូបរាងនៃ next-token loss។ (a)~\(-\ln p_y\) ផ្ទុះពេលប្រូបាប៊ីលីតេ target រលាយ៖
+\(p_y=0.8,0.7,0.25\) ផ្តល់ \(0.2231,0.3567,1.3863\) nats។ (b)~ការបន្ថែមចំនួនថេរ \(c\) ទៅ logit
+\((0,\ln8,0)\) ទុកប្រូបាប៊ីលីតេ target នៅ \(0.8\) និង loss នៅ \(0.223144\); log-softmax ស្ថិរភាព
+នៅមានកំណត់, ខណៈ naive exponentiation overflow ឬ underflow។ (c)~Logit gradient ឧទាហរណ៍ដែលបាន
+ដោះស្រាយ \(p-e_y\) គឺ \((0.1,-0.2,0.1)\) និង \((-0.3,0.1,0.2)\); នីមួយៗបូកស្មើសូន្យ ហើយ
+batch mean ចែកដោយ \(N_M=2\)។}
+\label{fig:lesson29-ce}
+\end{figure}
+
+\subsection{Optimisation step មួយ៖ clipping និង AdamW}
+
+Reference loop ក្នុង \code{tiny\_transformer/train.py} ខ្លីគ្រប់គ្រាន់សម្រាប់ audit៖
+\begin{center}
+\small
+\code{optimizer.zero\_grad(set\_to\_none=True)}\\
+\code{logits = model(x)}\\
+\code{loss = cross\_entropy(logits.reshape(-1, V), y.reshape(-1), ignore\_index=-100)}\\
+\code{loss.backward()}; \quad \code{clip\_grad\_norm\_(model.parameters(), 1.0)}\\
+\code{optimizer.step()}
+\end{center}
+ការសម្អាត gradient ការពារ accumulation; ពេលប្រមូល micro-batch ជាមួយ mean loss, ថ្លឹងទម្ងន់នីមួយៗដោយ \(N_M^{(i)}\)។ ឱ្យ \(g\) ជា gradient ដែលបានភ្ជាប់។ Global-norm clipping ជំនួស
+\begin{equation}\label{eq:lesson29-clip}
+  g\;\leftarrow\;g\cdot\min\!\left(1,\frac{c}{\|g\|_2}\right),\qquad c=1.0.
+\end{equation}
+ពេល \(\|g\|_2\le c\) គ្មានអ្វីប្តូរ; បើមិនដូច្នេះ gradient របស់គ្រប់ parameter ត្រូវបាន scale ដោយ \(c/\|g\|_2\)។ ទិសត្រូវបានរក្សា, norm ក្លាយជា \(c\), ហើយធាតុក្រោយមកមានតម្លៃដាច់ខាតយ៉ាងច្រើន \(c\)។ នេះមិនមែន per-component threshold ទេ ហើយមិនជួសជុល learning rate ខុស ឬ target bug ទេ; log norm មុន clip និង factor។ ទីតាំងតែមួយមាន norm យ៉ាងច្រើន \(\sqrt2\), ដូច្នេះ \(c=1\) មានប្រសិទ្ធភាពលើ misprediction ខ្លាំង ឬ batch រួម។
+
+AdamW រក្សា moment tensor ពីរ ហើយអនុវត្ត decoupled decay។ ជាមួយ step \(t\ge1\), rate \(\eta,\lambda>0\), beta \(\beta_1,\beta_2\in[0,1)\) និង \(\varepsilon>0\),
+\begin{equation}\label{eq:lesson29-adamw}
+  \begin{aligned}
+    &g_t=\frac{\partial L}{\partial\theta}\Big|_{\theta_{t-1}},\qquad
+     m_t=\beta_1m_{t-1}+(1-\beta_1)g_t,\qquad
+     v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^{2},\\
+    &\hat m_t=\frac{m_t}{1-\beta_1^{t}},\qquad
+     \hat v_t=\frac{v_t}{1-\beta_2^{t}},\qquad
+     \theta_t=\theta_{t-1}-\eta\left(\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}+\lambda\theta_{t-1}\right),
+  \end{aligned}
+\end{equation}
+ជាមួយ \(m_0=v_0=0\), ការេជា elementwise និង default ធម្មតា \(\beta_1=0.9\), \(\beta_2=0.999\), \(\varepsilon=10^{-8}\), \(\lambda=0.01\)។ នៅ \(t=1\), \(\hat m_1=g_1\), \(\hat v_1=g_1^2\), ហើយជាមួយ \(\varepsilon=0\) និង \(g_{1,i}\ne0\),
+\begin{equation}\label{eq:lesson29-firststep}
+  \theta_{1,i}=\theta_{0,i}-\eta\bigl(\operatorname{sign}(g_{1,i})+\lambda\theta_{0,i}\bigr).
+\end{equation}
+គ្រប់ coordinate gradient មិនសូន្យផ្លាស់ទីប្រហែល \(\eta\), ខណៈ coordinate gradient សូន្យនៅតែ decay ដោយ \(-\eta\lambda\theta_{0,i}\)។ ជាមួយ \(\varepsilon>0\) adaptive ratio មិនមាន scale-invariance ពេញលេញទេ ពេល \(|\hat m|\ll\varepsilon\)។
+
+\subsection{Held-out validation និង perplexity}
+
+Parameter ត្រូវបាន fit លើ \emph{training} split; hyperparameter និង checkpoint ត្រូវបានជ្រើសលើ disjoint \emph{validation} split; \emph{test} split ត្រូវបានវាយតម្លៃម្តងក្រោយជម្រើសបានបង្កក។ បែងចែក token stream មុនកាត់ window ដើម្បីឱ្យផ្នែកទាំងពីរមិនចែករំលែក token (មេរៀនទី 27); យកមធ្យម held-out loss លើ target held-out មានសុពលភាពទាំងអស់ ហើយលើកជាអំណាច, សរសេរ \(p_{b,t}=p_\theta(y_{b,t}\mid x_{b,0:t})\)៖
+\begin{equation}\label{eq:lesson29-ppl}
+  \begin{aligned}
+    L_{\mathrm{val}}&=-\frac{1}{N_{\mathrm{val}}}\sum_{(b,t)\in M_{\mathrm{val}}}\ln p_{b,t},\\
+    \mathrm{PPL}&=\exp(L_{\mathrm{val}})
+      =\Bigl(\prod_{(b,t)\in M_{\mathrm{val}}}p_{b,t}^{-1}\Bigr)^{1/N_{\mathrm{val}}}.
+  \end{aligned}
+\end{equation}
+Perplexity ជាមធ្យមធរណីមាត្រនៃ reciprocal target probability, យ៉ាងតិច \(1\), មិនមែនមធ្យមនព្វន្តនៃ \(1/p\) ទេ។ ចំពោះ target probability 0.5, 0.25, 0.8 និង 0.4, loss គឺ 0.693147, 1.386294, 0.223144 និង 0.916291 (មធ្យម 0.804719 nats), ដូច្នេះ \(\mathrm{PPL}=e^{0.804719}=2.236068=\sqrt5\), ខណៈមធ្យមនព្វន្តនៃ \(1/p\) គឺ 2.4375។ Uniform byte model (\(V=256\)) មាន \(L_{\mathrm{val}}=\ln256=5.545177\) និង \(\mathrm{PPL}=256\)។ រាយការណ៍ tokenizer ឬបម្លែងទៅ bits ក្នុងមួយ byte (មេរៀនទី 27)។
+
+\subsection{Diagnostic៖ seed, early stopping, memorisation និង leakage}
+
+\emph{Underfitting} មានន័យថា loss ទាំងពីរខ្ពស់ និងជិតគ្នា; \emph{overfitting} មានន័យថា training loss បន្តធ្លាក់ ខណៈ validation loss បត់ឡើង ហើយ gap កើន។ លើទិន្នន័យមាន noise expected loss មាន conditional-entropy floor មិនអាចកាត់បន្ថយ; ការហ្វឹកហ្វឺនក្រោមវាជាភស្តុតាងផ្ទាល់នៃ memorisation, ព្រោះ noise មិនអាចទស្សន៍ទាយពី feature បាន។ Batch ថេរមួយអាច drive ជិតសូន្យជា smoke test នៃ loss និង gradient path, មិនមែនភស្តុតាង generalisation ទេ។ Feature-aware model អាចយកឈ្នះ marginal label entropy បានដោយស្របច្បាប់ (មេរៀនទី 17--18), ដូច្នេះ loss ទាបតែម្នាក់ឯងមិនមែនភស្តុតាង leakage ទេ៖ ប្រៀបធៀប baseline ឬ fresh held-out stream។
+
+\emph{Leakage} ជាការបំពុល evaluation set ដែលសន្មត៖ document duplicate ឬ near-duplicate, window overlap ឆ្លងកាត់ split ដែលធ្វើក្រោយ windowing, preprocessing ឬ tokenizer fitting លើទិន្នន័យទាំងអស់, dropout បើកពេល evaluation, ឬ tuning លើ test។ ហត្ថលេខារបស់វាគឺ validation loss មើលទៅទាបគួរឱ្យសង្ស័យ ហើយតាម training loss ខណៈ fresh test stream អាក្រក់ជាង (ផ្នែក~4 ប្រៀបធៀប \(0.476\) នឹង \(1.028\) nats)---ផ្ទុយពី overfitting, ដែល validation loss ឡើងលើ training loss។ Validation curve ឡើងជាភស្តុតាង overfitting ឬ train--validation mismatch, \emph{មិនមែន} leakage ទេ។ សរុប៖ loss ទាំងពីរខ្ពស់=underfitting; training ធ្លាក់ ខណៈ validation ឡើង=overfitting ឬ mismatch; validation ទាបជាង fresh test stream ឆ្ងាយ=leakage ឬ split error។
+
+\paragraph{Seed និង early stopping។} Seed និងកត់ត្រារាល់ random source៖ initialisation, batch order, dropout mask និង augmentation; log seed, code revision, configuration, split និង library version។ លើ stack ដដែល, ការ rerun seed បង្កើត loss list ឡើងវិញ (រហូតដល់ deterministic summation; GPU kernel អាចត្រូវការ deterministic flag); seed ផ្សេងគ្នាប្តូរផ្លូវ, ដូច្នេះរាយការណ៍ seed និង sweep តូច។ ក្នុង \code{S29}, seed \(3\) ជាមួយ 30 step, \(B=8\), \(T=8\), \(V=16\) និង \(\eta=5\times10^{-3}\) ផ្តល់ first loss \(2.7597\), last \(0.9048\) (ធ្លាក់ \(1.8549>1\) nat), rerun ស៊ីគ្នាដល់ \(0.0\) (check អត់ធ្មត់ \(10^{-7}\)), និង token \(30\cdot8\cdot8=1{,}920\)។
+
+ចំពោះ early stopping, វាយតម្លៃ validation loss នៅចន្លោះថេរលើអ័ក្សដូច training, រក្សា checkpoint validation ទាបបំផុត, ហើយឈប់ក្រោយ patience window ឬ budget ថេរ; រក្សា weight, optimiser state, step, seed និង metric។ Validation minimum មាន noise មាន bias ល្អពេក៖ បើ curve សំប៉ែត សូមពេញចិត្ត checkpoint មុន (one-standard-error rule) ហើយរាយការណ៍ការប៉ាន់ស្មានចុងក្រោយលើ test split ដែលមិនប៉ះ។
+
+\begin{keybox}
+\textbf{សេចក្តីថ្លែងសំខាន់។} ចំពោះ shifted window និង target មានសុពលភាព \(M\),
+\[ L=-\frac{1}{|M|}\sum_{(b,t)\in M}\ln p_\theta(y_{b,t}\mid x_{b,0:t}), \]
+វាយតម្លៃដោយ stable log-softmax ជាមួយ sentinel target ត្រូវបានលុបចេញពី numerator និង denominator។ Logit gradient គឺ \((p-e_y)/|M|\) លើទីតាំងមានសុពលភាព និងសូន្យកន្លែងផ្សេង; global norm ត្រូវបាន clip ហើយ AdamW អនុវត្ត adaptive step បូក decoupled decay។ ការរត់ដំណើរការ លុះត្រា held-out loss ប្រសើរឡើងលើទិន្នន័យមិនប៉ះ ហើយ locked test estimate ស៊ីគ្នា។
+\end{keybox}
+
+\paragraph{សម្មតិកម្ម។} (A1)~Window ជាតំណាង; window ដែល overlap អាស្រ័យគ្នា, ដូច្នេះ token-level standard error ល្អពេក។ (A2)~Target គោរព one-token shift ហើយ model causal។ (A3)~\(M\) មាន target មិន pad ពិតប្រាកដ, \(|M|\ge1\), sentinel ក្រៅ vocabulary, ហើយ pad input ប្រើ id ឬ mask ដាច់ដោយឡែក។ (A4)~Logit មានកំណត់ ហើយ log-softmax ស្ថិរភាព។ (A5)~Split ដាច់ពីគ្នាមុន windowing, ចែក preprocessing ដូចគ្នា, ហើយ evaluation ប្រើ dropout បិទ។ (A6)~ការជ្រើសប្រើ validation តែប៉ុណ្ណោះ; test វាយតម្លៃម្តងក្រោយជម្រើសបង្កក។
+
+\section{ឧទាហរណ៍ដែលបានដោះស្រាយ}
+
+\textbf{បញ្ហា។} Vocabulary បីថ្នាក់មាន \(V=3\)។ Bigram logit table \(W\in\R^{3\times3}\) ផ្តល់ logit ជួរ \(W[c]\) ពេល input token បច្ចុប្បន្នគឺ \(c\in\{0,1,2\}\)៖
+\[
+  W=\begin{pmatrix}
+    0.5 & -0.4 & 1.2\\
+    \ln 7 & 0 & \ln 2\\
+    0 & \ln 8 & 0
+  \end{pmatrix}
+  =\begin{pmatrix}
+    0.5 & -0.4 & 1.2\\
+    1.945910 & 0 & 0.693147\\
+    0 & 2.079442 & 0
+  \end{pmatrix}.
+\]
+Training batch គឺ padded window \(x=(2,1,P)\), \(y=(1,0,-100)\), ជាមួយ pad input id \(P\) ក្រៅ vocabulary; held-out batch គឺ \(x_{\mathrm{val}}=(2,1,0)\), \(y_{\mathrm{val}}=(0,2,2)\), ដូច្នេះ \(N_M=2\) និង \(N_{\mathrm{val}}=3\)។ យក clipped AdamW step មួយជាមួយ \(\eta=0.1\), \(\lambda=0.01\), \(\beta_1=0.9\), \(\beta_2=0.999\), \(c=1.0\) និង \(\varepsilon=0\) សម្រាប់ ledger ដោយដៃ (រួម \(10^{-8}\) ប្តូរធាតុក្រោម \(10^{-6}\))។ គណនា loss, gradient, តារាងដែលបាន update និង loss ទាំងពីរក្រោយមក។ Logit table ញែកនព្វន្ធ; transformer route gradient ដដែលតាម \(\partial z/\partial\theta\)។
+
+\subsection*{ជំហានទី 1៖ Forward ledger លើ target មានសុពលភាព}
+
+នៅ \(t=0\), \(W[2]=(0,\ln8,0)\) ផ្តល់ \(p_0=(0.1,0.8,0.1)\) ជាមួយ target \(y_0=1\); នៅ \(t=1\), \(W[1]=(\ln7,0,\ln2)\) ផ្តល់ \(p_1=(0.7,0.1,0.2)\) ជាមួយ target \(y_1=0\); ទីតាំង \(t=2\) ត្រូវបាន ignore។ តារាង~\ref{tab:lesson29-forward} និងរូបភាព~\ref{fig:lesson29-procedure} កត់ត្រាគ្រប់តម្លៃ។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}c c c c c c@{}}
+\toprule
+\(t\) & \((x_t,y_t)\) & \(z_t\) & \(p_t=\softmax(z_t)\) & \(\ell_t\) & \(G_t=(p_t-e_{y_t})/2\)\\
+\midrule
+0 & \((2,1)\) & \((0,2.0794,0)\) & \((0.1000,\mathbf{0.8000},0.1000)\) & 0.223144 & \((0.05,-0.10,0.05)\)\\
+1 & \((1,0)\) & \((1.9459,0,0.6931)\) & \((\mathbf{0.7000},0.1000,0.2000)\) & 0.356675 & \((-0.15,0.05,0.10)\)\\
+2 & \((P,-100)\) & ignored & ignored & \(0\) & \((0,0,0)\)\\
+\midrule
+\multicolumn{4}{@{}l}{\(N_M=2\); \(\sum\ell_t=0.579818\); mean \(L=0.289909\) nats} & \(\|G\|_2=0.223607\) & ជួរបូកស្មើ \(0\)\\
+\bottomrule
+\end{tabular}
+\caption{Forward និង gradient ledger សម្រាប់ padded training window។ ធាតុ bold ជា target
+probability; ទីតាំងដែល ignore មិនរួមចំណែកអ្វីទៅ loss ឬ denominator។}
+\label{tab:lesson29-forward}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, font=\small,
+  >={Stealth[length=1.8mm]},
+  arr/.style={-{Stealth[length=1.8mm]}, draw=notegray, line width=0.65pt},
+  lane/.style={draw=boxblue!60, fill=softblue, rounded corners=3pt, align=center,
+               inner sep=3pt, line width=0.6pt, text=navy, font=\scriptsize},
+  bluebox/.style={lane, fill=cellblue, draw=steel!65},
+  goldbox/.style={lane, fill=cellgold, draw=amberrule!75},
+  purplebox/.style={lane, fill=cellpurple, draw=purple!60},
+  redbox/.style={lane, fill=cellred, draw=misred!60},
+  title/.style={font=\scriptsize\bfseries, text=navy, anchor=west},
+]
+  \node[title] at (-7.2,3.92) {(i) Forward: softmax, gather target, ignore padding, mean};
+  \node[bluebox, text width=2.4cm] (a1) at (-5.89,2.92)
+    {\textbf{padded shifted row}\\ $x=(2,1,P)$, $y=(1,0,-100)$\\ $N_M=2$};
+  \node[bluebox, text width=3.3cm] (a2) at (-2.32,2.92)
+    {\textbf{softmax row}\\ $W[2]\to(0.1,0.8,0.1)$, $\ell_0=0.223144$\\ $W[1]\to(0.7,0.1,0.2)$, $\ell_1=0.356675$};
+  \node[goldbox, text width=3.0cm] (a3) at (1.55,2.92)
+    {\textbf{$t=2$ ignored}\\ $\displaystyle L=\frac{0.223144+0.356675}{2}$\\ $=0.289909$ nats};
+  \node[purplebox, text width=3.3cm] (a4) at (5.42,2.92)
+    {\textbf{Logit gradient} $p_0-e_1$, $p_1-e_0$\\ $\bar g_0=(0.05,-0.10,0.05)$\\ $\bar g_1=(-0.15,0.05,0.10)$\\ $\|\bar g\|_2=0.223607<1$: factor $1$};
+  \draw[arr] (a1.east) -- (a2.west);
+  \draw[arr] (a2.east) -- (a3.west);
+  \draw[arr] (a3.east) -- (a4.west);
+
+  \node[title] at (-7.2,1.66) {(ii) Backward, global-norm clip និង AdamW នៅ $t=1$};
+  \node[purplebox, text width=4.1cm] (b1) at (-4.50,0.42)
+    {\textbf{AdamW ជាមួយ $\varepsilon=0$}\\ $\hat m=g$, $\hat v=g^2$, ដូច្នេះ $g/\sqrt{\hat v}=\operatorname{sign}g$\\ $W\leftarrow W-0.1(\operatorname{sign}g+0.01W)$};
+  \node[bluebox, text width=3.6cm] (b2) at (0.03,0.42)
+    {\textbf{ជួរដែលបាន update}\\ $W'_2=(-0.1,2.177362,-0.1)$\\ $W'_1=(2.0440,-0.1,0.5925)$\\ $W'_0=(0.4995,-0.3996,1.1988)$};
+  \node[goldbox, text width=3.9cm] (b3) at (4.60,0.42)
+    {\textbf{វាយតម្លៃឡើងវិញ}\\ training: $0.289909\to\mathbf{0.243858}$\\ held-out: $1.480586\to\mathbf{1.582239}$\\ (training ធ្លាក់, held-out ឡើង)};
+  \draw[arr] (b1.east) -- (b2.west);
+  \draw[arr] (b2.east) -- (b3.west);
+\end{tikzpicture}}
+\caption{Procedure ឧទាហរណ៍ដែលបានដោះស្រាយ។ Lane (i) បំប្លែង padded shifted row ទៅជា target loss ពីរ
+និងមធ្យមរបស់វា។ Lane (ii) ចែក logit gradient ដោយ \(N_M=2\), ផ្ទៀងផ្ទាត់
+\(\|\bar g\|_2=0.223607<1\) (clipping មិនសកម្ម), ហើយអនុវត្ត AdamW step ដំបូង៖ training loss
+ធ្លាក់ពី \(0.289909\) ទៅ \(0.243858\), ខណៈ held-out loss ឡើងពី \(1.480586\) ទៅ \(1.582239\)។}
+\label{fig:lesson29-procedure}
+\end{figure}
+
+\subsection*{ជំហានទី 2៖ Gradient, norm និង clipping}
+
+ពី softmax row, \(p_0-e_1=(0.1,-0.2,0.1)\) និង \(p_1-e_0=(-0.3,0.1,0.2)\); ចែកដោយ \(N_M=2\) ផ្តល់ \(\bar g_0=(0.05,-0.10,0.05)\) និង \(\bar g_1=(-0.15,0.05,0.10)\), ខណៈទីតាំងដែល ignore ផ្តល់សូន្យ។ Stacked norm គឺ \(\sqrt{0.05^2+0.10^2+0.05^2+0.15^2+0.05^2+0.10^2}=\sqrt{0.05}=0.223607<1\), ដូច្នេះ clipping factor គឺ \(1\) ហើយ gradient ចូល AdamW មិនប្រែប្រួល។ ផ្ទុយទៅវិញ, ទីតាំងតែមួយជាមួយ \(p=(0.05,0.05,0.90)\) និង target \(1\) មាន \(g=(0.05,-0.95,0.90)\) norm \(1.309580>1\)៖ clipping គុណវានឹង \(0.763604\) ដល់ norm \(1\) (រូបភាព~\ref{fig:lesson29-toy}(c))។
+
+\subsection*{ជំហានទី 3៖ AdamW update ledger}
+
+នៅ \(t=1\), \(\hat m_1=g\) និង \(\hat v_1=g^2\), ដូច្នេះធាតុមិនសូន្យនីមួយៗនៃ \(\hat m/(\sqrt{\hat v}+\varepsilon)\) គឺ \(\operatorname{sign}(g)\) ពេល \(\varepsilon=0\)។ តារាង~\ref{tab:lesson29-update} អនុវត្ត \(\theta_1=\theta_0-0.1(\operatorname{sign}g_1+0.01\theta_0)\) ទៅជួរនីមួយៗ។ ជួរ \(0\) មាន data gradient សូន្យ ដូច្នេះគ្មាន adaptive step, តែតួ decoupled នៅតែ shrink វាដោយ \(0.001W_0\)។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular}{@{}c c c c c@{}}
+\toprule
+ជួរ & \(W_r\) មុន & \(g_r\) (mean data gradient) & \(u_r=\operatorname{sign}(g_r)+0.01W_r\) & \(W_r'\) ក្រោយ\\
+\midrule
+2 & \((0,2.0794,0)\) & \((0.05,-0.10,0.05)\) & \((1,-0.9792,1)\) & \((-0.1000,2.1774,-0.1000)\)\\
+1 & \((1.9459,0,0.6931)\) & \((-0.15,0.05,0.10)\) & \((-0.9805,1,1.0069)\) & \((2.0440,-0.1000,0.5925)\)\\
+0 & \((0.5,-0.4,1.2)\) & \((0,0,0)\) & \((0.005,-0.004,0.012)\) & \((0.4995,-0.3996,1.1988)\)\\
+\bottomrule
+\end{tabular}
+\caption{AdamW step \(1\) (\(\eta=0.1\), \(\lambda=0.01\), \(\varepsilon=0\), clipping មិនសកម្ម)៖
+\(W_r'=W_r-0.1u_r\) ជាមួយ \(u_r=\operatorname{sign}(g_r)+0.01W_r\)។ ជួរ \(0\) មាន data gradient សូន្យ
+តែនៅតែត្រូវបាន shrink ដោយ decoupled decay។}
+\label{tab:lesson29-update}
+\end{table}
+
+\subsection*{ជំហានទី 4៖ គណនា training និង held-out loss ឡើងវិញ}
+
+Softmax លើជួរដែលបាន update ផ្តល់
+\[
+  p'_0=(0.085100,0.829801,0.085100),\qquad p'_1=(0.739970,0.086717,0.173313).
+\]
+Training target probability ទាំងពីរឡើងខ្ពស់, ដូច្នេះ training loss ទាំងពីរធ្លាក់។ Held-out ប្រើជួរដដែលជាមួយ target \(0,2,2\)៖ step បានរុញ \(W'_2\) ឆ្ពោះ class \(1\) និង \(W'_1\) ឆ្ពោះ class \(0\), ខណៈ held-out សុំ context \(2\) សម្រាប់ \(0\) និង context \(1\) សម្រាប់ \(2\)។ តារាង~\ref{tab:lesson29-ledger} កត់ត្រា ledger ទាំងពីរ។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+batch និង ទីតាំង & target & NLL មុន & NLL ក្រោយ & ប្រែប្រួល\\
+\midrule
+training \(t=0\), \(x=2\) & 1 & 0.223144 & 0.186570 & \(-0.036574\)\\
+training \(t=1\), \(x=1\) & 0 & 0.356675 & 0.301145 & \(-0.055530\)\\
+\textbf{training mean} (\(N_M=2\)) & & \textbf{0.289909} & \textbf{0.243858} & \(\mathbf{-0.046052}\)\\
+\midrule
+held-out \(t=0\), \(x=2\) & 0 & 2.302585 & 2.463932 & \(+0.161347\)\\
+held-out \(t=1\), \(x=1\) & 2 & 1.609438 & 1.752655 & \(+0.143218\)\\
+held-out \(t=2\), \(x=0\) & 2 & 0.529735 & 0.530130 & \(+0.000395\)\\
+\textbf{held-out mean} (\(N_{\mathrm{val}}=3\)) & & \textbf{1.480586} & \textbf{1.582239} & \(\mathbf{+0.101653}\)\\
+\bottomrule
+\end{tabular}
+\caption{Training និង held-out ledger មុន និងក្រោយ step។ Training NLL ធ្លាក់ \(0.046052\)
+(\(15.9\%\)); held-out NLL ឡើង \(0.101653\) (\(6.9\%\))។}
+\label{tab:lesson29-ledger}
+\end{table}
+
+\subsection*{ជំហានទី 5៖ បកស្រាយ និងផ្ទៀងផ្ទាត់}
+
+Step មួយបន្ថយ training loss ដោយលើក training target probability ទាំងពីរ ហើយលើក held-out loss ព្រោះ training ផ្គូផ្គង context នីមួយៗនឹង target មួយ ខណៈ held-out សុំអ្នកផ្សេង។ បន្ត batch ថេរដល់ step~20 ផ្តល់ training \(0.016626\) និង held-out \(3.302242\) (រូបភាព~\ref{fig:lesson29-toy}(a))៖ one-batch test បញ្ជាក់ gradient path, ខណៈ held-out ឡើងបង្ហាញហេតុអ្វីការជ្រើសត្រូវការទិន្នន័យមិនប៉ះ។ \textbf{Checks៖} ជួរបូកស្មើ \(1\) និង \(\ln(0.8/0.1)=\ln8=2.079442\); gradient row បូកស្មើសូន្យ; stacked norm គឺ \(\sqrt{0.015+0.035}=0.223607\); ការប្រែប្រួល mean គណនាឡើងវិញ \((-0.036574-0.055530)/2=-0.046052\) និង \((0.161347+0.143218+0.000395)/3=0.101653\)។ ការប្រែប្រួល held-out តូចនៅ \(t=2\) គឺ weight decay លើជួរមិនប្រើ។ \code{S29} បញ្ជាក់ mechanics៖ zero-logit \((1,2,4)\) ជាមួយ target \([1,-100]\) ផ្តល់ \(\ln4\), padding ត្រូវ ignore, ហើយ fixed-seed training បន្ថយ និងបង្កើត loss list ឡើងវិញ។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson29-toy-step.tex}
+\caption{ឧទាហរណ៍ដែលបានដោះស្រាយជា diagnostic បរិមាណ។ (a)~លើ batch ថេរមួយ, training NLL ធ្លាក់ពី
+\(0.2899\) ទៅ \(0.0166\) ដល់ step~20 ខណៈ held-out NLL ឡើងពី \(1.4806\) ទៅ \(3.3022\)។ (b)~ការបូក
+ផ្តល់ \(0.5798\) និងទ្វេ gradient norm; mean \(N_M=2\) ត្រឹមត្រូវផ្តល់ \(0.2899\) និង norm
+\(0.2236\); ចែកដោយ \(BT=3\) ខុសផ្តល់ \(0.1933\) និង norm \(0.1491\)។ (c)~Clipping លើ
+\(p=(0.05,0.05,0.90)\), target \(1\)៖ \((0.05,-0.95,0.90)\) មាន norm \(1.3096\), ដូច្នេះ \(0.7636\)
+rescale វាទៅ norm \(1\)។}
+\label{fig:lesson29-toy}
+\end{figure}
+
+\section{ឧទាហរណ៍ទីពីរ និងករណីដែនកំណត់}
+
+\subsection*{ផ្នែក A៖ shift, EOS និង padding ក្នុង batch ពីរ document}
+
+យក vocabulary \(\{0,\ldots,9\}\) ជាមួយ \(\mathrm{EOS}=0\), pad input id \(P=10\) ក្រៅ vocabulary, និង document \([5,2,8]\) និង \([7,3]\)។ ជួរ shifted padded របស់ពួកវាគឺ
+\[
+  \begin{array}{lcccc}
+    \text{ជួរ 1:}& x=(5,2,8,P),& y=(2,8,0,-100),& N_M^{(1)}=3,\\
+    \text{ជួរ 2:}& x=(7,3,P,P),& y=(3,0,-100,-100),& N_M^{(2)}=2.
+  \end{array}
+\]
+EOS prediction \(8\to0\) និង \(3\to0\) ជា target ពិត; មានតែធាតុ sentinel ទេដែល ignore។ បើ target probability នៅទីតាំងមានសុពលភាពប្រាំគឺ \((0.5,0.4,0.25)\) លើជួរ~1 និង \((0.6,0.3)\) លើជួរ~2, loss គឺ \(0.693147,0.916291,1.386294,0.510826,1.203973\), ជាមួយផលបូក \(4.710531\) និងមធ្យម \(4.710531/5=0.942106\) nats (តារាង~\ref{tab:lesson29-padding})។ ចែកដោយ \(BT=8\) ផ្តល់ \(0.588816\) (តូចពេក \(37.5\%\)); យកមធ្យមជួរស្មើគ្នាផ្តល់ \((0.998577+0.857399)/2=0.927988\), ក៏ខុសដែរ។ ថ្លឹងទម្ងន់តាមចំនួនមានសុពលភាពផ្តល់ \((3\cdot0.998577+2\cdot0.857399)/5=0.942106\)។
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+& \(t=0\) & \(t=1\) & \(t=2\) & \(t=3\) & valid count / mean\\
+\midrule
+ជួរ 1: \(x\) / \(y\) & \(5/2\) & \(2/8\) & \(8/0\) & \(P/-100\) & 3\\
+ជួរ 1: \(-\ln p_t[y_t]\) & 0.693147 & 0.916291 & 1.386294 & ignored & mean 0.998577\\
+\midrule
+ជួរ 2: \(x\) / \(y\) & \(7/3\) & \(3/0\) & \(P/-100\) & \(P/-100\) & 2\\
+ជួរ 2: \(-\ln p_t[y_t]\) & 0.510826 & 1.203973 & ignored & ignored & mean 0.857399\\
+\midrule
+\multicolumn{5}{@{}l}{valid target \(N_M=5\); sum \(4.710531\); mean \(4.710531/5=\mathbf{0.942106}\) nats} & ខុស \(/8=0.588816\)\\
+\bottomrule
+\end{tabular}
+\caption{Padding និង EOS ក្នុង batch ពីរ document។ EOS target ជា vocabulary class ពិត;
+sentinel target ចេញពី numerator និង denominator។ មធ្យមជួរមិនអាចយកមធ្យមស្មើគ្នាបានទេ ព្រោះ
+ចំនួនមានសុពលភាពខុសគ្នា។}
+\label{tab:lesson29-padding}
+\end{table}
+
+\paragraph{ព្រំដែន document និងករណីដែនកំណត់។} ការភ្ជាប់ corpus ជា \([5,2,8,0,7,3,0]\) ហើយកាត់ window \(T=3\) ធម្មតានៅ start \(0,1,2,3\) បង្កើត target ដប់ពីរ, ក្នុងនោះបីឆ្លង \(0\to7\) (start \(1,2,3\))៖ ឧទាហរណ៍ \(x=(2,8,0), y=(8,0,7)\) បង្វឹក model ឱ្យតាម EOS ដោយ token ដំបូងរបស់ document បន្ទាប់, ដូច្នេះ \(3/12=25\%\) នៃ target naive ខុស។ កាត់ window ក្នុង document នីមួយៗ, pad ដោយ target \(-100\), ហើយសម្រាប់ packed sequence ប្រើ block-diagonal attention mask ឬ reset attention និង position នៅព្រំដែន; left padding និង packing ត្រូវការ mask បែបនេះ, ខណៈ right padding គ្មានគ្រោះថ្នាក់ចំពោះ causal query (មេរៀនទី 28)។ ក្នុងដែនកំណត់, \(p_y\to1\) ផ្តល់ \(\ell\to0\) និង \(p-e_y\to0\); \(p_y\to0\) ផ្តល់ \(\ell\to\infty\) ជាមួយ gradient មានព្រំដែន; uniform prediction ផ្តល់ \(\ell=\ln V\) និង \(\|p-e_y\|_2=\sqrt{(V-1)/V}\) (\(0.998045\) សម្រាប់ \(V=256\)); \(N_M=0\) គ្មាននិយមន័យ, ដូច្នេះ guard ប្រឆាំង batch all-ignored; \(T=1\) ត្រូវការ token ពីរក្នុងមួយ window; និង \(V=2\) ជា Bernoulli logistic regression។
+
+\subsection*{ផ្នែក B៖ Seed និង split contrast លើ corpus គ្រប់គ្រង}
+
+ពិចារណាភាសា synthetic ជាមួយ vocabulary \(V=16\)៖ ក្រោយ \(a,b\) token បន្ទាប់គឺ \((3b+5a+1)\bmod16\) ជាមួយប្រូបាប៊ីលីតេ \(0.85\) និង uniform token ជាមួយប្រូបាប៊ីលីតេ \(0.15\); irreducible entropy របស់វាគឺ \(0.786916\) nats។ Fixed-seed stream 3000 token ត្រូវបានបែងចែកមុន windowing ទៅ training \(0,\ldots,1999\), validation \(2000,\ldots,2499\), និង fresh test stream 1000 token; window ប្រវែង \(T=8\) ត្រូវកាត់ក្នុងផ្នែកនីមួយៗ។ Model ជា context-pair logit table \(W\in\R^{256\times16}\) (4096 parameter) ហ្វឹកហ្វឺនដោយ AdamW (\(\eta=0.05\), \(\lambda=0.01\), \(B=32\) window, 800 step, 15,920 training target ក្នុងមួយ pass)។ រូបភាព~\ref{fig:lesson29-diagnostics} គូរ diagnostic, ទាំងអស់ assert ក្នុង \code{figures/make\_lesson29.py}។
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lesson29-training-diagnostics.tex}
+\caption{Validation diagnostic លើ seeded synthetic corpus (\(V=16\), \(T=8\), context-pair table
+4096 parameter, AdamW \(\eta=0.05\), 800 step)។ (a)~Split ស្អាត, seed 0៖ training NLL ធ្លាក់ក្រោម
+Bayes floor \(0.787\) ដល់ \(0.385\); validation NLL ធ្លាក់ពី \(2.802\) (step 0) ដល់ \(0.934\) នៅ
+step 120 ហើយឡើងដល់ \(1.149\) នៅ step 800; fresh test NLL គឺ \(0.869\) នៅ step 120 និង
+\(1.071\) នៅ step 800។ (b)~Seed 0, 1, 2 ឈានដល់ validation minimum
+\(0.934,0.932,0.919\) នៅ step 120, 100, 100; rerun seed 0 បង្កើត curve ដដែលពិតប្រាកដ
+(\(\max|\Delta|=0.0\))។ (c)~Random 80/20 window split (2392 training, 598 window ``validation'')
+ធ្វើឱ្យ validation NLL រាយការណ៍ធ្លាក់ដល់ \(0.476\) នៅ step 800, ជិត training \(0.452\), ខណៈ
+fresh test NLL គឺ \(1.028\); clean protocol ផ្តល់ validation \(1.149\) និង test \(1.071\)។ Test curve
+ជា diagnostic ប៉ុណ្ណោះ, មិនដែលប្រើសម្រាប់ការជ្រើសទេ។}
+\label{fig:lesson29-diagnostics}
+\end{figure}
+
+នៅ step 0 loss ទាំងពីរប្រហែល \(2.79\) nats, ជិត \(\ln16=2.772589\), ដូច្នេះ first-loss check ឆ្លងកាត់។ Training បន្ទាប់មកធ្លាក់ក្រោម Bayes floor \(0.786916\) ដល់ \(0.384813\) នៅ step 800៖ table ទន្ទេញ noisy transition។ Validation ឈានដល់ minimum \(0.934207\) នៅ step 120 (training \(0.471944\), diagnostic test \(0.869391\)) ហើយឡើងដល់ \(1.149157\) នៅ step 800; step 120 ត្រូវបានជ្រើស។ ជាមួយ validation target 496 ធៀបនឹង test target 992, validation មាន noise ជាង៖ នៅ step 800 test NLL គឺ \(1.070553\), ទាបជាង validation \(1.149157\), តែទាំងពីរខ្ពស់ជាង training ឆ្ងាយ។ Perplexity នៅ step 120 គឺ \(2.545\) (validation) និង \(2.385\) (test), ធៀបនឹង \(2.197\) នៅ Bayes floor និង \(16\) uniform។ Seed 0, 1, 2 ផ្តល់ validation minimum \(0.934207,0.932055,0.919255\) នៅ step 120, 100, 100 និងតម្លៃចុងក្រោយ \(1.149157,1.140872,1.145876\)៖ initialisation និង batch order ប្តូរផ្លូវ, មិនមែនការសន្និដ្ឋានទេ។ Rerun seed 0 បង្កើតគ្រប់ loss ឡើងវិញ (\(\max|\Delta|=0.0\)); seed មួយមិនមែនជាលទ្ធផលទេ។ ក្នុង leaky protocol random \(80/20\) window split (2392 training, 598 window ``validation'') overlap window ប្រាំបី token, ដូច្នេះ validation target ក៏កើតឡើងក្នុង training។ Validation NLL រាយការណ៍ធ្លាក់ដល់ \(0.476217\) នៅ step 800 (training \(0.451677\); best \(0.471909\) នៅ step 700), ខណៈ fresh test NLL គឺ \(1.028336\), ជិតរបស់ clean run \(1.070553\) ហើយខ្ពស់ជាង validation រាយការណ៍ឆ្ងាយ។ Leakage ធ្វើឱ្យការប៉ាន់ស្មានមិនស្មោះត្រង់; រកឃើញវាដោយ intersect split token, window និង document set។
+
+\section{ការភាន់ច្រឡំទូទៅ}
+
+\begin{misconceptionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.05em]
+  \item \textbf{«Loss ចែកដោយ \(B\cdot T\), ដូច្នេះ padding រួមចំណែកសូន្យ ហើយបន្ថយមធ្យម។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} logit និង target មាន shape \((B,T)\) ទាំងពីរ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} ទីតាំងដែល ignore ចេញពី numerator \emph{និង} denominator; ចែកដោយ \(BT\) ធ្វើឱ្យ loss ទាបជាងការពិត (\(0.588816\) ជំនួស \(0.942106\) ក្នុងតារាង~\ref{tab:lesson29-padding}) ហើយ batch all-ignored ផ្តល់ \(0/0\)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} ប្តូរ logit នៅទីតាំងដែល ignore ហើយពិនិត្យថា loss និង valid gradient មិនប្រែប្រួល; assert denominator ស្មើចំនួនមិន ignored។
+  \item \textbf{«Target ជា input ចម្លង, ដូច្នេះ \code{y = x} ល្អ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} array មាន shape ស្មើ និងធាតុជិតគ្នា។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} \(y_t=i_{s+t+1}\); ជាមួយ \(y=x\) causal model អាចចម្លង token បច្ចុប្បន្នពី embedding ហើយឈាន loss ជិតសូន្យ ខណៈមិនរៀនអំពី continuation។ មានតែ \(Y_{:,:-1}=X_{:,1:}\) ទេ; target ចុងក្រោយស្ថិតក្រៅ \(X\)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} assert \code{torch.equal(y[:, :-1], x[:, 1:])} និង \code{not torch.equal(x, y)}; first loss ជិត \(\ln V\) មិនចាប់ two-token shift ទេ, ដូច្នេះពិនិត្យ target ហើយសាក next-token prediction។
+  \item \textbf{«Validation loss ឡើង ខណៈ training ធ្លាក់ មានន័យថា leakage។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} ទាំងពីរជាបញ្ហាទិន្នន័យ ឬ evaluation។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} លំនាំនេះមានន័យថា overfitting ឬ train--validation mismatch; leakage ធ្វើឱ្យ validation loss ទាបដោយសិប្បនិម្មិត និងជិត training loss ខណៈ fresh test loss អាក្រក់ជាង (\(0.476\) ធៀបនឹង \(1.028\) ក្នុងផ្នែក~4)។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} validation ទាបជាង test ឆ្ងាយបង្ហាញ leakage; validation ខ្ពស់ជាង training ហើយឡើងបង្ហាញ overfitting ឬ mismatch។
+  \item \textbf{«Training loss សូន្យមានន័យថា model បានរៀនភារកិច្ច។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} optimiser បន្ថយ training loss ហើយ batch មួយឈាន \(0.0166\)។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} training loss ជា in-sample fit ហើយអាចធ្លាក់ក្រោម entropy floor (\(0.787\) នៅទីនេះ) ដោយទន្ទេញ noise; ផ្នែក~4 ឈាន \(0.385\) ខណៈ validation ឡើង។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} plot train និង validation លើអ័ក្សតែមួយ, ប្រៀបធៀបនឹង baseline និង fresh test stream, ជ្រើសលើ validation តែប៉ុណ្ណោះ។
+  \item \textbf{«Perplexity ជាមធ្យមនៃ \(1/p\) ហើយជាប្រូបាប៊ីលីតេ។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} perplexity ពន្យល់ថាជាចំនួនជម្រើសមានប្រសិទ្ធភាព ហើយ \(1/p\) ជា reciprocal probability។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} \(\mathrm{PPL}=\exp(\text{mean NLL})\), មធ្យមធរណីមាត្រនៃ \(1/p\), យ៉ាងតិច \(1\); ចំពោះ \((0.5,0.25,0.8,0.4)\) វាគឺ \(\sqrt5=2.236068\), មិនមែន \(2.4375\) ទេ, ហើយវាអាស្រ័យ tokenizer។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} គណនាពី summed NLL និង token count; រាយការណ៍ tokenizer និងឯកតា។
+  \item \textbf{«Global-norm clipping cap ធាតុនីមួយៗដោយឯករាជ្យ, ហើយ AdamW ធ្វើឱ្យ sum ធៀប mean គ្មានសារៈសំខាន់។»} \textcolor{misred}{\textbf{ហេតុអ្វីអាចភាន់ច្រឡំ៖}} clipping ស្តាប់ទៅ component-wise ហើយ Adam normalise coordinate នីមួយៗ។ \textcolor{misred}{\textbf{ហេតុអ្វីខុស៖}} clipping គុណ gradient ទាំងមូលដោយ scalar មួយ \(\min(1,c/\|g\|_2)\), រក្សាទិស និងដាក់ total norm \(c\); AdamW បំបាត់ uniform scale ពេល \(\varepsilon\) មិនសូវសំខាន់, តែ clipping, accumulation, penalty និង \(\varepsilon\) មានកំណត់នៅតែអាស្រ័យលើ reduction។ \textcolor{misred}{\textbf{ការរកឃើញ៖}} log norm មុន clip និង factor, ប្រៀបធៀប update sum-loss និង mean-loss, ហើយបញ្ជាក់ factor \(1\) ពេល \(\|g\|_2\le c\)។
+\end{enumerate}
+\end{misconceptionbox}
+
+\section{លំហាត់អនុវត្ត}
+
+\begin{practice}
+  \exercise{Byte model មួយមាន \(V=256\) និង zero logit។ ចំពោះ target \(\bigl[[97,-100,-100]\bigr]\), គណនា valid loss, batch mean និង logit gradient នៅទីតាំងមានសុពលភាព។ ហេតុអ្វី denominator គឺ \(1\), មិនមែន \(3\)?}{easy}
+  \exercise{Target probability គឺ \(0.5,0.25,0.8,0.4\)។ គណនា mean NLL, perplexity និងមធ្យមនព្វន្តនៃ \(1/p\); ពន្យល់ហេតុអ្វីមធ្យមចុងក្រោយមិនមែន perplexity។}{easy}
+  \exercise{ចំពោះ \(B=2\), \(T=4\), target row \([3,5,6,-100]\) និង \([2,-100,-100,-100]\) ជាមួយ valid loss 0.6, 1.4, 0.9 និង 0.4៖ (a)~រាប់ valid target ហើយគណនា mean loss; (b)~ផ្តល់ sum ចែកដោយ \(BT=8\) និង error factor; (c)~បើ mean-loss gradient norm គឺ \(0.25\), ផ្តល់ sum-loss norm និង \(c\) ដែល clip តែ sum loss។}{medium}
+  \exercise{Logit គឺ \(z=(c,c+\ln8,c)\) សម្រាប់ target class \(1\)។ (a)~គណនា \(p\), loss ស្ថិរភាព ហើយបង្ហាញថាទាំងពីរឯករាជ្យពី \(c\)។ (b)~ចំពោះ \(c=800\), ហេតុអ្វី direct exponentiation បរាជ័យក្នុង float64, ហើយ float32 limit គឺអ្វី? (c)~ផ្តល់ logit gradient ហើយពន្យល់ហេតុអ្វី loss ផ្ទុះពេល \(p_y\to0\) ខណៈ gradient នៅមានព្រំដែន។}{medium}
+  \exercise{នៅ step \(0,100,\ldots,500\), training NLL គឺ 2.77, 0.71, 0.48, 0.42, 0.40, 0.39 និង validation NLL គឺ 2.77, 1.12, 0.96, 0.95, 1.03, 1.18។ (a)~សម្គាល់ underfitting, overfitting និង early-stopping checkpoint។ (b)~Test NLL គឺ \(1.01\) នៅទីនោះ និង \(1.21\) នៅ checkpoint ចុងក្រោយ; គណនា perplexity បី និងភាពខុសគ្នា validation--test។ (c)~ហេតុអ្វីការជ្រើស checkpoint ដែលមាន test NLL ទាបបំផុតជា protocol error, ហើយនីតិវិធីដែលបានកែគឺអ្វី?}{medium}
+  \exercise{ធ្វើរោគវិនិច្ឆ័យ៖ (i)~«target probability \(0.8,0.5,0.25\) បូកទីតាំង ignore មួយ ផ្តល់ loss \(-(\ln0.8+\ln0.5+\ln0.25)/4=0.5756\)»; (ii)~«batch gradient norm គឺ \(3\) ព្រោះទីតាំងបីនីមួយៗមាន unit norm»; (iii)~«perplexity ជាមធ្យមនៃ \(e^{\ell_t}\), \(2.4167\)»; (iv)~«ខ្ញុំហៅ \code{torch.manual\_seed(0)} សម្រាប់ initialisation តែ batch នៅខុសគ្នា, ដូច្នេះ seed មិន reproduce training»។ ចំពោះនីមួយៗ, ដាក់ឈ្មោះកំហុសដំបូង, ផ្តល់តម្លៃ ឬព្រំដែនត្រឹមត្រូវបើអាច, ហើយចែង detecting check។}{hard}
+  \exercise{រចនា protocol ហ្វឹកហ្វឺន និង validation សម្រាប់ character-level transformer លើ token \(5\) លាន ជាមួយ \(V=96\), \(T=256\)៖ (a)~split, window, shift, padding និង ignore rule សម្រាប់ document ប្រវែងអថេរ; (b)~loss, perplexity និង token-weighted validation NLL; (c)~optimiser, clipping, logging, seeding និង checkpoint selection; (d)~uniform-baseline, overfit-one-batch និង leakage check ជាមួយតម្លៃរំពឹងទុក; (e)~ផែនការមានលំដាប់ពេល validation NLL គឺ \(0.85\) តែ fresh test stream ផ្តល់ \(1.90\)។}{hard}
+\end{practice}
+
+\section{ដំណោះស្រាយពេញលេញ}
+
+\begin{solutionbox}
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.08em]
+  \item ជាមួយ zero logit \(p_k=1/256\), ទីតាំងមានសុពលភាពមាន \(\ell=\ln256=5.545177\) nats និង \(\mathrm{PPL}=256\)។ មានតែ \(t=0\) មានសុពលភាព, ដូច្នេះ \(N_M=1\) ហើយមធ្យមគឺ \(5.545177\), មិនមែនចែកដោយ \(3\) ទេ។ Gradient របស់វាគឺ \(p-e_{97}\)៖ ធាតុ \(97\) គឺ \(1/256-1=-0.996094\), ធាតុផ្សេងទៀតគឺ \(0.003906\), ហើយជួរបូកស្មើសូន្យ; ទីតាំងដែល ignore មាន gradient សូន្យ ព្រោះ padding ចេញពី numerator និង denominator។
+
+  \item Loss \(0.693147,1.386294,0.223144,0.916291\) បូកស្មើ \(3.218876\), ដូច្នេះមធ្យមគឺ \(0.804719\) nats និង \(\mathrm{PPL}=e^{0.804719}=2.236068=\sqrt5\)។ មធ្យមនព្វន្តនៃ \(1/p\) គឺ \((2+4+1.25+2.5)/4=2.4375\)។ Perplexity ជាមធ្យមធរណីមាត្រ \((\prod 1/p_t)^{1/4}=\exp(\text{mean NLL})\); ដោយ convexity នៃ \(\exp\), ការយកមធ្យម \(e^{\ell_t}\) លើស \(e^{\text{mean}\,\ell_t}\) រាល់ពេល loss ខុសគ្នា។
+
+  \item (a)~Valid target គឺ \(3,5,6,2\), ដូច្នេះ \(N_M=4\) ហើយមធ្យមគឺ \(3.3/4=0.825\) nats។ (b)~សិស្សទទួល \(3.3/8=0.4125\), ពាក់កណ្តាលនៃតម្លៃត្រឹមត្រូវ៖ denominator ធំជាងពីរដងប៉ាន់ស្មាន loss និង mean-loss gradient ទាបជាងកត្តា \(2\)។ (c)~Sum-loss gradient មាន norm \(4\cdot0.25=1.0\)។ \(c\in(0.25,1.0)\) ណាមួយ, ឧទាហរណ៍ \(c=0.5\), clip sum loss ហើយទុក mean loss មិន clip; ចែង reduction។
+
+  \item (a)~ការដក \(m=c+\ln8\) ផ្តល់ shifted logit \((-\ln8,0,-\ln8)\), ដូច្នេះ \(p=(1,8,1)/10=(0.1,0.8,0.1)\) និង \(\ell=\logsumexp(z)-z_1=\ln(10e^c)-(c+\ln8)=\ln(10/8)=0.223144\) nats ចំពោះគ្រប់ \(c\)។ (b)~នៅ \(c=800\), \(e^c\) លើស float64 maximum ជិត exponent \(709.78\), ដូច្នេះ numerator និង denominator ជា \(+\infty\) ហើយ ratio ជា \code{nan}; float32 overflow ជិត \(88.72\), ដូច្នេះសូម្បី \(c=100\) ក៏បរាជ័យ។ (c)~Target gradient គឺ \(p-e_1=(0.1,-0.2,0.1)\) ចំពោះគ្រប់ \(c\); ពេល \(p_y\to0\), \(-\ln p_y\to\infty\) ខណៈធាតុ gradient នីមួយៗនៅក្នុង \([-1,1]\)។
+
+  \item (a)~Loss ទាំងពីរធ្លាក់រហូតដល់ step \(300\), ដែល validation ឈាន minimum \(0.95\); ក្រោយមក training ធ្លាក់ (\(0.42\to0.39\)) ខណៈ validation ឡើង (\(0.95\to1.18\))។ Step \(300\) ត្រូវបានជ្រើស; \(0\)--\(300\) ជា phase underfit-to-fit និង \(300\)--\(500\) overfitting។ (b)~Perplexity៖ \(e^{0.95}=2.585710\), \(e^{1.01}=2.745601\), \(e^{1.21}=3.353485\); validation ដក test នៅការជ្រើសគឺ \(-0.06\) nats, ការប៉ាន់ស្មាន test ខ្ពស់ជាងបន្តិច។ (c)~ការជ្រើសលើ test ធ្វើឱ្យវាក្លាយជា validation set ទីពីរ ហើយផ្តល់ bias ល្អពេកដល់ minimum។ ជ្រើសលើ validation, បង្កកជម្រើស, បន្ទាប់មកវាយតម្លៃម្តងលើ test set មិនប៉ះ; ប្រើ nested cross-validation ឬ fresh final test set សម្រាប់ configuration ច្រើន។
+
+  \item (i)~កំហុសដំបូង៖ ចែកដោយ 4 ជំនួស target មានសុពលភាព 3។ Loss គឺ \(0.223144\), \(0.693147\) និង \(1.386294\); ពួកវាបូកស្មើ \(2.302585\) ហើយផ្តល់មធ្យម \(0.767528\) nats, ដូច្នេះការអះអាង \(0.575646\) តូចពេក \(25\%\)។ (ii)~Gradient row នីមួយៗបូកស្មើសូន្យ ហើយគោរព \(\|p-e_y\|_2\le\sqrt2(1-p_y)\), ផ្តល់ព្រំដែន \(0.282843\), \(0.707107\) និង \(1.060660\) សម្រាប់ \(p_y=0.8,0.5,0.25\); ដូច្នេះ mean-gradient norm យ៉ាងច្រើន \(0.683537\), មិនមែន 3 ទេ។ (iii)~Perplexity គឺ \(\exp(0.767528)=2.154435\), មិនមែនមធ្យមនព្វន្តនៃ \(e^{\ell_t}\), \((1.25+2+4)/3=2.416667\) ទេ។ (iv)~ការដាក់ seed តែ \code{torch.manual\_seed} ទុក batch generator ដាច់ដោយឡែក, NumPy, \code{random} របស់ Python ឬ DataLoader worker មិន seed; seed គ្រប់ source, កត់ត្រា seed ហើយប្រៀបធៀប rerun។
+
+  \item (a)~Shuffle document ជាមួយ seed កត់ត្រា, បែងចែកនៅ document boundary មុន windowing (ឧទាហរណ៍ \(90/5/5\%\)), ហើយកាត់ window ក្នុងផ្នែកនីមួយៗជាមួយ \(x_t=i_{s+t}\), \(y_t=i_{s+t+1}\)។ ប្រើ pad input id ក្រៅ \(\{0,\ldots,95\}\) និង sentinel \(-100\); បន្ថែម EOS ជា target ពិតក្រោយ document នីមួយៗ, ignore boundary target ចូល document បន្ទាប់, ហើយ mask attention ឆ្លងកាត់ packed document។ (b)~Loss គឺ \(L=-\frac{1}{|M|}\sum_{(b,t)\in M}\ln p_\theta(y_{b,t}\mid x_{b,0:t})\) ជាមួយ \(\mathrm{PPL}=e^{L}\); សម្រាប់ document ប្រវែងអថេរ បូក per-token loss និងចំនួនម្តង, \(L_{\mathrm{val}}=(\sum_d S_d)/(\sum_d N_d)\), ហើយ resample document សម្រាប់ភាពមិនច្បាស់។ (c)~ប្រើ AdamW ជាមួយ peak learning rate ដែល tune (ឧទាហរណ៍ \(3\times10^{-4}\) ជាមួយ warm-up និង decay), \(\lambda=0.01\), beta \(0.9,0.999\), \(\varepsilon=10^{-8}\), clipping នៅ \(c=1.0\); seed initialisation, shuffling និង dropout; log step, training និង validation NLL, pre-clip gradient norm, learning rate និង token; រក្សា weight, optimiser, step, seed, config និង split; វាយតម្លៃ validation ជាប់ពេល ហើយរក្សា minimum របស់វា។ (d)~Zero logit ផ្តល់ \(\ln96=4.564348\) nats និង \(\mathrm{PPL}=96\), ត្រួតពិនិត្យ scaling, masking និង first-loss plausibility; overfit-one-batch គួរ drive batch ថេរមួយជិតសូន្យ; intersect train និង validation token/document id (ទំនេរ), ប្រៀបធៀប validation នឹង fresh test stream, ហើយពិនិត្យថា training ក្រោម Bayes floor កើតព្រមជាមួយ validation ឡើង។ (e)~ផ្ទៀងផ្ទាត់គ្មាន document, window ឬ near-duplicate រួម; បញ្ជាក់ tokenizer, shift, ignore, context និង evaluation mode ដូចគ្នា; ប្រៀបធៀបការចែកចាយ validation និង test លើ batch ថេរ។ បើ split ស្អាត, ចាត់ទុក gap ជា distribution shift ឬ validation set ល្អពេក ហើយរាយការណ៍ locked test result ជាមួយ document-level interval។
+\end{enumerate}
+\end{solutionbox}
+
+\section{ផែនទីគំនិត និងបញ្ជីត្រួតពិនិត្យ}
+
+\textbf{គំនិតនេះស្ថិតនៅឯណា។} Objective បញ្ចូល chain rule (មេរៀនទី 12), cross-entropy (មេរៀនទី 17), softmax ស្ថិរភាព (មេរៀនទី 23), training loop (មេរៀនទី 25), shifted target និង leak-free splitting (មេរៀនទី 27) និង causal masking (មេរៀនទី 28); optimisation សង់លើមេរៀនទី 19--20 និង diagnostic លើមេរៀនទី 16 និង 22។ មេរៀនទី 30 generate ជាមួយ KV cache; មេរៀនទី 31 វាយតម្លៃ held-out likelihood។ Reference code គឺ \code{tiny\_transformer/train.py}, សាកល្បងដោយ \code{build/checks/s29.py}; experiment នៅ \code{figures/make\_lesson29.py}។
+
+\begin{keybox}
+\textbf{បញ្ជីត្រួតពិនិត្យបញ្ចប់។} អ្នកបានបញ្ចប់មេរៀននេះ នៅពេលអ្នកអាច៖
+\begin{enumerate}[label=$\mdlgwhtsquare$~\arabic*., leftmargin=1.7em, itemsep=0.0em]
+  \item ពន្យល់រូបភាព~\ref{fig:lesson29-concept} ហើយចែងរូបមន្ត loss, gradient, clipping និង AdamW។
+  \item ទាញយក shifted NLL ជាមួយ ignore rule, \(N_M\) និងភាពខុសគ្នា mean-versus-sum។
+  \item បង្កើត ledger ដែលបានដោះស្រាយ៖ \(L=0.289909\), \(\|\bar g\|_2=0.223607\), ជួរ updated និង loss។
+  \item អាន learning curve, គណនា perplexity ហើយធ្វើរោគវិនិច្ឆ័យ training failure។
+  \item ឆ្លងកាត់ \code{python3 run\_all.py 29} ហើយដោះស្រាយករណីថ្មីដូចលំហាត់~7។
+\end{enumerate}
+\end{keybox}
+
+\end{document}

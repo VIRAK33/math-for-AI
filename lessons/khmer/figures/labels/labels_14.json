@@ -1,0 +1,51 @@
+{
+  "translations": {
+    "(a) Weights $w(x,y)=x+y$; sums in steel": "(a) ទម្ងន់ $w(x,y)=x+y$; ផលបូកជាពណ៌ steel",
+    "row\nsums": "ផលបូក\nជួរដេក",
+    "(b) $p=w/48$; events: coral $S=3$, dashed $S\\leq2$": "(b) $p=w/48$; ព្រឹត្តិការណ៍៖ ពណ៌ coral $S=3$, ដាច់ៗ $S\\leq2$",
+    "1  Weights": "1  ទម្ងន់",
+    "2  Normalise": "2  ធ្វើ normalisation",
+    "3  Sum a region": "3  បូកលើតំបន់មួយ",
+    "event, row or column": "ព្រឹត្តិការណ៍ ជួរដេក ឬជួរឈរ",
+    "4  Renormalise": "4  ធ្វើ renormalisation",
+    "conditional slice $p(y\\mid x)$": "conditional slice $p(y\\mid x)$",
+    "(a) Joint $p(x,y)$\nmarginals in tick labels": "(a) Joint $p(x,y)$\nមាន marginal ក្នុងស្លាក tick",
+    "(b) Product $p_Xp_Y$\nat $(0,0)$: $1/64>0$": "(b) ផលគុណ $p_Xp_Y$\nនៅ $(0,0)$៖ $1/64>0$",
+    "(c) Difference $p-p_Xp_Y$\nTV $=1/18$": "(c) ផលដក $p-p_Xp_Y$\nTV $=1/18$",
+    "(a) $p(y\\mid x)$; row means at left": "(a) $p(y\\mid x)$; មធ្យមជួរដេកនៅខាងឆ្វេង",
+    "(b) Variance budget of $S=X+Y$": "(b) ការបែងចែក variance របស់ $S=X+Y$",
+    "variance": "variance",
+    "if independent: $2.153$": "បើឯករាជ្យ៖ $2.153$",
+    "(c) Correlation across grid sizes": "(c) correlation តាមទំហំក្រឡាចត្រង្គ",
+    "grid maximum $k$": "តម្លៃអតិបរមាក្រឡាចត្រង្គ $k$",
+    "limit $-1/11$": "លីមីត $-1/11$",
+    "(a) Running estimates; bands are 95% MC error": "(a) ការប៉ាន់ស្មានរត់; ខ្សែក្រវាត់ជា 95\\% MC error",
+    "number of draws $N$ (log scale)": "ចំនួន draws $N$ (មាត្រដ្ឋាន log)",
+    "probability": "ប្រូបាប៊ីលីតេ",
+    "final: 0.24977, 0.16751": "ចុងក្រោយ៖ 0.24977, 0.16751",
+    "$P(S=3)$ estimate": "ការប៉ាន់ស្មាន $P(S=3)$",
+    "$P(S\\leq2)$ estimate": "ការប៉ាន់ស្មាន $P(S\\leq2)$",
+    "(b) $S=X+Y$: exact table vs sampled draws": "(b) $S=X+Y$៖ តារាងពិត ធៀបនឹង draws គំរូ",
+    "max $|\\hat p_S-p_S|$ = 0.0012": "អតិបរមា $|\\hat p_S-p_S|$ = 0.0012",
+    "empirical ($N=200,000$)": "ជាក់ស្តែង ($N=200,000$)",
+    "exact $p_S(s)$": "ពិត $p_S(s)$"
+  },
+  "figures": {
+    "lesson14-worked": {
+      "target_width_cm": 14.6,
+      "font_scale": 0.82
+    },
+    "lesson14-marginals": {
+      "target_width_cm": 14.6,
+      "font_scale": 0.8
+    },
+    "lesson14-conditionals": {
+      "target_width_cm": 14.6,
+      "font_scale": 0.8
+    },
+    "lesson14-sampling": {
+      "target_width_cm": 14.6,
+      "font_scale": 0.8
+    }
+  }
+}
