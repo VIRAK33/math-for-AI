@@ -1,0 +1,15 @@
+# Generated PDFs are build outputs, not source deliverables.
+*.pdf
+
+# LaTeX / Tectonic intermediates and local previews
+*.log
+*.aux
+*.out
+*.toc
+*.xdv
+_build/
+_preview*
+
+# Python caches
+__pycache__/
+*.py[cod]

@@ -339,6 +339,10 @@ v2 lesson structure.
 
 ## 11. Khmer v2 Pilot
 
+This Khmer edition lives on the dedicated **`khmer` branch**; `main` contains the English
+course and master only. Generated PDFs under `lessons/khmer/` are local build outputs and are
+not tracked in Git—run `./build.sh all` to create them.
+
 [`lessons/khmer/`](lessons/khmer/README.md) begins a Khmer edition from the v2 lessons rather
 than translating the compressed legacy sheets. The pilot scope is **Khmer Orientation 00,
 Khmer Lesson 01, and a bilingual glossary**; the remaining lessons are not translated yet.
