@@ -26,3 +26,9 @@ lessons/master/_preview*
 
 # Local third-party reference copy; verify redistribution rights before publishing
 mml-book.pdf
+
+# Upload policy: only the final combined English master is tracked as a PDF.
+# Individual lesson sheets, previews, legacy sheets, figure PDFs and local
+# intermediate builds are generated locally and are not uploaded.
+*.pdf
+!lessons/master/Math-for-AI-v2.pdf
