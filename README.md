@@ -4,7 +4,14 @@ Everything behind the course: LaTeX sources, the style file, the TikZ figures, t
 the compiled PDFs, a runnable check for every lesson, and the slide-deck generator from the earlier
 stage.
 
-- **134 pages**: 1 cover + 2-page Orientation 00 + 7-page Notation Reference + 31 lesson sheets × 4 pages
+- **Single-file v2 master — 375 pages:** cover + two-page clickable contents + all 31 expanded
+  v2 lessons in 12-page blocks, with continuous global page numbers, 287 PDF bookmarks and
+  linked cross-lesson references ([`lessons/master/Math-for-AI-v2.pdf`](lessons/master/Math-for-AI-v2.pdf))
+- **v2 preview — 372 pages:** all 31 expanded lessons, each 12 pages and 149 numbered figures
+  ([`lessons/v2/Math-for-AI-v2-Preview.pdf`](lessons/v2/Math-for-AI-v2-Preview.pdf))
+- **Khmer edition:** developed separately on the `khmer` branch (not part of `main`)
+- **Legacy 134-page edition**: 1 cover + 2-page Orientation 00 + 7-page Notation Reference +
+  31 four-page lesson sheets, with verified errata backported
 - **Orientation 00** maps every box on a sheet, demonstrates how to read a formula, and gives the
   notation key and completion criteria. It has no build check.
 - **Notation Reference** lists every sign used in Lessons 01–31, how to read it, what it means and
@@ -38,10 +45,12 @@ deck/
   slide-01..26.xml         the XML that was pushed
   references.json          slide → image mapping
 assets/                    the 8 base figures used by the deck
+lessons/v2/               all 31 expanded v2 lessons, 123 generated vector PDFs, shared style and checks
+lessons/master/           true single-file v2 master generator, build, audit and 375-page PDF
 ```
 
 The sheets do not depend on `deck/` or `assets/`: every figure in them is TikZ, so `lessons/` is
-self-contained.
+self-contained. The Khmer edition is maintained on the dedicated `khmer` branch.
 
 ---
 
@@ -60,6 +69,20 @@ cd lessons
 ```
 
 or `make`, `make book`, `make pages`, `make clean`.
+
+Expanded v2 and the single-file master build from their own directories with Tectonic 0.17+
+(no TeX Live installation required):
+
+```bash
+export TECTONIC_CACHE_DIR="${TMPDIR:-/tmp}/tectonic-cache-v2"
+(cd lessons/v2 && ./build.sh book)      # 372-page preview, rebuilt from the 31 lesson sources
+(cd lessons/master && ./build.sh)       # single-file 375-page master + audit
+```
+
+The master generator reads the unmodified v2 lessons and writes one LaTeX document plus a
+cover and clickable contents; it does not use `pdfunite`. See
+[`lessons/master/README.md`](lessons/master/README.md) for architecture and the global
+page-number, contents, bookmark and link semantics.
 
 **Page count is part of the spec:** lessons 01–31 are 4–6 pages; Orientation 00 is 2 pages, the
 Notation Reference is 7 pages and the cover is 1. After every edit:
@@ -296,6 +319,28 @@ The combined [`Math-for-AI-v2-Preview.pdf`](lessons/v2/Math-for-AI-v2-Preview.pd
 The original 31-sheet set keeps its four-page pagination and the combined book remains 134 pages.
 Mathematical errors found during conversion are recorded in
 [`lessons/v2/CORRECTIONS.md`](lessons/v2/CORRECTIONS.md); verified corrections are backported to
-the original sheets and the corresponding checks assert them. The next integration stage is the
-single-file master edition with global pagination, clickable contents, cross-lesson references,
-and PDF bookmarks.
+the original sheets and the corresponding checks assert them. The single-file
+[master edition](lessons/master/README.md) is now built: **375 pages** = cover (page 1) +
+clickable contents (pages 2–3) + 31 × 12 lesson pages (pages 4–375). It is one native LaTeX
+compile, not a PDF merge. The footer reads `Page X of 375` throughout; its contents rows and
+page numbers link to each lesson, the outline has **287 bookmarks** (Contents, 7 parts, 31
+lessons, 248 section-level entries), and 391 plain-text `Lesson NN` references are converted
+to internal links where safe. All 372 lesson pages were checked by footer-masked raster
+comparison with the standalone v2 PDFs. Orientation 00 and the Notation Reference are not yet
+part of the English master.
+
+---
+
+## 11. Khmer Edition — Separate Branch
+
+The Khmer edition is maintained on the dedicated **`khmer` branch**, not on `main`.
+That branch contains the Khmer v2 pilot sources, Google Sans fonts and OFL licences, build
+and check scripts, README, and the localization plan. **Generated Khmer PDFs are not tracked
+in Git**; run `./build.sh all` from `lessons/khmer/` on that branch to recreate them.
+
+Switching branches keeps the two editions separate:
+
+```bash
+git switch khmer   # Khmer v2 pilot sources and tooling
+git switch main    # English course and single-file master
+```
