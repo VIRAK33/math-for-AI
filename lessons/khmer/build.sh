@@ -62,7 +62,10 @@ build_figures() {
 }
 
 discover_lessons() {
-  find . -maxdepth 1 -name 'lesson-[0-9][0-9]-khmer.tex' -printf '%f\n' | sort
+  # Portable across GNU/BSD find and macOS: shell globs need no find dialect.
+  for tex in lesson-[0-9][0-9]-khmer.tex; do
+    [ -f "$tex" ] && printf '%s\n' "$tex"
+  done | sort
 }
 
 build_foundation() {

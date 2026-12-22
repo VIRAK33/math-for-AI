@@ -395,8 +395,16 @@ def emit_tikz(tex_path: Path, art_rel_path: str, W_cm: float, H_cm: float,
         if ov.get("inner_sep"):
             opts.append(f"inner sep={ov['inner_sep']}")
 
-        # xcolor HTML color inline via \textcolor[HTML]{...} works reliably in XeTeX/TikZ.
-        body = rf"{fcmd}\textcolor[HTML]{{{color}}}{{{tex}}}"
+        # Inline \textcolor is not a long macro, so a multiline label must close
+        # the colour group before each TikZ line break: wrap every line
+        # separately instead of putting all lines inside one \textcolor.
+        # (A bare \textcolor{...}{line1\\line2} fails with an undefined control
+        # sequence under XeTeX/TikZ.)
+        colored_lines = [
+            rf"\textcolor[HTML]{{{color}}}{{{part}}}"
+            for part in tex.split(r"\\")
+        ]
+        body = fcmd + r"\\".join(colored_lines)
         lines.append(rf"  \node[{','.join(opts)}] at ({x:.3f},{y:.3f}) {{{body}}};")
 
     # Optional extra TikZ lines injected by fig_overrides.

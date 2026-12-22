@@ -25,6 +25,10 @@
 \RequirePackage{unicode-math}
 % Latin Modern Math is the OpenType continuation of the v2 math fonts.
 \setmathfont{latinmodern-math.otf}
+% Matplotlib tick labels export their default-math wrapper \mathdefault.
+% Define it as an identity so Graph overlays using those labels compile in
+% native LaTeX without the Python matplotlib package.
+\providecommand{\mathdefault}[1]{#1}
 % Static Google Sans instances derived from the vendored OFL variable fonts
 % (wght 400/700, opsz 18, GRAD 0); see fonts/ and the README.
 % The main/sans family uses the default script mapping for Latin/UI text.
